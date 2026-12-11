@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, WORKER_ATTACHMENT, type Block, type QuestionSubmission, type ShipStage } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, WORKER_ATTACHMENT, type Block, type DorkState, type QuestionSubmission, type ShipStage } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -14,7 +14,8 @@ import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { RoutineCard } from './RoutineCard'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
-import { sentBubble } from './DorkFace'
+import { dorkIconState } from './DorkIcon'
+import { sentBubble, WorkerFace } from './DorkFace'
 import { ThreadAvatar, ThreadAvatarContext, type ThreadAvatarOf } from './ThreadAvatar'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
@@ -1479,6 +1480,14 @@ function usePeer(id: string) {
 }
 
 const noSubscribe = () => () => {}
+
+/** Another session's live state, for its face beside a line that names it. */
+function useSessionState(id: string) {
+  const store = useOptionalDorksClient()?.dork(id)
+  const read = () => store?.getSnapshot().data?.state
+  const state = useSyncExternalStore(store?.subscribe ?? noSubscribe, read, read)
+  return { state }
+}
 
 /**
  * The agent's work between two user messages. Redrawn only when one of its blocks changes: while the agent streams, only the newest

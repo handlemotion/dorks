@@ -57,14 +57,17 @@ export function WorkerCard({ id, title, note, crew }: { id: string; title: strin
   const open = useContext(OpenSession)
   const w = useQueryData<Dork | null>(useOptionalDorksClient()?.dork(id))
   const asks = attentionOf(w)
-  const doing = asks ?? ((w?.state === 'working' && w.statusNote) || note)
+  const shown = w?.title || title
+  // A report that opens by restating the task says nothing the title does not.
+  const said = note && !note.toLowerCase().startsWith(shown.slice(0, 24).toLowerCase()) ? note : undefined
+  const doing = asks ?? ((w?.state === 'working' && w.statusNote) || said)
   const when = w?.lastActivityAt ? since(w.lastActivityAt) : undefined
   const body = (
     <>
       <WorkerFace id={id} state={dorkIconState(w?.state ?? 'idle', { attention: w?.needsAttention })} size={28} />
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2">
-          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{w?.title || title}</span>
+          <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{shown}</span>
           {when && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{when}</span>}
         </span>
         <MetaLine id={id} w={w} doing={doing} asks={!!asks} />
