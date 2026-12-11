@@ -75,6 +75,12 @@ describe("Stop gate", () => {
     const blocked = await nerd.stop({ last_assistant_message: wall });
     expect(blocked.decision).toBe("block");
     expect(blocked.reason).toContain("too long");
+    const logged = readFileSync(join(nerd.stateDir, "stop-blocks.jsonl"), "utf8")
+      .trim()
+      .split("\n")
+      .map((l) => JSON.parse(l));
+    expect(logged).toHaveLength(1);
+    expect(logged[0]).toMatchObject({ kinds: expect.any(Array), chars: blocked.reason.length });
     expect(await nerd.stop({ last_assistant_message: wall, stop_hook_active: true })).toBeNull();
     expect(await nerd.stop({ last_assistant_message: short })).toBeNull();
     const list = "Status:\n" + Array.from({ length: 9 }, (_, i) => `- item ${i}`).join("\n");

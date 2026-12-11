@@ -79,6 +79,9 @@ It cuts tokens sent by 43% but leaves weighted usage flat, because Opus 5.5 cach
 - **Subagents on Sonnet under an Opus or Fable worker.** Claude Code docs: the built-in Explore agent runs on Opus on a subscription, and `CLAUDE_CODE_SUBAGENT_MODEL` alone does not change Explore or Plan, so the bridge sets it with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`. Sonnet costs about half of Opus per token. An owner's own value wins.
 - **Checked, not changed.** Image blocks: the API resizes anything over about 1568 px on the long edge, so an image costs at most about 1.6k tokens however large the PNG; downscaling first would save upload bytes, not tokens. Stop-hook bounce-backs stay under 5% (one extra warm call at most).
 
+- **Stop-hook bounces are logged.** Each block appends `{at, kinds, chars}` to `stop-blocks.jsonl` in the bridge's state dir (`~/.dorks-bridge`). Count them per kind with `jq -r '.kinds[]' stop-blocks.jsonl | sort | uniq -c`; each one is one more model call on the whole context, so multiply by the worker's context size and the 0.05x cache-read weight. The log answers which gate to make cheaper first; it was not possible to say before.
+- **Already so, no change needed.** Codex's and Antigravity's side calls (titles, condensing, the verify judge, grounding) run on the account's lightest model at its lowest effort (#933 and Codex's `lightCodexModel`). Boxes pause after 5 idle minutes (`DEFAULT_SLEEP_MS`), and an idle bridge sends no model calls. The prompt prefix has no per-turn text (no dates or ids in the guidance, MCP instructions or SessionStart notes).
+
 ## Proposed next
 
 For the model roster (owned by the roster worker; not changed here):
