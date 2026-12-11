@@ -847,7 +847,7 @@ export class Bridge {
       sock: this.rpc.sockPath,
       userMcp: this.userMcp,
       skillsDir: join(this.skillsParent(env), "skills"),
-      guidance: standingGuidance(this.role, !!this.cfg.local, undefined, this.dorkName, this.agentConfig?.instructions ?? null),
+      guidance: standingGuidance(this.role, !!this.cfg.local, undefined, this.dorkName, this.agentConfig?.instructions ?? null, this.agentConfig?.roster ?? null),
       backend: { getImage: (id) => this.t.getImage(id), codexToken: () => this.t.codexToken() },
     };
   }
@@ -987,6 +987,7 @@ function agentKeyOf(cfg: Configure, provider: string): string {
         crewRoleOf(cfg),
         cfg.mode, // absent (an older server) is code
         cfg.instructions ?? null, // part of its guidance, read when the agent starts
+        cfg.roster ?? null, // the coordinator's model roster, part of its guidance too
       ]),
     )
     .digest("hex");

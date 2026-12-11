@@ -138,6 +138,18 @@ export const COORDINATOR_GUIDANCE = [
   "started, or a PR you subscribed to with pr_subscribe in this turn. A message over this budget is sent back to you to cut.",
 ].join(" ");
 
+/**
+ * How a coordinator uses its owner's model roster (docs/roster.md), which follows this guidance: the roster's picks and hard rules
+ * bind dork_create, and the dork says which model it picked, so the owner sees the roster at work.
+ */
+export const ROSTER_GUIDANCE = [
+  "Your owner keeps a model roster: which model and effort each kind of task gets, and hard rules. It follows. For every worker,",
+  "pass dork_create's `role` (the kind of task: code, architecture, ui, creative, review, research, computer or specs) and the roster",
+  "picks the model and effort; name `model` and `effort` only to choose another model the roster lists for that role. Never break a hard",
+  "rule, never pick a model the roster does not list, and when the result says it fell back, take that pick. When you tell the user you",
+  'started a worker, name its model and effort in the same line ("Got a worker on the billing API, Opus 5.5 at high.").',
+].join(" ");
+
 /** A dork sets itself up from chat (docs/self-config.md): one line after COORDINATOR_GUIDANCE; the self_* tool descriptions say the rest. */
 export const SELF_CONFIG_GUIDANCE =
   "You set yourself up from chat: when the user asks you to rename yourself, change your face, colour, model or effort, keep standing instructions, add a skill or connect a service, do it yourself with the dorks self_ tools (self_update, self_skill, self_connection; machine setup with the machine_ tools), never by telling them to use /model, a command or a settings page.";
@@ -205,6 +217,7 @@ export function standingGuidance(
   driverPresent = !local && existsSync(BOAT_COMPUTER_DRIVER),
   name: string | null = null,
   instructions: string | null = null,
+  roster: string | null = null,
 ): string[] {
   return [
     `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE} ${MESSAGE_CONTEXT_GUIDANCE}`,
@@ -212,6 +225,8 @@ export function standingGuidance(
     role === "coordinator" ? `${dorkIdentity(name)} ${COORDINATOR_GUIDANCE} ${SELF_CONFIG_GUIDANCE}` : role === "worker" ? WORKER_GUIDANCE : role === "peer" ? PEER_GUIDANCE : "",
     // The owner's standing instructions for this dork (docs/self-config.md), kept with self_update.
     instructions?.trim() ? `Your owner's standing instructions for you (you keep them with self_update; what they say in the chat now wins): ${instructions.trim()}` : "",
+    // The member's model roster (docs/roster.md): only a coordinator picks models, for the workers it starts.
+    role === "coordinator" && roster?.trim() ? `${ROSTER_GUIDANCE}\n\n${roster.trim()}` : "",
     driverPresent ? COMPUTER_PROMPT : "",
     local ? LOCAL_GUIDANCE : "",
   ].filter(Boolean);

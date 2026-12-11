@@ -3,6 +3,7 @@ import { useOptionalDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import Clock from "lucide-react-native/icons/clock";
+import Cpu from "lucide-react-native/icons/cpu";
 import CreditCard from "lucide-react-native/icons/credit-card";
 import KeyRound from "lucide-react-native/icons/key-round";
 import LogOut from "lucide-react-native/icons/log-out";
@@ -55,7 +56,7 @@ function Rows({ login, automations }: { login: string | null; automations: boole
   const client = useOptionalDorksClient();
   const { org, orgs, user, select } = useWorkspace();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const go = (path: "/automations" | "/customize" | "/github" | "/vault" | "/plan" | "/invite" | "/settings") => router.push(path);
+  const go = (path: "/automations" | "/customize" | "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/settings") => router.push(path);
   const pick = (o: CloudOrg) => {
     void Haptics.selectionAsync();
     if (o.id !== org?.id) select(o.id);
@@ -88,6 +89,7 @@ function Rows({ login, automations }: { login: string | null; automations: boole
           <Row label="Plugins" symbol="puzzlepiece.extension" icon={Puzzle} onPress={() => go("/customize")} chevron />
           <Row label="GitHub" lead={<GithubLogo size={18} color={c.text} />} onPress={() => go("/github")} chevron />
           <Row label="Vault" symbol="key" icon={KeyRound} onPress={() => go("/vault")} chevron />
+          <Row label="Models" symbol="cpu" icon={Cpu} onPress={() => go("/models")} chevron />
         </Group>
       )}
 

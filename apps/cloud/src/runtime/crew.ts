@@ -33,6 +33,8 @@ import {
   cachedShare,
   usageLabel,
 } from "@dorks/shared";
+import { isRosterRole, ROSTER_ROLES, rosterModelName } from "@dorks/shared/roster";
+import { rosterPick, startChoice } from "./roster";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
 import { defaultBuildId } from "./builds";
@@ -316,8 +318,9 @@ function createMessage(a: Record<string, unknown>): string {
   if (!message) throw new CrewError(400, "invalid", "message is required");
   if (new TextEncoder().encode(message).length > MAX_MESSAGE_BYTES) throw new CrewError(400, "invalid", "message is too long");
   if (a.repo !== undefined && (typeof a.repo !== "string" || !REPO.test(a.repo))) throw new CrewError(400, "invalid", "repo must be owner/name");
-  const modelError = claudeModelError(a.model);
-  if (modelError) throw new CrewError(400, "invalid", modelError);
+  // A model is checked against the caller's roster in create (rosterPick): one it does not list falls back to the role's pick.
+  if (a.model !== undefined && (typeof a.model !== "string" || a.model.length > 80)) throw new CrewError(400, "invalid", "model must be a model's name or id from the roster");
+  if (a.role !== undefined && !isRosterRole(a.role)) throw new CrewError(400, "invalid", `role must be one of ${ROSTER_ROLES.join(", ")}`);
   if (a.effort !== undefined && (typeof a.effort !== "string" || !EFFORTS.has(a.effort))) throw new CrewError(400, "invalid", "effort must be low, medium, high, xhigh or max");
   return message;
 }
@@ -338,12 +341,34 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   if ((started?.n ?? 0) >= cap) throw new CrewError(429, "limit", `You started ${cap} workers in the last hour; that is the limit.`);
   // A thread's repository defaults to its caller's; a nerd has none, so its worker works in the one it names (or none: a chat).
   const repo = (a.repo as string | undefined) ?? (coordinator ? undefined : (me.repo ?? undefined));
-  const provider = (["claude", "antigravity", "codex"].includes(me.provider) ? me.provider : "claude") as "claude" | "antigravity" | "codex";
-  // Claude takes a named model; Codex's and Antigravity's choices are checked against their plans, so they keep the caller's.
-  const model = provider === "claude" && typeof a.model === "string" ? a.model : me.model;
-  const effort = provider === "claude" && typeof a.effort === "string" ? a.effort : me.effort;
   // A thread reaches only its own build; a nerd's worker starts where it says (target), else where its repository is set up.
   const place: Placement = coordinator ? await placement(env, me, a, repo) : { buildId: me.build_id };
+  // The model, effort and agent come from the member's model roster (src/runtime/roster.ts, docs/roster.md): the role asked for (else
+  // read from the brief), the model asked for when the member can run it and the roster uses it for that role, else the role's pick.
+  const member = me.account_user_id ?? me.created_by;
+  const pick = place.local
+    ? null
+    : await rosterPick(env, me.org_id, member, {
+        ...(isRosterRole(a.role) ? { role: a.role } : { message }),
+        ...(typeof a.model === "string" ? { model: a.model } : {}),
+        ...(typeof a.effort === "string" ? { effort: a.effort } : {}),
+      });
+  // No pick (nothing in the roster the member can run, or a local worker on the Mac's own logins): the caller's agent, and a Claude
+  // model it names (checked as before), else the caller's model.
+  const fallbackProvider = (["claude", "antigravity", "codex"].includes(me.provider) ? me.provider : "claude") as "claude" | "antigravity" | "codex";
+  if (!pick && fallbackProvider === "claude") {
+    const modelError = claudeModelError(a.model);
+    if (modelError) throw new CrewError(400, "invalid", modelError);
+  }
+  const choice = pick
+    ? startChoice(pick)
+    : {
+        provider: fallbackProvider,
+        model: fallbackProvider === "claude" && typeof a.model === "string" ? a.model : me.provider === fallbackProvider ? me.model : null,
+        effort: fallbackProvider === "claude" && typeof a.effort === "string" ? a.effort : me.provider === fallbackProvider ? me.effort : null,
+        rosterRole: null,
+      };
+  const { provider, model, effort } = choice;
   let id: string;
   try {
     ({ id } = await runtimeEngine(env).startSession(me.org_id, {
@@ -354,6 +379,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
       provider,
       model,
       effort,
+      rosterRole: choice.rosterRole,
       buildId: place.buildId,
       local: place.local ?? null,
       by: me.created_by ? { id: me.created_by, name: me.created_by_name ?? "" } : undefined,
@@ -375,7 +401,17 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   }
   await env.DB.prepare("update runtime_sessions set started_by_session = ? where id = ?").bind(me.id, id).run();
   const row = await env.DB.prepare("select title from runtime_sessions where id = ?").bind(id).first<{ title: string }>();
-  return { tool: "dork_create", id, title: row?.title ?? "", ...(model ? { model } : {}), ...(place.where ? { where: place.where } : {}) };
+  return {
+    tool: "dork_create",
+    id,
+    title: row?.title ?? "",
+    ...(pick
+      ? { model: pick.name, effort: pick.effort, role: pick.role, ...(pick.note ? { note: pick.note } : {}) }
+      : model
+        ? { model: rosterModelName(provider, model) ?? model, ...(effort ? { effort } : {}) }
+        : {}),
+    ...(place.where ? { where: place.where } : {}),
+  };
 }
 
 const QUERY = "and (instr(lower(title), ?) > 0 or instr(lower(coalesce(repo, '')), ?) > 0)";

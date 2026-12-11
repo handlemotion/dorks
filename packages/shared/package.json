@@ -26,7 +26,8 @@
     "./s2Writer": "./src/s2Writer.ts",
     "./modelProviders": "./src/modelProviders.ts",
     "./inputs": "./src/inputs.ts",
-    "./crew": "./src/crew.ts"
+    "./crew": "./src/crew.ts",
+    "./roster": "./src/roster.ts"
   },
   "publishConfig": {
     "exports": {
@@ -77,6 +78,10 @@
       "./crew": {
         "types": "./dist/crew.d.ts",
         "default": "./dist/crew.js"
+      },
+      "./roster": {
+        "types": "./dist/roster.d.ts",
+        "default": "./dist/roster.js"
       },
       "./package.json": "./package.json"
     },

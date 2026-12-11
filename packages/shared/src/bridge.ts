@@ -97,6 +97,8 @@ export const toBridge = z.discriminatedUnion("t", [
     name: z.string().max(120).optional(),
     // The owner's standing instructions for this dork (self_update; docs/self-config.md), the last part of its guidance. Absent: none.
     instructions: z.string().max(4000).optional(),
+    // The member's model roster (docs/roster.md) as markdown, for a coordinator: which model and effort to pick for each worker. Absent: none.
+    roster: z.string().max(16000).optional(),
     // A plain session that reaches the other threads on its build (docs/crew.md, "Threads"): the `peer` tools and guidance. Ignored with
     // a `role`. A field of its own, not a third role, so a bridge from before it still parses the configure.
     threads: z.boolean().optional(),

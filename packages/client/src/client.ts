@@ -25,6 +25,7 @@ import { reconnectAll } from "@dorks/shared/s2Reader";
 import type { ReadGrant } from "@dorks/shared/s2Reader";
 import { Query, type Optimistic, type QueryOptions, type Store } from "./store.ts";
 import type { LinkCard } from "@dorks/shared";
+import type { Roster, RosterView } from "@dorks/shared/roster";
 import type {
   BuildInput,
   BuildVarInput,
@@ -426,6 +427,8 @@ export class DorksClient {
         this.invalidate("sentry-projects");
         this.invalidate("secrets");
         this.invalidate("vault");
+        // A connection came or went: the roster's available models and picks follow it.
+        this.invalidate("roster");
         this.invalidate("mcp-servers");
         this.invalidate("skills");
         this.invalidate("local-access");
@@ -566,6 +569,11 @@ export class DorksClient {
 
   secretNames() {
     return this.query<string[]>("secrets", () => this.api.listSecrets());
+  }
+
+  /** The member's model roster (docs/roster.md): what their dorks pick models from, read against what is connected now. */
+  roster() {
+    return this.query<RosterView>("roster", () => this.api.getRoster());
   }
 
   /** The vault's items the reader sees (docs/vault.md): the org's shared ones and their own personal ones, never a value. */
@@ -1152,6 +1160,21 @@ export class DorksClient {
     deleteVaultItem: async (itemId: string) => {
       await this.api.deleteVaultItem(itemId);
       this.invalidate("vault");
+    },
+    saveRoster: async (roster: Roster) => {
+      const r = await this.api.saveRoster(roster);
+      this.invalidate("roster");
+      return r;
+    },
+    resetRoster: async () => {
+      const r = await this.api.resetRoster();
+      this.invalidate("roster");
+      return r;
+    },
+    importRosterTemplate: async (id: string) => {
+      const r = await this.api.importRosterTemplate(id);
+      this.invalidate("roster");
+      return r;
     },
     /** The owner's answer to an agent's request to merge. The transcript shows the outcome. */
     decideMerge: async (dorkId: string, requestId: string, a: MergeAnswer) => this.api.decideMerge(dorkId, requestId, a),

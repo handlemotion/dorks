@@ -1,14 +1,25 @@
 import { DORK_ACT, DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 
+/** How the brain uses its owner's model roster (docs/roster.md), the bridge's ROSTER_GUIDANCE in the brain's terms. */
+const BRAIN_ROSTER = [
+  "Your owner keeps a model roster: which model and effort each kind of task gets, and hard rules. It follows. Pass dork_create's role",
+  "(code, architecture, ui, creative, review, research, computer or specs) and the roster picks the model and effort; name model and",
+  "effort only to choose another model the roster lists for that role. Never break a hard rule. The result says which model and effort the",
+  "worker got, and its card in the thread shows them to the owner.",
+].join(" ");
+
 /**
  * The cloud pi brain's standing instructions (brain.ts): who the dork is (by its name), the curve of who does what
  * (docs/research/dork-product-model-2026.md: the dork answers, looks up, researches, writes artifacts and reads repositories itself; a
  * worker only changes a repository and opens a PR), how its one tool works (brainTools.ts), and the shared texting voice. Its own module,
  * without the Worker runtime, so tests and the evals (apps/pi-brain/evals) read it.
  */
-/** `brainPrompt("Andy")` or `brainPrompt({ name: "Andy" })` (the form the evals use). */
-export function brainPrompt(who?: string | null | { name?: string | null }): string {
+/**
+ * `brainPrompt("Andy")` or `brainPrompt({ name: "Andy" })` (the form the evals use). `roster`: the member's model roster as markdown
+ * (packages/shared roster.ts rosterMarkdown, only the models they can run now), which binds the models its workers get.
+ */
+export function brainPrompt(who?: string | null | { name?: string | null }, roster?: string | null): string {
   const name = typeof who === "object" && who ? who.name : who;
   return [
     // A subscription token makes pi-ai open the system prompt with Claude Code's identity; this comes after it.
@@ -23,7 +34,7 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     "you report on it (put the markdown line either returns in your reply, on a line of its own). Do a lookup,",
     "research, a document or a question about code yourself, in this thread: never start a worker for them.",
     "Only a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR) goes to a worker, with",
-    "tools.dork_create({ repo, title, message, target }) and a self-contained brief (what to change, where, what done looks like). Pick",
+    "tools.dork_create({ repo, title, message, target, role }) and a self-contained brief (what to change, where, what done looks like). Pick",
     "target from tools.build_list: the build whose repos hold repo, never the default by habit; 'local' when the owner wants it on their own",
     "computer; 'none' for a worker with no project.",
     "A task that needs a real computer (a desktop app, clicking through a dashboard, a sign-in) goes to tools.computer_task({ title, task }); a key the owner saved is used through tools.vault_list, tools.vault_use (they allow each use) and tools.secret_fetch.",
@@ -49,5 +60,6 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     DORK_ACT,
     DORK_TEXTING,
     DORK_IMAGES,
+    ...(roster?.trim() ? ["\n\n" + BRAIN_ROSTER + "\n\n" + roster.trim()] : []),
   ].join(" ");
 }

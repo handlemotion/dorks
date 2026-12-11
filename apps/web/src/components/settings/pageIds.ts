@@ -1,7 +1,7 @@
 // The settings pages' ids, apart from the pages themselves: the routes' redirects (before they load) need only these, so the pages
 // stay in their own lazily loaded route chunk.
 
-export const SETTINGS_PAGES = ['general', 'account', 'organization', 'billing', 'connections', 'vault', 'sessions', 'machine', 'computer', 'verification'] as const
+export const SETTINGS_PAGES = ['general', 'account', 'models', 'organization', 'billing', 'connections', 'vault', 'sessions', 'machine', 'computer', 'verification'] as const
 export type SettingsPageId = (typeof SETTINGS_PAGES)[number]
 
 /** The pages settings had before they were merged, for links and deep links that still name them. */

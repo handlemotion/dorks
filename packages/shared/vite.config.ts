@@ -14,6 +14,7 @@ export default defineConfig({
       "src/s2Records.ts",
       "src/s2Writer.ts",
       "src/inputs.ts",
+      "src/roster.ts",
     ],
     platform: "neutral",
     unbundle: true,

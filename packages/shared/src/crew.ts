@@ -1,6 +1,7 @@
 import type { DorkState, TurnOutcome } from "./events.ts";
 import type { DorkMode } from "./modes.ts";
 import { prLiveLine, workerSaid, type PrLive, type PrLiveError } from "./prFacts.ts";
+import { ROSTER_ROLES } from "./roster.ts";
 
 // Crews and threads (docs/crew.md): the session tools, served from this one table. The in-box `dorks` MCP server serves them to
 // coordinators, workers and plain sessions (`peer`: a thread that starts, lists and notes the other threads on its own build), each
@@ -59,7 +60,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
       "Start a new dork: an agent in its own cloud sandbox that works on `message`. It works on its own branch of `repo` and opens PRs. It runs in the background; " +
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
       "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
-      "`model` is one of opus, fable, sonnet or haiku (or its full id, e.g. claude-opus-5-5; anything else is refused) and is kept on the dork (default: yours, else opus). " +
+      "The model and effort come from the user's model roster (in your guidance): pass `role`, the kind of task, and the roster's pick for it is used; name `model` (a roster model's name or id) and `effort` only to pick another one the roster lists for that role. A model the user cannot run now, or one the roster does not use for that role, falls back to the roster's pick, and the result says which model and effort the worker got. " +
       "`target` picks where it runs: call build_list first and pass the id of the build whose repos hold `repo`; 'local' runs it on the user's own computer (their Dorks desktop app, when build_list says it is connected; refused otherwise); 'none' starts a chat with no project (no repo, the base machine). " +
       "Without one it starts on a build that clones `repo`, else the user's default build.",
     inputSchema: {
@@ -78,8 +79,13 @@ export const CREW_TOOLS: CrewToolDef[] = [
         title: { type: "string", description: "A short name (default: one is generated from the message)." },
         target: { type: "string", description: DORK_TARGET },
         buildId: { type: "string", description: "Older name for a build id in `target`." },
-        model: { type: "string", description: "A Claude model alias (opus, fable, sonnet, haiku) or its full id." },
-        effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
+        role: {
+          type: "string",
+          enum: [...ROSTER_ROLES],
+          description: "The kind of task (the roster's roles): code, architecture, ui, creative, review, research, computer, specs. Default: read from the message.",
+        },
+        model: { type: "string", description: "A model from the user's roster (its name, e.g. Opus 5.5, or id, e.g. opus, gpt-6.2-sol). Default: the roster's pick for the role." },
+        effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"], description: "Default: the roster's effort for the model." },
         coordinator: { type: "boolean", description: "Owner only, the same as mode nerd: start a coordinator, which plans and delegates to worker dorks instead of writing code." },
         icon: { type: "string", description: "One emoji shown beside its name in the app." },
       },
@@ -100,7 +106,8 @@ export const CREW_TOOLS: CrewToolDef[] = [
           message: { type: "string", description: "The task, as the worker's first message." },
           repo: { type: "string", description: "owner/name on GitHub. Default: your repository (a chat worker when you have none)." },
           title: { type: "string", description: "A short name (default: one is generated from the message)." },
-          model: { type: "string", description: "A model alias or id (default: yours)." },
+          role: { type: "string", enum: [...ROSTER_ROLES], description: "The kind of task; the user's model roster picks its model (default: read from the message)." },
+          model: { type: "string", description: "A model from the user's roster (default: the roster's pick for the role)." },
           effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
         },
         required: ["message"],
@@ -362,7 +369,7 @@ export interface CrewBuild {
 }
 
 export type CrewResult =
-  | { tool: "dork_create"; id: string; title: string; model?: string; where?: string }
+  | { tool: "dork_create"; id: string; title: string; model?: string; effort?: string; role?: string; note?: string; where?: string }
   | { tool: "dork_list"; dorks: CrewDork[] }
   | { tool: "dork_get"; dork: CrewDork }
   | { tool: "dork_read"; id: string; lines: CrewLine[]; next: number; hasMore: boolean }
@@ -418,7 +425,8 @@ function fullDork(d: CrewDork, now: number): string {
 }
 
 const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>, now: number) => string } = {
-  dork_create: (r) => `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}` : ""}${r.where ? `, ${r.where}` : ""}. It works in the background.`,
+  dork_create: (r) =>
+    `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}${r.effort ? ` at ${r.effort} effort` : ""}` : ""}${r.role ? `, the roster's pick for ${r.role}` : ""}${r.note ? ` (${r.note})` : ""}${r.where ? `, ${r.where}` : ""}. It works in the background.`,
   dork_list: (r, now) => (r.dorks.length ? r.dorks.map((d) => dorkLine(d, now, 300)).join("\n") + (r.dorks.some((d) => d.lastAnswer) ? `\n\n${RELAYED}` : "") : "No dorks."),
   dork_get: (r, now) => fullDork(r.dork, now) + (r.dork.lastAnswer ? `\n\n${RELAYED}` : ""),
   dork_read: (r) =>

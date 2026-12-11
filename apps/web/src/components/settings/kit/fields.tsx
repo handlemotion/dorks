@@ -28,6 +28,11 @@ export function SettingsScriptEditor(props: ComponentProps<typeof Textarea>) {
   )
 }
 
+/** Words edited in place (notes, in markdown): the group's full width, borderless, in the page's type. Saved from the toast. */
+export function SettingsTextEditor(props: ComponentProps<typeof Textarea>) {
+  return <Textarea rows={4} className="max-w-none! min-h-24 rounded-none border-0 bg-transparent px-4 py-3 text-sm leading-5 md:text-sm focus-visible:ring-0 dark:bg-transparent" {...props} />
+}
+
 /** The label beside a checkbox in a dialog: regular weight, as a sentence rather than a field's name. */
 export function SettingsCheckboxLabel({ children, htmlFor }: { children: ReactNode; htmlFor: string }) {
   return (

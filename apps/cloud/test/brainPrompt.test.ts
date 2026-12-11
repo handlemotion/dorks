@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { OWNER_ROSTER, rosterMarkdown } from "@dorks/shared/roster";
 import { brainPrompt } from "../src/runtime/brainPrompt";
 
 describe("brainPrompt", () => {
@@ -20,5 +21,15 @@ describe("brainPrompt", () => {
     expect(p).toContain("em dashes (use a comma");
     expect(p).toContain("not-X-but-Y");
     expect(p).not.toContain("\u2014");
+  });
+  it("binds the workers' models to the owner's roster, only when there is one", () => {
+    const md = rosterMarkdown(OWNER_ROSTER, { claude: true, codex: false, antigravity: false });
+    const p = brainPrompt("Andy", md);
+    expect(p).toContain("model roster");
+    expect(p).toContain("Claude writes all code");
+    expect(p).toContain("- code: Opus 5.5 at high");
+    expect(p).not.toContain("Sol 6.2");
+    expect(p).not.toContain("\u2014");
+    expect(brainPrompt("Andy")).not.toContain("model roster");
   });
 });

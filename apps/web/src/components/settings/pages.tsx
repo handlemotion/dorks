@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from 'lucide-react'
+import { BrainCircuitIcon, CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import { useCloudPlace } from '../CloudPlace'
 import type { SettingsPageId } from './pageIds'
@@ -13,6 +13,7 @@ import { ConnectionsPage } from './ConnectionsPage'
 import { SessionsPage } from './OrganizationPages'
 import { MachinePage } from './MachinePage'
 import { VaultPage } from './VaultPage'
+import { ModelsPage } from './ModelsPage'
 
 export { SETTINGS_PAGES, isSettingsPage, lastSettingsPage, rememberSettingsPage, resolveSettingsPage, type SettingsPageId } from './pageIds'
 
@@ -42,6 +43,8 @@ export interface SettingsPageDef {
 export const PAGES: SettingsPageDef[] = [
   { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} /> },
   { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage /> },
+  // Your model roster (docs/roster.md): which models your dorks run on and pick for their workers. Yours, read on Dorks Cloud's Worker.
+  { id: 'models', title: 'Models', icon: <BrainCircuitIcon />, group: 'personal', body: () => <ModelsPage />, where: ['cloud'] },
   { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage /> },
   // The plan of the org you work in now, and its subscription: Dorks Cloud's, so the same wherever the app is.
   { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage /> },
