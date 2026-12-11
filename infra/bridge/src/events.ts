@@ -62,7 +62,7 @@ function task(m: Json): Json | null {
 
 /**
  * Decides what of the CLI's stream-json goes to the backend. The server-side normalizer (packages/core/src/normalize.ts) only reads:
- * system init/session_state_changed/task_*, stream message_start + text deltas, assistant, user (tool_result), result, rate_limit_event.
+ * system init/session_state_changed/task_* and turn_usage, stream message_start + text deltas, assistant, user (tool_result), result, rate_limit_event.
  * Everything else (hook/status/api_retry chatter, thinking and input_json deltas, content_block_start/stop...) is dropped here:
  * it would cost a mutation arg + a bseq for nothing. Returns null to drop.
  */
@@ -75,6 +75,11 @@ export function prepare(raw: unknown): Json | null {
       if (m.subtype === "init") return { type: "system", subtype: "init", session_id: m.session_id, ...(typeof m.model === "string" ? { model: m.model.slice(0, 64) } : {}) };
       if (m.subtype === "session_state_changed") return { type: "system", subtype: "session_state_changed", state: m.state };
       if (typeof m.subtype === "string" && TASK_SUBTYPES.has(m.subtype)) return task(m);
+      // The running turn's total so far (usage.ts), the bridge's own line.
+      if (m.subtype === "turn_usage") {
+        const usage = turnUsageOf(m.usage);
+        return usage ? { type: "system", subtype: "turn_usage", usage } : null;
+      }
       return null;
     case "stream_event": {
       const e = obj(m.event);

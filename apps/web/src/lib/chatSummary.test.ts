@@ -23,6 +23,20 @@ describe('chatStats', () => {
     expect(stats.tokens).toBe(124)
     expect(stats.costUsd).toBeCloseTo(0.35)
   })
+  it("adds the running turn's total so far to the finished turns'", () => {
+    const done = turn(6_000, { input: 10, output: 5, cacheRead: 100, cacheWrite: 5, costUsd: 0.1 })
+    const live = { input: 1, output: 2, cacheRead: 30, cacheWrite: 0, costUsd: 0.02 }
+    const stats = chatStats([user('hi'), done, user('more')], live)
+    expect(stats.tokens).toBe(120 + 33)
+    expect(stats.costUsd).toBeCloseTo(0.12)
+    // A first turn, nothing finished yet: the line is not at zero.
+    expect(chatStats([user('hi')], live)).toEqual({ workedMs: 0, tokens: 33, costUsd: 0.02 })
+  })
+  it('keeps the last known cost when the running turn has tokens and no price', () => {
+    const done = turn(6_000, { input: 10, output: 5, cacheRead: 100, cacheWrite: 5, costUsd: 0.1 })
+    expect(chatStats([done], { input: 1, output: 2, cacheRead: 30, cacheWrite: 0 })).toEqual({ workedMs: 6_000, tokens: 153, costUsd: 0.1 })
+    expect(chatStats([user('hi')], { input: 1, output: 2, cacheRead: 30, cacheWrite: 0 })).toEqual({ workedMs: 0, tokens: 33 })
+  })
   it('has no tokens or cost when the agent reports none', () => {
     expect(chatStats([user('hi'), turn(2_000)])).toEqual({ workedMs: 2_000 })
   })
@@ -44,6 +58,11 @@ describe('chatHeading', () => {
   it('is the title when there is one', () => expect(chatHeading('  Fix the reconnect ', [user('x')])).toBe('Fix the reconnect'))
   it('falls back to the first line of the first message', () => expect(chatHeading('', [user('\n  Fix the reconnect\nmore words')])).toBe('Fix the reconnect'))
   it('says New session before any message', () => expect(chatHeading(undefined, [])).toBe('New session'))
+  it('cuts a very long first line at a word, with an ellipsis', () => {
+    const heading = chatHeading('', [user(`${'Tighten the new session prompt spacing '.repeat(4)}everywhere`)])
+    expect(heading.length).toBeLessThanOrEqual(120)
+    expect(heading).toMatch(/(spacing|prompt|session|new|the|Tighten)…$/)
+  })
 })
 
 describe('dollars', () => {

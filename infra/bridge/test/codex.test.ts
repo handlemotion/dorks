@@ -98,6 +98,12 @@ describe("Codex with a ChatGPT sign-in in its home", () => {
     expect(s.transport.of("ack").some((f) => f.id === "m1")).toBe(true);
     const raws = s.transport.events().map((e) => e.raw);
     expect(JSON.stringify(raws)).toContain("Done: fix tests");
+    // Tokens while the turn runs (thread/tokenUsage/updated): the first report at once, and the turn's total on its result.
+    const usageAt = raws.findIndex((r) => (r as { subtype?: string }).subtype === "turn_usage");
+    const resultAt = raws.findIndex((r) => (r as { type?: string }).type === "result");
+    expect(raws[usageAt]).toEqual({ type: "system", subtype: "turn_usage", usage: { input: 200, output: 200, cacheRead: 800, cacheWrite: 0 } });
+    expect(usageAt).toBeLessThan(resultAt);
+    expect(raws[resultAt]).toMatchObject({ turn_usage: { input: 400, output: 400, cacheRead: 1600, cacheWrite: 0 } });
     expect(JSON.parse(readFileSync(s.report, "utf8"))).toMatchObject({
       model: "gpt-6-sol",
       effort: "high",

@@ -138,6 +138,10 @@ describe("Antigravity (agy) over its ACP server", () => {
     // A call agy announced before its input shows once, with it.
     expect(bodies.filter((b) => b.type === "tool_use").map((b) => (b as { summary: string }).summary)).toEqual(["echo hi"]);
     expect(JSON.stringify(raws)).toContain("Done: fix tests");
+    // What the prompt's reply says it spent: sent as the turn's total so far, and kept on its result.
+    const spent = { input: 120, output: 40, cacheRead: 500, cacheWrite: 0 };
+    expect(bodies.find((b) => b.type === "turn_usage")).toEqual({ type: "turn_usage", usage: spent });
+    expect(bodies.find((b) => b.type === "turn_complete")).toMatchObject({ usage: spent });
     expect(s.logs.join(" ")).not.toContain("agy-subscription-secret");
   });
 

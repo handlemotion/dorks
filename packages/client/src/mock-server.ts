@@ -43,6 +43,7 @@ import {
   vaultNameFrom,
   vaultRefs,
   vaultScope,
+  titleFromMessage,
   workerAttachmentMarkdown,
 } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
@@ -1273,6 +1274,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         const file = `src/routes/page-${i}.tsx`;
         append(dorkId, { type: "tool_use", toolId: id, name: "Read", summary: file, input: { file_path: file } });
         append(dorkId, { type: "tool_result", toolId: id, ok: true, preview: "export default function Page() {}" });
+        // What the turn has spent so far, as the bridge sends it while a turn runs (turn_usage): it grows with every step.
+        if (i >= 40)
+          append(dorkId, {
+            type: "turn_usage",
+            usage: { input: 1200 + i * 40, output: 300 + i * 90, cacheRead: i * 18_000, cacheWrite: 24_000, costUsd: Math.round((0.14 + i * 0.0056) * 1e4) / 1e4 },
+          });
         if (i < 40) step(i + 1);
         else later(tick * 20, () => step(i + 1));
       };
@@ -1593,7 +1600,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const now = Date.now();
     dorks.set(id, {
       id,
-      title: str(body.title) || (modeOf(body) === "nerd" ? freshDorkName([...dorks.values()].filter((d) => d.mode === "nerd").map((d) => d.title)) : message.replace(/\s+/g, " ").slice(0, 48)),
+      title: str(body.title) || (modeOf(body) === "nerd" ? freshDorkName([...dorks.values()].filter((d) => d.mode === "nerd").map((d) => d.title)) : titleFromMessage(message)),
       mode: modeOf(body) ?? "code",
       location: parent?.location ?? placeOf(body.location),
       parentId: parent?.id ?? null,

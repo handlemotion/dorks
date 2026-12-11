@@ -81,6 +81,9 @@ export const clientEvent = z.discriminatedUnion("type", [
     outcome: turnOutcome.optional(),
     usage: turnUsage.optional(),
   }),
+  // What the running turn has spent so far, every few seconds while the agent reports it (infra/bridge/src/usage.ts): the latest one
+  // replaces the ones before it, and the turn's `turn_complete` replaces them all. `costUsd` is an estimate at list prices until then.
+  z.object({ ...base, type: z.literal("turn_usage"), usage: turnUsage }),
   // A long final answer condensed for reading (yapgate, infra/bridge/src/condense.ts): `text` is shown in place of the message
   // `messageId` names, whose own text stays in the transcript, a click away.
   z.object({ ...base, type: z.literal("answer_condensed"), messageId: z.string(), text: z.string() }),

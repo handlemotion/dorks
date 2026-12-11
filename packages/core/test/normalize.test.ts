@@ -12,6 +12,13 @@ describe("normalize", () => {
     expect(n({ type: "system", subtype: "session_state_changed", state: "running" })).toEqual([{ kind: "running" }]);
   });
 
+  it("passes on the running turn's total so far, when whole", () => {
+    const n = createNormalizer();
+    const usage = { input: 10, output: 5, cacheRead: 100, cacheWrite: 2, costUsd: 0.01 };
+    expect(bodies(n({ type: "system", subtype: "turn_usage", usage }))).toEqual([{ type: "turn_usage", usage }]);
+    expect(n({ type: "system", subtype: "turn_usage", usage: { input: 1 } })).toEqual([]);
+  });
+
   it("streams text deltas under the in-flight message id", () => {
     const n = createNormalizer();
     n({ type: "stream_event", event: { type: "message_start", message: { id: "m1" } } });

@@ -75,6 +75,11 @@ function fromTask(m: Json): Normalized[] {
 
 function fromSystem(m: Json): Normalized[] {
   if (typeof m.subtype === "string" && TASK_SUBTYPES.has(m.subtype)) return fromTask(m);
+  if (m.subtype === "turn_usage") {
+    // The running turn's total so far, which the bridge adds every few seconds (infra/bridge usage.ts).
+    const usage = turnUsage(m.usage);
+    return usage ? [event({ type: "turn_usage", usage })] : [];
+  }
   const out: Normalized[] = [];
   if (m.subtype === "init" && str(m.session_id)) out.push({ kind: "session", sessionId: m.session_id as string, ...(str(m.model) ? { model: clip(m.model as string, 64) } : {}) });
   if (m.subtype === "session_state_changed" && m.state === "idle") out.push({ kind: "idle" });

@@ -1,9 +1,9 @@
-import { compactCount, sumUsage, usageTotal, type Block } from '@dorks/shared'
+import { compactCount, sumUsage, titleFromMessage, usageTotal, type Block, type TurnUsage } from '@dorks/shared'
 
-/** What a worker's turns added up to: the time its agent worked, the tokens it used and what they cost at API prices. Absent when it reports none. */
+/** What a worker's turns added up to: the time its agent worked, the tokens it used and what they cost at API prices, the running turn's so far included. Absent when it reports none. */
 export type ChatStats = { workedMs: number; tokens?: number; costUsd?: number }
 
-export function chatStats(blocks: readonly Block[]): ChatStats {
+export function chatStats(blocks: readonly Block[], live?: TurnUsage): ChatStats {
   let workedMs = 0
   const spent = []
   for (const block of blocks) {
@@ -11,8 +11,12 @@ export function chatStats(blocks: readonly Block[]): ChatStats {
     workedMs += block.durationMs
     spent.push(block.usage)
   }
-  const usage = sumUsage(spent)
-  return { workedMs, ...(usage ? { tokens: usageTotal(usage), ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}) } : {}) }
+  const done = sumUsage(spent)
+  // The running turn's total so far (the view's `liveUsage`) on top of the finished turns'. An agent that prices nothing mid-turn
+  // leaves the cost at the finished turns' until its turn ends.
+  const tokens = (done ? usageTotal(done) : 0) + (live ? usageTotal(live) : 0)
+  const cost = done?.costUsd !== undefined || live?.costUsd !== undefined ? (done?.costUsd ?? 0) + (live?.costUsd ?? 0) : undefined
+  return { workedMs, ...(done || live ? { tokens } : {}), ...(cost !== undefined ? { costUsd: cost } : {}) }
 }
 
 /**
@@ -43,8 +47,7 @@ export function chatHeading(title: string | undefined, blocks: readonly Block[])
   const named = title?.trim()
   if (named) return named
   const first = blocks.find((b) => b.kind === 'user')
-  const line = first?.kind === 'user' ? first.text.split('\n').find((l) => l.trim()) : undefined
-  return line?.trim().slice(0, 120) || 'New session'
+  return (first?.kind === 'user' && titleFromMessage(first.text)) || 'New session'
 }
 
 /** "$0.42", "$12", "under $0.01". */

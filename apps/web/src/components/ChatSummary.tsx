@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import type { Block } from '@dorks/shared'
+import type { Block, TurnUsage } from '@dorks/shared'
 import { useUsage } from '@dorks/client/react'
 import { chatHeading, chatStats, dollars, runStart, tokensLabel, type ChatStats } from '../lib/chatSummary'
 import { workedFor } from '../lib/duration'
@@ -13,10 +13,20 @@ import { useSeconds } from './AgentStatus'
  * The summary of an open worker, from its transcript: its title (else its first line) and what its turns used. It is the top of the
  * transcript, so it shows once no older messages are left to load; a dork's thread has none, and the phone's top rail is native.
  */
-export function WorkerSummary({ dork, blocks, older }: { dork: DorkView; blocks: readonly Block[]; older: boolean }) {
+export function WorkerSummary({
+  dork,
+  blocks,
+  live,
+  older,
+}: {
+  dork: DorkView
+  blocks: readonly Block[]
+  /** The running turn's tokens so far (the view's `liveUsage`). */ live?: TurnUsage
+  older: boolean
+}) {
   const phone = usePhoneThread()
   const usage = useUsage()
-  const stats = useMemo(() => chatStats(blocks), [blocks])
+  const stats = useMemo(() => chatStats(blocks, live), [blocks, live])
   const heading = useMemo(() => chatHeading(dork.title, blocks), [dork.title, blocks])
   const used = usage ? fullestUsed(usage, dork.provider) : undefined
   // A turn that is running (or starting) counts up from where it began; the finished turns' time is already in `stats`.

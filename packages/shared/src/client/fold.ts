@@ -183,6 +183,8 @@ export interface DorkView {
   rateLimitedUntil: number | null;
   /** How the latest turn ended, or null before the first one (or for turns stored before outcomes existed). */
   lastOutcome: TurnOutcome | null;
+  /** What the turn that is running has spent so far (`turn_usage`), until its end says what it spent. Absent when its agent reports none mid-turn. */
+  liveUsage?: TurnUsage;
 }
 
 export const emptyView = (): DorkView => ({ lastSeq: 0, state: null, blocks: [], prUrl: null, rateLimitedUntil: null, lastOutcome: null });
@@ -296,6 +298,9 @@ const HANDLERS: Handlers = {
     // A box that sleeps, restarts or fails takes its agent's tasks with it: none of them reports ending.
     if (e.state !== "working" && e.state !== "idle") endTasks(v);
   },
+  turn_usage(v, e) {
+    v.liveUsage = e.usage;
+  },
   turn_complete(v, e) {
     // Messages still streaming belong to this turn: the previous turn's end settled everything before it. Walk back to it, not the whole
     // transcript; the final answer is looked up on its own in case it came first.
@@ -312,7 +317,10 @@ const HANDLERS: Handlers = {
       const i = findAssistant(v, e.finalMessageId!);
       if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "assistant" }>), streaming: false, final: true };
     }
-    v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: e.outcome ?? null, finalId: e.finalMessageId, durationMs: e.durationMs, at: e.ts, ...(e.usage ? { usage: e.usage } : {}) });
+    // A turn that ends without saying what it spent keeps the last total it reported while it ran.
+    const usage = e.usage ?? v.liveUsage;
+    delete v.liveUsage;
+    v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: e.outcome ?? null, finalId: e.finalMessageId, durationMs: e.durationMs, at: e.ts, ...(usage ? { usage } : {}) });
     v.lastOutcome = e.outcome ?? null;
   },
   answer_condensed(v, e) {

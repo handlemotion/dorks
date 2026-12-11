@@ -76,6 +76,15 @@ function playTurn(id, prompt) {
   finishTurn(id, prompt);
 }
 
+// As the app-server reports after each model call: the thread's totals so far and the last call's share.
+let modelCalls = 0;
+function tokenUsage(turnId) {
+  const call = { totalTokens: 1200, inputTokens: 1000, cachedInputTokens: 800, cacheWriteInputTokens: 0, outputTokens: 200, reasoningOutputTokens: 50 };
+  const n = ++modelCalls;
+  const total = Object.fromEntries(Object.entries(call).map(([k, v]) => [k, v * n]));
+  send({ method: "thread/tokenUsage/updated", params: { threadId: "thr_fake", turnId, tokenUsage: { total, last: call, modelContextWindow: 400000 } } });
+}
+
 function finishTurn(id, prompt) {
   if (!active) return;
   // The token expired mid-turn: Codex asks its client for a new one (the real app-server does this on a 401).
@@ -111,6 +120,7 @@ function finishTurn(id, prompt) {
     return;
   }
   send({ method: "item/started", params: { item: { type: "agentMessage", id: `msg_${id}` } } });
+  tokenUsage(id); // the first model call's usage, mid-turn
   send({ method: "item/agentMessage/delta", params: { itemId: `msg_${id}`, delta: "Done: " } });
   send({ method: "item/started", params: { item: { type: "commandExecution", id: `cmd_${id}`, command: "git status" } } });
   send({ method: "item/completed", params: { item: { type: "commandExecution", id: `cmd_${id}`, command: "git status", exitCode: 0, aggregatedOutput: "clean" } } });
@@ -119,6 +129,7 @@ function finishTurn(id, prompt) {
     .map((s) => ` (steered: ${s})`)
     .join("");
   send({ method: "item/completed", params: { item: { type: "agentMessage", id: `msg_${id}`, text: `Done: ${prompt}${heard}` } } });
+  tokenUsage(id);
   send({ method: "turn/completed", params: { turn: { id, status: "completed" } } });
   active = false;
 }
