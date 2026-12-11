@@ -54,6 +54,15 @@ let handledFile = 0
 /** The same for a subagent line asking for its chat. */
 let handledAgent = 0
 
+/**
+ * A pull request to bring up when this session's Chat details next show, by session: a dork's Details opens a worker's PR in that
+ * worker's own chat (CrewDetails), which mounts after the navigation.
+ */
+const askedPr = new Map<string, string>()
+export function requestPullRequest(sessionId: string, url: string) {
+  askedPr.set(sessionId, url)
+}
+
 export function ChatDetails({
   data,
   sideChatParent,
@@ -101,6 +110,13 @@ export function ChatDetails({
   const prs = sessionPrs(data)
   // The Changes tab beside a PR: the checkout as it is now, not "no pull request yet".
   const changesLabel = prs.length ? 'Working changes' : undefined
+  // A dork's Details asked for one of this session's PRs: its tab, opened or focused.
+  useEffect(() => {
+    const url = sessionId && askedPr.get(sessionId)
+    if (!url) return
+    askedPr.delete(sessionId)
+    open(`pr:${url}`)
+  }, [sessionId, open])
   // The agent just opened a pull request: bring its tab up. A chat that opens with one already open keeps the tab the owner was on.
   const seenHeadline = useRef(headline)
   useEffect(() => {

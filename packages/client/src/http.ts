@@ -217,6 +217,8 @@ export function createApi(config: ApiConfig) {
     getDork: (id: string) => request<Dork>("GET", dork(id)),
     createDork: (input: CreateDorkInput) => request<{ id: string; /** The Claude model stored on it; absent: the agent's default. */ model?: string }>("POST", "/api/dorks", input),
     renameDork: (id: string, title: string) => request<object>("PATCH", dork(id), { title }),
+    /** A dork's face: the seed it is drawn from (`faceSeed`). */
+    setDorkFace: (id: string, faceSeed: string) => request<object>("PATCH", dork(id), { faceSeed }),
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),
     /** `cid`: the client's id for the message; a retry with the same one is sent once, and the transcript's echo carries it. */

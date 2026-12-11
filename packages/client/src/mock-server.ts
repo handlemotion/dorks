@@ -368,6 +368,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const token = opts.token ?? "mock-owner-token";
   const tick = opts.tick ?? 150;
   const dorks = new Map<string, MockDork>();
+  /** A worker the owner starts in one of their dorks (the Worker's POST /dorks `parentId`): any session but a dork, under a live dork. */
+  function workerParent(parentId: unknown, mode: string): { parent?: MockDork; error?: string } {
+    if (parentId === undefined) return {};
+    if (mode === "nerd") return { error: "parentId names a dork that a worker starts under" };
+    const parent = typeof parentId === "string" ? dorks.get(parentId) : undefined;
+    if (!parent || parent.mode !== "nerd" || parent.parentId || parent.archived || parent.deleting) return { error: "parentId must be one of your live dorks" };
+    return { parent };
+  }
   /** Each session's pull requests, oldest first; the last is its headline (`prUrl`). */
   const prs = new Map<string, PullRequestView[]>();
   /** The GitHub stack (`gh stack`) each stacked PR is in, by session and url: the stack's number. */
@@ -1476,7 +1484,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ];
     const refusal = refused.find(([, why]) => why);
     if (refusal) return fail(res, refusal[0], refusal[1]!);
-    const id = addDork({ ...body, repo, message, provider });
+    const { parent, error } = workerParent(body.parentId, mode);
+    if (error) return fail(res, "invalid", error);
+    const id = addDork({ ...body, repo, message, provider }, parent);
     later(tick, () => startTurn(id, message));
     const model = provider === "claude" ? str(body.model) || DEFAULT_CLAUDE_MODEL : undefined;
     return json(res, 200, { id, ...(model && model !== "default" ? { model } : {}) });
@@ -1620,6 +1630,15 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
           });
           touched(d);
           return json(res, 200, {});
+        }
+        // Its face, changed in place at the top of its Details.
+        if (body.faceSeed !== undefined) {
+          if (!(typeof body.faceSeed === "string" && /^[A-Za-z0-9_-]{1,64}$/.test(body.faceSeed))) return fail(res, "invalid", "faceSeed must be 1 to 64 letters, digits, - or _");
+          d.faceSeed = body.faceSeed;
+          if (body.title === undefined) {
+            touched(d);
+            return json(res, 200, {});
+          }
         }
         const title = str(body.title)?.trim();
         if (!title) return fail(res, "invalid", "title is required");

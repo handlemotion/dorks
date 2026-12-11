@@ -28,7 +28,7 @@ import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroup, InputGroupButton } from '@dorks/ui/input-group'
 import { resolveSharedImages } from '../../../components/ChatBlock'
-import { CrewDetails, requestArtifact, requestWorker } from '../../../components/CrewDetails'
+import { CrewDetails, requestWorker } from '../../../components/CrewDetails'
 import { OpenArtifact } from '../../../components/ArtifactCard'
 import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
 import { ChatDetails } from '../../../components/ChatDetails'
@@ -55,6 +55,8 @@ import { UsageMenu } from '../../../components/UsageMenu'
 import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
 import { MeetYourDork } from '../../../components/NewDorkDialog'
+import { DorkFace } from '../../../components/DorkFace'
+import { faceSeedOf } from '../../../lib/faceSeed'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
@@ -108,7 +110,16 @@ function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dor
   return id ? dorks?.find((d) => d.id === id && isDork(d)) : undefined
 }
 
-const newSessionTitle = (parent: { title?: string } | undefined) => (parent ? `New worker for ${parent.title || 'your dork'}` : 'New session')
+/** New session's header; in a dork's workspace, its face and name lead it as the crumb before New session. */
+function NewSessionHeader({ dork }: { dork?: { title: string } & Parameters<typeof faceSeedOf>[0] }) {
+  const crumb = dork && (
+    <span className="flex min-w-0 items-center gap-1.5" data-testid="new-session-dork">
+      <DorkFace state="awake" seed={faceSeedOf(dork)} size={18} />
+      {dork.title}
+    </span>
+  )
+  return <PageHeader title="New session" parent={crumb} />
+}
 
 /** A link that sets up the new session (a repository, a build, where it runs): it always opens the form. */
 const presetsSession = (search: { parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
@@ -133,7 +144,7 @@ function Dorks() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && !firstRun && <PageHeader title={newSessionTitle(parent)} />}
+      {!selected && !firstRun && <NewSessionHeader dork={parent} />}
       {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
@@ -195,18 +206,6 @@ function workerOpener(dorkId: string, at: { hasDetails: boolean; phone: boolean 
   return (id: string) => {
     requestWorker(dorkId, id)
     setDetailsOpen(true)
-  }
-}
-
-/** A document the dork's brain wrote opens in its details; a phone, which has none beside the thread, opens it under its card. */
-function artifactOpener(dorkId: string, at: { hasDetails: boolean; phone: boolean }, setDetailsOpen: (open: boolean) => void) {
-  if (!at.hasDetails || at.phone) return { dorkId }
-  return {
-    dorkId,
-    open: (id: string) => {
-      requestArtifact(dorkId, id)
-      setDetailsOpen(true)
-    },
   }
 }
 
@@ -748,7 +747,8 @@ function Thread({ dorkId }: { dorkId: string }) {
       {threadSection}
     </ThreadLayout>
   )
-  const openArtifact = artifactOpener(dorkId, { hasDetails, phone }, setDetailsOpen)
+  // A document the dork's brain wrote opens under its card in the thread: a dork's Details has no tabs to open it in.
+  const openArtifact = { dorkId }
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>

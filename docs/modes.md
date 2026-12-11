@@ -73,18 +73,25 @@ one orchestrates large pieces of development by running workers. The phone app s
 - **Pages**, under New session: **Builds** (`/builds`, with the count of machine changes to review) and **Plugins** (`/plugins`). Routines
   live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork, and old `/settings/builds` and
   `/settings/plugins` links redirect to the pages.
-- **The dorks strip**: each dork's face in a 32px ball (where the nerd spheres were), the primary first, then the order the owner drags
-  them into; a dashed `+` opens New dork (five of them while there is no dork). The face is also the dork's status. The picked dork's ball
-  wears the sidebar's selection fill around its face: its chat is open, or one of its workers is. A ball has the chat's right-click menu.
-- **Build groups** (`SessionsSection` in `AppSidebar.tsx`): with no dork picked, the owner's own sessions (started without a dork);
-  with a dork picked, that dork's workers. Each is a compact row (the status mark, the title, the PRs at the right edge) that opens
+- **The dorks strip**: first the owner's own ball (their avatar: picked when no dork is), then each dork's face in a 32px ball (where
+  the nerd spheres were), the primary first, then the order the owner drags them into; a dashed `+` the size of a ball opens New dork
+  (five of them while there is no dork). The face is also the dork's status. The picked ball wears the sidebar's selection fill around
+  its face: the dork's chat is open, one of its workers is, or New session in it. A dork's ball has the chat's right-click menu. Dorks are
+  workspaces: picking one shows its workers below, and New session or a group's `+` starts a worker in it.
+- **Build groups** (`SessionsSection` in `AppSidebar.tsx`): with the owner's ball picked, their own sessions (started without a dork);
+  with a dork picked, that dork's workers. Each is a compact row (the worker's face, the title, the PRs at the right edge) that opens
   the session full width in the main area. They are grouped by the build they run on, then the rest by repository and place (a
   repository's cloud group before its local one, Other last; once any session runs locally every group says where). Each group folds
-  shut (remembered) and keeps its own row order. Without a dork every build shows, an empty one with New session (or Set up build while
-  it has no image), and a group header's `+` starts a session there; a dork's workers show only the groups they are in. A header's
-  right click holds its New session, All sessions, Archived sessions and **Customize sidebar** (`SessionGroupsDialog.tsx`), which
-  picks the builds and repositories that show (per browser and per org).
-- **New session** (`/dorks` with no chat open) is the full worker form: repository, build, model. What it starts has no dork.
+  shut (remembered) and keeps its own row order. Every build shows, an empty one with New session (or Set up build while it has no
+  image), and a group header's `+` starts a session there (a worker in the picked dork). A header's right click holds its New session,
+  All sessions, Archived sessions and **Customize sidebar** (`SessionGroupsDialog.tsx`), which picks the builds and repositories that
+  show (per browser and per org).
+- **Done**, the last group, shut until opened: the resolved sessions (not working, not failed, not waiting, every PR merged or closed)
+  and the archived ones of the picked ball, across every build, newest first, with their count in the header. Active ones stay in
+  their build groups.
+- **New session** (`/dorks` with no chat open) is the full worker form: repository, build, model. Under the owner's ball what it
+  starts has no dork; under a dork's (`?parent=`) it starts a worker in that dork (`parentId` on `POST /api/dorks`, one of
+  the owner's live dorks), and the header leads with the dork's face and name.
 - **New dork** (the strip's dashed `+`, File › New Dork on the Mac) is a dialog that asks only a name, with the face the dork will have
   (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The face is
   the dork's `faceSeed` (`NewDorkDialog.tsx`); a dork without one is drawn from its id. A Claude dork's model is set when it is created
@@ -122,15 +129,17 @@ so the work done stays in view.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
 - **Workers are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
-  start of its report). On desktop the card, like the worker's row in Details › Workers, opens the worker as a full chat in the main
-  area, with its full coding transcript and composer; on the phone, which has no sidebar, it opens in the dork's details as a tab
-  (`CrewDetails.tsx`, `requestWorker`).
-- **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split), on the sidebar's
-  grey with its contents as white cards: its tabs are the top row, with the panel's hide button at the right end:
-  Details first (its workers, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
-  `DorkProfile.tsx`), Artifacts, each PR a worker opens and each worker the owner opens, on the same grey with their messages and composer as white cards.
-  The thread is the page's card on its own and the panel sits beside it on the window's grey, with no divider; a worker opened there runs
-  close to the panel's edges (12px, its composer 10px).
+  start of its report). On desktop the card, like the worker's row in the sidebar, opens the worker as a full chat in the main
+  area, with its full coding transcript and composer; on the phone, which has no sidebar, the card asks
+  for it through `requestWorker` (`CrewDetails.tsx`).
+- **Details**, the one narrow panel beside the thread (420px by default, remembered apart from Chat details' split), in the same page
+  card as the thread behind Chat details' hairline: no tabs and no `+`, a 48px bar titled Details with the hide button at its right
+  end, then the dork's face and name, each changed in place (the name turns into a field; the face opens New dork's dice, kept on
+  Use this face; `PATCH /api/dorks/:id` with `title` or `faceSeed`), then cards whose rows share one height (`DorkProfile.tsx`): Runs on (its model with the provider's logo, its usage), Routines,
+  Setup (what it set up for itself), and last **Pull requests**, every PR its workers opened (open first: its state, title, repository
+  and number, and its CI while open). A PR opens in the chat of the worker that owns it, on that PR's tab (`requestPullRequest`); a
+  dork's chat never opens PR tabs. Its workers are not listed here: the sidebar lists them. A document its brain wrote opens under its
+  card in the thread.
 - **A coding worker's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
   the same bar as the new worker form (`ChatComposer.tsx`).
 - **Who it is** is its own name (the dork's title, sent in configure as `name`) and "a dork you text", from `dorkIdentity` in `packages/shared/src/dorkVoice.ts`. Every runtime (Claude Code, Codex, OpenCode, the Pi brains) gets it, and it overrides the CLI's "You are Claude Code". Asked to introduce itself it says so in one short sentence.

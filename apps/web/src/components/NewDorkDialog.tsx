@@ -92,13 +92,18 @@ type DorkDraft = ReturnType<typeof useDorkDraft>
 
 /** The face it will have and the dice that re-roll it. */
 function FacePicker({ draft, size }: { draft: DorkDraft; size: number }) {
+  return <FaceShuffle faceSeed={draft.faceSeed} size={size} onReroll={draft.reroll} testId="new-dork-face" />
+}
+
+/** A face and the dice that re-roll it: New dork's, and a dork's own at the top of its Details (DorkProfile.tsx). */
+export function FaceShuffle({ faceSeed, size, onReroll, testId }: { faceSeed?: string; size: number; onReroll: () => void; testId?: string }) {
   return (
     <div className="flex shrink-0 items-center gap-2">
-      <span data-testid="new-dork-face" data-face-seed={draft.faceSeed} className="flex items-center justify-center" style={{ width: size, height: size }}>
-        {draft.faceSeed && <DorkFace state="awake" seed={draft.faceSeed} size={size} />}
+      <span data-testid={testId} data-face-seed={faceSeed} className="flex items-center justify-center" style={{ width: size, height: size }}>
+        {faceSeed && <DorkFace state="awake" seed={faceSeed} size={size} />}
       </span>
       <Tip label="Another face">
-        <Button type="button" variant="outline" size="icon-sm" aria-label="Another face" onClick={draft.reroll}>
+        <Button type="button" variant="outline" size="icon-sm" aria-label="Another face" onClick={onReroll}>
           <DicesIcon />
         </Button>
       </Tip>

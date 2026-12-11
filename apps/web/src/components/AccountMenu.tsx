@@ -32,7 +32,7 @@ const RELEASES_SHOWN = 3
  * The owner's picture, round (a person, where owners and organizations are 4px squares): their Dorks Cloud picture (`src`) when they
  * set one, else their GitHub avatar, else a person glyph.
  */
-export function UserAvatar({ login, src, size = 16, className }: { login: string | null | undefined; src?: string | null; size?: 16 | 32 | 40; className?: string }) {
+export function UserAvatar({ login, src, size = 16, className }: { login: string | null | undefined; src?: string | null; size?: 16 | 26 | 32 | 40; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null)
   const box = cn('shrink-0 overflow-hidden rounded-full', className)
   if (src && failed !== src) return <img alt="" src={src} width={size} height={size} className={cn(box, 'object-cover')} style={{ width: size, height: size }} onError={() => setFailed(src)} />

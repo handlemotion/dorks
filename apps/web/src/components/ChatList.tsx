@@ -12,8 +12,8 @@ import { ChatRowMenuItems } from './ChatActions'
 import { HoverCard, HoverCardContent, HoverCardTrigger } from '@dorks/ui/hover-card'
 import { useStoredOrder } from '../lib/storedOrder'
 import { Tip } from './Tip'
-import { DORK_ICON_LABEL, DorkIcon, dorkIconState, type DorkIconState } from './DorkIcon'
-import { DorkFace } from './DorkFace'
+import { DORK_ICON_LABEL, dorkIconState, type DorkIconState } from './DorkIcon'
+import { DorkFace, WorkerFace } from './DorkFace'
 import { faceSeedOf } from '../lib/faceSeed'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
@@ -57,6 +57,10 @@ export type Chat = {
   createdBy?: Person
   /** In a team org: the teammates added to it (docs/cloud.md). */
   people?: Person[]
+  /** Its last activity (epoch ms): the sidebar's Done group lists newest first. */
+  lastActivityAt?: number
+  /** Archived: listed only in the sidebar's Done group. */
+  archived?: boolean
 }
 
 type RoutesByPath = RegisteredRouter['routesByPath']
@@ -269,7 +273,7 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
           {chat.icon}
         </span>
       ) : (
-        <DorkIcon size={14} state={iconState} label={iconLabel} />
+        <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} label={iconLabel} className="-mx-px" />
       )}
       {!sphere && <RowText title={chat.title} starter={starter} working={chat.working} />}
     </Link>
