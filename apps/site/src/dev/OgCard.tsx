@@ -51,7 +51,8 @@ function SpinningLoader() {
  * dorks.build's link preview (public/og.png, 1200×630): the loader's five dorks caught mid-spin round the card's centre, running off
  * its edges, round the headline in white on the hero's sunlit wall. scripts/og-image.mjs screenshots it from astro dev (/dev/og).
  */
-export function OgCard() {
+/** `headline`: the words, `|` where the line breaks. */
+export function OgCard({ headline = "Bots you message|that ship your code." }: { headline?: string }) {
   return (
     <div className="relative h-[630px] w-[1200px] overflow-hidden bg-[#b7a29e]">
       <img src="/hero-bg.webp" alt="" className="absolute inset-0 size-full object-cover" />
@@ -59,10 +60,12 @@ export function OgCard() {
       <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(70,40,50,0.38),rgba(70,40,50,0.08)_70%)]" />
       <SpinningLoader />
       {/* Base.astro's og:image:alt says the same. */}
-      <h1 className="absolute inset-0 flex items-center justify-center text-center font-serif text-[58px] leading-[1.12] font-normal tracking-[-0.01em] text-white [text-shadow:0_2px_24px_rgba(60,30,40,0.35)]">
-        Bots you message
-        <br />
-        that ship your code.
+      <h1 className="absolute inset-0 flex flex-col items-center justify-center text-center font-serif text-[58px] leading-[1.12] font-normal tracking-[-0.01em] text-white [text-shadow:0_2px_24px_rgba(60,30,40,0.35)]">
+        {headline.split("|").map((part) => (
+          <span key={part} className="block">
+            {part}
+          </span>
+        ))}
       </h1>
     </div>
   );
