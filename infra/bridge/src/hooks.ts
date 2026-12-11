@@ -1,7 +1,7 @@
 import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
 import { BoxGit } from "./box-git";
 import { freshImageCount, IMAGE_FILE, linkedPreviews, newestChange, staleImages, staleReason, unshownReason } from "./fresh-shots";
-import { chmodSync, readFileSync, writeFileSync } from "node:fs";
+import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { shellQuote } from "./credentials";
 import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
@@ -359,6 +359,13 @@ export class HookService {
 
   private block(kinds: string, reason: string): HookOutput {
     this.d.log("hook stop: blocked for", kinds);
+    // One line per bounce-back (when, which gates, how long the instruction is), so what the gates cost is counted from the box:
+    // each is one more model call on the whole context. docs/research/usage-limits.md says how to read it.
+    try {
+      appendFileSync(join(this.d.stateDir, "stop-blocks.jsonl"), JSON.stringify({ at: Date.now(), kinds: kinds.split(","), chars: reason.length }) + "\n");
+    } catch {
+      /* a log that cannot be written never changes the stop */
+    }
     return { decision: "block", reason };
   }
 
