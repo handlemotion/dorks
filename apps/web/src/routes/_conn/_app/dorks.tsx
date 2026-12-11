@@ -3,9 +3,8 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, primaryDork, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
+import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
-import { MeetYourDork } from '../../../components/NewDorkDialog'
 import type { Settings } from '@dorks/client'
 import {
   useBuilds,
@@ -55,14 +54,13 @@ import { ChatPeople } from '../../../components/ChatPeople'
 import { UsageMenu } from '../../../components/UsageMenu'
 import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
+import { MeetYourDork } from '../../../components/NewDorkDialog'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
 import { useDraft, useDraftSetter } from '../../../lib/draft'
 import { THUMB_WIDTH } from '../../../lib/images'
 import { isDork, screenChrome, screenKind } from '../../../lib/screenKind'
-import { scopeKey, shownScope, useSidebarScope } from '../../../lib/sidebarScope'
-import { useCloudPlace } from '../../../components/CloudPlace'
 import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
@@ -103,7 +101,7 @@ function LoadingSession({ error }: { error?: string }) {
   return <SessionSkeleton />
 }
 
-/** A link that sets up the new session (a repository, a build, where it runs, its mode). */
+/** A link that sets up the new session (a repository, a build, where it runs): it always opens the form. */
 const presetsSession = (search: { repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
   search.repo !== undefined || search.buildId !== undefined || search.location !== undefined || search.mode !== undefined
 
@@ -118,14 +116,14 @@ function Dorks() {
   // First run happens here: the setup checklist under the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
-  // A link that presets the new session (a repository, a build, where it runs, its mode) opens the full form; plain /dorks is the list's home.
-  const preset = presetsSession(Route.useSearch())
+  // First run, before there is any session at all, names and faces the primary dork (docs/onboarding.md); then plain /dorks is New session.
+  const firstRun = useDorks(false)?.length === 0 && !presetsSession(Route.useSearch())
   if (phone && !selected) return null
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && <div data-tauri-drag-region="deep" className="h-12 shrink-0" />}
-      {!phone && preset && settings && ready && claudeOnlyMissing(settings) && (
+      {!selected && !firstRun && <PageHeader title="New session" />}
+      {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
           <Link to="/settings" className="font-medium underline underline-offset-4">
@@ -138,8 +136,10 @@ function Dorks() {
         <CatchBoundary getResetKey={() => selected} errorComponent={() => <SessionUnavailable message="That worker could not be opened." />}>
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
-      ) : !preset ? (
-        <DorksHome />
+      ) : firstRun ? (
+        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pt-6 pb-24" data-testid="dorks-home">
+          <MeetYourDork />
+        </div>
       ) : (
         <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
           <BrandCircle className="w-[124.54%]" />
@@ -196,28 +196,6 @@ function artifactOpener(dorkId: string, at: { hasDetails: boolean; phone: boolea
       setDetailsOpen(true)
     },
   }
-}
-
-/**
- * Home, /dorks with no chat open (docs/modes.md, "App"): the place of the sidebar's picked ball (lib/sidebarScope.ts), opened in place
- * of the URL so the sidebar highlights it: No dork's new worker form, else that dork's thread (the primary's until a ball is picked).
- * With no dork yet and No dork never picked, first run (MeetYourDork) names and faces the primary.
- */
-function DorksHome() {
-  const dorks = useDorks(false)
-  const navigate = Route.useNavigate()
-  const [stored] = useSidebarScope(scopeKey(useCloudPlace()?.org?.id))
-  const live = (dorks ?? []).filter((d) => isDork(d) && !d.archived).map((d) => d.id)
-  const target = dorks === undefined ? undefined : stored === 'none' ? 'none' : live.length ? shownScope(stored, live, primaryDork(dorks)?.id) : undefined
-  useEffect(() => {
-    if (target) void navigate({ search: target === 'none' ? { mode: 'code' } : { dork: target }, replace: true })
-  }, [target, navigate])
-  if (dorks === undefined || target) return <SessionSkeleton />
-  return (
-    <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pt-6 pb-24" data-testid="dorks-home">
-      <MeetYourDork />
-    </div>
-  )
 }
 
 /** The repositories chats used, then everything the GitHub CLI login can see (the picker's own search narrows them). */

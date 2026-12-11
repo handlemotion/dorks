@@ -84,7 +84,7 @@ function Copies({ view, act, pending }: { view: VerificationView } & Act) {
           label="Production"
           description={view.productions ? `Set for ${builds}. Each build sets its own, on its page` : "Each build sets its own, on its page's Verification"}
           control={
-            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/builds" />}>
+            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" />}>
               Open builds
             </Button>
           }

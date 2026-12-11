@@ -8,7 +8,7 @@ instead of the agent spending its first minutes installing things. A worker on n
 Code: the dorks-cloud Worker runs builds (`src/runtime/builds.ts` definitions, variables and drafts; `buildSpec.ts` validation, the spec
 hash and the setup script; `buildRuns.ts` runs; `buildAgent.ts` the agent's op; `buildRoutes.ts` the API). In this repository: the wire
 types (`packages/shared/src/builds.ts`), the agent's `machine_*` tools (`infra/bridge/src/mcp.ts`), the Builds page
-(`apps/web/src/routes/_conn/settings/builds.tsx`, in Settings, and `apps/web/src/components/builds/`) and the chat cards (`apps/web/src/components/BuildCards.tsx`).
+(`apps/web/src/routes/_conn/_app/builds.tsx`, Builds in the sidebar, and `apps/web/src/components/builds/`) and the chat cards (`apps/web/src/components/BuildCards.tsx`).
 
 ## Decisions
 

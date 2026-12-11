@@ -63,6 +63,12 @@ function recentBuild(builds: EnvironmentBuild[], sessions: SessionEnvironment[])
   }
 }
 
+/** The last named build used, even after starting a session on the base machine. */
+export function lastUsedBuild(builds: EnvironmentBuild[], sessions: SessionEnvironment[] = []): Environment | undefined {
+  const { last, lastBuild } = saved()
+  return usable(builds, lastBuild ?? (last?.buildId ? last : undefined)) ?? recentBuild(builds, sessions)
+}
+
 /**
  * Where a new session starts (`sessions`: the owner's, most recently active first) until the owner picks:
  * - a repository group's + (`initialRepo`): that repository in the build last sent with it (here, else the newest session in it that

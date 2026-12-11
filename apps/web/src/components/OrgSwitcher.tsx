@@ -26,8 +26,8 @@ import { cn } from '@dorks/ui/cn'
 import { Keys } from './Keys'
 import { SIDEBAR_ROW } from './sidebarChrome'
 
-/** The switcher's row, as wide as its mark, name and chevron (a long name truncates at the foot's width). */
-const SWITCHER_ROW = `${SIDEBAR_ROW.replace(' w-full', ' w-auto')} min-w-0 max-w-full text-foreground`
+/** The switcher's row: the sidebar's first row, its whole width. */
+const SWITCHER_ROW = `${SIDEBAR_ROW} min-w-0 flex-1 text-foreground`
 
 const PERSONAL = 'personal'
 
@@ -74,7 +74,7 @@ export function StaticOrgSwitcher({ login }: { login?: string | null }) {
 }
 
 /**
- * The sidebar foot's switcher: where you work. Your personal org first (your name), then the teams you belong to (logo, name, plan), then
+ * The sidebar's switcher, its first row: where you work. Your personal org first (your name), then the teams you belong to (logo, name, plan), then
  * Create organization; signed out, Personal and Sign in to Dorks Cloud; Settings last. Picking an org points the whole app at the server behind it
  * (CloudPlace.tsx); which server that is, is decided inside the org, never listed here.
  */
@@ -103,7 +103,7 @@ export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: s
           <ChevronDownIcon aria-hidden className="text-muted-foreground" />
         </DropdownMenuTrigger>
         {/* A little wider than the sidebar's row, so long organization names fit. */}
-        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
+        <DropdownMenuContent align="start" className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
           <DropdownMenuGroup>
             <DropdownMenuLabel>{signedIn ? cloud.user!.email : 'Organizations'}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={current?.id ?? PERSONAL} onValueChange={(v) => pick(v as string)}>

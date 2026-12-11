@@ -22,7 +22,7 @@ export function AgentChanges({ build }: { build: BuildView }) {
           <div key={d.id} className={cn(ROW, 'rounded-md', waiting ? 'bg-brand/8 dark:bg-brand/16' : 'bg-foreground/3')}>
             <SparklesIcon aria-hidden className="size-4 shrink-0 text-brand" />
             <RowText title={waiting ? `${who} proposed a change` : `${who} is drafting a change`} description={`${d.note ? `${firstLine(d.note)} · ` : ''}${ago(d.updatedAt)}`} />
-            <Button size="sm" variant={waiting ? 'default' : 'outline'} nativeButton={false} render={<Link to="/settings/builds" search={{ build: build.id, review: d.id }} />}>
+            <Button size="sm" variant={waiting ? 'default' : 'outline'} nativeButton={false} render={<Link to="/builds" search={{ build: build.id, review: d.id }} />}>
               {waiting ? 'Review' : 'View'}
             </Button>
           </div>

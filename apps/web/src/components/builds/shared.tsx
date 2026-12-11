@@ -51,11 +51,11 @@ export function Page({ children }: { children: ReactNode }) {
 
 export const BuildCrumb = ({ build }: { build?: BuildView }) =>
   build ? (
-    <Link to="/settings/builds" search={{ build: build.id }} className="hover:text-foreground">
+    <Link to="/builds" search={{ build: build.id }} className="hover:text-foreground">
       {build.name}
     </Link>
   ) : (
-    <Link to="/settings/builds" className="hover:text-foreground">
+    <Link to="/builds" className="hover:text-foreground">
       Builds
     </Link>
   )
