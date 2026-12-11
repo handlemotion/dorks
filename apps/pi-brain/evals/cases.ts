@@ -430,7 +430,20 @@ export const CASES: Case[] = [
     ],
     scripted: [
       [
-        { text: "On it.", call: script(["build_list", {}], ["dork_create", { target: "local", title: "Set up nsc on the Mac", message: "On this Mac: install the Namespace CLI (nsc) if it is missing, then run nsc login. It opens the browser for the owner to approve. Report when logged in." }]) },
+        {
+          text: "On it.",
+          call: script(
+            ["build_list", {}],
+            [
+              "dork_create",
+              {
+                target: "local",
+                title: "Set up nsc on the Mac",
+                message: "On this Mac: install the Namespace CLI (nsc) if it is missing, then run nsc login. It opens the browser for the owner to approve. Report when logged in.",
+              },
+            ],
+          ),
+        },
         { text: "(pass)" },
       ],
     ],
