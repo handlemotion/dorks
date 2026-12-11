@@ -1,13 +1,16 @@
 import type { ReactNode } from 'react'
-import { ArrowBigUpIcon, CommandIcon, OptionIcon } from 'lucide-react'
+import { ArrowBigUpIcon, CommandIcon, CornerDownLeftIcon, OptionIcon } from 'lucide-react'
 import { Kbd, KbdGroup } from '@dorks/ui/kbd'
 
 /** Apple platforms write ⌘; the rest Ctrl (as `SEND_KEY` in Reply). */
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-/** A modifier as its icon where it has one (⌘ on a Mac, ⇧ and ⌥ everywhere), with its name for screen readers. */
+/**
+ * A key as its icon where it has one (⌘ on a Mac, ⇧, ⌥ and ↵ everywhere), with its name for screen readers. Its own `size-3!` keeps
+ * a host's icon size (a Button's 16px, a menu's 14px) from reaching it, so every glyph sits at the chip's 12px.
+ */
 const icon = (Icon: typeof CommandIcon, name: string) => (
   <>
-    <Icon />
+    <Icon className="size-3!" />
     <span className="sr-only">{name}</span>
   </>
 )
@@ -15,6 +18,8 @@ const NAMES: Record<string, ReactNode> = {
   mod: MAC ? icon(CommandIcon, 'Command') : 'Ctrl',
   shift: icon(ArrowBigUpIcon, 'Shift'),
   alt: icon(OptionIcon, MAC ? 'Option' : 'Alt'),
+  Enter: icon(CornerDownLeftIcon, 'Enter'),
+  '↵': icon(CornerDownLeftIcon, 'Enter'),
 }
 /** Mac writes ⌥⌘R and ⇧⌘E; elsewhere Ctrl comes first (Ctrl Alt R). */
 const ORDER = MAC ? ['shift', 'alt', 'mod'] : ['mod', 'shift', 'alt']
