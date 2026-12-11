@@ -1300,7 +1300,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
                 {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: the dork's colour with light text. */}
-                {/* On its way, the bubble is muted with a light sheen passing over it; confirmed, it settles to its colour (styles.css, "sending"). */}
+                {/* On its way, the bubble is a plain, still grey (a dork's bubble's); confirmed, it settles to its colour (styles.css, "sending"). */}
                 <BubbleContent data-own-bubble data-send={block.send} className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`} style={tint}>
                   <MentionedText text={text} />
                 </BubbleContent>
