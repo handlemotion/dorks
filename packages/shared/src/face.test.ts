@@ -89,6 +89,11 @@ describe("faceDrawing", () => {
     expect(d.fit?.scale).toBeGreaterThan(1);
   });
 
+  it("draws a bare face's lines at linePx on screen when asked (a sidebar row's, as thin as its icons)", () => {
+    const px = (d: ReturnType<typeof faceDrawing>, size: number) => (d.stroke * (d.fit?.scale ?? 1) * size) / 100;
+    for (const code of ["S-012-H", "V-122-F"]) expect(px(faceDrawing({ state: "awake", traits: parseFaceCode(code), fill: "none", size: 16, linePx: 1 }), 16)).toBeCloseTo(1);
+  });
+
   it("draws every line one width on screen, at least FACE_MIN_LINE_PX bare, at any size", () => {
     const px = (d: ReturnType<typeof faceDrawing>, size: number) => (d.stroke * (d.fit?.scale ?? 1) * size) / 100;
     for (const code of ["S-012-H", "V-122-F", "L-232-C", "C-023-O"]) {

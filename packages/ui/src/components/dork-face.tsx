@@ -147,6 +147,7 @@ export function DorkFace({
   ink: inkOf,
   subsurface,
   size = 40,
+  linePx,
   className,
 }: {
   state: DorkIconState
@@ -171,11 +172,13 @@ export function DorkFace({
   /** Sinks the face a little under the orb's surface: slightly see-through and softened, over a blurred glow of itself (the app icon). */
   subsurface?: boolean
   size?: number
+  /** Every line's width on screen in pixels (`faceDrawing`'s `linePx`): a small bare face among icons, as thin as they are. */
+  linePx?: number
   className?: string
 }) {
   const asleep = state === "asleep"
   const bare = fill === "none"
-  const d = faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill, ink: inkOf, size })
+  const d = faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill, ink: inkOf, size, linePx })
   const p = d.palette
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "")
   // Fine grain on small faces (about a pixel), a little coarser on big ones (about two), so it still shows once an icon is scaled down.
