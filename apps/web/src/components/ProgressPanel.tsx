@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { ResizablePanel, ResizablePanelGroup } from '@dorks/ui/resizable'
 import { usePanelRef } from 'react-resizable-panels'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
-import { Skeleton } from '@dorks/ui/skeleton'
+import { DorkLoader } from '@dorks/ui/dork-loader'
 import { copyText, openContextMenu, type ContextMenuItem } from '../lib/contextMenu'
 import {
   matchesFilter,
@@ -647,11 +647,8 @@ function ToolParts({ block }: { block: ProgressToolBlock }) {
         {output ? (
           <Pre>{output}</Pre>
         ) : running ? (
-          <div className="flex flex-col gap-2 px-(--details-text) pb-3">
-            <output className="sr-only">Waiting for the tool</output>
-            {[72, 56, 40].map((width) => (
-              <Skeleton className="h-3 rounded-(--control-radius) motion-reduce:animate-none" key={width} style={{ width: `${width}%` }} />
-            ))}
+          <div className="px-(--details-text) pb-3">
+            <DorkLoader size={28} label="Waiting for the tool" />
           </div>
         ) : (
           <Note>This tool returned nothing.</Note>

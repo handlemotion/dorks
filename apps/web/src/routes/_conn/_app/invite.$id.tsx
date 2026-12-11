@@ -7,6 +7,7 @@ import { useCloudPlace } from '../../../components/CloudPlace'
 import { SettingsEmptyState } from '../../../components/settings/kit/empty'
 import { PageHeader } from '../../../components/PageHeader'
 import { usePending } from '../../../lib/pending'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 // An invitation to a Dorks Cloud organization: `dorks://invite/<id>` in the email opens #/invite/<id> (the id is also the code the
 // email shows, which Settings › Account takes). Join, and the app works in that organization.
@@ -42,7 +43,7 @@ function InvitePage() {
       </Button>
     </SettingsEmptyState>
   ) : invitation === undefined ? (
-    <p className="text-sm text-muted-foreground">Loading…</p>
+    <PanelLoader label="Loading the invitation" />
   ) : !invitation || invitation.status !== 'pending' ? (
     <SettingsEmptyState figure="rail" title="This invitation is no longer open" description={readError || 'Ask for a new one.'} />
   ) : (

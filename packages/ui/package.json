@@ -21,7 +21,7 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node scripts/check-ui-rules.mjs"
+    "test": "node scripts/check-ui-rules.mjs && node scripts/check-loading.mjs"
   },
   "dependencies": {
     "@base-ui/react": "1.9.0",

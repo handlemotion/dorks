@@ -8,7 +8,7 @@ import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { usePending } from '../../lib/pending'
 import { VAULT_KIND_ICON } from '../VaultRequest'
-import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsLoadError, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup } from './kit'
+import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsLoadError, SettingsRow, SettingsSection, SettingsSections, SettingsLoadingGroup } from './kit'
 
 // Settings › Vault (docs/vault.md): the logins, keys, cards and notes agents may ask to use, at two levels: yours alone, and the
 // team's. Values go in once and never come back to the app; agents never see them either. Each use is an Allow / Deny card in the chat.
@@ -33,7 +33,7 @@ export function VaultPage() {
           description={s === 'personal' ? 'Only you see these, and only you can let an agent use one.' : 'Everyone on the team sees these and can let their agents use one.'}
         >
           {loading ? (
-            <SettingsSkeletonGroup rows={2} />
+            <SettingsLoadingGroup rows={2} />
           ) : (
             <SettingsGroup label={s === 'personal' ? 'my vault items' : 'team vault items'}>
               {items.status === 'error' && !items.data && <SettingsLoadError what="the vault" />}

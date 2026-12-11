@@ -19,12 +19,12 @@ import {
   SettingsButtonRow,
   SettingsFormGroup,
   SettingsInputRow,
-  SettingsPageSkeleton,
+  SettingsPageLoading,
   SettingsRow,
   SettingsSection,
   SettingsSections,
   SettingsSelectRow,
-  SettingsSkeletonRows,
+  SettingsLoadingRows,
   SettingsValueRow,
 } from './kit'
 
@@ -55,7 +55,7 @@ export function VerificationPage() {
   }, [load])
 
   if (missing || (view && !view.allowed)) return <UpgradePrompt />
-  if (!view) return <SettingsPageSkeleton />
+  if (!view) return <SettingsPageLoading />
   const act = (fn: () => Promise<unknown>) => void run(async () => (await fn(), await load()))
   return <VerificationBody view={view} act={act} pending={pending} />
 }
@@ -196,7 +196,7 @@ function Choose({ view, act, pending }: { view: VerificationView } & Act) {
             {regions.length > 0 ? (
               <SettingsSelectRow label="Region" value={region} options={regions.map((r) => ({ value: r.id, label: r.name }))} onValueChange={setRegion} />
             ) : (
-              <SettingsSkeletonRows rows={1} />
+              <SettingsLoadingRows rows={1} />
             )}
             <SettingsButtonRow
               label="Dorks keeps the masked copy"

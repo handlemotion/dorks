@@ -3,7 +3,7 @@ import { DorksProvider, useDorksClient, useLocalAccess, usePhone, useSettings } 
 import { Switch } from '@dorks/ui/switch'
 import { usePending } from '../../lib/pending'
 import { useCloudPlace } from '../CloudPlace'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsSkeleton, StatusDot, type Tone } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsLoading, StatusDot, type Tone } from './kit'
 
 // Settings › This computer: local access (docs/local-access.md): whether agents may ask to use this computer, whether every session
 // may without asking (Always allow, also set from a chat's access card), and the computer's link to Dorks Cloud, which carries cloud
@@ -39,7 +39,7 @@ function ComputerSettings() {
   if (!access || !settings)
     return (
       <SettingsSections>
-        <SettingsSkeleton rows={3} />
+        <SettingsLoading rows={3} />
       </SettingsSections>
     )
   const always = access.enabled && !!settings.localAlwaysAllow

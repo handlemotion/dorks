@@ -13,6 +13,7 @@ import { STEPS, STEP_NAMES, ago, runStatus, runTone, runTook, byWhom } from './f
 import { Dot, BuildCrumb, Facts } from './shared'
 import { RunLog } from './RunLog'
 import { useRun } from './useRun'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 /** Where each step of a run stands, from the step the run is on (or stopped at). */
 function stepStates(r: RunView): ('done' | 'live' | 'failed' | 'stopped' | 'todo')[] {
@@ -37,7 +38,7 @@ export function RunPage({ build, runId }: { build: BuildView; runId: string }) {
     const t = setInterval(() => tick((n) => n + 1), 1000)
     return () => clearInterval(t)
   }, [live])
-  if (r === undefined) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+  if (r === undefined) return <PanelLoader label="Loading run" className="h-full" />
   if (!r)
     return (
       <div className="flex min-h-0 flex-1 flex-col">

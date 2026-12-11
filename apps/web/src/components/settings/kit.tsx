@@ -8,7 +8,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dial
 import { SettingsDialogHeader } from './kit/dialog'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
-import { Skeleton } from '@dorks/ui/skeleton'
+import { DorkLoader, PanelLoader } from '@dorks/ui/dork-loader'
 
 /**
  * The settings kit. Its parts, rules and what enforces them: README.md beside this file. Add a pattern here (or in kit/), never in a page.
@@ -501,58 +501,42 @@ export function SettingsFacts({ items }: { items: { label: string; value: ReactN
 }
 
 /**
- * What a section looks like before its data is there: the title and `rows` rows at their real height, so nothing moves when it lands.
- * Every settings page shows these instead of a "Loading…" line.
+ * A section before its data is there: the circle of dorks where its rows will be, at about their height so little moves when they land
+ * (packages/ui/README.md, "Design rules": loading is the dorks, never a "Loading…" line).
  */
-export function SettingsSkeleton({ rows = 2, title = true }: { rows?: number; title?: boolean }) {
+export function SettingsLoading({ rows = 2, title = true }: { rows?: number; title?: boolean }) {
   return (
-    <div aria-hidden data-testid="settings-skeleton" className="flex min-w-0 flex-col gap-2">
-      {title && (
-        <div className="flex min-h-7 items-center px-4">
-          <Skeleton className="h-3 w-24 rounded-md" />
-        </div>
-      )}
-      <SettingsSkeletonGroup rows={rows} />
+    <div data-testid="settings-loading" className="flex min-w-0 items-center justify-center" style={{ minHeight: rows * ROW_HEIGHT + (title ? 36 : 0) }}>
+      <DorkLoader size={56} label="Loading" />
     </div>
   )
 }
 
-/** A group's rows before they load, for a group whose title already shows. */
-export function SettingsSkeletonGroup({ rows = 2 }: { rows?: number }) {
+/** A group's rows before they load, for a group whose title already shows: the dorks inside the group's surface. */
+export function SettingsLoadingGroup({ rows = 2 }: { rows?: number }) {
   return (
-    <div aria-hidden className={GROUP}>
-      <SettingsSkeletonRows rows={rows} />
+    <div className={GROUP}>
+      <SettingsLoadingRows rows={rows} />
     </div>
   )
 }
 
-/** Skeleton rows inside a group that is already there (a list still loading under its heading row). */
-export function SettingsSkeletonRows({ rows = 2 }: { rows?: number }) {
+/** Rows still loading inside a group that is already there (a list under its heading row): the dorks, small, in their room. */
+export function SettingsLoadingRows({ rows = 2 }: { rows?: number }) {
   return (
-    <>
-      {Array.from({ length: rows }, (_, i) => (
-        <div key={i} className={cn(ROW, '@md:justify-between')}>
-          <div className="flex min-w-0 flex-1 flex-col gap-1.5">
-            <Skeleton className="h-3 rounded-md" style={{ width: `${[38, 52, 30, 44][i % 4]}%` }} />
-            <Skeleton className="h-2.5 rounded-md" style={{ width: `${[24, 30, 20, 34][i % 4]}%` }} />
-          </div>
-          <Skeleton className="h-8 w-20 shrink-0 rounded-md" />
-        </div>
-      ))}
-    </>
+    <div className="flex items-center justify-center" style={{ minHeight: rows * ROW_HEIGHT }}>
+      <DorkLoader size={rows > 1 ? 40 : 28} label="Loading" />
+    </div>
   )
 }
 
-/** A whole page before its settings load: a few sections of rows, in the page's column. */
-export function SettingsPageSkeleton() {
-  return (
-    <SettingsSections>
-      <SettingsSkeleton rows={3} />
-      <SettingsSkeleton rows={2} />
-      <SettingsSkeleton rows={2} />
-    </SettingsSections>
-  )
+/** A whole page before its settings load: the dorks, centred in the page's column. */
+export function SettingsPageLoading() {
+  return <PanelLoader label="Loading" className="min-h-80" />
 }
+
+/** A row's height (`min-h-13`), for loading states that hold the rows' room. */
+const ROW_HEIGHT = 52
 
 /** A rows' worth of nothing loaded, in place, when a list failed to come back: said plainly instead of loading forever. */
 export function SettingsLoadError({ what }: { what: string }) {

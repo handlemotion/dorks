@@ -6,14 +6,14 @@ import { Button } from '@dorks/ui/button'
 import { lazyIsland } from '../../effect/lazyIsland'
 import type { Theme } from '../../effect/settings/AppearancePage'
 import { STEPS, stepDone, type StepId } from '../../lib/onboarding'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSkeleton } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsLoading } from './kit'
 import type { SettingsPageId } from './pages'
 
 // Settings › General: what is left to set up (only while something is), and how the app looks.
 
 const THEMES: readonly Theme[] = ['system', 'light', 'dark']
 
-const AppearanceIsland = lazyIsland(() => import('../../effect/islands').then((m) => m.AppearancePageIsland), <SettingsSkeleton rows={1} />)
+const AppearanceIsland = lazyIsland(() => import('../../effect/islands').then((m) => m.AppearancePageIsland), <SettingsLoading rows={1} />)
 
 /** Appearance is drawn by Effect UI (effect/settings/AppearancePage.ts); React keeps the theme (next-themes) and hands it over. */
 function Appearance() {

@@ -4,7 +4,7 @@ import { openExternal } from '../../lib/desktop'
 import { authorizeGithub, connectGithub, useCloudGithub } from '../../lib/githubApp'
 import { usePending } from '../../lib/pending'
 import { OwnerAvatar } from '../RepoAvatar'
-import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection, SettingsSkeletonGroup } from './kit'
+import { SettingsButtonRow, SettingsGroup, SettingsRow, SettingsSection, SettingsLoadingGroup } from './kit'
 
 // Settings › Organization › GitHub installations, for an org Dorks runs in the cloud. Its own section: it is the org's, not an account
 // an agent signs in with (those are on Connections).
@@ -17,7 +17,7 @@ export function GithubInstallations() {
   if (!github)
     return (
       <SettingsSection title="GitHub installations">
-        <SettingsSkeletonGroup rows={1} />
+        <SettingsLoadingGroup rows={1} />
       </SettingsSection>
     )
   const installations = github.connection?.installations ?? []

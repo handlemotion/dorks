@@ -4,6 +4,7 @@ import type { OpenedFile } from '@dorks/client'
 import { EmptyState } from '../EmptyState'
 import { AgentMarkdown } from '../ChatBlock'
 import { File } from '../diffs'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 // A file the agent linked in a message (FileLink), in its own Chat details tab: read once from the session's box when the tab shows
 // (GET /api/dorks/:id/workspace/open), read-only. Markdown is drawn as markdown, other text as highlighted code, images as images.
@@ -46,7 +47,7 @@ export function FileView({ path, read }: { path: string; read?: (path: string) =
 }
 
 function Body({ s }: { s: State }) {
-  if (s.state === 'loading') return null
+  if (s.state === 'loading') return <PanelLoader label="Opening the file" />
   if (s.state === 'error') {
     if (s.code === 'sleeping') return <EmptyState figure="format" title="Sandbox asleep" description="Its files open here while it is awake." />
     return <EmptyState figure="format" title="Couldn't open this file" description={s.message} />

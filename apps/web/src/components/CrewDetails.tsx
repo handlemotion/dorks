@@ -2,6 +2,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useDorks, usePullRequest } from '@dorks/client/react'
 import { ChevronRightIcon, PanelLeftIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
+import { DorkLoader } from '@dorks/ui/dork-loader'
 import type { IndexPr } from './chat-details/prStack'
 import { BAR_BUTTON } from './PreviewBrowser'
 import { PrIcon, prStatus } from './PrStatus'
@@ -72,9 +73,7 @@ function CrewPullRequests({ prs, ownerOf, loading, onOpen }: { prs: IndexPr[]; o
       {sorted.length ? (
         sorted.map((p) => <CrewPrRow key={p.url} pr={p} owner={ownerOf(p.url)} onOpen={() => onOpen(p.url)} />)
       ) : (
-        <div className={PROFILE_ROW}>
-          <span className="truncate text-sm text-muted-foreground">{loading ? 'Loading…' : 'None yet'}</span>
-        </div>
+        <div className={PROFILE_ROW}>{loading ? <DorkLoader size={24} label="Loading pull requests" /> : <span className="truncate text-sm text-muted-foreground">None yet</span>}</div>
       )}
     </ProfileSection>
   )

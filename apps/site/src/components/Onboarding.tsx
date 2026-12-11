@@ -1,6 +1,7 @@
 import { CheckIcon } from "lucide-react";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@dorks/ui/cn";
+import { DorkLoader } from "@dorks/ui/dork-loader";
 import { LOGOS, Logo } from "@dorks/ui/logo";
 import { Actions, Body, Card, FIELD, Frame, Heading, notify, SecretInput, StepForm, A } from "@dorks/onboarding/frame";
 import { ConnectDialog, List, Row } from "@dorks/onboarding/list";
@@ -105,7 +106,7 @@ function Flow({ params, email }: { params: URLSearchParams; email: string }) {
   }, [params]);
 
   if (failed) return <Message title="Can't open setup" sub={failed} />;
-  if (!progress || !view) return <Loading label={confirming ? "Confirming your trial…" : undefined} />;
+  if (!progress || !view) return <Loading label={confirming ? "Confirming your trial" : undefined} />;
   if (view === "done") return <Done params={params} email={email} />;
 
   const steps = STEPS.filter((step) => step !== "invite" || isPaid(progress.org?.plan));
@@ -594,7 +595,7 @@ function Done({ params, email }: { params: URLSearchParams; email: string }) {
         <Actions onClick={handoff}>Try again</Actions>
       </Message>
     );
-  if (!link) return <Loading label="Opening Dorks…" />;
+  if (!link) return <Loading label="Opening Dorks" />;
   return (
     <Message title="You can return to Dorks" sub={`Signed in as ${email}. Dorks didn’t open? Use the button below.`}>
       {/* A fresh code each press: the one in `link` is single-use and lasts 60 s. */}
@@ -620,12 +621,11 @@ function Message({ title, sub, children }: { title: string; sub?: string; childr
   );
 }
 
-function Loading({ label }: { label?: string }) {
+/** While a step loads: the app's start loader (five dorks round a circle), full screen and without text; `label` is what screen readers hear. */
+function Loading({ label = "Loading" }: { label?: string }) {
   return (
     <div className="site-onboarding app-backdrop flex min-h-svh items-center justify-center">
-      <p role="status" className="text-sm text-muted-foreground">
-        {label ?? "Loading…"}
-      </p>
+      <DorkLoader label={label} />
     </div>
   );
 }

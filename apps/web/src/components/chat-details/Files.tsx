@@ -14,6 +14,7 @@ import { copyText, showContextMenu } from '../../lib/contextMenu'
 import { FileEditor } from '../diffs'
 import { Keys } from '../Keys'
 import { Tip } from '../Tip'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 // The Files tab of Chat details: the repositories checked out in the session's sandbox, browsed and edited in place. Pierre's editor
 // on the left, Pierre's file tree on the right under the repository chooser (when the sandbox holds more than one: a build's
@@ -261,7 +262,7 @@ function EditorBody({ open, onChange, onSave }: { open?: Open; onChange: (text: 
     [resolvedTheme],
   )
   if (!open) return <EmptyState figure="cabinet" title="No file open" description="Pick a file on the right to read or edit it." />
-  if (open.state === 'loading') return null
+  if (open.state === 'loading') return <PanelLoader label="Opening the file" />
   if (open.state === 'error') return <EmptyState figure="cabinet" title="Couldn't open this file" description={open.message} />
   if (open.state === 'other')
     return (

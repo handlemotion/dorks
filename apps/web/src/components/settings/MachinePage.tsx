@@ -19,8 +19,8 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsSections,
-  SettingsSkeletonGroup,
-  SettingsSkeletonRows,
+  SettingsLoadingGroup,
+  SettingsLoadingRows,
   SETTINGS_TONE,
   useSettingsForm,
 } from './kit'
@@ -50,7 +50,7 @@ function Variables() {
   return (
     <SettingsSection title="Shared variables" description="Every worker gets these as environment variables.">
       {names.data === undefined && names.status !== 'error' ? (
-        <SettingsSkeletonGroup rows={2} />
+        <SettingsLoadingGroup rows={2} />
       ) : (
         <SettingsGroup label="secret names">
           {names.status === 'error' && !names.data && <SettingsLoadError what="the variables" />}
@@ -143,7 +143,7 @@ function Snapshot({ settings }: { settings: Settings }) {
         ) : snap.status === 'error' ? (
           <SettingsLoadError what="the snapshot" />
         ) : (
-          <SettingsSkeletonRows rows={1} />
+          <SettingsLoadingRows rows={1} />
         )}
         <SettingsInputRow
           id="base-snapshot"

@@ -2,7 +2,7 @@ import { useEffect } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useSettings } from '@dorks/client/react'
 import { RailPage } from '../../../components/PageRail'
-import { SettingsFormsProvider, SettingsPageSkeleton } from '../../../components/settings/kit'
+import { SettingsFormsProvider, SettingsPageLoading } from '../../../components/settings/kit'
 import { findSettingsPage, pageShows, useSettingsWhere } from '../../../components/settings/pages'
 import { isSettingsPage, lastSettingsPage, rememberSettingsPage, resolveSettingsPage } from '../../../components/settings/pageIds'
 
@@ -35,7 +35,7 @@ function SettingsPage() {
     // Keyed by page so a page's unsaved inputs start from the stored values each time it opens.
     <SettingsFormsProvider key={def.id}>
       <div className="flex h-full min-h-0 flex-col">
-        <RailPage title={def.title}>{!settings || unavailable ? <SettingsPageSkeleton /> : def.body(settings)}</RailPage>
+        <RailPage title={def.title}>{!settings || unavailable ? <SettingsPageLoading /> : def.body(settings)}</RailPage>
       </div>
     </SettingsFormsProvider>
   )

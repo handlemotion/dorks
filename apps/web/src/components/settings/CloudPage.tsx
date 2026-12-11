@@ -16,11 +16,11 @@ import {
   SettingsGroup,
   SettingsInputRow,
   SettingsLoadError,
-  SettingsPageSkeleton,
+  SettingsPageLoading,
   SettingsRow,
   SettingsSection,
   SettingsSections,
-  SettingsSkeletonGroup,
+  SettingsLoadingGroup,
   SettingsValueRow,
   useSettingsForm,
 } from './kit'
@@ -34,7 +34,7 @@ import { initials } from '../Teammates'
 
 export function CloudPage() {
   const place = useCloudPlace()
-  if (!place || !place.cloud) return <SettingsPageSkeleton />
+  if (!place || !place.cloud) return <SettingsPageLoading />
   if (!place.cloud.cloudUrl) return <SettingsEmptyState figure="dish" title="Dorks Cloud is off" description="Set DORKS_CLOUD_URL to sign in." />
   return place.cloud.user ? <SignedIn /> : <SignIn />
 }
@@ -156,7 +156,7 @@ function Sessions() {
   return (
     <SettingsSection title="Devices">
       {!account.data && !account.error ? (
-        <SettingsSkeletonGroup rows={2} />
+        <SettingsLoadingGroup rows={2} />
       ) : (
         <SettingsGroup label="sessions">
           {!account.data && <SettingsLoadError what="your devices" />}
