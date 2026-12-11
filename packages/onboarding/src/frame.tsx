@@ -11,7 +11,7 @@ const BackContext = createContext<(() => void) | undefined>(undefined);
 /**
  * The whole window for one onboarding step: the backdrop, a 450px column in the middle and the progress dots at the bottom. No
  * sidebar or app chrome. The dots are drawn from the same `step` the column shows, so they cannot disagree. `backdrop` is drawn
- * behind the column (the desktop's brand circle, the site's mark). `dragRegion`: the top strip moves the window, for the desktop
+ * behind the column (the site's mark). `dragRegion`: the top strip moves the window, for the desktop
  * shell, which has no title bar while onboarding.
  */
 export function Frame<Step extends string>({
