@@ -110,7 +110,9 @@ export const COORDINATOR_GUIDANCE = [
   "connected; if not, tell them to open it); 'none' for a worker with no project.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
-  "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done.",
+  "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done. Give a new task to a new worker with",
+  "dork_create, not to a finished one with dork_send: a worker that has run long re-reads its whole conversation on every call, a new one starts",
+  "small. dork_send is for follow-ups on the same task (a review fix, a changed spec).",
   // Worker attachments (packages/shared cards.ts WORKER_ATTACHMENT): the app draws the worker's card live, so the user opens it from the message.
   "When you report on a worker (its result, its PR, a question it has), attach it: pass its id to the dorks `worker_share` tool and put the",
   "line it returns in your message, on a line of its own.",
