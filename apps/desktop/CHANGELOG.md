@@ -1,5 +1,45 @@
 # @dorks/desktop
 
+## 0.52.0
+
+Connect Namespace and Run Cloud from your Mac
+
+### New
+
+- **Connect Namespace and Run Cloud from your Mac**
+
+  Settings › Connections has a Connect from your Mac button, and a dork can start the same flow for you. Your Mac installs the Namespace CLI if needed, you approve the sign-in in the browser, and the token is saved to Settings without passing through the chat. ([#972](https://github.com/handlemotion/dorks/pull/972))
+
+- **Dorks do setup on your Mac for you**
+
+  When your Dorks app is connected, a dork now starts a worker on your own Mac for steps like installing a command-line tool or running a login, instead of handing you commands to paste. You only approve in the browser when a sign-in asks. ([#971](https://github.com/handlemotion/dorks/pull/971))
+
+- **Coordinators can create a new GitHub repository for you**
+
+  When a project has no repository yet, a coordinator asks you once (name, owner and private or public) and then creates it as you and starts a worker in it. Creating repositories needs the Dorks GitHub App's Administration permission, which the owner approves once in GitHub. ([#968](https://github.com/handlemotion/dorks/pull/968))
+
+### Fixes and polish
+
+- **Dorks group small related asks into one worker**
+
+  A dork used to start a worker for every new request, so five small changes to one screen became five workers and five pull requests. It now sends related asks to the worker already on that area, starts a new one for independent or large work, and answers plain questions itself. ([#976](https://github.com/handlemotion/dorks/pull/976))
+
+- **New session keeps its options clear of a long prompt**
+
+  The Dork, build, model and Attach options on the New session page used to move up against the last line once the prompt passed two lines. They now sit the same distance below the text at every length. ([#974](https://github.com/handlemotion/dorks/pull/974))
+
+- **The panel beside a worker chat opens narrower**
+
+  The panel with PRs, Progress, Artifacts, Changes, Files and Computer now opens about 15% narrower, so the chat beside it has more room. A width you set by dragging stays as it is. A running worker's time also keeps counting when you message it mid-turn or when an event woke it. ([#975](https://github.com/handlemotion/dorks/pull/975))
+
+- **A dork tells you when your Mac app is too old to connect**
+
+  Starting a Namespace or Run Cloud connection from a Mac whose Dorks app is older than 0.52.0 used to fail with "Not available from here". The dork and Settings › Connections now say that the app needs an update, or that the version is not out yet. ([#977](https://github.com/handlemotion/dorks/pull/977))
+
+- **Code blocks and cards sit as close as chat bubbles**
+
+  Code blocks, link cards and worker cards in a chat now use the same gap as the bubbles around them. A starting worker also shows its full time, tokens and cost line from the first second, with the time ticking up, and its first message appears right away. ([#970](https://github.com/handlemotion/dorks/pull/970))
+
 ## 0.51.1
 
 Coordinators start a new worker for each new task
