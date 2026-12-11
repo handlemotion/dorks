@@ -5,8 +5,11 @@
 // Shows: build_list says the Mac is connected only once it is; dork_create target "local" starts a local worker on it; the Namespace
 // connect flow runs nsc login and nsc token create with a name, the instance grant and --output token, and the token is saved into
 // Settings without ever appearing in a coordinator's result.
+// With OLD_MAC=1 and DORKS_REPO at a checkout of a desktop release from before connect flows (git worktree add ../old desktop-v0.51.1),
+// it shows instead what a dork is told when the owner's app is too old: the version it needs, not the relay's bare refusal.
 //
 //   node scripts/connect-e2e.mjs
+//   OLD_MAC=1 DORKS_REPO=/path/to/dorks-at-desktop-v0.51.1 node scripts/connect-e2e.mjs
 import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash, createHmac, randomBytes } from "node:crypto";
@@ -197,6 +200,21 @@ async function main() {
   assert.ok(w.mac_id, "the worker records the Mac it runs on");
   assert.equal(w.mode, "chat", "no repository needed");
   log("PASS Mac connected: build_list local=true; dork_create target local started worker " + w.id + " on the Mac (location " + w.location + ", mac " + w.mac_id.slice(0, 8) + ", no repo)");
+
+  // --- a Mac whose Dorks app is from before connect flows: its relay refuses the path, and the dork is told which version it needs
+  if (process.env.OLD_MAC) {
+    const old = await crew("connect", { provider: "namespace", region: "eu" });
+    assert.equal(old.status, 412, text(old));
+    assert.match(old.body.error.message, /older than Dorks \d+\.\d+\.\d+/);
+    assert.match(old.body.error.message, /update Dorks on their Mac/);
+    assert.doesNotMatch(old.body.error.message, /Not available from here/);
+    const page = await cloud("POST", "/v1/orgs/" + team.id + "/api/connect/namespace", { token: alice.token, body: {} });
+    assert.equal(page.status, 412, JSON.stringify(page.body));
+    assert.equal(page.body.error.message, old.body.error.message);
+    log("PASS old Mac app: connect is refused (412) with: " + old.body.error.message);
+    console.log("\nconnect e2e (old Mac app): all passed");
+    return;
+  }
 
   // --- the Namespace connect flow, on the Mac, into Settings
   const flow = (await crew("connect", { provider: "namespace" })).body.result;

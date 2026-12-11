@@ -30,6 +30,10 @@ Run Cloud has no CLI or OAuth for a key, so its key is created by the owner. The
 The relay admits exactly `POST /api/connect` and `GET /api/connect/:id`, from the computer's owner only (`remoteLocalAllowed` in
 `services/team.ts`). The credential travels Mac → Worker over the owner's own session and is never in the relay's path back to the Worker.
 
+A Dorks app from before connect flows (older than 0.52.0) is connected but refuses these paths, as its relay refuses any path it does not
+know ("Not available from here"). `runtime/connect.ts` turns that into a 412 that names the version the app needs (`DESKTOP_TOO_OLD`), so
+the dork can tell the owner to update, or that the version is not released yet.
+
 ## Not here
 
 Boat has its own sign-in ([Boat connect](cloud.md)); Claude Code, Codex and Antigravity use their own CLI logins ([model credentials](model-credentials.md)).
