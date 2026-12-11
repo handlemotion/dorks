@@ -28,7 +28,7 @@ import { useTheme } from 'next-themes'
 import type { MergeMethod, PullRequestComment, PullRequestSection, PullRequestView } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
-import { DorkLoader, PanelLoader } from '@dorks/ui/dork-loader'
+import { DorkPulse, PanelLoader } from '@dorks/ui/dork-loader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { AgentMarkdown } from './ChatBlock'
 import { EmptyState } from './EmptyState'
@@ -195,7 +195,7 @@ function FilesBar({
           <ExternalLinkIcon className="size-3 shrink-0 text-muted-foreground" />
         </a>
       ) : loading ? (
-        <DorkLoader size={20} label="Loading pull request" />
+        <DorkPulse label="Loading pull request" />
       ) : (
         <span className="text-muted-foreground">{emptyLabel}</span>
       )}

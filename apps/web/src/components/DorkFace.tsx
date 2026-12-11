@@ -13,6 +13,23 @@ export type { FaceMood, FaceTraits, FaceTurn } from '@dorks/shared'
  * row's words, as a dork's row does. `size` is the box; the face sits inside it. `linePx` sets its lines' width on screen (a sidebar row's,
  * as thin as the icons beside it).
  */
-export function WorkerFace({ state, id, size = 24, linePx, label, className }: { state: DorkIconState; id: string | undefined; size?: number; linePx?: number; label?: string; className?: string }) {
-  return <DorkFace fill="none" state={state} seed={id} size={size} linePx={linePx} label={label} className={className} />
+export function WorkerFace({
+  state,
+  id,
+  size = 24,
+  linePx,
+  label,
+  inherit,
+  className,
+}: {
+  state: DorkIconState
+  id: string | undefined
+  size?: number
+  linePx?: number
+  label?: string
+  /** In the parent's text colour (a sidebar row's) instead of the muted one. */
+  inherit?: boolean
+  className?: string
+}) {
+  return <DorkFace fill="none" state={state} seed={id} size={size} linePx={linePx} label={label} inherit={inherit} className={className} />
 }

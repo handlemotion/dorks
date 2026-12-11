@@ -581,6 +581,7 @@
     .dork-face-eye,
     .dork-loader-spin,
     .dork-loader-upright,
+    .dork-loader-pulse-ball,
     [data-slot='trace-title'],
     [class*='_infinite']
   ) {

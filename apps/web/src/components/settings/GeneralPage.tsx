@@ -2,14 +2,17 @@ import { Link } from '@tanstack/react-router'
 import { CircleCheckIcon, CircleIcon } from 'lucide-react'
 import { useTheme } from 'next-themes'
 import type { Settings } from '@dorks/client'
+import { errorMessage, useDorksClient, useMemberSettings } from '@dorks/client/react'
+import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'
 import { lazyIsland } from '../../effect/lazyIsland'
 import type { Theme } from '../../effect/settings/AppearancePage'
 import { STEPS, stepDone, type StepId } from '../../lib/onboarding'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsLoading } from './kit'
+import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsLoading } from './kit'
 import type { SettingsPageId } from './pages'
 
-// Settings › General: what is left to set up (only while something is), and how the app looks.
+// Settings › General: what is left to set up (only while something is), how the member's dorks treat finished workers, and how the app
+// looks.
 
 const THEMES: readonly Theme[] = ['system', 'light', 'dark']
 
@@ -34,8 +37,44 @@ export function GeneralPage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
       <Setup settings={settings} />
+      <Dorks />
       <Appearance />
     </SettingsSections>
+  )
+}
+
+/** How long a settled worker with nothing open waits before its dork marks it done; one whose PRs all merged or closed goes at once. */
+const AUTO_RESOLVE = [
+  { value: '6', label: 'After 6 hours' },
+  { value: '12', label: 'After 12 hours' },
+  { value: '24', label: 'After 1 day' },
+  { value: '48', label: 'After 2 days' },
+  { value: '168', label: 'After 1 week' },
+  { value: '0', label: 'Never' },
+] as const
+
+/**
+ * The member's dorks, all of them at once (docs/crew.md, "Finished workers"): when a dork marks a quiet worker done, so it leaves the
+ * sidebar for the dork's Done group. One setting for the member, not one per dork. Shown where the server keeps it (Dorks Cloud).
+ */
+function Dorks() {
+  const member = useMemberSettings()
+  const { actions } = useDorksClient()
+  if (!member) return null
+  const value = String(member.autoResolveHours)
+  const options = AUTO_RESOLVE.some((o) => o.value === value) ? AUTO_RESOLVE : [...AUTO_RESOLVE, { value, label: `After ${value} hours` }]
+  return (
+    <SettingsSection title="Dorks" /* settings-kit: allow: the owner asked for this member-wide dork setting in General, under its own heading */>
+      <SettingsGroup label="dorks">
+        <SettingsSelectRow
+          label="Mark done when idle"
+          description="For all your dorks. Workers whose pull requests merged or closed are done at once."
+          value={value}
+          options={options}
+          onValueChange={(v) => void actions.setAutoResolve(Number(v)).catch((e: unknown) => toast.error('Could not change when workers are done', { description: errorMessage(e) }))}
+        />
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 

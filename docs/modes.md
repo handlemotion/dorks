@@ -143,9 +143,9 @@ so the work done stays in view.
   a small picker under it with New dork's dice, Cancel and Use; `PATCH /api/dorks/:id` with `title` or `faceSeed`). Then cards of
   48px settings rows, label left and value right in secondary text (`DorkProfile.tsx`): Runs on (the model, a menu with a small
   chevron for a Claude dork; usage as a percentage with a thin bar), Routines,
-  Setup (what it set up for itself), and last **Pull requests**, every PR its workers opened (open first: its state, title, repository
-  and number, and its CI while open). A PR opens in the chat of the worker that owns it, on that PR's tab (`requestPullRequest`); a
-  dork's chat never opens PR tabs. Its workers are not listed here: the sidebar lists them. A document its brain wrote opens under its
+  and Setup (what it set up for itself). Its workers' pull requests are not listed: they reach the owner as ready-to-merge cards in the
+  chat, and a PR opens in the chat of the worker that owns it, on that PR's tab (`requestPullRequest`); a dork's chat never opens PR
+  tabs. Its workers are not listed here: the sidebar lists them. A document its brain wrote opens under its
   card in the thread.
 - **A coding worker's composer** is one row too (attach, the text, send), with where it runs, the model and usage in a bar under it,
   the same bar as the new worker form (`ChatComposer.tsx`).

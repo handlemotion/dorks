@@ -590,6 +590,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const vaultItems = new Map<string, VaultItemView>();
   /** The member's model roster (docs/roster.md): null is the default built from what is connected (Claude Code and Codex here). */
   let roster: Roster | null = null;
+  /** The member's own settings (apps/cloud member-settings-api.ts): when their dorks mark finished workers done, a day by default. */
+  const memberSettings = { autoResolveHours: 24 };
   /** What the member can run, from the mock's connections (configured: Claude Code and Codex). */
   const rosterConnected = (): RosterConnections => ({ claude: !!settings.claudeToken, codex: !!settings.codexAccount, antigravity: !!settings.antigravityReady });
   /** The roster's pick as a start's fields (an Antigravity slug carries its effort), as the Worker's startChoice; nothing when none is available. */
@@ -1573,8 +1575,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       location: parent?.location ?? placeOf(body.location),
       parentId: parent?.id ?? null,
       ...(str(body.icon) ? { icon: str(body.icon) } : {}),
-      // A dork resolves its finished workers after a day by default (apps/cloud autoResolve.ts).
-      ...(modeOf(body) === "nerd" ? { autoResolveHours: 24 } : {}),
       ...(str(body.faceSeed) ? { faceSeed: str(body.faceSeed) } : {}),
       repo,
       ...(str(body.buildId) ? { buildId: str(body.buildId) } : {}),
@@ -1697,14 +1697,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
             touched(d);
             return json(res, 200, {});
           }
-        }
-        // A dork's auto-resolve threshold (apps/cloud autoResolve.ts): hours, 0 off.
-        if (body.autoResolveHours !== undefined && body.title === undefined) {
-          const h = body.autoResolveHours;
-          if (typeof h !== "number" || !Number.isInteger(h) || h < 0 || h > 720) return fail(res, "invalid", "autoResolveHours must be a whole number from 0 to 720");
-          d.autoResolveHours = h;
-          touched(d);
-          return json(res, 200, {});
         }
         const title = str(body.title)?.trim();
         if (!title) return fail(res, "invalid", "title is required");
@@ -2167,6 +2159,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return json(res, 200, body.allow ? { status: "allowed", refs } : { status: "denied" });
   };
 
+  /** `GET/PUT /api/member-settings`, as the Worker answers them: hours from 0 (never) to 720, null back to the day. */
+  const routeMemberSettings = ({ method, body, res }: Ctx) => {
+    if (method === "PUT") {
+      const h = body.autoResolveHours;
+      if (h === null) memberSettings.autoResolveHours = 24;
+      else if (typeof h !== "number" || !Number.isInteger(h) || h < 0 || h > 720) return fail(res, "invalid", "autoResolveHours must be a whole number from 0 to 720");
+      else memberSettings.autoResolveHours = h;
+    } else if (method !== "GET") return fail(res, "not_found", "Unknown route.");
+    return json(res, 200, memberSettings);
+  };
+
   /** `GET/PUT/DELETE /api/roster` (docs/roster.md), as the Worker answers them. */
   const routeRoster = ({ method, body, res }: Ctx) => {
     const view = () => json(res, 200, rosterView(roster ?? defaultRoster(rosterConnected()), rosterConnected()));
@@ -2626,6 +2629,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const vm = /^\/api\/vault(?:\/([^/]+))?$/.exec(path);
     if (vm) return routeVault(c, vm[1] && decodeURIComponent(vm[1]));
     if (path === "/api/roster") return routeRoster(c);
+    if (path === "/api/member-settings") return routeMemberSettings(c);
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
     if (mo) return routeMcpOAuth(c, decodeURIComponent(mo[1]!));
     const sk = /^\/api\/skills\/([^/]+)(\/update)?$/.exec(path);

@@ -1,11 +1,13 @@
-import { AppleIcon, ChevronDownIcon, LaptopIcon, ServerIcon } from 'lucide-react'
+import { ChevronDownIcon, LaptopIcon } from 'lucide-react'
 import { DORK_LOCATIONS, LOCATION_NAMES, type DorkLocation } from '@dorks/shared'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroupButton } from '@dorks/ui/input-group'
+import { AppleLogo, LinuxLogo } from './OsLogos'
 
 // Where a new session runs: Linux, its own cloud sandbox (the default); Mac, a macOS VM on the workspace's Namespace account with Xcode and
 // simulators (docs/mac-workers.md); or Local, on the owner's computer with the CLIs installed there (docs/local-dorks.md). A choice
-// this client cannot make yet is shown with why (`unavailable`).
+// this client cannot make yet is disabled, with why in its tooltip (`unavailable`). Each option is one row: its mark, its name and the
+// check, with no description under it.
 
 /** The new session's location, how to change it, and why a location cannot be picked yet. */
 export interface LocationChoice {
@@ -17,8 +19,8 @@ export interface LocationChoice {
 /** "this Mac" in the desktop app; the dev web app may run elsewhere. */
 export const HERE = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent) ? 'this Mac' : 'this computer'
 
-export const LOCATION_ICONS = { cloud: ServerIcon, mac: AppleIcon, local: LaptopIcon } as const satisfies Record<DorkLocation, unknown>
-const DETAILS: Record<DorkLocation, string> = { cloud: 'In its own sandbox', mac: 'macOS with Xcode, billed per minute', local: `On ${HERE}, with your CLIs` }
+/** Each location's mark: Tux for Linux, the Apple logo for Mac (OsLogos), a laptop for Local. */
+export const LOCATION_ICONS = { cloud: LinuxLogo, mac: AppleLogo, local: LaptopIcon } as const satisfies Record<DorkLocation, unknown>
 
 export function LocationMenu({ choice, disabled }: { choice: LocationChoice; disabled?: boolean }) {
   const Icon = LOCATION_ICONS[choice.value]
@@ -40,29 +42,19 @@ export function LocationMenu({ choice, disabled }: { choice: LocationChoice; dis
         <span>{LOCATION_NAMES[choice.value]}</span>
         <ChevronDownIcon />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" className="w-80">
+      <DropdownMenuContent align="start" className="min-w-40">
         <DropdownMenuRadioGroup value={choice.value} onValueChange={(v) => choice.onChange(v as DorkLocation)}>
           {DORK_LOCATIONS.map((l) => {
             const ItemIcon = LOCATION_ICONS[l]
             const why = choice.unavailable?.[l]
             return (
-              <DropdownMenuRadioItem key={l} value={l} closeOnClick disabled={!!why} title={why} className="h-auto items-start py-1.5">
-                <ItemIcon className="mt-0.5" />
-                <span className="flex min-w-0 flex-col whitespace-normal">
-                  <span>{LOCATION_NAMES[l]}</span>
-                  <span className="text-xs text-muted-foreground">{why ?? DETAILS[l]}</span>
-                </span>
+              <DropdownMenuRadioItem key={l} value={l} closeOnClick disabled={!!why} title={why}>
+                <ItemIcon />
+                {LOCATION_NAMES[l]}
               </DropdownMenuRadioItem>
             )
           })}
         </DropdownMenuRadioGroup>
-        {!choice.unavailable?.local && (
-          <>
-            <DropdownMenuSeparator />
-            {/* Said once, where the choice is made: a local agent is not sandboxed. */}
-            <p className="px-2 py-1.5 text-xs text-muted-foreground">Local agents run unsandboxed, as you, in their own clone of the repository.</p>
-          </>
-        )}
       </DropdownMenuContent>
     </DropdownMenu>
   )

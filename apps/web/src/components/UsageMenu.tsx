@@ -1,5 +1,6 @@
 import { useErrorToast } from '../lib/errorToast'
-import { ArrowUpRightIcon } from 'lucide-react'
+import { ArrowUpRightIcon, SmartphoneIcon } from 'lucide-react'
+import { AppleLogo } from './OsLogos'
 import { useUsage } from '@dorks/client/react'
 import type { Usage, UsageWindow } from '@dorks/client'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
@@ -138,6 +139,8 @@ export function UsageSections({ usage, provider }: { usage: Usage; provider: Age
 }
 
 const RUNTIME_TITLES = { mac: 'Mac Workers', simulator: 'iOS Simulators' } as const
+/** Each runtime's mark, as Settings › Connections › Machines shows it. */
+const RUNTIME_ICONS = { mac: AppleLogo, simulator: SmartphoneIcon } as const
 
 /**
  * The reader's Mac and simulator minutes this month (docs/mac-workers.md), against their monthly cap, with the list price they add up
@@ -146,7 +149,7 @@ const RUNTIME_TITLES = { mac: 'Mac Workers', simulator: 'iOS Simulators' } as co
 function RuntimeSections({ usage, divided }: { usage: Usage; divided: boolean }) {
   const kinds = usage.runtimes?.kinds.filter((k) => k.billing || k.minutes > 0) ?? []
   return kinds.map((k, i) => (
-    <Section key={k.kind} title={RUNTIME_TITLES[k.kind]} divided={divided || i > 0}>
+    <Section key={k.kind} title={RUNTIME_TITLES[k.kind]} icon={RUNTIME_ICONS[k.kind]} divided={divided || i > 0}>
       {k.caps.monthlyMinutes > 0 ? (
         <Bar limit={{ label: 'This month', used: k.minutes / k.caps.monthlyMinutes, note: dollars.format(k.usd), title: `${k.minutes} of ${k.caps.monthlyMinutes} minutes used` }} />
       ) : (
@@ -158,11 +161,27 @@ function RuntimeSections({ usage, divided }: { usage: Usage; divided: boolean })
 }
 
 /** A titled group with a link to the provider's usage page on the web (opened in the browser); a full-width hairline above every group but the first. */
-export function Section({ title, href, divided, children }: { title: string; href?: string; divided?: boolean; children: React.ReactNode }) {
+export function Section({
+  title,
+  icon: Icon,
+  href,
+  divided,
+  children,
+}: {
+  title: string
+  /** A mark before the title (a runtime's). */
+  icon?: React.ComponentType<{ className?: string }>
+  href?: string
+  divided?: boolean
+  children: React.ReactNode
+}) {
   return (
     <section aria-label={title} className={`flex flex-col gap-3 px-3.5 pt-3 pb-3.5 ${divided ? 'border-t border-border' : ''}`}>
       <div className="flex items-center justify-between gap-2">
-        <span className="truncate text-muted-foreground">{title}</span>
+        <span className="flex min-w-0 items-center gap-1.5 text-muted-foreground">
+          {Icon && <Icon className="size-4 shrink-0" />}
+          <span className="truncate">{title}</span>
+        </span>
         {href && (
           <a
             href={href}
