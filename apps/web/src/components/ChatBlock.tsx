@@ -1,11 +1,27 @@
 import { SessionImage } from './SessionImage'
-import { Component, createContext, createRef, Fragment, memo, useContext, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type CSSProperties, type ReactNode } from 'react'
+import {
+  Component,
+  createContext,
+  createRef,
+  Fragment,
+  memo,
+  useContext,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+  type HTMLAttributes,
+  type ReactNode,
+} from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import {
   ARTIFACT_TOOL,
   CARD_TOOL,
+  LINK_CARD,
   splitChatMentions,
   toBubbles,
   usageDetail,
@@ -170,14 +186,14 @@ export function resolveSharedImages(blocks: Block[], imageUrl?: (id: string) => 
  * An image in a message: a thumbnail that opens the transcript's lightbox on it (or a plain image if it is not in the list). In the
  * agent's messages (`large`) it is big enough to read a screenshot without opening it: up to 360px tall, never wider than the column.
  */
-function ChatImage(props: { src?: string | Blob; alt?: string; large?: boolean }) {
+function ChatImage(props: { src?: string | Blob; alt?: string; large?: boolean; row?: boolean }) {
   const { onReply, refOf } = useReply()
   const { src, alt } = props
   if (!onReply || typeof src !== 'string') return <ChatImageView {...props} />
   // A right click offers Reply, which puts the image in the composer's banner (and, by its id, in front of the agent).
   return (
     <span
-      className="inline-block max-w-full align-top"
+      className={props.row ? ROW_ITEM : 'inline-block max-w-full align-top'}
       onContextMenu={(e) => openContextMenu(e, [{ label: 'Reply', onSelect: () => onReply({ kind: 'image', src, alt: alt || 'Image', ref: src.startsWith('dorks-image:') ? src : refOf?.(src) }) }])}
     >
       <ChatImageView {...props} />
@@ -185,13 +201,13 @@ function ChatImage(props: { src?: string | Blob; alt?: string; large?: boolean }
   )
 }
 
-function ChatImageView({ src, alt, large }: { src?: string | Blob; alt?: string; large?: boolean }) {
+function ChatImageView({ src, alt, large, row }: { src?: string | Blob; alt?: string; large?: boolean; row?: boolean }) {
   const images = useLightboxImages()
   // A screenshot that no longer loads (deleted, or on a server that is gone) says so instead of showing a broken image.
   // Keyed by source, so a reused view that gets another image tries to load it.
   const [failedSrc, setFailedSrc] = useState<string | Blob>()
   // A hairline drawn inside the edge, so a white screenshot never melts into the page; the layout does not move.
-  const size = `${large ? 'max-h-90 max-w-full h-auto w-auto' : 'h-36 w-auto'} outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10`
+  const size = `${row ? ROW_IMAGE : large ? 'max-h-90 max-w-full h-auto w-auto' : 'h-36 w-auto'} outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10`
   const index = typeof src === 'string' ? images.findIndex((i) => i.src === src) : -1
   if (src !== undefined && failedSrc === src) return <ImageUnavailable alt={alt} />
   // Shown from the server's smaller copy: the viewer opens the full image.
@@ -200,7 +216,7 @@ function ChatImageView({ src, alt, large }: { src?: string | Blob; alt?: string;
   return (
     <ImageTrigger
       index={index}
-      className="my-1 inline-block max-w-full cursor-zoom-in rounded-(--control-radius) align-top outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      className={`${row ? ROW_ITEM : 'my-1 inline-block max-w-full align-top'} cursor-zoom-in rounded-(--control-radius) outline-none focus-visible:outline-2 focus-visible:outline-ring`}
       aria-label={`Open ${alt || 'image'}`}
     >
       {({ imageRef, morphRef }) => (
@@ -220,6 +236,39 @@ function ChatImageView({ src, alt, large }: { src?: string | Blob; alt?: string;
   )
 }
 
+/**
+ * Several images in a row: one line that scrolls sideways and snaps to each image, instead of a stack. The row has one height
+ * (`--image-row`); each image keeps its own shape inside it, a wide one capped so the next always peeks in. Only the row scrolls, never
+ * the page. It is a plain scroller: in the iPhone thread a swipe on it moves the row and a swipe anywhere else is the dork pager's.
+ */
+function ImageRow({ large, children, ...rest }: { large?: boolean; children: ReactNode } & HTMLAttributes<HTMLDivElement>) {
+  return (
+    <div
+      {...rest}
+      role="group"
+      aria-label="Images"
+      data-image-row
+      className={`flex ${large ? 'h-40 sm:h-60' : 'h-36'} max-w-full min-w-0 snap-x snap-mandatory items-center gap-2 overflow-x-auto overscroll-x-contain [scrollbar-width:none] [&::-webkit-scrollbar]:hidden`}
+    >
+      {children}
+    </div>
+  )
+}
+/** The images a message carries, above its bubble: one as it is, several as a row that scrolls sideways. */
+function OwnImages({ images }: { images: LightboxImage[] }) {
+  if (images.length === 1) return <ChatImage src={images[0]!.src} alt={images[0]!.alt} />
+  return (
+    <ImageRow>
+      {images.map((image) => (
+        <ChatImage key={image.id} src={image.src} alt={image.alt} row />
+      ))}
+    </ImageRow>
+  )
+}
+/** One image of a row: as tall as the row unless it is wide, then as wide as leaves a peek of the next. */
+const ROW_ITEM = 'flex h-full max-w-none shrink-0 snap-start items-center'
+const ROW_IMAGE = 'h-auto max-h-full w-auto max-w-[min(78vw,30rem)]'
+
 /** Where an image should be but cannot be shown: its caption, marked as missing, in place of a broken image or a blank space. */
 function ImageUnavailable({ alt }: { alt?: string }) {
   return (
@@ -232,9 +281,9 @@ function ImageUnavailable({ alt }: { alt?: string }) {
 }
 
 /** An agent's image, large; a source the browser cannot load (an id the web could not resolve, a bare file name, `file://`) shows as missing. */
-function AgentImage({ src, alt }: MarkdownImageProps) {
+function AgentImage({ src, alt, row }: MarkdownImageProps & { row?: boolean }) {
   if (!LOADABLE.test(src)) return <ImageUnavailable alt={alt} />
-  return <ChatImage src={src} alt={alt} large />
+  return <ChatImage src={src} alt={alt} large row={row} />
 }
 
 /** The image sources a message can show: web URLs, same-origin paths, `data:image/`, `blob:`. */
@@ -245,14 +294,14 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
  * (card-on-card). Progress and the PR panel show messages with it too. `streaming` while the text is still arriving. `fileLinks`: the
  * agent wrote it in its box, so a link to a path is one of its files (FileLink); a PR body's relative links are GitHub's, so not there.
  */
-export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
+export function AgentMarkdown({ children, className, streaming, fileLinks, cards = true }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean; cards?: boolean }) {
   return (
     <Markdown
       codeBlock={MarkdownCodeBlock}
       image={AgentImage}
       fileLink={fileLinks ? FileLink : undefined}
-      linkCard={LinkCard}
-      workerCard={MarkdownWorkerCard}
+      linkCard={cards ? LinkCard : undefined}
+      workerCard={cards ? MarkdownWorkerCard : undefined}
       isAnimating={streaming}
       className={className}
     >
@@ -947,29 +996,53 @@ const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'approva
 /**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a
  * picture is its own message in a messages app), a table or a code block on a card of its own under the words that introduce it, and
- * a worker the dork attached (a line of nothing but its `dorks-worker:` link) as that worker's card.
+ * a worker the dork attached (its `dorks-worker:` link) as that worker's card, and a link it shared (`link_share`, a link titled
+ * `dorks-link`) as its link card. Several images in a row are one row (`images`), laid out side by side.
  */
-type MessageRow = { kind: 'text' | 'image' | 'table' | 'code' | 'worker'; text: string }
+type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code' | 'worker' | 'link'; text: string }
 
 /** A fenced code block (```), or one still open at the end of a streaming reply. */
 const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
 /** A markdown table: a header row, its `---|---` divider (outer pipes optional) and the rows after it, each a line with a `|`. */
 const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$(?:\n[^\n]*\|[^\n]*)*/m
 
-/** A line of nothing but a worker attachment (@dorks/shared workerAttachmentMarkdown). */
-const WORKER_LINE = new RegExp(String.raw`^[ \t]*\[[^\]\n]*\]\(${WORKER_ATTACHMENT}[A-Za-z0-9_-]{1,64}\)[ \t]*$`, 'gm')
+/** A worker attachment (@dorks/shared workerAttachmentMarkdown) or a link card (linkCardMarkdown): what a dork attaches with a link. */
+const WORKER_LINK = String.raw`\[[^\]\n]*\]\(${WORKER_ATTACHMENT}[A-Za-z0-9_-]{1,64}\)`
+const CARD_TITLE = String.raw`[ \t]+"${LINK_CARD}"[ \t]*`
+const CARD_LINK = String.raw`\[[^\]\n]*\]\([ \t]*https?:[^)\s]+${CARD_TITLE}\)`
+const ATTACHED = new RegExp(`${WORKER_LINK}|${CARD_LINK}`, 'gi')
+/** A link card's title inside a sentence: dropped there, so the words stay a plain link and the card sits under the bubble. */
+const INLINE_CARD_TITLE = new RegExp(String.raw`(\]\([ \t]*https?:[^)\s]+)${CARD_TITLE}\)`, 'gi')
+/** What may stand on an attachment's line beside it: a list marker. */
+const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*$/
+/** Inline code, blanked to the same length: a link written as code is text, not an attachment. */
+const blankCode = (line: string) => line.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
 
-/** Splits text into bubbles and the tables, code blocks and worker attachments in it, in order. */
+/**
+ * Splits text into bubbles and the tables, code blocks, worker attachments and link cards in it, in order. An attachment on a line of
+ * its own is just its card. One inside a sentence keeps the sentence whole in its bubble (the link as plain words) and its card comes
+ * right under that line, so a card is never drawn inside a bubble.
+ */
 function blockRows(text: string, rows: MessageRow[]) {
   const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
   const words = (t: string) => {
-    let at = 0
-    for (const m of t.matchAll(WORKER_LINE)) {
-      push('text', t.slice(at, m.index))
-      push('worker', m[0].trim())
-      at = m.index + m[0].length
+    let held: string[] = []
+    const flush = () => {
+      push('text', held.join('\n'))
+      held = []
     }
-    push('text', t.slice(at))
+    for (const line of t.split('\n')) {
+      const found = [...blankCode(line).matchAll(ATTACHED)].map((m) => line.slice(m.index, m.index + m[0].length))
+      if (!found.length) {
+        held.push(line)
+        continue
+      }
+      const alone = LIST_MARKER.test(blankCode(line).replace(ATTACHED, ''))
+      if (!alone) held.push(line.replace(INLINE_CARD_TITLE, '$1)'))
+      flush()
+      for (const link of found) push(link.includes(`](${WORKER_ATTACHMENT}`) ? 'worker' : 'link', link)
+    }
+    flush()
   }
   let rest = text
   for (;;) {
@@ -1001,6 +1074,17 @@ export function messageRows(full: string, streaming = false): MessageRow[] {
   return rows
 }
 
+/** Images that follow one another in a run, with nothing between them, become one row: they sit side by side and scroll sideways. */
+export function groupImages(rows: MessageRow[]): MessageRow[] {
+  const out: MessageRow[] = []
+  for (const row of rows) {
+    const last = out.at(-1)
+    if (row.kind === 'image' && last && (last.kind === 'image' || last.kind === 'images')) out[out.length - 1] = { kind: 'images', text: `${last.text}\n${row.text}` }
+    else out.push(row)
+  }
+  return out
+}
+
 /** A dork's text as the messages it sends (@dorks/shared toBubbles, which the cloud brain and its evals split by too). */
 export const splitMessage = toBubbles
 
@@ -1020,10 +1104,10 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   const [full, setFull] = useState(false)
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
-  const rows = splitMessage(text).flatMap((part) => messageRows(part, block.streaming))
+  const rows = groupImages(splitMessage(text).flatMap((part) => messageRows(part, block.streaming)))
   if (!rows.length) return null
-  // A worker card takes the column's width, as the crew's own cards do; bubbles keep a messages app's 80%.
-  const wide = rows.some((row) => row.kind === 'worker')
+  // A card or a row of images takes the column's width, as the crew's own cards do; bubbles keep a messages app's 80%.
+  const wide = rows.some((row) => row.kind === 'worker' || row.kind === 'link' || row.kind === 'images')
   return (
     <div className={`relative flex ${wide ? 'max-w-full' : 'max-w-[80%]'} flex-col items-start gap-1 [--card-gap:0px]`} data-testid="dork-says">
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
@@ -1031,18 +1115,25 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
       {rows.map((row, i) => {
         // Each bubble is a place the thread keeps still when older messages arrive above it (SessionChat's useKeepPlace).
         const anchor = { 'data-transcript-anchor': `${block.id}/${i}` }
+        // Text is the only row in a bubble, and it draws no cards: an attachment is always a row of its own.
         const markdown = (
-          <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
+          <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks cards={row.kind !== 'text'}>
             {row.text}
           </AgentMarkdown>
         )
         const bubble =
-          row.kind === 'image' ? (
+          row.kind === 'images' ? (
+            <ImageRow {...anchor} large data-testid="dork-images">
+              {[...row.text.matchAll(new RegExp(IMAGE.source, 'g'))].map((m, n) => (
+                <AgentImage key={n} src={m[2]!} alt={m[1]!} row />
+              ))}
+            </ImageRow>
+          ) : row.kind === 'image' ? (
             <div {...anchor} className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
               {markdown}
             </div>
-          ) : row.kind === 'worker' ? (
-            <div {...anchor} className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid="dork-worker">
+          ) : row.kind === 'worker' || row.kind === 'link' ? (
+            <div {...anchor} className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid={`dork-${row.kind}`}>
               {markdown}
             </div>
           ) : row.kind === 'table' || row.kind === 'code' ? (
@@ -1050,7 +1141,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
               {markdown}
             </div>
           ) : (
-            <div {...anchor} className={DORK_BUBBLE}>
+            <div {...anchor} className={wide ? `${DORK_BUBBLE} max-w-[80%]!` : DORK_BUBBLE}>
               {markdown}
             </div>
           )
@@ -1273,13 +1364,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
     return (
       <OtherMessage id={block.id} at={block.at} text={text} from={block.from} person={teammate}>
         {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
-        {own.length > 0 && (
-          <div className="flex flex-wrap gap-2">
-            {own.map((image) => (
-              <ChatImage key={image.id} src={image.src} alt={image.alt} />
-            ))}
-          </div>
-        )}
+        {own.length > 0 && <OwnImages images={own} />}
       </OtherMessage>
     )
   }
@@ -1292,13 +1377,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
       <Message align="end" className={SEND_LOOK[block.send ?? 'sent']}>
         <MessageContent className="items-end">
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
-          {own.length > 0 && (
-            <div className="flex flex-wrap justify-end gap-2">
-              {own.map((image) => (
-                <ChatImage key={image.id} src={image.src} alt={image.alt} />
-              ))}
-            </div>
-          )}
+          {own.length > 0 && <OwnImages images={own} />}
           {text && (
             <HoverActions className="relative flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined}>
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}

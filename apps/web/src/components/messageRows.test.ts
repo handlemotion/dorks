@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { messageRows } from './ChatBlock'
+import { groupImages, messageRows } from './ChatBlock'
 
 const kinds = (text: string, streaming = false) => messageRows(text, streaming).map((r) => [r.kind, r.text])
 
@@ -64,5 +64,57 @@ test('a worker attachment on its own line is its own row, as its card; one insid
     ['worker', '[Wire the API](dorks-worker:w_2)'],
     ['text', 'More soon.'],
   ])
-  assert.deepEqual(kinds('Ask [Wire the API](dorks-worker:w2) about it.'), [['text', 'Ask [Wire the API](dorks-worker:w2) about it.']])
+})
+
+test('a worker attachment inside a sentence keeps the sentence in the bubble and puts its card under it', () => {
+  assert.deepEqual(kinds('Ask [Wire the API](dorks-worker:w2) about it.'), [
+    ['text', 'Ask [Wire the API](dorks-worker:w2) about it.'],
+    ['worker', '[Wire the API](dorks-worker:w2)'],
+  ])
+})
+
+const PR = '[Fix login](https://github.com/o/r/pull/12 "dorks-link")'
+
+test('a link card on its own line is its own row, between the bubbles around it', () => {
+  assert.deepEqual(kinds(`The fix is up.\n\n${PR}\n\nCI is running.`), [
+    ['text', 'The fix is up.'],
+    ['link', PR],
+    ['text', 'CI is running.'],
+  ])
+  assert.deepEqual(kinds(`The fix is up:\n${PR}\nCI is running.`), [
+    ['text', 'The fix is up:'],
+    ['link', PR],
+    ['text', 'CI is running.'],
+  ])
+})
+
+test('a message that is only a link card is just the card', () => {
+  assert.deepEqual(kinds(PR), [['link', PR]])
+  assert.deepEqual(kinds(`- ${PR}`), [['link', PR]])
+})
+
+test('a link card inside a sentence leaves a plain link in the bubble and its card under it', () => {
+  assert.deepEqual(kinds(`I opened ${PR} for it.\nMore soon.`), [
+    ['text', 'I opened [Fix login](https://github.com/o/r/pull/12) for it.'],
+    ['link', PR],
+    ['text', 'More soon.'],
+  ])
+})
+
+test('a plain link, a bare URL and a link card written as code stay text', () => {
+  for (const text of ['See [the PR](https://github.com/o/r/pull/12).', 'See https://github.com/o/r/pull/12', `Write \`${PR}\` to share it.`]) assert.deepEqual(kinds(text), [['text', text]])
+})
+
+test('images in a row are one row; a single image, or one with words between, stays its own', () => {
+  const rows = (text: string) => groupImages(messageRows(text)).map((r) => [r.kind, r.text])
+  assert.deepEqual(rows('Here:\n\n![a](/a.png)\n\n![b](/b.png) ![c](/c.png)\n\nDone.'), [
+    ['text', 'Here:'],
+    ['images', '![a](/a.png)\n![b](/b.png)\n![c](/c.png)'],
+    ['text', 'Done.'],
+  ])
+  assert.deepEqual(rows('![a](/a.png)\n\nThen:\n\n![b](/b.png)'), [
+    ['image', '![a](/a.png)'],
+    ['text', 'Then:'],
+    ['image', '![b](/b.png)'],
+  ])
 })

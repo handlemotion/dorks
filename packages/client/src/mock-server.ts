@@ -91,17 +91,39 @@ const MOCK_LINK_CARDS: Record<string, { url: string; domain: string; title: stri
     unfurled: true,
   },
 };
+/** Stand-ins for screenshots of different shapes (a desktop page, a phone, a square crop, a wide banner), as inline SVG. */
+const mockShot = (alt: string, w: number, h: number, fill: string) => ({
+  alt,
+  src: `data:image/svg+xml;base64,${Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${fill}"/><rect x="${w * 0.08}" y="${h * 0.08}" width="${w * 0.84}" height="${h * 0.12}" rx="12" fill="#fff" opacity=".85"/><rect x="${w * 0.08}" y="${h * 0.28}" width="${w * 0.5}" height="${h * 0.56}" rx="12" fill="#fff" opacity=".55"/><text x="${w / 2}" y="${h * 0.17}" font-family="sans-serif" font-size="${Math.round(Math.min(w, h) * 0.07)}" text-anchor="middle" fill="#111">${alt}</text></svg>`,
+  ).toString("base64")}`,
+});
+const MOCK_SHOTS = [
+  mockShot("Invoices", 1440, 900, "#c7d2fe"),
+  mockShot("Phone", 390, 844, "#fde68a"),
+  mockShot("Totals", 800, 800, "#bbf7d0"),
+  mockShot("Banner", 1600, 500, "#fecaca"),
+  mockShot("Settings", 1440, 900, "#e9d5ff"),
+];
 const MOCK_LINK_IMAGES: Record<string, string> = {
   "11111111111111111111111111111111": "https://opengraph.githubassets.com/c697728ff9e7afc375e1482d964237df803fbfde94ca518b2cf38891ea4821de/octocat/Hello-World/pull/1",
   "22222222222222222222222222222222": "https://developers.cloudflare.com/workers/og.png?v=ca5b365c81297410",
 };
-/** The answer to a prompt that asks for "links": the PR and docs as link cards, and a private page whose card is the fallback one; else `otherwise`'s. */
+/**
+ * The answer to a prompt that asks for "links": the PR and docs as link cards, and a private page whose card is the fallback one; else
+ * `otherwise`'s. "only the link": a message that is nothing but a card. "inline link": a card's link inside a sentence.
+ */
+const MOCK_PR_LINK = "https://github.com/octocat/Hello-World/pull/1";
 const mockLinksAnswer = (prompt: string, otherwise: () => string) =>
-  /\blinks\b/i.test(prompt)
-    ? `The checkout fix is up for review and deployed to staging.\n\n${Object.values(MOCK_LINK_CARDS)
-        .map((c) => `[${c.title}](${c.url} "dorks-link")`)
-        .join("\n\n")}\n\n[Staging checkout](https://staging.acme.internal/checkout "dorks-link")\n\nStaging is behind the VPN, so its card shows the address only.`
-    : otherwise();
+  /\bonly the link\b/i.test(prompt)
+    ? `[Pull request #1](${MOCK_PR_LINK} "dorks-link")`
+    : /\binline link\b/i.test(prompt)
+      ? `I opened [pull request #1](${MOCK_PR_LINK} "dorks-link") for the checkout fix. CI is running, and I'll merge it once it's green.`
+      : /\blinks\b/i.test(prompt)
+        ? `The checkout fix is up for review and deployed to staging.\n\n${Object.values(MOCK_LINK_CARDS)
+            .map((c) => `[${c.title}](${c.url} "dorks-link")`)
+            .join("\n\n")}\n\n[Staging checkout](https://staging.acme.internal/checkout "dorks-link")\n\nStaging is behind the VPN, so its card shows the address only.`
+        : otherwise();
 const mockFallbackCard = (url: string) => {
   try {
     return { url, domain: new URL(url).hostname.replace(/^www\./, ""), unfurled: false };
@@ -1296,6 +1318,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const intro = d.mode === "nerd" && /\bintroduce yourself\b/i.test(prompt);
     // "screenshot" or "image": the dork sends a picture, which is a message of its own between its texts.
     const picture = /\b(screenshot|image)\b/i.test(prompt);
+    // "screenshots" or "images": several pictures in a row, of different shapes (the thread lays them out as one row that scrolls sideways).
+    const pictures = /\b(screenshots|images)\b/i.test(prompt);
     // "workers": a dork with workers answers with each attached as a card (worker_share), the app drawing their live state.
     const crew = d.mode === "nerd" ? [...dorks.values()].filter((w) => w.parentId === d.id && !w.archived && !w.deleting) : [];
     const attached = crew.length && /\bworkers\b/i.test(prompt) ? `Here's where they are:\n\n${crew.map((w) => workerAttachmentMarkdown(w.id, w.title)).join("\n\n")}` : undefined;
@@ -1304,15 +1328,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       attached ??
       mockLinksAnswer(prompt, () =>
         d.mode === "nerd" && !long
-          ? picture
-            ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
-            : intro
-              ? `Hey, I'm ${d.title}. What should I look after?`
-              : routine
-                ? "I can do that every morning at 8. Tap Add on the card and it's set."
-                : firstCrew
-                  ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
-                  : nerdReply(prompt, turn)
+          ? pictures
+            ? `Here are the pages after the change:\n\n${MOCK_SHOTS.map((s) => `![${s.alt}](${s.src})`).join("\n\n")}\n\nThe totals match the billing API on all of them.`
+            : picture
+              ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
+              : intro
+                ? `Hey, I'm ${d.title}. What should I look after?`
+                : routine
+                  ? "I can do that every morning at 8. Tap Add on the card and it's set."
+                  : firstCrew
+                    ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
+                    : nerdReply(prompt, turn)
           : long
             ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
             : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`,
