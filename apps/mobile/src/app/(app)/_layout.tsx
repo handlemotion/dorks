@@ -10,6 +10,12 @@ import { useColors } from "@/lib/theme";
  * A pushed page's native header, with no fill: the title and the system's glass back button over the page, which scrolls under them.
  * Before iOS 26 the header blurs what passes under it instead.
  */
+/**
+ * The dorks' pager sits under every page, so one opened straight from a link (dorks://vault) has the same back button as one pushed
+ * from the account page. Signed out, the pager is guarded and the first open screen takes its place.
+ */
+export const unstable_settings = { anchor: "index" };
+
 const page = { headerShown: true, headerTransparent: true, headerShadowVisible: false, headerBlurEffect: isLiquidGlassAvailable() ? undefined : "systemChromeMaterial" } as const;
 
 function AppStack() {
