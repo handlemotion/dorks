@@ -1,7 +1,7 @@
-import { useMemo } from 'react'
+import { useMemo, useState } from 'react'
 import type { Block } from '@dorks/shared'
 import { useUsage } from '@dorks/client/react'
-import { chatHeading, chatStats, dollars, tokensLabel, type ChatStats } from '../lib/chatSummary'
+import { chatHeading, chatStats, dollars, runStart, tokensLabel, type ChatStats } from '../lib/chatSummary'
 import { workedFor } from '../lib/duration'
 import { usePhoneThread } from '../phone/context'
 import { screenChrome } from '../lib/screenKind'
@@ -19,21 +19,15 @@ export function WorkerSummary({ dork, blocks, older }: { dork: DorkView; blocks:
   const stats = useMemo(() => chatStats(blocks), [blocks])
   const heading = useMemo(() => chatHeading(dork.title, blocks), [dork.title, blocks])
   const used = usage ? fullestUsed(usage, dork.provider) : undefined
-  // A turn that is running (or starting) counts up from its first message; the finished turns' time is already in `stats`.
+  // A turn that is running (or starting) counts up from where it began; the finished turns' time is already in `stats`.
   const running = dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking'
-  const since = running ? runStart(blocks) : undefined
+  // When the transcript cannot say where the turn began, it counts from when it was first seen running here.
+  const [seen, setSeen] = useState<number>()
+  if (running && seen === undefined) setSeen(Date.now())
+  if (!running && seen !== undefined) setSeen(undefined)
+  const since = running ? (runStart(blocks, dork.createdAt) ?? seen) : undefined
   if (phone || older || screenChrome(dork).kind !== 'worker') return null
   return <ChatSummary heading={heading} stats={stats} used={used} since={since} />
-}
-
-/** When the running turn began: the last message from its owner after the last finished turn; else now. */
-function runStart(blocks: readonly Block[]): number {
-  for (let i = blocks.length - 1; i >= 0; i--) {
-    const b = blocks[i]
-    if (b.kind === 'turn') break
-    if (b.kind === 'user' && b.at) return b.at
-  }
-  return Date.now()
 }
 
 /**

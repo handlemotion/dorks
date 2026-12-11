@@ -15,6 +15,29 @@ export function chatStats(blocks: readonly Block[]): ChatStats {
   return { workedMs, ...(usage ? { tokens: usageTotal(usage), ...(usage.costUsd !== undefined ? { costUsd: usage.costUsd } : {}) } : {}) }
 }
 
+/**
+ * When the turn that is running began, so its time can tick before it ends (a turn's time, tokens and cost arrive only with its end).
+ * It is the first message since the last finished turn, or the agent's first step when nothing was sent (a turn an event woke); a
+ * message sent mid-turn does not restart it. A first turn with nothing in the transcript yet began when the worker was made
+ * (`createdAt`). Undefined when the transcript cannot say.
+ */
+export function runStart(blocks: readonly Block[], createdAt?: number): number | undefined {
+  let asked: number | undefined
+  let acted: number | undefined
+  let first = true
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]
+    if (b.kind === 'turn') {
+      first = false
+      break
+    }
+    if (b.kind === 'user' && b.at) asked = b.at
+    else if ((b.kind === 'assistant' || b.kind === 'tool') && b.at) acted = b.at
+  }
+  if (asked !== undefined && acted !== undefined) return Math.min(asked, acted)
+  return asked ?? acted ?? (first ? createdAt : undefined)
+}
+
 /** The heading's words: the worker's title (a short name the small model wrote from its first message), else the first line of that message. */
 export function chatHeading(title: string | undefined, blocks: readonly Block[]): string {
   const named = title?.trim()

@@ -1263,6 +1263,22 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const alive = () => dorks.get(dorkId)?.state === "working" && turns.get(dorkId) === turn;
     const tool = `tool-${randomUUID().slice(0, 8)}`;
     const msg = `msg-${randomUUID().slice(0, 8)}`;
+    // "marathon": a turn that never ends by itself (Stop ends it): forty steps at once, more than a chat draws when it opens, then one
+    // more every few ticks. A worker in the middle of a long first turn, before any turn has reported what it spent.
+    if (d.mode !== "nerd" && /\bmarathon\b/i.test(prompt)) {
+      append(dorkId, { type: "assistant_message", messageId: msg, text: "Reading the code before I change anything." });
+      const step = (i: number) => {
+        if (!alive()) return;
+        const id = `${tool}-${i}`;
+        const file = `src/routes/page-${i}.tsx`;
+        append(dorkId, { type: "tool_use", toolId: id, name: "Read", summary: file, input: { file_path: file } });
+        append(dorkId, { type: "tool_result", toolId: id, ok: true, preview: "export default function Page() {}" });
+        if (i < 40) step(i + 1);
+        else later(tick * 20, () => step(i + 1));
+      };
+      later(tick, () => step(1));
+      return;
+    }
     // "long" gives a long final answer that the bridge's yapgate condenses a moment after the turn ends (answer_condensed).
     const long = /\blong\b/i.test(prompt);
     // Like an agent's screenshot_share lines: a long answer, and its condensed version, end with the images the prompt attached.
@@ -1402,7 +1418,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (d.mode === "nerd" && ![...dorks.values()].some((w) => w.parentId === d.id)) {
       const repo = "acme/demo";
       // Two kinds of task, so the member's roster gives them different models (docs/roster.md), as dork_create does.
-      for (const task of ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"]) {
+      // A dork asked for a "marathon" starts one worker on a turn that keeps running (runTurn), instead of the usual two.
+      const marathon = d.events.some((e) => e.type === "user_message" && /\bmarathon\b/i.test(e.text));
+      const tasks = marathon
+        ? ["Tighten the new session prompt spacing (a marathon of small edits)"]
+        : ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"];
+      for (const task of tasks) {
         const picked = rosterChoice({ message: task });
         const id = addDork({ repo, message: task, provider: "claude", ...picked }, d);
         later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { Block } from '@dorks/shared'
-import { chatHeading, chatStats, dollars, sentryIssueOf } from './chatSummary'
+import { chatHeading, chatStats, dollars, runStart, sentryIssueOf } from './chatSummary'
 
 const user = (text: string): Block => ({ kind: 'user', id: 'u', text })
 const turn = (durationMs: number, usage?: { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd?: number }): Block => ({
@@ -25,6 +25,18 @@ describe('chatStats', () => {
   })
   it('has no tokens or cost when the agent reports none', () => {
     expect(chatStats([user('hi'), turn(2_000)])).toEqual({ workedMs: 2_000 })
+  })
+})
+
+describe('runStart', () => {
+  const sent = (at: number): Block => ({ kind: 'user', id: `u${at}`, text: 'go', at })
+  const said = (at: number): Block => ({ kind: 'assistant', id: `a${at}`, text: 'On it.', streaming: false, at })
+  it('is the first message of the running turn, not one sent to steer it', () => expect(runStart([sent(1_000), said(2_000), sent(9_000), said(9_500)])).toBe(1_000))
+  it('starts after the last finished turn', () => expect(runStart([sent(1_000), turn(500), sent(5_000), said(6_000)])).toBe(5_000))
+  it("is the agent's first step when an event woke it with no message", () => expect(runStart([sent(1_000), turn(500), said(7_000), said(8_000)])).toBe(7_000))
+  it('is when the worker was made, before its first message is in the transcript', () => {
+    expect(runStart([], 400)).toBe(400)
+    expect(runStart([sent(1_000), turn(500)], 400)).toBeUndefined()
   })
 })
 

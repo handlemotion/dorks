@@ -99,7 +99,10 @@ export function useWide() {
  * The chat and, when given and the window is wide, Chat details beside it in a resizable split (react-resizable-panels, through
  * shadcn's Resizable). The split is remembered. The divider is Chat details' own full-height hairline; the handle sits on it.
  */
-const DETAILS_WIDTH = 688
+const DETAILS_WIDTH = 584
+/** The default before it was narrowed: a split still at it moves to the new default once (`useNarrowedDefault`). */
+const OLD_DETAILS_WIDTH = 688
+const NARROWED_KEY = 'dorks.chat-split.narrowed'
 /** A dork's Details: one narrow panel of facts beside its message thread (docs/modes.md, "Dorks"), as it opened before PR tabs widened it. */
 const DORK_DETAILS_WIDTH = 420
 
@@ -109,6 +112,7 @@ export function ChatSplit({ details, narrow, children }: { details?: ReactNode; 
   const layout = useDefaultLayout({ id: narrow ? 'dorks.dork-split.v2' : 'dorks.chat-split.v8', storage: localStorage })
   const width = narrow ? DORK_DETAILS_WIDTH : DETAILS_WIDTH
   const panel = usePanelRef()
+  useNarrowedDefault(panel, Boolean(details) && wide && !narrow)
   if (!details || !wide) return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
   return (
     <ResizablePanelGroup
@@ -129,6 +133,24 @@ export function ChatSplit({ details, narrow, children }: { details?: ReactNode; 
       </ResizablePanel>
     </ResizablePanelGroup>
   )
+}
+
+/**
+ * The split remembers its width even when nobody dragged it, so a narrower default alone would reach no one who has opened a chat.
+ * Once per browser, a worker's details still at the old default take the new one; a width the reader set by hand is left alone.
+ */
+function useNarrowedDefault(panel: ReturnType<typeof usePanelRef>, on: boolean) {
+  useEffect(() => {
+    if (!on || localStorage.getItem(NARROWED_KEY)) return
+    // After the group has laid its panels out.
+    const frame = requestAnimationFrame(() => {
+      const size = panel.current?.getSize().inPixels
+      if (!size) return
+      if (Math.abs(size - OLD_DETAILS_WIDTH) <= 2) panel.current?.resize(DETAILS_WIDTH)
+      localStorage.setItem(NARROWED_KEY, '1')
+    })
+    return () => cancelAnimationFrame(frame)
+  }, [on, panel])
 }
 
 export function useThreadDetails() {
