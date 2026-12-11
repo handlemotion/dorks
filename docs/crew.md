@@ -139,8 +139,8 @@ bubble shows it as a link to that chat (`splitChatMentions`).
 - **Sidebar:** the owner's ball, then each dork's ball; a picked dork's workers are its rows, in build groups with a Done group
   last ([modes](modes.md)). A worker opens full width in the main area, with a crumb back to its dork.
 - **The dork's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text; notes it receives are messages (above).
-- **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: one narrow panel in the thread's card, no tabs. What
-  the dork runs on, its routines and setup, then **Pull requests**: every PR its workers opened, with its state and CI; one opens in
+- **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: one narrow panel in the thread's card, no tabs. Its
+  face and name (each changed in place), what the dork runs on, its routines and setup, then **Pull requests**: every PR its workers opened, with its state and CI; one opens in
   its worker's chat, on that PR's tab. Workers are not listed (the sidebar has them).
 
 ## Checking it

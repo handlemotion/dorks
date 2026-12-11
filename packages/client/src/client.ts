@@ -774,6 +774,12 @@ export class DorksClient {
         () => this.api.renameDork(id, title),
       );
     },
+    setDorkFace: async (id: string, faceSeed: string) => {
+      await this.optimistic(
+        this.dorkEdits(id, (d) => ({ ...d, faceSeed })),
+        () => this.api.setDorkFace(id, faceSeed),
+      );
+    },
     /** A team org: who the chat is shared with besides who started it (the whole list, as it should be now). */
     setDorkPeople: async (id: string, people: Person[]) => {
       await this.optimistic(

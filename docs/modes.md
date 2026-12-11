@@ -134,7 +134,8 @@ so the work done stays in view.
   for it through `requestWorker` (`CrewDetails.tsx`).
 - **Details**, the one narrow panel beside the thread (420px by default, remembered apart from Chat details' split), in the same page
   card as the thread behind Chat details' hairline: no tabs and no `+`, a 48px bar titled Details with the hide button at its right
-  end, then cards whose rows share one height (`DorkProfile.tsx`): Runs on (its model with the provider's logo, its usage), Routines,
+  end, then the dork's face and name, each changed in place (the name turns into a field; the face opens New dork's dice, kept on
+  Use this face; `PATCH /api/dorks/:id` with `title` or `faceSeed`), then cards whose rows share one height (`DorkProfile.tsx`): Runs on (its model with the provider's logo, its usage), Routines,
   Setup (what it set up for itself), and last **Pull requests**, every PR its workers opened (open first: its state, title, repository
   and number, and its CI while open). A PR opens in the chat of the worker that owns it, on that PR's tab (`requestPullRequest`); a
   dork's chat never opens PR tabs. Its workers are not listed here: the sidebar lists them. A document its brain wrote opens under its

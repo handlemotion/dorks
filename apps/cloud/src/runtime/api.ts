@@ -357,9 +357,13 @@ api.get("/dorks/:id/artifacts/:artifactId", async (c) => {
 api.patch("/dorks/:id", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  const { title } = await readJson<{ title: string }>(c);
-  if (typeof title !== "string" || !title.trim() || title.trim().length > 120) return fail(400, "invalid", "title must be 1 to 120 characters");
-  await c.env.DB.prepare("update runtime_sessions set title = ?, name_from = null, version = version + 1 where id = ?").bind(title.trim(), row.id).run();
+  // Its name, its face (`faceSeed`, docs/modes.md "Dorks": changed in place at the top of its Details), or both.
+  const { title, faceSeed } = await readJson<{ title?: string; faceSeed?: string }>(c);
+  if (title === undefined && faceSeed === undefined) return fail(400, "invalid", "title or faceSeed is required");
+  if (title !== undefined && (typeof title !== "string" || !title.trim() || title.trim().length > 120)) return fail(400, "invalid", "title must be 1 to 120 characters");
+  if (faceSeed !== undefined && (typeof faceSeed !== "string" || !FACE_SEED.test(faceSeed))) return fail(400, "invalid", "faceSeed must be 1 to 64 letters, digits, - or _");
+  if (title !== undefined) await c.env.DB.prepare("update runtime_sessions set title = ?, name_from = null, version = version + 1 where id = ?").bind(title.trim(), row.id).run();
+  if (faceSeed !== undefined) await c.env.DB.prepare("update runtime_sessions set face_seed = ?, version = version + 1 where id = ?").bind(faceSeed, row.id).run();
   await publishChange(renv(c), row.org_id, row.id);
   return c.json({});
 });

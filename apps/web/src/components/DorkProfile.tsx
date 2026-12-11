@@ -3,16 +3,21 @@ import { Trash2Icon } from 'lucide-react'
 import type { AutomationView } from '@dorks/client'
 import { claudeModelChoices, modelLabel } from '@dorks/shared'
 import { toast } from 'sonner'
-import { errorMessage, useAutomations, useDorksClient, useSettings, useUsage } from '@dorks/client/react'
+import { errorMessage, useAutomations, useDorks, useDorksClient, useSettings, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { Switch } from '@dorks/ui/switch'
+import { Input } from '@dorks/ui/input'
+import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { usePending } from '../lib/pending'
 import { fullestUsed } from './UsageMenu'
 import { ProviderIcon } from './ChatComposer'
 import { AGENT_NAMES, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
+import { faceSeedOf, pickFaceSeed } from '../lib/faceSeed'
+import { DorkFace, facePalette } from './DorkFace'
+import { FaceShuffle } from './NewDorkDialog'
 
 /** Every row of every card is one height, a title over one line of detail, so the cards read as one list. */
 export const PROFILE_ROW = 'flex h-14 w-full min-w-0 items-center gap-3 px-3.5'
@@ -46,6 +51,7 @@ export function DorkProfile({ dork, onAsk, pullRequests }: { dork: DorkView; onA
   const [deleting, setDeleting] = useState<AutomationView>()
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-4 pb-6" data-testid="dork-profile">
+      <DorkIdentity dork={dork} />
       <ProfileSection title="Runs on">
         <div className={PROFILE_ROW}>
           <RowText label="Model" />
@@ -104,6 +110,90 @@ export function DorkProfile({ dork, onAsk, pullRequests }: { dork: DorkView; onA
       <DorkSetup dork={dork} />
       {pullRequests}
     </div>
+  )
+}
+
+/**
+ * The dork's face and name at the top of its Details, each changed in place: the face opens New dork's dice in a popover (a new face
+ * is kept only on Use this face), the name turns into a field (Enter or leaving it saves, Escape keeps the old one).
+ */
+function DorkIdentity({ dork }: { dork: DorkView }) {
+  const { actions } = useDorksClient()
+  const dorks = useDorks(false)
+  const face = faceSeedOf(dork)
+  const [picking, setPicking] = useState(false)
+  const [draft, setDraft] = useState(face)
+  const [name, setName] = useState<string>()
+  const locked = !!dork.archived
+  const rename = () => {
+    const next = name?.trim()
+    setName(undefined)
+    if (!next || next === dork.title) return
+    actions.renameDork(dork.id, next).catch((e: unknown) => toast.error('Could not rename it', { description: errorMessage(e) }))
+  }
+  const useFace = () => {
+    setPicking(false)
+    actions.setDorkFace(dork.id, draft).catch((e: unknown) => toast.error('Could not change its face', { description: errorMessage(e) }))
+  }
+  return (
+    <section aria-label="Name and face" className="flex min-w-0 items-center gap-3 px-1.5" data-testid="dork-identity">
+      <Popover
+        open={picking}
+        onOpenChange={(open) => {
+          setPicking(open)
+          if (open) setDraft(face)
+        }}
+      >
+        <PopoverTrigger
+          disabled={locked}
+          render={
+            <button
+              type="button"
+              aria-label="Change face"
+              className="shrink-0 rounded-full outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            />
+          }
+        >
+          <DorkFace state="awake" seed={face} size={40} />
+        </PopoverTrigger>
+        <PopoverContent align="start" className="flex w-auto flex-col items-center gap-3 p-3">
+          <FaceShuffle faceSeed={draft} size={64} testId="dork-face-draft" onReroll={() => setDraft((cur) => pickFaceSeed(dorks ?? [], facePalette(cur)))} />
+          <div className="flex gap-2">
+            <Button size="sm" variant="outline" onClick={() => setPicking(false)}>
+              Cancel
+            </Button>
+            <Button size="sm" disabled={draft === face} onClick={useFace}>
+              Use this face
+            </Button>
+          </div>
+        </PopoverContent>
+      </Popover>
+      {name !== undefined ? (
+        <Input
+          autoFocus
+          aria-label="Name"
+          maxLength={120}
+          value={name}
+          onChange={(e) => setName(e.target.value)}
+          onBlur={rename}
+          onKeyDown={(e) => {
+            if (e.key === 'Enter') rename()
+            if (e.key === 'Escape') setName(undefined)
+          }}
+          className="h-8 min-w-0 flex-1 text-base font-medium"
+        />
+      ) : (
+        <button
+          type="button"
+          disabled={locked}
+          title="Rename"
+          onClick={() => setName(dork.title)}
+          className="-mx-1.5 min-w-0 truncate rounded-[6px] px-1.5 py-1 text-left text-base font-medium outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05] disabled:hover:bg-transparent"
+        >
+          {dork.title}
+        </button>
+      )}
+    </section>
   )
 }
 
