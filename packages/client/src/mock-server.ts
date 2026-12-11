@@ -47,6 +47,7 @@ import {
 } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, ROSTER_TEMPLATES, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
+import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
@@ -1554,7 +1555,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const now = Date.now();
     dorks.set(id, {
       id,
-      title: str(body.title) || message.replace(/\s+/g, " ").slice(0, 48),
+      title: str(body.title) || (modeOf(body) === "nerd" ? freshDorkName([...dorks.values()].filter((d) => d.mode === "nerd").map((d) => d.title)) : message.replace(/\s+/g, " ").slice(0, 48)),
       mode: modeOf(body) ?? "code",
       location: parent?.location ?? (body.location === "local" ? "local" : "cloud"),
       parentId: parent?.id ?? null,

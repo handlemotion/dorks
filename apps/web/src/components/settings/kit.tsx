@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
 import { toast } from 'sonner'
-import { PlusIcon } from 'lucide-react'
+import { ChevronDownIcon, PlusIcon } from 'lucide-react'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { cn } from '@dorks/ui/cn'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -447,6 +448,45 @@ export function SettingsSelectRow<V extends string>({
             ))}
           </SelectContent>
         </Select>
+      }
+    />
+  )
+}
+
+/** A quiet choice: the current value in secondary text with a small chevron, opening a menu. A Details row's value, in a settings row. */
+const MENU_VALUE =
+  '-mr-1.5 flex min-w-0 shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-sm text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:bg-foreground/[0.05] data-popup-open:text-foreground'
+
+/** One choice from a short list, quiet: the value reads like the rows around it, with a chevron, and the list opens as a menu. */
+export function SettingsMenuRow<V extends string>({
+  label,
+  value,
+  options,
+  onValueChange,
+  disabled,
+  ...text
+}: Omit<SettingsRowProps, 'control' | 'label'> & { label: string; value: V; options: readonly SettingsOption<V>[]; onValueChange: (value: V) => void; disabled?: boolean }) {
+  const current = options.find((o) => o.value === value)?.label ?? value
+  return (
+    <SettingsRow
+      {...text}
+      label={label}
+      control={
+        <DropdownMenu>
+          <DropdownMenuTrigger disabled={disabled} render={<button type="button" aria-label={`${label}: ${current}`} className={MENU_VALUE} />}>
+            <span className="truncate">{current}</span>
+            <ChevronDownIcon aria-hidden className="size-3.5 shrink-0" />
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end" className="min-w-40">
+            <DropdownMenuRadioGroup value={value} onValueChange={(v: string) => onValueChange(v as V)}>
+              {options.map((o) => (
+                <DropdownMenuRadioItem key={o.value} value={o.value}>
+                  {o.label}
+                </DropdownMenuRadioItem>
+              ))}
+            </DropdownMenuRadioGroup>
+          </DropdownMenuContent>
+        </DropdownMenu>
       }
     />
   )
