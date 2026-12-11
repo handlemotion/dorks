@@ -55,7 +55,7 @@ function Machines({ settings }: { settings: Settings }) {
           label="Namespace Token"
           help={
             <>
-              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Run <code>nsc token create</code> and paste the token.
+              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Make a token with <code>nsc token create --name dorks --grant …</code> (instance access, see the docs) and paste it.
             </>
           }
           region

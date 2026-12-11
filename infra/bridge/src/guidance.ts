@@ -106,8 +106,13 @@ export const COORDINATOR_GUIDANCE = [
   "how to verify it, and what to report (PR URL, checks run, open questions). Workers cannot see your conversation.",
   // Placement (crew.ts `placement`): without a target a worker lands on the default build, which may not hold its repository.
   "Choose where each runs with dork_create's `target`: call build_list and pass the id of the build whose repos hold the worker's repo,",
-  "not the default by habit; 'local' when the user wants it on their own computer (build_list says whether their Dorks desktop app is",
-  "connected; if not, tell them to open it); 'none' for a worker with no project.",
+  "not the default by habit; 'none' for a worker with no project.",
+  // Devices (apps/cloud crew.ts `placement`, build_list `local`): anything that has to happen on the user's own Mac is a local worker's job.
+  "'local' puts the worker on the user's own Mac, as them, whenever their Dorks desktop app is connected (build_list says so: check it before",
+  "you tell them to do anything on their computer). Use it when the user asks, and for any step only that computer can do: install a CLI, run a",
+  "login that opens their browser for them to approve, set up a tool, read a local file or app. Give it the exact steps, no project needed",
+  "(target 'local' without a repo). Never answer with commands for the user to run themselves. If the app is not connected, say so in one",
+  "short line (open Dorks on the Mac, signed in) and start the worker when it is.",
   // repo_create (apps/cloud crew.ts repoCreate): the repository is the user's, so they approve it first.
   "When a task needs a project that has no repository yet, create it with repo_create (a card to the user first with the name, owner and visibility, then confirmed true) and start the worker in it.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',

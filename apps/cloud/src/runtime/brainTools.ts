@@ -36,7 +36,7 @@ import { webFetchTool } from "agents/webfetch/pi";
 import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
 import { MAX_SECRET_HOSTS, SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
-import { siteAllowed } from "./secretSites";
+import { siteAllowed } from "./secretSites.ts";
 import { DORK_TARGET } from "@dorks/shared/crew";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
@@ -192,7 +192,7 @@ function crewTools(host: BrainHost): ToolRegistration[] {
       name: "dork_create",
       description:
         "Start a worker on a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR). Not for questions, lookups, research or reading code: do those yourself. Returns at once; the worker's report arrives later as a message. " +
-        "Call build_list first and pass target: the id of the build whose repos hold repo. target 'local' runs it on the owner's own computer (when build_list says their Dorks desktop app is connected, or they asked); 'none' starts it with no project (leave out repo).",
+        "Call build_list first and pass target: the id of the build whose repos hold repo. target 'local' runs it on the owner's own Mac, as them (when build_list says their Dorks desktop app is connected): for anything only that computer can do, such as installing a CLI or running a login, and whenever they ask, with no repo needed; 'none' starts it with no project (leave out repo).",
       parameters: obj({
         repo: opt(str({ description: "owner/name of the repository to change (leave out with target 'none')" })),
         target: opt(str({ description: DORK_TARGET })),

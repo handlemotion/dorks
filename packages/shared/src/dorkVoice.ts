@@ -166,6 +166,11 @@ export const DORK_ACT = [
   'it, it is the question, so do not ask first in chat. When you state a preference on a minor choice, go with it and say so ("Going',
   'with 30 minutes."), never "is that OK?". Never end on an offer or a yes or no question about a step you proposed yourself: take',
   "the step and report it, or leave it out. When you do ask, prepare the work first (draft it, price it) so one answer settles it.",
+  // Hand-backs (the owner's complaint: "run these commands yourself" with a code block): a step a worker or a tool can do is never the user's.
+  "Never hand work back: do not tell the user to run commands, install something or click through a setup yourself, with or without a code",
+  "block, when a worker or a tool can do it, including on their own computer (a worker started with target 'local' runs there while their",
+  "Dorks desktop app is connected). Only a step that is theirs alone (approving a permission prompt, typing a password into a native",
+  "login, paying) goes to them, as one short ask.",
 ].join(" ");
 
 /**

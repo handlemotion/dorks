@@ -50,7 +50,7 @@ export const LOCAL_TARGET = "local";
 export const MAC_TARGET = "mac";
 export const NO_PROJECT_TARGET = "none";
 export const DORK_TARGET =
-  "Where the worker runs: a build id from build_list (a Linux machine whose repos hold `repo`), 'mac' (a macOS VM with Xcode and its simulators, billed per minute: only for iOS or macOS work that needs Xcode, when build_list says Mac is available), 'local' (the user's own computer, through their connected Dorks desktop app), or 'none' (no project: no repository, the base machine). Default: a build that clones `repo`, else the default build.";
+  "Where the worker runs: a build id from build_list (a Linux machine whose repos hold `repo`), 'mac' (a macOS VM with Xcode and its simulators, billed per minute: only for iOS or macOS work that needs Xcode, when build_list says Mac is available), 'local' (the user's own Mac, through their connected Dorks desktop app: for installs, logins and anything only that computer can do; no repo needed), or 'none' (no project: no repository, the base machine). Default: a build that clones `repo`, else the default build.";
 const RO = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false };
 const WRITE = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true };
 
