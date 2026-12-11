@@ -1,8 +1,10 @@
 import { useRouter } from "expo-router";
 import Cloud from "lucide-react-native/icons/cloud";
 import Settings from "lucide-react-native/icons/settings";
+import { useCallback, useState } from "react";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import { AccountDrawer } from "@/components/AccountDrawer";
 import { Button } from "@/components/Button";
 import { GlassCircle } from "@/components/Glass";
 import { Icon } from "@/components/Icon";
@@ -16,10 +18,12 @@ export default function Welcome() {
   const router = useRouter();
   const { top } = useSafeAreaInsets();
   const { error, refresh } = useWorkspace();
+  const [account, setAccount] = useState(false);
+  const closeAccount = useCallback(() => setAccount(false), []);
   return (
     <View style={[s.fill, { backgroundColor: c.background }]}>
       <View style={[s.top, { paddingTop: top + 2 }]}>
-        <OrgSwitcher />
+        <OrgSwitcher onPress={() => setAccount(true)} />
         <GlassCircle symbol="gearshape" icon={Settings} label="Settings" onPress={() => router.push("/settings")} />
       </View>
       <View style={s.center}>
@@ -36,6 +40,7 @@ export default function Welcome() {
           {!error && <Button intent="outline" size="sm" label="View invitations" onPress={() => router.push("/invite")} />}
         </View>
       </View>
+      <AccountDrawer open={account} onClose={closeAccount} />
     </View>
   );
 }

@@ -44,6 +44,7 @@ import type {
   Dork,
   EventsPage,
   Me,
+  MessageHit,
   Person,
   PrRefInput,
   RunLog,
@@ -266,6 +267,8 @@ export function createApi(config: ApiConfig) {
     readArtifact: (id: string, artifactId: string) => request<BrainArtifact>("GET", `${dork(id)}/artifacts/${enc(artifactId)}`),
     /** A link card (a dork's link_share): the page's title, description, image and domain; `unfurled: false` when it could not be read. */
     linkCard: (url: string) => request<LinkCard>("GET", "/api/links", undefined, { url }),
+    /** Messages in the workspace's live chats that match `q` (each word a prefix), newest first. Cloud workspaces only. */
+    searchMessages: (q: string, limit = 20) => request<{ messages: MessageHit[] }>("GET", "/api/search", undefined, { q, limit }),
     /** A file the agent linked in a message, read-only: relative to its repository, or absolute in the work directory or /tmp. */
     openWorkspaceFile: (id: string, path: string) => request<OpenedFile>("GET", `${dork(id)}/workspace/open`, undefined, { path }),
     /** Saves a file; `sha` is the version it was edited from (409 `conflict` when the sandbox has another). */

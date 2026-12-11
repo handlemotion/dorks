@@ -1,14 +1,10 @@
 import type { CloudOrg } from "@dorks/client";
 import { useAutomations, useGithubRepos, useOptionalDorksClient } from "@dorks/client/react";
-import { Button, Divider, Host, Menu, Picker, RNHostView, Text as UIText } from "@expo/ui/swift-ui";
-import { accessibilityLabel, tag } from "@expo/ui/swift-ui/modifiers";
 import { Image } from "expo-image";
-import { useRouter } from "expo-router";
 import { useState } from "react";
-import { StyleSheet, Text, View } from "react-native";
-import { authClient } from "@/lib/auth";
+import type { ReactNode } from "react";
+import { Pressable, StyleSheet, Text, View } from "react-native";
 import { useColors } from "@/lib/theme";
-import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
 
 /**
@@ -35,49 +31,28 @@ export function OrgMark({ org, size: px = 22, login }: { org: CloudOrg | undefin
 
 /**
  * You, at the top left of the dorks: your avatar alone, no glass around it, in every workspace (the home has no title naming one).
- * Tapping it opens the native menu: the workspace picker (your personal workspace first, the current one checked), the workspace's
- * Automations and Plugins, then Settings and Sign out.
+ * Tapping it opens your drawer (AccountDrawer) from the right: your workspaces, the workspace's Automations and Plugins, Invitations,
+ * Settings and Sign out. A press scales it to 0.96, as the glass circles do.
  */
-export function OrgSwitcher() {
-  const { org, orgs, user, select, name } = useWorkspace();
+export function OrgSwitcher({ onPress }: { onPress: () => void }) {
+  const { name } = useWorkspace();
   const client = useOptionalDorksClient();
-  const router = useRouter();
-  const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const menu = (login: string | null, automations: boolean) => (
-    <Host matchContents>
-      <Menu
-        modifiers={[accessibilityLabel(name ? `Account and workspaces, currently ${name}` : "Account and workspaces")]}
-        label={
-          <RNHostView matchContents>
-            <View style={s.avatar}>
-              <OrgMark org={undefined} login={login} size={32} />
-            </View>
-          </RNHostView>
-        }
-      >
-        {sorted.length > 0 && (
-          <Picker selection={org?.id ?? ""} onSelectionChange={(id: string) => select(id)}>
-            {sorted.map((o) => (
-              <UIText key={o.id} modifiers={[tag(o.id)]}>
-                {workspaceName(o, user)}
-              </UIText>
-            ))}
-          </Picker>
-        )}
-        <Divider />
-        {automations && <Button label="Automations" systemImage="clock.arrow.circlepath" onPress={() => router.push("/automations")} />}
-        {!!client && <Button label="Plugins" systemImage="puzzlepiece.extension" onPress={() => router.push("/customize")} />}
-        <Divider />
-        <Button label="Settings" systemImage="gearshape" onPress={() => router.push("/settings")} />
-        <Button label="Sign out" systemImage="rectangle.portrait.and.arrow.right" role="destructive" onPress={() => void authClient.signOut()} />
-      </Menu>
-    </Host>
+  const button = (login: string | null) => (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={name ? `Account and workspaces, currently ${name}` : "Account and workspaces"}
+      accessibilityHint="Opens your account drawer"
+      onPress={onPress}
+      style={({ pressed }) => [s.avatar, pressed && s.pressed]}
+    >
+      <OrgMark org={undefined} login={login} size={32} />
+    </Pressable>
   );
-  return client ? <WorkspaceExtras>{menu}</WorkspaceExtras> : menu(null, false);
+  return client ? <WorkspaceExtras>{(login) => button(login)}</WorkspaceExtras> : button(null);
 }
 
-/** What the menu needs from inside a workspace: the GitHub login (for the mark) and whether Automations belongs in it. */
-function WorkspaceExtras({ children }: { children: (login: string | null, automations: boolean) => React.ReactNode }) {
+/** What the account needs from inside a workspace: the GitHub login (for your mark) and whether Automations belongs to it. */
+export function WorkspaceExtras({ children }: { children: (login: string | null, automations: boolean) => ReactNode }) {
   const { org } = useWorkspace();
   const automations = useAutomations();
   // Automations are a team's (a personal workspace has no always-on server); a personal one keeps the page while it still has some.
@@ -89,5 +64,6 @@ const s = StyleSheet.create({
   initial: { alignItems: "center", justifyContent: "center" },
   initialText: { fontWeight: "500" },
   // A 44pt target around the 32pt mark.
-  avatar: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
+  avatar: { width: 44, height: 44, alignItems: "center", justifyContent: "center", transitionProperty: "transform", transitionDuration: 120, transitionTimingFunction: "ease-out" },
+  pressed: { transform: [{ scale: 0.96 }] },
 });

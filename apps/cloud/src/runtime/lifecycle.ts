@@ -12,6 +12,7 @@ import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import type { MessageContext } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { brainOf } from "./brainRef";
+import { indexMessage, userMessageText } from "./messageSearch";
 
 export type SessionRow = {
   id: string;
@@ -189,6 +190,14 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
           .bind(cmd.cid, id, row.org_id, cmd.body, cmd.by, now, id, op),
       );
     if (released) stmts.push(db.prepare(`delete from runtime_queued_messages where id = ? and ${mine}`).bind(released.id, id, op));
+    // Search (messageSearch.ts): what was sent, and the reply a turn ended on, indexed only if this transition lands.
+    const landed = { sql: mine, binds: [id, op] };
+    for (const cmd of commands) {
+      const text = userMessageText(cmd.body);
+      if (text) stmts.push(indexMessage(db, { orgId: row.org_id, sessionId: id, role: "user", text, at: now }, landed));
+    }
+    const reply = replied ? (patch.preview ?? row.preview) : null;
+    if (reply) stmts.push(indexMessage(db, { orgId: row.org_id, sessionId: id, role: "agent", text: reply, at: now }, landed));
     if (unprompted) {
       stmts.push(db.prepare(`insert into dork_unprompted (id, org_id, dork_id, created_at) select ?, ?, ?, ? where ${mine}`).bind(op, row.org_id, id, now, id, op));
       stmts.push(db.prepare("delete from dork_unprompted where dork_id = ? and created_at <= ?").bind(id, now - 86_400_000));

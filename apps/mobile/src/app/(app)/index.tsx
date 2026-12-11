@@ -4,23 +4,29 @@ import { Button, Divider } from "@expo/ui/swift-ui";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
+import Search from "lucide-react-native/icons/search";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Platform, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
+import { AccountDrawer } from "@/components/AccountDrawer";
 import { Button as ActionButton } from "@/components/Button";
 import { sentBubble } from "@/components/DorkFace";
 import { DorkSwitcher } from "@/components/DorkSwitcher";
 import { FloatingBar } from "@/components/FloatingBar";
+import { Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
+import { SearchOverlay } from "@/components/SearchOverlay";
 import { ThreadPage } from "@/components/ThreadPage";
-import { dorkPagesOf, faceSeedOf, primaryDorkOf } from "@/lib/screenKind";
+import { dorkPagesOf, faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
 import { type as size, useColors } from "@/lib/theme";
 
 /** How many threads stay loaded: the current one, its neighbours once it has settled, and the last ones visited. */
 const KEEP = 4;
 /** New dork's first message, as on desktop (NewDorkDialog): it says hello and asks what it is for. */
 const FIRST_MESSAGE = "Introduce yourself in one short line, then ask me what you should look after.";
+/** How far past the first dork a swipe must pull, when let go, to open search (the search that lives to the left of your dorks). */
+const PULL_TO_SEARCH = 72;
 
 /** Asks for the new dork's name: the system's text alert on iOS. */
 function askName(then: (name: string) => void) {
@@ -47,8 +53,10 @@ const keep = (warm: string[], id: string, near: string[] = []) => [...new Set([i
  * The app is the dorks' threads (docs/mobile.md, "Layout"): one page per dork, the primary first, side by side in a native paging
  * scroll view. A swipe left or right goes to the next dork; vertical scrolling stays the thread's (UIKit locks a drag to one axis), and
  * a swipe that starts puts the keyboard away. Each page is its own thread, kept loaded while it is one of the last few visited, so it
- * keeps its place and its draft. The title is the dork switcher (DorkSwitcher), your avatar at the top left is the account menu, and
- * More at the top right holds the current dork's Details and Mark done. Workers open from their cards and the Details sheet.
+ * keeps its place and its draft. The title is the dork switcher (DorkSwitcher), your avatar at the top left opens your account drawer
+ * from the right (AccountDrawer), and More at the top right holds Search, the current dork's Details and Mark done. Search (SearchOverlay)
+ * is also to the left of your dorks: pull the first one to the right and let go. It is the pager's own overscroll, not an edge swipe, so
+ * it never competes with iOS's back swipe. Workers open from their cards, the Details sheet and search.
  */
 export default function Home() {
   const c = useColors();
@@ -133,6 +141,27 @@ export default function Home() {
         (error: unknown) => Alert.alert("Could not start the dork", error instanceof Error ? error.message : String(error)),
       );
     });
+  const [account, setAccount] = useState(false);
+  const [searching, setSearching] = useState(false);
+  const closeAccount = useCallback(() => setAccount(false), []);
+  const search = () => {
+    void KeyboardController.dismiss();
+    setSearching(true);
+  };
+  // A dork found goes to its page; a worker, or a chat the list does not hold, opens its thread.
+  const openFound = (id: string, dork: Dork | undefined) => {
+    setSearching(false);
+    if (dork && isDork(dork)) setWanted(id);
+    else if (id) router.push({ pathname: "/chat/[id]", params: { id } });
+  };
+  const released = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+    if (e.nativeEvent.contentOffset.x < -PULL_TO_SEARCH && !searching) {
+      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+      search();
+    }
+    settled(e);
+  };
+
   const markDone = (dork: Dork) => {
     // The page goes; the one before it takes its place.
     setCurrentId(pages[index - 1]?.id ?? pages[index + 1]?.id);
@@ -147,35 +176,44 @@ export default function Home() {
           <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={newDork} />
         </View>
       ) : width > 0 ? (
-        <FlatList
-          ref={list}
-          data={pages}
-          extraData={[warm, page]}
-          keyExtractor={(d) => d.id}
-          horizontal
-          pagingEnabled
-          bounces={pages.length > 1}
-          showsHorizontalScrollIndicator={false}
-          keyboardDismissMode="on-drag"
-          keyboardShouldPersistTaps="handled"
-          onMomentumScrollEnd={settled}
-          onScrollEndDrag={settled}
-          onScroll={Platform.OS === "web" ? settled : undefined}
-          scrollEventThrottle={Platform.OS === "web" ? 16 : undefined}
-          getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
-          renderItem={({ item }) => (
-            <View style={Platform.OS === "web" ? s.webPage : { width, height }}>
-              {warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}
-            </View>
-          )}
-        />
+        <>
+          {/* What a pull past the first dork uncovers: the way to search. The pages cover it otherwise. */}
+          <View pointerEvents="none" style={[s.pull, { backgroundColor: c.selected }]}>
+            <Glyph symbol="magnifyingglass" icon={Search} size={20} color={c.muted} />
+          </View>
+          <FlatList
+            ref={list}
+            data={pages}
+            extraData={[warm, page]}
+            keyExtractor={(d) => d.id}
+            horizontal
+            pagingEnabled
+            bounces
+            alwaysBounceHorizontal
+            showsHorizontalScrollIndicator={false}
+            keyboardDismissMode="on-drag"
+            keyboardShouldPersistTaps="handled"
+            onMomentumScrollEnd={settled}
+            onScrollEndDrag={released}
+            onScroll={Platform.OS === "web" ? settled : undefined}
+            scrollEventThrottle={Platform.OS === "web" ? 16 : undefined}
+            getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
+            renderItem={({ item }) => (
+              <View style={Platform.OS === "web" ? s.webPage : { width, height }}>
+                {warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}
+              </View>
+            )}
+          />
+        </>
       ) : null}
       <FloatingBar
-        left={<OrgSwitcher />}
+        left={<OrgSwitcher onPress={() => setAccount(true)} />}
         center={<DorkSwitcher dorks={pages} index={index} onSelect={select} onNew={newDork} />}
         right={
           current && (
             <GlassMenu symbol="ellipsis" icon={Ellipsis} label="More">
+              <Button label="Search" systemImage="magnifyingglass" onPress={search} />
+              <Divider />
               <Button label="Details" systemImage="info.circle" onPress={() => router.push({ pathname: "/dork/[id]", params: { id: current.id } })} />
               <Button label="New dork" systemImage="plus" onPress={newDork} />
               {current.id !== primary?.id && (
@@ -188,6 +226,8 @@ export default function Home() {
           )
         }
       />
+      <AccountDrawer open={account} onClose={closeAccount} />
+      {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} />}
     </View>
   );
 }
@@ -196,6 +236,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   emptyText: { fontSize: size.ui, lineHeight: 21 },
+  pull: { position: "absolute", left: 18, top: "50%", marginTop: -22, width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   // The web render (the preview) sizes a page by the viewport in CSS, so a resize lays it out at once, before the measured size arrives.
   webPage: { width: "100vw" as unknown as number, height: "100vh" as unknown as number },
 });
