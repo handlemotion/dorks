@@ -14,6 +14,10 @@ import { createClient } from '@dorks/client'
 import { DorksProvider } from '@dorks/client/react'
 import { ChatToc } from '../components/ChatToc'
 import { DorkHeader } from '../components/DorkHeader'
+import { ChatSummary } from '../components/ChatSummary'
+import { LinkChip, SentryMark } from '../components/ChatHeaderMeta'
+import { chatStats } from '../lib/chatSummary'
+import { Logo, LOGOS } from '@dorks/ui/logo'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
 import type { DorkView } from '../components/SessionChat'
 import { SEND_KEY } from '../components/Reply'
@@ -58,7 +62,15 @@ const demoBlocks: Block[] = [
     streaming: false,
     at: Date.now() - 39.5 * 60_000,
   },
-  { kind: 'turn', id: 'tn0', outcome: 'done', finalId: 'aq0', durationMs: 6_000, at: Date.now() - 39.5 * 60_000 },
+  {
+    kind: 'turn',
+    id: 'tn0',
+    outcome: 'done',
+    finalId: 'aq0',
+    durationMs: 6_000,
+    at: Date.now() - 39.5 * 60_000,
+    usage: { input: 3_200, output: 900, cacheRead: 41_000, cacheWrite: 6_400, costUsd: 0.09 },
+  },
   {
     kind: 'user',
     id: 'u1',
@@ -129,7 +141,15 @@ const demoBlocks: Block[] = [
     streaming: false,
     at: Date.now() - 24 * 60_000,
   },
-  { kind: 'turn', id: 'tn1', outcome: 'done', finalId: 'a1', durationMs: 134_000, at: Date.now() - 24 * 60_000 },
+  {
+    kind: 'turn',
+    id: 'tn1',
+    outcome: 'done',
+    finalId: 'a1',
+    durationMs: 134_000,
+    at: Date.now() - 24 * 60_000,
+    usage: { input: 18_400, output: 7_300, cacheRead: 412_000, cacheWrite: 38_000, costUsd: 0.62 },
+  },
   // A PR event woke the agent after its answer: a second turn in the same group, interrupted before its final answer.
   {
     kind: 'notice',
@@ -397,7 +417,23 @@ function sidebarChats(messages: boolean, stopped: boolean) {
 /** A dork's thread has its centred name header and nothing else; a worker's page has its title and a button for its details. */
 function DemoHeader({ messages, stopped, showNew, detailsOpen, onShowDetails }: { messages: boolean; stopped: boolean; showNew: boolean; detailsOpen: boolean; onShowDetails: () => void }) {
   if (messages) return <DorkHeader dork={{ ...DEWEY, state: stopped ? 'idle' : 'working' }} />
-  return <PageHeader title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'} actions={<>{!detailsOpen && !showNew && <ShowDetailsButton onClick={onShowDetails} />}</>} />
+  return (
+    <PageHeader
+      parent={showNew ? undefined : <span className="max-w-48 truncate">Dewey</span>}
+      title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'}
+      actions={
+        <>
+          {!showNew && (
+            <>
+              <LinkChip url="https://github.com/acme/demo/pull/412" label="#412" title="Fix flaky bridge reconnect · open" icon={<Logo {...LOGOS.github} className="size-3.5" />} />
+              <LinkChip url="https://acme.sentry.io/issues/4518/" label="4518" title="Sentry issue 4518" icon={<SentryMark />} />
+            </>
+          )}
+          {!detailsOpen && !showNew && <ShowDetailsButton onClick={onShowDetails} />}
+        </>
+      }
+    />
+  )
 }
 
 /** Sample `git diff` output for the Changes tab. */
@@ -927,6 +963,13 @@ function DemoCardsProvider({ on, children }: { on: boolean; children: React.Reac
   )
 }
 
+const SCROLL_START = { true: 'start', false: 'end' } as const
+
+/** A worker page's heading and what its turns used (the app's WorkerSummary needs a client; this takes the same pieces). */
+function DemoSummary({ show, blocks }: { show: boolean; blocks: Block[] }) {
+  return show ? <ChatSummary heading="Fix flaky bridge reconnect after wake" stats={chatStats(blocks)} used={0.31} /> : null
+}
+
 /** `dork=<id>`: whose face (and colour) the thread wears; Dewey by default. */
 const faceOf = (dork?: string) => dork ?? 'dewey'
 
@@ -956,6 +999,11 @@ export function Demo() {
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
+  // `#/dev/chat?worker=1&top=1` (hash): the transcript from its top, details closed, as a preview link to the heading.
+  const fromTop = window.location.hash.includes('top=1')
+  useEffect(() => {
+    if (fromTop) setDetailsOpen(false)
+  }, [fromTop, setDetailsOpen])
   const wide = useWide()
   const [reply, setReply] = useState<Reply>()
   const [demoPr, setDemoPr] = useState(DEMO_PR)
@@ -1062,13 +1110,14 @@ export function Demo() {
               </div>
             ) : (
               <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread" data-screen={chrome.kind}>
-                <MessageScrollerProvider autoScroll defaultScrollPosition="end">
+                <MessageScrollerProvider autoScroll={!fromTop} defaultScrollPosition={SCROLL_START[String(fromTop) as 'true' | 'false']}>
                   <MessageScroller>
                     <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                       <MessageScrollerContent
                         className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`}
                         data-testid="transcript"
                       >
+                        <DemoSummary show={!messages} blocks={blocks} />
                         <ShownPreviews.Provider value={demoPreviews}>
                           <DemoCardsProvider on={!!connect}>
                             <SendControls.Provider value={sendControls}>
