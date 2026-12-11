@@ -1,17 +1,45 @@
-import { DorkFace, DorksLogo } from "@dorks/ui/dork-face";
-import { LOADER_BALL, LOADER_DORKS } from "@dorks/ui/dork-loader";
+import { DorkFace } from "@dorks/ui/dork-face";
+import { LOADER_DORKS } from "@dorks/ui/dork-loader";
 
-/** The loader's five dorks (DorkLoader), held still where they sit at rest: evenly round the circle, clockwise from the top. */
-function StillLoader({ size }: { size: number }) {
-  const ball = Math.round(size * LOADER_BALL);
-  const r = (size - ball) / 2;
+/** The ring's half-width and half-height and the balls' size (px): stretched to the card, so the balls at the top and bottom run a
+ * little off its edges and the ones at the sides clear the words. */
+const RING_X = 440;
+const RING_Y = 290;
+const BALL = 210;
+/** Where we catch the spin (degrees clockwise from the top, for the first ball), and each ball's lag behind the one ahead, as in the
+ * loader's chase (DorkLoader's TRAIL_MS), so they bunch a little as they speed up. */
+const AT = 60;
+const LAG = 5;
+/** The smear behind each ball: how far back (degrees), how strong and how blurred. */
+const SMEAR = [
+  { back: 16, opacity: 0.14, blur: 9 },
+  { back: 8, opacity: 0.24, blur: 5 },
+];
+
+/**
+ * The loader's five dorks (LOADER_DORKS, as DorkLoader deals them), caught mid-turn round the card's centre: evenly round the
+ * ring as in the loader (Sunset, the brand's colour, in full view at the upper right), each trailing the one ahead a little, a faint smear behind each.
+ */
+function SpinningLoader() {
+  const n = LOADER_DORKS.length;
+  const place = (deg: number) => {
+    const a = (deg * Math.PI) / 180;
+    return { left: 600 + RING_X * Math.sin(a) - BALL / 2, top: 315 - RING_Y * Math.cos(a) - BALL / 2 };
+  };
   return (
-    <div aria-hidden className="relative shrink-0" style={{ width: size, height: size }}>
+    <div aria-hidden className="absolute inset-0">
       {LOADER_DORKS.map(({ seed, traits }, i) => {
-        const a = ((2 * Math.PI) / LOADER_DORKS.length) * i;
+        const deg = AT + (360 / n) * i - (n - 1 - i) * LAG + LAG * 2;
         return (
-          <span key={seed} className="absolute" style={{ left: size / 2 + r * Math.sin(a) - ball / 2, top: size / 2 - r * Math.cos(a) - ball / 2 }}>
-            <DorkFace state="awake" seed={seed} traits={traits} size={ball} label="" />
+          <span key={seed}>
+            {SMEAR.map(({ back, opacity, blur }) => (
+              <span key={back} className="absolute" style={{ ...place(deg - back), opacity, filter: `blur(${blur}px)` }}>
+                <DorkFace state="awake" seed={seed} traits={traits} size={BALL} label="" />
+              </span>
+            ))}
+            <span className="absolute" style={place(deg)}>
+              <DorkFace state="awake" seed={seed} traits={traits} size={BALL} label="" />
+            </span>
           </span>
         );
       })}
@@ -20,28 +48,22 @@ function StillLoader({ size }: { size: number }) {
 }
 
 /**
- * dorks.build's link preview (public/og.png, 1200×630): the Dorks logo and name over the headline on the left, the loader's five dorks
- * on the right, on the hero's sunlit wall. scripts/og-image.mjs screenshots it from astro dev (/dev/og).
+ * dorks.build's link preview (public/og.png, 1200×630): the loader's five dorks caught mid-spin round the card's centre, running off
+ * its edges, round the headline in white on the hero's sunlit wall. scripts/og-image.mjs screenshots it from astro dev (/dev/og).
  */
 export function OgCard() {
   return (
-    <div className="relative flex h-[630px] w-[1200px] items-center overflow-hidden bg-[#b7a29e]">
+    <div className="relative h-[630px] w-[1200px] overflow-hidden bg-[#b7a29e]">
       <img src="/hero-bg.webp" alt="" className="absolute inset-0 size-full object-cover" />
-      <div className="relative flex w-full items-center justify-between pr-[96px] pl-[96px]">
-        <div className="flex flex-col gap-9">
-          <div className="flex items-center gap-4">
-            <DorksLogo size={60} label="" />
-            <span className="text-[46px] leading-none font-semibold tracking-[-0.02em] text-neutral-950">Dorks</span>
-          </div>
-          {/* Base.astro's og:image:alt says the same. */}
-          <h1 className="font-serif text-[68px] leading-[1.12] font-normal tracking-[-0.01em] text-neutral-950">
-            Bots you message
-            <br />
-            that ship your code.
-          </h1>
-        </div>
-        <StillLoader size={400} />
-      </div>
+      {/* A soft shade behind the words, so white holds on the light wall. */}
+      <div className="absolute inset-0 bg-[radial-gradient(ellipse_at_center,rgba(70,40,50,0.38),rgba(70,40,50,0.08)_70%)]" />
+      <SpinningLoader />
+      {/* Base.astro's og:image:alt says the same. */}
+      <h1 className="absolute inset-0 flex items-center justify-center text-center font-serif text-[58px] leading-[1.12] font-normal tracking-[-0.01em] text-white [text-shadow:0_2px_24px_rgba(60,30,40,0.35)]">
+        Bots you message
+        <br />
+        that ship your code.
+      </h1>
     </div>
   );
 }
