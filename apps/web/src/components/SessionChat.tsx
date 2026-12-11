@@ -27,6 +27,7 @@ import { rememberModel } from '../lib/lastModel'
 import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
 import { PhoneJump } from '../phone/jump'
+import { PhonePull } from '../phone/pull'
 import { usePending } from '../lib/pending'
 import { localImageUrl, showLocally, uploadOnce } from '../lib/localImages'
 import { parseReply, withReply, type Reply } from '../lib/reply'
@@ -486,7 +487,7 @@ export function SessionChat({
   // A dork's header pill and composer float over its messages; the phone's are native, so there they keep their own room.
   const floating = messages && !phone
   const { actions } = useDorksClient()
-  const { view, awaitingReply, canLoadMore, loadingMore, loadMore, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
+  const { view, awaitingReply, canLoadMore, loadingMore, loadMore, refresh, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
   // picked element). Only the composer reads it as it changes: a keystroke does not redraw the transcript.
   useErrorToast(eventsError ? `Could not load messages: ${eventsError.message}. Retrying…` : undefined)
@@ -642,6 +643,7 @@ export function SessionChat({
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
           <PhoneJump dorkId={dorkId} viewport={viewport} />
+          <PhonePull dorkId={dorkId} avatar={avatar} viewport={viewport} onRefresh={refresh} />
         </MessageScroller>
       </MessageScrollerProvider>
       {phone ? (

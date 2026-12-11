@@ -140,6 +140,18 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     view.current?.injectJavaScript(`window.__dorksModule?.(${JSON.stringify(name)},${JSON.stringify(chunk?.[0] ?? null)},${!!chunk?.[1]});true;`);
   };
 
+  /** The thread (re)loaded: it learns its chat, look and room again. A reload (after a crash, Try again) starts the composer over, so a send in flight never gets its answer. */
+  const onReady = () => {
+    composer?.reset();
+    setMessageMenu(false);
+    loaded.current = true;
+    emit({ kind: "session", id: latest.current.id });
+    emit({ kind: "appearance", value: latest.current.appearance });
+    if (latest.current.insets) emit({ kind: "insets", value: latest.current.insets });
+    if (keyboard.current) emit({ ...keyboard.current, duration: 0 });
+    syncActive();
+  };
+
   const onMessage = ({ nativeEvent: { data, url } }: WebViewMessageEvent) => {
     if (url !== uri) return;
     let message: ThreadRequest & { channel: string };
@@ -152,15 +164,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     if (isComposerRequest(message)) return composer?.receive(message);
     switch (message.kind) {
       case "ready":
-        // A reload (after a crash, Try again) starts the composer over: a send in flight never gets its answer.
-        composer?.reset();
-        setMessageMenu(false);
-        loaded.current = true;
-        emit({ kind: "session", id: latest.current.id });
-        emit({ kind: "appearance", value: latest.current.appearance });
-        if (latest.current.insets) emit({ kind: "insets", value: latest.current.insets });
-        if (keyboard.current) emit({ ...keyboard.current, duration: 0 });
-        syncActive();
+        onReady();
         break;
       case "cancel":
         net.cancel(message.id);
@@ -177,6 +181,9 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
       case "dismissKeyboard":
         // The focused field's keyboard, whichever it is: Keyboard.dismiss only blurs React Native's own TextInput, not SwiftUI's field.
         void KeyboardController.dismiss();
+        break;
+      case "haptic":
+        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case "session":
         router.push({ pathname: "/chat/[id]", params: { id: message.id } });

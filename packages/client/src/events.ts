@@ -205,6 +205,16 @@ export class EventsFeed implements Store<EventsState> {
     });
   }
 
+  /** Reads the newest rows again now (a pull to refresh): resolves once they are folded in, read or not. */
+  refresh(): Promise<void> {
+    return new Promise((resolve) =>
+      this.enqueue(async () => {
+        await this.tail();
+        resolve();
+      }),
+    );
+  }
+
   loadMore() {
     if (!this.started || !this.hasMore || this.loadingMore) return;
     this.loadingMore = true;
