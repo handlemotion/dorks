@@ -1,5 +1,11 @@
 # @dorks/desktop
 
+## 0.49.0
+
+### Minor Changes
+
+- [#907](https://github.com/handlemotion/dorks/pull/907) [`3f98b3a`](https://github.com/handlemotion/dorks/commit/3f98b3add191319fd8e02d4f91cd122defdc20db) Thanks [@handlemotion](https://github.com/handlemotion)! - Desktop sidebar: back to the sidebar from before it became a list of dorks. The org switcher, New session, Builds and Plugins sit on top, then a strip of dork balls (each dork's face; the picked one gets the selection fill), then compact session rows in build groups. Picking a dork lists its workers below; with no dork picked you see the sessions you started yourself. Builds and Plugins open as app pages again, and the Workers link is gone.
+
 ## 0.48.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @dorks/mobile
 
+## 0.6.1
+
+### Patch Changes
+
+- [#896](https://github.com/handlemotion/dorks/pull/896) [`7741212`](https://github.com/handlemotion/dorks/commit/774121271669bd00ce57a34344048ac4e0642175) Thanks [@handlemotion](https://github.com/handlemotion)! - iPhone: long chats scroll and stream smoothly again. Drawing older messages or a streamed word no longer restyles the whole chat, the app sends the chat its updates once per frame, and the app opens without waiting on the keychain for the last workspace.
+
+- [#905](https://github.com/handlemotion/dorks/pull/905) [`02ddc59`](https://github.com/handlemotion/dorks/commit/02ddc593a578c56c2bdfcaff7a74b95047c06fb2) Thanks [@handlemotion](https://github.com/handlemotion)! - On iPhone, the long-press menu on a message shows each action's icon before its label, as iOS 26 menus do.
+
 ## 0.6.0
 
 ### Minor Changes
