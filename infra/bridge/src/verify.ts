@@ -81,6 +81,12 @@ async function baseCommit(o: GitCtx, dir: string): Promise<string | null> {
   return (await new BoxGit(o.env, o.runAs).read(["merge-base", "HEAD", "origin/HEAD"], dir, GIT_TIMEOUT_MS))?.trim() || null;
 }
 
+/** Whether commit `a` is in the history of `b` (false when git cannot say). */
+async function isAncestor(o: GitCtx, dir: string, a: string, b: string): Promise<boolean> {
+  if (a === b) return true;
+  return (await new BoxGit(o.env, o.runAs).run(["--no-optional-locks", "merge-base", "--is-ancestor", a, b], dir, GIT_TIMEOUT_MS)).code === 0;
+}
+
 /** What a checkout is compared against when nothing passed on its base: the tree of that base, else of its HEAD. */
 async function startingTree(o: GitCtx, dir: string, base: string | null): Promise<string> {
   return (await commitTree(o, dir, base || "HEAD")) ?? EMPTY_TREE;
@@ -198,6 +204,7 @@ export type Verdict = { tier: Tier; visual: boolean; what: string };
 type Saved = {
   passed: [string, string][];
   bases?: [string, string][];
+  heads?: [string, string][];
   ran: [string, Tier][];
   asked: string[];
   shown?: string[];
@@ -251,6 +258,11 @@ export class LiveChecks {
    * main, a rebase, main merged in), the commits it brought are not the agent's change: the change is measured from the new base.
    */
   private bases = new Map<string, string>();
+  /**
+   * Per checkout, the commit checked out when its tree passed. A tree that passed on another line of history (a new branch from main
+   * beside the one that passed, a branch switch) is not what this change is measured from: it is measured from its base.
+   */
+  private heads = new Map<string, string>();
   private ran = new Map<string, Tier>();
   private shownAt = new Set<string>();
   private visualAt = new Set<string>();
@@ -268,6 +280,7 @@ export class LiveChecks {
       const s = JSON.parse(readFileSync(d.file, "utf8")) as Partial<Saved>;
       for (const [dir, tree] of s.passed ?? []) this.passed.set(dir, tree);
       for (const [dir, base] of s.bases ?? []) this.bases.set(dir, base);
+      for (const [dir, head] of s.heads ?? []) this.heads.set(dir, head);
       for (const [k, tier] of s.ran ?? []) this.ran.set(k, tier);
       for (const k of s.asked ?? []) this.asked.add(k);
       for (const k of s.shown ?? []) this.shownAt.add(k);
@@ -350,7 +363,11 @@ export class LiveChecks {
     const trees = await treeState(this.d).catch(() => new Map() as Trees);
     await Promise.all(
       [...trees].map(async ([dir, tree]) => {
-        if (!this.passed.has(dir)) this.passed.set(dir, tree);
+        if (!this.passed.has(dir)) {
+          this.passed.set(dir, tree);
+          const head = await new BoxGit(this.d.env, this.d.runAs).head(dir);
+          if (head) this.heads.set(dir, head);
+        }
         if (this.bases.has(dir)) return;
         const base = await baseCommit(this.d, dir);
         if (base) this.bases.set(dir, base);
@@ -369,16 +386,23 @@ export class LiveChecks {
       [...trees]
         .filter(([dir]) => !o.only || o.only.includes(dir))
         .map(async ([dir, to]) => {
-          const base = await baseCommit(this.d, dir);
+          const [base, head] = await Promise.all([baseCommit(this.d, dir), new BoxGit(this.d.env, this.d.runAs).head(dir)]);
           const passed = this.passed.get(dir);
           const moved = !!base && this.bases.has(dir) && this.bases.get(dir) !== base;
-          const from = passed && !moved ? passed : await startingTree(this.d, dir, base);
-          return { dir, from, to, base };
+          // The tree that passed counts only on its own line of history: HEAD then is in HEAD now.
+          const passedHead = this.heads.get(dir);
+          const elsewhere = !!passedHead && !!head && !(await isAncestor(this.d, dir, passedHead, head));
+          const from = passed && !moved && !elsewhere ? passed : await startingTree(this.d, dir, base);
+          return { dir, from, to, base, head };
         }),
     );
     const changed = measured.filter((c) => c.from !== c.to);
     const passBases = () => {
-      for (const c of measured) if (c.base) this.bases.set(c.dir, c.base);
+      for (const c of measured) {
+        if (c.base) this.bases.set(c.dir, c.base);
+        if (c.head) this.heads.set(c.dir, c.head);
+        else this.heads.delete(c.dir);
+      }
     };
     if (!changed.length) return { ok: true };
     const state = changed.map((c) => key(c.dir, c.to)).join("\n");
@@ -448,6 +472,8 @@ export class LiveChecks {
     try {
       const s: Saved = {
         passed: [...this.passed],
+        bases: [...this.bases],
+        heads: [...this.heads],
         ran: tail([...this.ran]),
         asked: tail([...this.asked]),
         shown: tail([...this.shownAt]),
