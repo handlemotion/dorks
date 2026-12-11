@@ -26,6 +26,8 @@ import {
   type CrewLine,
   type CrewResult,
   type PrLive,
+  LOCAL_TARGET,
+  NO_PROJECT_TARGET,
   setupNeededText,
 } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
@@ -35,6 +37,7 @@ import { sessionCard } from "./chatCards";
 import { runtimeEngine, SessionRefused } from "./engine";
 import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
+import { connectedMac } from "./local";
 import { dispatch, publishChange, type SessionRow } from "./lifecycle";
 import { MAX_MESSAGE_BYTES } from "./api";
 import { readMany, openPrNumbers, MAX_LIVE_PRS } from "./prLive";
@@ -84,7 +87,8 @@ const ORG = "org_id = ? and deleting = 0 and location = 'cloud'";
 async function caller(env: RuntimeEnv, s: SessionRow): Promise<Row> {
   const row = await env.DB.prepare("select * from runtime_sessions where id = ?").bind(s.id).first<Row>();
   if (!row) throw new CrewError(403, "forbidden", "This worker is gone");
-  if (row.location === "local") throw new CrewError(403, "forbidden", "A local worker reaches no other workers");
+  // A local worker its dork started still reaches its crew (its coordinator and siblings); any other local worker reaches nobody.
+  if (row.location === "local" && !(await coordinatorOf(env, row))) throw new CrewError(403, "forbidden", "A local worker reaches no other workers");
   return row;
 }
 
@@ -126,7 +130,14 @@ async function member(env: RuntimeEnv, scope: Scope, id: unknown, reach = false)
   if (scope.who === "peer") return peer(env, scope.me, id);
   if (!validId(id)) throw new CrewError(400, "invalid", "id must be a dork id from dork_list");
   const me = scope.me;
-  const row = id === me.id ? null : await env.DB.prepare(`select * from runtime_sessions where id = ? and ${ORG}`).bind(id, me.org_id).first<Row>();
+  // A crew's own workers may run locally (dork_create target 'local'); the rest of the org is reached in the cloud only.
+  const crew = scope.who === "coordinator" ? me.id : scope.parent.id;
+  const row =
+    id === me.id
+      ? null
+      : await env.DB.prepare("select * from runtime_sessions where id = ? and org_id = ? and deleting = 0 and (location = 'cloud' or parent_id = ? or id = ?)")
+          .bind(id, me.org_id, crew, crew)
+          .first<Row>();
   const ok = !!row && (scope.who === "coordinator" ? row.parent_id === me.id || reach : row.id === scope.parent.id || row.parent_id === scope.parent.id);
   if (!ok)
     throw new CrewError(404, "not_found", scope.who === "coordinator" && !reach ? "No worker of yours with that id (dork_list lists them)" : "No dork with that id in your crew (dork_list lists it)");
@@ -255,6 +266,41 @@ async function workerBuild(env: RuntimeEnv, me: Row, repo: string | undefined): 
   return me.build_id ?? undefined;
 }
 
+/** Where a coordinator's worker runs (dork_create `target`, or its older `buildId`), and the words its result says it with. */
+type Placement = { buildId?: string | null; local?: { macId: string }; where?: string };
+
+const NO_DESKTOP =
+  "The user's Dorks desktop app is not connected, so a local worker cannot start. Tell them in one short line to open Dorks on their computer, signed in, then try again; or start it in a build (build_list).";
+
+/**
+ * A build id from build_list, 'local' (the dork's member's own computer, through their connected Dorks desktop app: src/runtime/macBox.ts),
+ * 'none' (no project: no repository, the base machine), or nothing: a build that clones `repo`, else the dork's own or the default.
+ */
+async function placement(env: RuntimeEnv, me: Row, a: Record<string, unknown>, repo: string | undefined): Promise<Placement> {
+  const target = a.target ?? a.buildId;
+  if (target !== undefined && target !== null && (typeof target !== "string" || !target.trim())) throw new CrewError(400, "invalid", "target must be a build id from build_list, 'local' or 'none'");
+  const t = typeof target === "string" ? target.trim() : target;
+  if (t === LOCAL_TARGET) {
+    const user = me.created_by ?? me.account_user_id;
+    const macId = user ? await connectedMac(env, user) : null;
+    if (!macId) throw new CrewError(412, "refused", NO_DESKTOP);
+    return { buildId: null, local: { macId }, where: "on the user's computer (local)" };
+  }
+  if (t === NO_PROJECT_TARGET) {
+    if (a.repo !== undefined) throw new CrewError(400, "invalid", "target 'none' starts a worker with no project: leave out repo, or pick the build that holds it");
+    return { buildId: null, where: "with no project" };
+  }
+  if (typeof t === "string") {
+    const b = await env.DB.prepare("select id, name from builds where org_id = ? and id = ?").bind(me.org_id, t).first<{ id: string; name: string }>();
+    if (!b) throw new CrewError(400, "invalid", `No build with id ${t}: build_list lists them (or use 'local' or 'none')`);
+    return { buildId: b.id, where: `in build ${b.name}` };
+  }
+  if (t === null) return { buildId: null, where: "on the base machine" };
+  const buildId = await workerBuild(env, me, repo);
+  const b = buildId ? await env.DB.prepare("select name from builds where org_id = ? and id = ?").bind(me.org_id, buildId).first<{ name: string }>() : null;
+  return { buildId, ...(b ? { where: `in build ${b.name}` } : {}) };
+}
+
 /** Refuses one more live worker past MAX_LIVE_WORKERS: a start, or bringing an archived one back. */
 async function roomForWorker(env: RuntimeEnv, me: Row) {
   const live = await env.DB.prepare("select count(*) as n from runtime_sessions where parent_id = ? and archived = 0 and deleting = 0").bind(me.id).first<{ n: number }>();
@@ -280,7 +326,6 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   const coordinator = scope.who === "coordinator";
   if (coordinator) {
     if (a.mode === "nerd" || a.coordinator === true) throw new CrewError(403, "forbidden", "A nerd starts workers only; it cannot start another nerd.");
-    if (a.buildId !== undefined && a.buildId !== null && typeof a.buildId !== "string") throw new CrewError(400, "invalid", "buildId must be a build id from build_list");
     await roomForWorker(env, me);
   }
   const cap = coordinator ? MAX_WORKER_STARTS_PER_HOUR : MAX_PEER_CREATES_PER_HOUR;
@@ -294,6 +339,8 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   // Claude takes a named model; Codex's and Antigravity's choices are checked against their plans, so they keep the caller's.
   const model = provider === "claude" && typeof a.model === "string" ? a.model : me.model;
   const effort = provider === "claude" && typeof a.effort === "string" ? a.effort : me.effort;
+  // A thread reaches only its own build; a nerd's worker starts where it says (target), else where its repository is set up.
+  const place: Placement = coordinator ? await placement(env, me, a, repo) : { buildId: me.build_id };
   let id: string;
   try {
     ({ id } = await runtimeEngine(env).startSession(me.org_id, {
@@ -304,8 +351,8 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
       provider,
       model,
       effort,
-      // A thread reaches only its own build; a nerd's worker starts where its repository is set up (or the build it names).
-      buildId: coordinator ? (typeof a.buildId === "string" || a.buildId === null ? a.buildId : await workerBuild(env, me, repo)) : me.build_id,
+      buildId: place.buildId,
+      local: place.local ?? null,
       by: me.created_by ? { id: me.created_by, name: me.created_by_name ?? "" } : undefined,
       // It runs on the subscriptions its caller runs on.
       accountUser: me.account_user_id ?? null,
@@ -325,7 +372,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   }
   await env.DB.prepare("update runtime_sessions set started_by_session = ? where id = ?").bind(me.id, id).run();
   const row = await env.DB.prepare("select title from runtime_sessions where id = ?").bind(id).first<{ title: string }>();
-  return { tool: "dork_create", id, title: row?.title ?? "", ...(model ? { model } : {}) };
+  return { tool: "dork_create", id, title: row?.title ?? "", ...(model ? { model } : {}), ...(place.where ? { where: place.where } : {}) };
 }
 
 const QUERY = "and (instr(lower(title), ?) > 0 or instr(lower(coalesce(repo, '')), ?) > 0)";
@@ -528,7 +575,8 @@ async function builds(env: RuntimeEnv, scope: Scope): Promise<CrewResult> {
     }
   };
   const list: CrewBuild[] = results.map((b) => ({ id: b.id, name: b.name, machineType: b.machine_type, repos: repos(b.repos), image: b.image ? "current" : "none", default: b.id === def }));
-  return { tool: "build_list", builds: list };
+  const user = scope.me.created_by ?? scope.me.account_user_id;
+  return { tool: "build_list", builds: list, local: !!user && !!(await connectedMac(env, user)) };
 }
 
 async function repos(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {

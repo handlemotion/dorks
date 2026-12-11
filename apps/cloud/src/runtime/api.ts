@@ -218,6 +218,7 @@ api.post("/dorks", async (c) => {
     setup: boolean;
     location: string;
     faceSeed: string;
+    parentId: string;
   }>(c);
   if (b.location !== undefined && b.location !== "cloud" && b.location !== "local") return fail(400, "invalid", "location must be cloud or local");
   if (b.faceSeed !== undefined && (typeof b.faceSeed !== "string" || !FACE_SEED.test(b.faceSeed))) return fail(400, "invalid", "faceSeed must be 1 to 64 letters, digits, - or _");
@@ -268,6 +269,16 @@ api.post("/dorks", async (c) => {
   // A nerd (the app's Nerds strip) is a coordinator (src/runtime/crew.ts): no repository of its own, it runs workers in theirs.
   if (b.mode === "nerd" && b.repo) return fail(400, "invalid", "a nerd works in no repository");
   const mode = provider === "pi" ? "nerd" : b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
+  // Under one of the member's own dorks (New session with a dork picked): its worker, as dork_create starts one (src/runtime/crew.ts).
+  let parent: { id: string; title: string } | null = null;
+  if (b.parentId !== undefined && b.parentId !== null) {
+    if (typeof b.parentId !== "string" || mode === "nerd") return fail(400, "invalid", "parentId names a dork that a worker starts under");
+    parent = await renv(c)
+      .DB.prepare("select id, title from runtime_sessions where id = ? and org_id = ? and mode = 'nerd' and created_by = ? and deleting = 0 and archived = 0")
+      .bind(b.parentId, c.req.param("orgId")!, c.get("userId"))
+      .first<{ id: string; title: string }>();
+    if (!parent) return fail(404, "not_found", "No dork of yours with that id");
+  }
   // A member's dorks: a primary and at most MAX_SPECIALIST_DORKS specialists (packages/shared modes.ts).
   if (mode === "nerd" && !(await roomForDork(renv(c), c.req.param("orgId")!, c.get("userId"))))
     return fail(409, "conflict", `You have ${MAX_DORKS} dorks, the most one person can have. Archive one to start another.`);
@@ -288,6 +299,8 @@ api.post("/dorks", async (c) => {
       local: macId ? { macId } : null,
       accountUser: c.get("userId"),
       faceSeed: b.faceSeed,
+      // The owner wrote its first message, so it shows as theirs, not the dork's.
+      ...(parent ? { parentId: parent.id } : {}),
     });
     // The member's first dork becomes their primary (stored here, at first run).
     if (mode === "nerd") await primaryDorkId(renv(c), c.req.param("orgId")!, c.get("userId"));

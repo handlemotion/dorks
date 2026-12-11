@@ -44,9 +44,13 @@ describe("the brain's tools", () => {
     expect(asked).toEqual([["https://github.com/acme/shop/pull/12", undefined]]);
   });
 
-  it("dork_create needs a repository: a worker is for a change with a PR", () => {
+  it("dork_create takes a brief and where the worker runs (a build, 'local' or 'none'), and build_list says where it can", () => {
     const create = tools().all.find((t) => t.name === "dork_create")!;
-    expect((create.parameters as { required?: string[] }).required).toEqual(expect.arrayContaining(["repo", "title", "message"]));
+    const params = create.parameters as { required?: string[]; properties?: Record<string, unknown> };
+    expect(params.required).toEqual(expect.arrayContaining(["title", "message"]));
+    expect(Object.keys(params.properties ?? {})).toEqual(expect.arrayContaining(["repo", "target"]));
+    expect(create.description).toMatch(/build_list/);
+    expect(tools().all.map((t) => t.name)).toContain("build_list");
   });
 
   it("lists a repository's files under a directory", async () => {

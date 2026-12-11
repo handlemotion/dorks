@@ -33,7 +33,9 @@ bridge's `crew` op for each scope and sends each finished worker turn to its dor
 | Coordinator → worker messages are user turns; worker → coordinator and worker → worker messages are notes held for the recipient's turn boundary | The coordinator is its workers' user. A peer note never interrupts and never counts as the owner's consent |
 | Depth 1: only the owner creates coordinators, a coordinator creates workers, a worker creates nothing | Deeper trees multiply cost faster than they help |
 | At most 8 live workers per coordinator, 16 worker starts per hour, 30 crew notes per sender per hour (`MAX_LIVE_WORKERS`, `MAX_WORKER_STARTS_PER_HOUR`, `MAX_NOTES_PER_HOUR`) | Runaway fan-out and ping-pong loops are the documented failure modes |
-| A worker starts on a build that clones its repository (the default build first), else the dork's build | A dork has no repository; its worker needs the machine set up for the one it works in |
+| A worker starts where `dork_create`'s `target` says: a build id from build_list, `local` (the member's connected Dorks desktop, a Mac box: `src/runtime/macBox.ts`; refused with a clear message when none is connected) or `none` (no project: no repository, the base machine). Without one, a build that clones its repository (the default build first), else the dork's build. `buildId` is the older name for a build id | A dork has no repository; its worker needs the machine set up for the one it works in, and the owner sometimes wants it on their own computer. The guidance tells dorks to call build_list and pick the build holding the repo, not the default by habit |
+| A dork's own workers are reached wherever they run (a local one too); the rest of the org only in the cloud | A local worker is still the dork's crew; another member's local chat runs on their computer |
+| New session can start a worker under one of the member's dorks (`POST /dorks` `parentId`, the `parent` search param) and with No project (a chat, no repository) | The sidebar groups every worker by build, repository and place (cloud or local); no project lands in Other |
 | Reports are sent from the worker's `turn_idle`, once per finished turn (the command id comes from the turn's `turn_complete`) | The bridge sends `turn_idle` after the turn's events are durable, and may send a state batch again |
 | The worker's final answer is its report | `turn_complete.finalMessageId` already names it; guidance tells workers to make it a report (outcome, PR, verification, blockers) |
 
@@ -46,12 +48,12 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 
 | Tool | Coordinator | Worker |
 |---|---|---|
-| `dork_create {message, repo?, title?, buildId?, model?, effort?}` | a worker (without `repo`, one in an empty directory) | no |
+| `dork_create {message, repo?, title?, target?, model?, effort?}` | a worker where `target` says (below; without `repo`, one in an empty directory) | no |
 | `dork_list {archived?, query?, all?}` | its workers (`all`: the owner's other workers too, marked `[other]`) | its coordinator and sibling workers |
 | `dork_get {id}`, `dork_read {id, after?, limit?}` | its workers | no |
 | `dork_send {id, text}` | a user message to a worker | a note to its coordinator or a sibling |
 | `dork_wait {ids, mode: any\|all, timeoutSeconds}`, `dork_stop {id}`, `dork_archive {id, archived?}` | its workers | no |
-| `build_list`, `repo_list {query?}` | yes | no |
+| `build_list` (the builds, and whether the owner's desktop is connected for `local`), `repo_list {query?}` | yes | no |
 | `pr_status {prs, repo?}` | yes | yes |
 | `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Workers list (cleared when its turn ends), and whether it waits on the owner (cleared when it takes a message) |
 

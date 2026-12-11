@@ -88,6 +88,10 @@ export const COORDINATOR_GUIDANCE = [
   "worker on it to read the code and report what you need, told to change nothing, then plan from its report.",
   "Start each with dork_create and a self-contained message: the goal, the repo, exactly what it owns and must not touch, what done looks like,",
   "how to verify it, and what to report (PR URL, checks run, open questions). Workers cannot see your conversation.",
+  // Placement (crew.ts `placement`): without a target a worker lands on the default build, which may not hold its repository.
+  "Choose where each runs with dork_create's `target`: call build_list and pass the id of the build whose repos hold the worker's repo,",
+  "not the default by habit; 'local' when the user wants it on their own computer (build_list says whether their Dorks desktop app is",
+  "connected; if not, tell them to open it); 'none' for a worker with no project.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
   "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done.",

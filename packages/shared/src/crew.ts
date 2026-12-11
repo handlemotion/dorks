@@ -42,6 +42,12 @@ export interface CrewToolDef {
 }
 
 const ID = { type: "string", description: "The dork's id (from dork_create or dork_list)." } as const;
+
+/** dork_create's `target`: where a coordinator's worker runs (apps/cloud crew.ts `createTarget`). */
+export const LOCAL_TARGET = "local";
+export const NO_PROJECT_TARGET = "none";
+export const DORK_TARGET =
+  "Where the worker runs: a build id from build_list (the build whose repos hold `repo`), 'local' (the user's own computer, through their connected Dorks desktop app), or 'none' (no project: no repository, the base machine). Default: a build that clones `repo`, else the default build.";
 const RO = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false };
 const WRITE = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true };
 
@@ -53,7 +59,9 @@ export const CREW_TOOLS: CrewToolDef[] = [
       "Start a new dork: an agent in its own cloud sandbox that works on `message`. It works on its own branch of `repo` and opens PRs. It runs in the background; " +
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
       "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
-      "`model` is one of opus, fable, sonnet or haiku (or its full id, e.g. claude-opus-5-5; anything else is refused) and is kept on the dork (default: yours, else opus); `buildId` picks a machine setup from build_list (default: one set up for `repo`, else the owner's default build).",
+      "`model` is one of opus, fable, sonnet or haiku (or its full id, e.g. claude-opus-5-5; anything else is refused) and is kept on the dork (default: yours, else opus). " +
+      "`target` picks where it runs: call build_list first and pass the id of the build whose repos hold `repo`; 'local' runs it on the user's own computer (their Dorks desktop app, when build_list says it is connected; refused otherwise); 'none' starts a chat with no project (no repo, the base machine). " +
+      "Without one it starts on a build that clones `repo`, else the user's default build.",
     inputSchema: {
       type: "object",
       properties: {
@@ -68,7 +76,8 @@ export const CREW_TOOLS: CrewToolDef[] = [
           description: "code (default): works in `repo` and ships PRs. nerd (owner only): plans and runs other dorks.",
         },
         title: { type: "string", description: "A short name (default: one is generated from the message)." },
-        buildId: { type: "string", description: "A build id from build_list." },
+        target: { type: "string", description: DORK_TARGET },
+        buildId: { type: "string", description: "Older name for a build id in `target`." },
         model: { type: "string", description: "A Claude model alias (opus, fable, sonnet, haiku) or its full id." },
         effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"] },
         coordinator: { type: "boolean", description: "Owner only, the same as mode nerd: start a coordinator, which plans and delegates to worker dorks instead of writing code." },
@@ -216,7 +225,8 @@ export const CREW_TOOLS: CrewToolDef[] = [
   {
     name: "build_list",
     title: "List builds",
-    description: "The machine setups (builds) a dork can start from: id, name, size, pre-cloned repos, whether its image is built and current, and which is the default.",
+    description:
+      "Where a worker can run: the machine setups (builds) with their id, name, size, pre-cloned repos, whether the image is built and current, and which is the default; and whether the user's own computer (target 'local') is connected now. Pick the build whose repos hold the worker's repo.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: RO,
     audience: ["owner", "coordinator"],
@@ -341,7 +351,7 @@ export interface CrewBuild {
 }
 
 export type CrewResult =
-  | { tool: "dork_create"; id: string; title: string; model?: string }
+  | { tool: "dork_create"; id: string; title: string; model?: string; where?: string }
   | { tool: "dork_list"; dorks: CrewDork[] }
   | { tool: "dork_get"; dork: CrewDork }
   | { tool: "dork_read"; id: string; lines: CrewLine[]; next: number; hasMore: boolean }
@@ -350,7 +360,7 @@ export type CrewResult =
   | { tool: "dork_stop"; id: string }
   | { tool: "dork_archive"; id: string }
   | { tool: "dork_delete"; id: string }
-  | { tool: "build_list"; builds: CrewBuild[] }
+  | { tool: "build_list"; builds: CrewBuild[]; local?: boolean }
   | { tool: "build_run"; buildId: string; runId: string; kind: string }
   | { tool: "repo_list"; repos: string[]; login: string | null }
   | { tool: "status_set"; note: string; needsYou: boolean }
@@ -396,7 +406,7 @@ function fullDork(d: CrewDork, now: number): string {
 }
 
 const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>, now: number) => string } = {
-  dork_create: (r) => `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}` : ""}. It works in the background.`,
+  dork_create: (r) => `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}` : ""}${r.where ? `, ${r.where}` : ""}. It works in the background.`,
   dork_list: (r, now) => (r.dorks.length ? r.dorks.map((d) => dorkLine(d, now, 300)).join("\n") + (r.dorks.some((d) => d.lastAnswer) ? `\n\n${RELAYED}` : "") : "No dorks."),
   dork_get: (r, now) => fullDork(r.dork, now) + (r.dork.lastAnswer ? `\n\n${RELAYED}` : ""),
   dork_read: (r) =>
@@ -412,9 +422,14 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
   dork_archive: (r) => `Done: ${r.id}.`,
   dork_delete: (r) => `Deleting ${r.id}.`,
   build_list: (r) =>
-    r.builds.length
+    (r.builds.length
       ? r.builds.map((b) => `- ${b.name} (id ${b.id})${b.default ? " [default]" : ""}: ${b.machineType}, image ${b.image}${b.repos.length ? `, repos ${b.repos.join(", ")}` : ""}`).join("\n")
-      : "No builds: dorks start from the base machine.",
+      : "No builds: dorks start from the base machine.") +
+    (r.local === undefined
+      ? ""
+      : r.local
+        ? "\n- local: the user's own computer (their Dorks desktop app is connected now): dork_create target 'local'."
+        : "\n- local: not available now (no Dorks desktop app of the user's is connected)."),
   build_run: (r) => `Started a ${r.kind} run (${r.runId}) of build ${r.buildId}.`,
   status_set: (r) =>
     r.needsYou ? `Marked as needing the user: "${r.note}". Say what you need in your final answer and end your turn; the next message you get clears it.` : `Status set: "${r.note}".`,

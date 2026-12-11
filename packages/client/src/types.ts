@@ -201,6 +201,8 @@ export interface CreateDorkInput {
   faceSeed?: string;
   /** cloud (default) or local: on the owner's computer, only when `Settings.local.available` (docs/local-dorks.md). */
   location?: DorkLocation;
+  /** One of the member's own dorks: the session starts as its worker (listed under it, its turns reported to it; docs/crew.md). */
+  parentId?: string;
 }
 
 /** Whose subscription a team member's Codex sessions use: the team's, or their own. Claude Code is always their own. */
