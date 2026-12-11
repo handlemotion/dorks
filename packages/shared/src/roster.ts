@@ -122,7 +122,11 @@ export function defaultRoster(connected: RosterConnections): Roster {
   }
   if (connected.codex) {
     if (claude) lines.push("Astra 6.2 and Sol 6.2 for review, research and visual checks, at medium effort.");
-    else lines.push("Sol 6.2 for running the crew, code, architecture, UI and research, at medium effort, and at high effort only for a hard or vague task.", "Astra 6.2 for review and visual checks, at medium effort.");
+    else
+      lines.push(
+        "Sol 6.2 for running the crew, code, architecture, UI and research, at medium effort, and at high effort only for a hard or vague task.",
+        "Astra 6.2 for review and visual checks, at medium effort.",
+      );
   }
   if (connected.antigravity) {
     if (claude || connected.codex) lines.push("Neon 4 for specs and plans, at medium effort.");
