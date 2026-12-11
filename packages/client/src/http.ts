@@ -1,3 +1,4 @@
+import type { Roster, RosterView } from "@dorks/shared/roster";
 import {
   appError,
   type AppError,
@@ -311,6 +312,11 @@ export function createApi(config: ApiConfig) {
     createVaultItem: (item: VaultItemInput) => request<VaultItemView>("POST", "/api/vault", item),
     updateVaultItem: (itemId: string, patch: VaultItemPatch) => request<VaultItemView>("PATCH", `/api/vault/${enc(itemId)}`, patch),
     deleteVaultItem: (itemId: string) => request<object>("DELETE", `/api/vault/${enc(itemId)}`),
+    /** The member's model roster (docs/roster.md): what their dorks pick models from, with what is connected and each role's pick. */
+    getRoster: () => request<RosterView>("GET", "/api/roster"),
+    saveRoster: (roster: Roster) => request<RosterView>("PUT", "/api/roster", roster),
+    resetRoster: () => request<RosterView>("DELETE", "/api/roster"),
+    importRosterTemplate: (id: string) => request<RosterView>("POST", "/api/roster/template", { id }),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */

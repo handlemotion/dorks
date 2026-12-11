@@ -61,6 +61,8 @@ import { budgetExtension, COMPACTION, LAST_ROUND, MAX_TURNS } from "./brainBudge
 import { reportError } from "./sentryReport";
 import { getSession } from "./lifecycle";
 import { sessionMember } from "./agentAccounts";
+import { brainModelId, rosterMarkdown } from "@dorks/shared/roster";
+import { memberRoster } from "./roster";
 import { activeCredential, connectCard } from "./modelCredentials";
 import { getImage, keepImage } from "./chatImages";
 import { inputValues, requestInput, waitInput, type InputResult } from "./inputs";
@@ -273,9 +275,30 @@ export class DorkBrain extends DurableObject<Env> {
     return value;
   }
 
-  /** The model a provider runs a dork on (PI_BRAIN_MODEL picks another Claude model, for evals). */
-  private modelFor(provider: ModelProvider) {
-    return { provider, id: provider === "anthropic" && this.rt.PI_BRAIN_MODEL ? this.rt.PI_BRAIN_MODEL : MODEL_PROVIDER_INFO[provider].model };
+  /**
+   * The model a provider runs a dork on: its member's roster's orchestrator pick when the provider can call it (packages/shared
+   * roster.ts brainModelId), else the provider's own (PI_BRAIN_MODEL picks another Claude model, for evals).
+   */
+  private modelFor(provider: ModelProvider, rosterPick?: string) {
+    return { provider, id: provider === "anthropic" && this.rt.PI_BRAIN_MODEL ? this.rt.PI_BRAIN_MODEL : (rosterPick ?? MODEL_PROVIDER_INFO[provider].model) };
+  }
+
+  /**
+   * The member's model roster (src/runtime/roster.ts), read before each run: its guide goes in the prompt (meta `roster`, only the
+   * models they can run now) and its orchestrator pick is what the brain thinks with. A failed read keeps the last guide.
+   */
+  private async refreshRoster(provider: ModelProvider): Promise<string | undefined> {
+    try {
+      const s = this.sessionId ? await getSession(this.rt, this.sessionId) : null;
+      const member = s ? sessionMember(s) : null;
+      if (!s || !member) return undefined;
+      const { roster, connected } = await memberRoster(this.rt, s.org_id, member);
+      this.meta("roster", rosterMarkdown(roster, connected) || null);
+      return brainModelId(roster, provider);
+    } catch (e) {
+      console.error("brain: roster unread:", e instanceof Error ? e.message : e);
+      return undefined;
+    }
   }
 
   /** The member's own credential (modelCredentials.ts), or null: nothing to think with yet. */
@@ -305,8 +328,9 @@ export class DorkBrain extends DurableObject<Env> {
     const c = await this.credential();
     if (!c) return false;
     await this.useBudget();
+    const pick = await this.refreshRoster(c.provider);
     if (this.scriptedModel) return true;
-    const m = this.modelFor(c.provider);
+    const m = this.modelFor(c.provider, pick);
     if (this.meta("model") !== m.provider + "/" + m.id) {
       await this.harness.session().setModel(m);
       this.meta("model", m.provider + "/" + m.id);
@@ -326,7 +350,7 @@ export class DorkBrain extends DurableObject<Env> {
   private tools() {
     const env = this.rt;
     return brainExtensions({
-      preamble: () => brainPrompt(this.meta("name")),
+      preamble: () => brainPrompt(this.meta("name"), this.meta("roster")),
       web: this.liveWeb ? { binding: env.AI } : { fetch: fakeFetch, search: fakeSearch },
       ...(this.browser ? { browser: browserTool({ browser: this.browser, loader: env.LOADER }) as never } : {}),
       repo: async (repo, path) => {

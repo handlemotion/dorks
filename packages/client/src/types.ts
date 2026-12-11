@@ -131,6 +131,8 @@ export interface Dork {
   attention?: Attention;
   /** What the agent says it is doing (a worker's `status_set`, docs/crew.md). Absent when it said nothing this turn. */
   statusNote?: string;
+  /** The kind of task its model was picked for from its member's model roster (docs/roster.md): orchestrator, code, review, ... */
+  rosterRole?: string;
   /** The agent finished a turn the owner has not read yet (on any device); `markRead` clears it. Absent on older servers. */
   unread?: boolean;
   /** Messages the owner queued for when the current turn ends, oldest first. Only on a single dork's read; absent on older servers. */

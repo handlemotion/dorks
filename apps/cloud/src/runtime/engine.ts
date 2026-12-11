@@ -16,6 +16,7 @@ import { currentBase } from "./buildRuns";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 import { piBrainOn } from "./brainRef";
 import { CONNECT_GITHUB, hasOwnGithub, memberLogin, personalOwner } from "../github/member";
+import { rosterPick, startChoice } from "./roster";
 
 /** `need`: the refusal waits on Boat or GitHub, which the owner connects from a card in the dork's thread (crew.ts). */
 export class SessionRefused extends Error {
@@ -42,6 +43,8 @@ export interface SessionEngine {
       provider?: SessionRuntime;
       model?: string | null;
       effort?: string | null;
+      /** The kind of task the roster picked the model for (src/runtime/roster.ts). */
+      rosterRole?: string | null;
       /** A build (its image); omitted: the org's default build when it has an image; null: the base machine. */
       buildId?: string | null;
       /** A machine-setup session (docs/builds.md): may start on a build with no image yet, from the base. */
@@ -115,9 +118,27 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
   if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE, "boat");
 }
 
+type StartReq = Parameters<SessionEngine["startSession"]>[1];
+
+/**
+ * A session that names neither its agent nor its model runs on its member's model roster (src/runtime/roster.ts, docs/roster.md): a
+ * dork on the roster's orchestrator pick, a worker on the pick for its kind of task (read from its first message). A local session uses
+ * the Mac's own logins, so it keeps the default; with no member, or nothing in their roster they can run, Claude on Opus stays the default.
+ */
+async function withRosterPick(env: RuntimeEnv, org: string, req: StartReq): Promise<StartReq> {
+  if (req.provider || req.model || req.local) return req;
+  const member = req.accountUser ?? req.by?.id ?? null;
+  const pick = await rosterPick(env, org, member, req.mode === "nerd" ? { role: "orchestrator" } : { message: req.instructions }).catch((e: unknown) => {
+    console.error("roster pick failed, starting on the default:", e instanceof Error ? e.message : e);
+    return null;
+  });
+  return pick ? { ...req, ...startChoice(pick) } : req;
+}
+
 export function runtimeEngine(env: RuntimeEnv): SessionEngine {
   return {
-    async startSession(org, req) {
+    async startSession(org, input) {
+      const req = await withRosterPick(env, org, input);
       if (req.repo) {
         const owner = await personalOwner(env, org);
         if (owner && !(await memberLogin(env, org, owner))) throw new SessionRefused("Authorize your GitHub account in Settings › Organization before starting a repository worker.", "github");

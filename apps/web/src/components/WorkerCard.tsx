@@ -8,6 +8,7 @@ import { dorkIconState } from './DorkIcon'
 import { WorkerFace } from './DorkFace'
 import { PrIcon } from './PrStatus'
 import { since } from '../lib/time'
+import { isRosterRole, ROSTER_ROLE_LABEL, workerModelLabel } from '@dorks/shared/roster'
 
 /** Opens one of the dork's sessions (a worker) beside the chat; without it a worker card links to the session's own page. */
 export const OpenSession = createContext<((id: string) => void) | undefined>(undefined)
@@ -68,6 +69,7 @@ export function WorkerCard({ id, title, note, crew }: { id: string; title: strin
       <span className="flex min-w-0 flex-1 flex-col">
         <span className="flex min-w-0 items-baseline gap-2">
           <span className="min-w-0 flex-1 truncate text-sm font-medium text-foreground">{shown}</span>
+          <WorkerModel w={w} />
           {when && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{when}</span>}
         </span>
         <MetaLine id={id} w={w} doing={doing} asks={!!asks} />
@@ -83,6 +85,18 @@ export function WorkerCard({ id, title, note, crew }: { id: string; title: strin
     <Link to="/dorks" search={{ dork: id }} {...attrs} className={CARD}>
       {body}
     </Link>
+  )
+}
+
+/** The model and effort the worker runs on: the roster's pick when a dork started it (docs/roster.md), its role on hover. */
+function WorkerModel({ w }: { w: Dork | null | undefined }) {
+  const model = w ? workerModelLabel(w.provider, w.model, w.effort) : undefined
+  if (!model) return null
+  const role = w?.rosterRole && isRosterRole(w.rosterRole) ? ROSTER_ROLE_LABEL[w.rosterRole].toLowerCase() : undefined
+  return (
+    <span data-testid="worker-card-model" className="shrink-0 text-xs text-muted-foreground" title={role ? `Picked for ${role} from your model roster` : undefined}>
+      {model}
+    </span>
   )
 }
 

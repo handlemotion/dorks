@@ -27,6 +27,7 @@ import { getSecret, secretNames } from "./secrets";
 import { ANTIGRAVITY_SECRETS, ANTIGRAVITY_TOKEN, antigravityReady, antigravityToken, rememberModels } from "./antigravity";
 import { CODEX_AUTH, CODEX_OFF, codexAuth, CodexError, hostedCodexOn, rememberCodexModels } from "./codex";
 import { credentialOrg, sessionMember, type Agent } from "./agentAccounts";
+import { rosterGuide } from "./roster";
 import { askForClaude, automationRunner, memberClaudeToken } from "./claudeSignIn";
 import { sessionCard } from "./chatCards";
 import { mcpServerConfigs } from "./mcp";
@@ -414,6 +415,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     Object.assign(agentEnv, branch, traces);
     const verificationSetup = build?.repos.find((item) => item.repo.toLowerCase() === row?.repo?.toLowerCase())?.setupScript;
     const crew: { role?: "coordinator" | "worker"; threads?: true } = local ? {} : role ? { role } : { threads: true };
+    // A coordinator picks its workers' models from its member's roster (src/runtime/roster.ts): the guide, only what they can run now.
+    const roster = role === "coordinator" && row ? await rosterGuide(env, s.org_id, sessionMember(row)).catch(() => "") : "";
     return c.json({
       result: {
         t: "configure",
@@ -423,6 +426,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         ...(role === "coordinator" && s.title && !row?.name_from ? { name: s.title } : {}),
         // The owner's standing instructions for this dork (self_update, src/runtime/selfConfig.ts): the last part of its guidance.
         ...(row?.instructions ? { instructions: row.instructions } : {}),
+        // The member's model roster (docs/roster.md), for a coordinator's dork_create picks: a part of its guidance.
+        ...(roster ? { roster: roster.slice(0, 16_000) } : {}),
         // @dorks/shared configure: the repository to clone and the session's own branch in it, or null (a chat session)
         repo: row?.repo ? { fullName: row.repo, branch: row.branch || `agent/${s.id.slice(0, 8)}` } : null,
         // Codex's pair (absent: Codex's default), as the Mac sends it (services/bridge.ts modelFields); the others' model and effort.

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import { DORK_ACT, DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
-import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason, WORKER_GUIDANCE } from "../src/guidance";
+import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, ROSTER_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason, WORKER_GUIDANCE } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
   it("tells a coordinator its own name and not to answer as Claude Code", () => {
@@ -136,5 +136,19 @@ describe("standingGuidance: when to act and when to ask", () => {
   });
   it("lets a worker merge only on the user's word, standing instructions included", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/never merge PRs unless the user asked, in the chat or in your standing instructions/);
+  });
+});
+
+describe("standingGuidance: the model roster", () => {
+  const roster = "# Model roster\n\n- **Opus 5.5** (Anthropic): code.";
+  it("gives a coordinator its owner's roster, after how to use it", () => {
+    const all = standingGuidance("coordinator", false, false, "Andy", null, roster).join("\n");
+    expect(all).toContain(ROSTER_GUIDANCE);
+    expect(all).toContain("**Opus 5.5**");
+    expect(all.indexOf(ROSTER_GUIDANCE)).toBeLessThan(all.indexOf("# Model roster"));
+  });
+  it("leaves it out for workers and for a coordinator with no roster", () => {
+    for (const role of ["worker", "peer", null] as const) expect(standingGuidance(role, false, false, "Andy", null, roster).join("\n")).not.toContain("# Model roster");
+    expect(standingGuidance("coordinator", false, false, "Andy", null, "").join("\n")).not.toContain(ROSTER_GUIDANCE);
   });
 });

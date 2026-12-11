@@ -46,6 +46,7 @@ import {
   workerAttachmentMarkdown,
 } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
+import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, ROSTER_TEMPLATES, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
@@ -586,6 +587,27 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const mergeWaiting = new Map<string, string>(); // request id -> dork id
   /** The vault (docs/vault.md): items as the API shows them (no values: the mock keeps none) and agents' requests waiting for Allow / Deny. */
   const vaultItems = new Map<string, VaultItemView>();
+  /** The member's model roster (docs/roster.md): null is the default built from what is connected (Claude Code and Codex here). */
+  let roster: Roster | null = null;
+  /** What the member can run, from the mock's connections (configured: Claude Code and Codex). */
+  const rosterConnected = (): RosterConnections => ({ claude: !!settings.claudeToken, codex: !!settings.codexAccount, antigravity: !!settings.antigravityReady });
+  /** The roster's pick as a start's fields (an Antigravity slug carries its effort), as the Worker's startChoice; nothing when none is available. */
+  const rosterChoice = (ask: { role?: RosterRole; message?: string }) => {
+    const pick = pickModel(roster ?? defaultRoster(rosterConnected()), rosterConnected(), ask);
+    if (!pick) return undefined;
+    const agy = pick.runtime === "antigravity";
+    return { provider: pick.runtime, model: agy ? `${pick.model}-${pick.effort}` : pick.model, effort: agy ? undefined : pick.effort, rosterRole: pick.role };
+  };
+  /** Neither an agent nor a model named, and not on the owner's computer: the start takes the roster's pick (a dork its orchestration pick). */
+  const withRosterChoice = (body: Record<string, unknown>, mode: string, message: string) =>
+    body.provider === undefined && !body.model && body.location !== "local" ? { ...body, ...rosterChoice(mode === "nerd" ? { role: "orchestrator" } : { message }) } : body;
+  /** A Codex session's named model and effort, as the Worker stores them. */
+  const codexChoice = (body: Record<string, unknown>) => {
+    const model = str(body.model);
+    if (!model) return {};
+    const effort = str(body.effort) ?? "high";
+    return { model, effort, codexModel: { model, effort } };
+  };
   const vaultWaiting = new Map<string, { dorkId: string; items: VaultItemView[]; answer: (refs: string[] | null) => void }>();
   const addVaultItem = (scope: VaultScope, kind: VaultKind, title: string, extra: { url?: string | null; fields?: VaultField[]; lastUsedAt?: number | null } = {}) => {
     const taken = new Set([...vaultItems.values()].filter((i) => i.scope === scope).map((i) => i.name));
@@ -1359,8 +1381,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const crewTurnEnded = (d: MockDork, answer: string) => {
     if (d.mode === "nerd" && ![...dorks.values()].some((w) => w.parentId === d.id)) {
       const repo = "acme/demo";
-      for (const task of ["Add the invoices table and its migration, then open a pr", "Wire the billing API to the invoices table, then open a pr"]) {
-        const id = addDork({ repo, message: task, provider: "claude" }, d);
+      // Two kinds of task, so the member's roster gives them different models (docs/roster.md), as dork_create does.
+      for (const task of ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"]) {
+        const picked = rosterChoice({ message: task });
+        const id = addDork({ repo, message: task, provider: "claude", ...picked }, d);
         later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));
       }
       return;
@@ -1481,13 +1505,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ? `You have ${MAX_DORKS} dorks, the most one person can have. Archive one to start another.`
       : undefined;
 
-  const createDork = ({ body, res }: Ctx) => {
+  const createDork = ({ body: asked, res }: Ctx) => {
+    let body = asked;
     const mode = modeOf(body);
     if (!mode) return fail(res, "invalid", "mode must be code or nerd");
     const repo = str(body.repo)?.trim() ?? "";
     const message = str(body.message)?.trim();
     if (!(mode !== "code" && !repo) && !/^[\w.-]+\/[\w.-]+$/.test(repo)) return fail(res, "invalid", "repo must look like owner/name");
     if (!message) return fail(res, "invalid", "message is required");
+    // As the Worker's engine.ts does.
+    body = withRosterChoice(body, mode, message);
     const provider = body.provider === "codex" || body.provider === "opencode" || body.provider === "antigravity" || body.provider === "devin" || body.provider === "pi" ? body.provider : "claude";
     const refused: [string, string | null | undefined][] = [
       ["invalid", invalidChoice(provider, body)],
@@ -1537,6 +1564,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ...(str(body.buildId) ? { buildId: str(body.buildId) } : {}),
       branch: `dorks/${id.slice(0, 8)}`,
       provider,
+      ...(str(body.rosterRole) ? { rosterRole: str(body.rosterRole) } : {}),
       state: "creating",
       archived: false,
       lastActivityAt: now,
@@ -1556,7 +1584,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
           ? { model: str(body.model), modelChoices: MOCK_AGY_MODELS }
           : provider === "codex"
             ? {
-                ...(str(body.model) ? { codexModel: { model: str(body.model)!, effort: str(body.effort) ?? "high" } } : {}),
+                ...codexChoice(body),
                 agentModel: str(body.model) ?? "gpt-6-sol",
                 modelChoices: MOCK_CODEX_MODELS,
               }
@@ -2123,6 +2151,24 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return json(res, 200, body.allow ? { status: "allowed", refs } : { status: "denied" });
   };
 
+  /** `GET/PUT/DELETE /api/roster`, `POST /api/roster/template` (docs/roster.md), as the Worker answers them. */
+  const routeRoster = ({ method, body, res }: Ctx, template: boolean) => {
+    const view = () => json(res, 200, rosterView(roster ?? defaultRoster(rosterConnected()), rosterConnected()));
+    try {
+      if (template && method === "POST") {
+        const t = ROSTER_TEMPLATES.find((x) => x.id === body.id);
+        if (!t) return fail(res, "invalid", "No roster template with that id");
+        roster = t.roster;
+      } else if (!template && method === "PUT") roster = parseRoster(body);
+      else if (!template && method === "DELETE") roster = null;
+      else if (template || method !== "GET") return fail(res, "not_found", "No such route.");
+    } catch (e) {
+      if (e instanceof RosterError) return fail(res, "invalid", e.message);
+      throw e;
+    }
+    return view();
+  };
+
   /** `GET/POST /api/vault`, `PATCH/DELETE /api/vault/:id` (docs/vault.md): no value is kept or returned. */
   const routeVault = ({ method, body, res }: Ctx, id?: string) => {
     if (!id && method === "GET") return json(res, 200, { items: [...vaultItems.values()].sort((a, b) => a.title.localeCompare(b.title)) });
@@ -2561,6 +2607,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const routeCustomize = (c: Ctx, path: string) => {
     const vm = /^\/api\/vault(?:\/([^/]+))?$/.exec(path);
     if (vm) return routeVault(c, vm[1] && decodeURIComponent(vm[1]));
+    const rm = /^\/api\/roster(\/template)?$/.exec(path);
+    if (rm) return routeRoster(c, !!rm[1]);
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
     if (mo) return routeMcpOAuth(c, decodeURIComponent(mo[1]!));
     const sk = /^\/api\/skills\/([^/]+)(\/update)?$/.exec(path);

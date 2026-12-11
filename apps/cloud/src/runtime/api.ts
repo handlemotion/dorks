@@ -75,6 +75,7 @@ type Row = SessionRow & {
   face_seed?: string | null;
   // Migration 0056: a worker's status_set (src/runtime/crew.ts).
   status_note?: string | null;
+  roster_role?: string | null;
   needs_you?: string | null;
   // Migration 0068: a dork's auto-resolve threshold (src/runtime/autoResolve.ts).
   auto_resolve_hours?: number | null;
@@ -134,6 +135,8 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   ...(r.face_seed ? { faceSeed: r.face_seed } : {}),
   // A worker's own word on what it does, and that only the owner can unblock it (status_set): its row in the nerd's Sessions list.
   ...(r.status_note ? { statusNote: r.status_note } : {}),
+  // The kind of task its model was picked for from the member's roster (src/runtime/roster.ts): its row says the model and why.
+  ...(r.roster_role ? { rosterRole: r.roster_role } : {}),
   ...(r.needs_you ? { needsAttention: true, attention: { kind: "agent" as const, text: r.needs_you } } : {}),
   ...prFields(subs),
   ...(r.created_by ? { createdBy: { id: r.created_by, name: r.created_by_name ?? "" } } : {}),
@@ -230,14 +233,15 @@ api.post("/dorks", async (c) => {
   // Local: on the starter's own Mac, connected now (Settings' `local`); its agents use the CLI logins there.
   const macId = b.location === "local" ? await connectedMac(renv(c), c.get("userId")) : null;
   if (b.location === "local" && !macId) return fail(412, "onboarding_incomplete", "Open the Dorks app on your Mac, signed in, to start a local worker.");
-  // OpenCode is not in cloud sessions yet.
-  const provider = b.provider ?? "claude";
+  // OpenCode is not in cloud sessions yet. Neither an agent nor a model named: the member's model roster picks both (engine.ts
+  // withRosterPick: a dork on its orchestrator pick, a worker on the pick for its task), Claude on Opus when it has none.
+  const provider = b.provider ?? (b.model ? "claude" : undefined);
   // A pi dork (src/runtime/brain.ts): its brain runs in the Worker, behind PI_BRAIN. It is a coordinator: no repository, no box.
   if (provider === "pi") {
     if (!piBrainOn(renv(c), c.req.param("orgId")!)) return fail(400, "invalid", "pi dorks are not on for this team");
     if (b.repo || (b.mode !== undefined && b.mode !== "nerd")) return fail(400, "invalid", "a pi dork is a coordinator: mode nerd, no repository");
     if (b.location === "local") return fail(400, "invalid", "a pi dork runs in the cloud");
-  } else if (provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
+  } else if (provider !== undefined && provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
     return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud workers yet" : "provider must be claude, antigravity, codex or devin");
   // Claude takes a model from the known list (the agent's own list is checked once it reports one, in POST /dorks/:id/model).
   const modelError = provider === "claude" ? claudeModelError(b.model) : undefined;
@@ -309,9 +313,14 @@ api.post("/dorks", async (c) => {
     });
     // The member's first dork becomes their primary (stored here, at first run).
     if (mode === "nerd") await primaryDorkId(renv(c), c.req.param("orgId")!, c.get("userId"));
-    // The model it will run on, as stored (a Claude session with none named runs on Opus; omitted: the agent's default).
-    const model = provider === "claude" ? b.model || DEFAULT_CLAUDE_MODEL : provider !== "codex" && provider !== "antigravity" ? b.model : undefined;
-    return c.json({ id, ...(model && model !== "default" ? { model } : {}) });
+    // The model it will run on, as stored (the roster's pick; a Claude session with none named runs on Opus; omitted: the agent's default).
+    const stored = await renv(c).DB.prepare("select provider, model, effort from runtime_sessions where id = ?").bind(id).first<{ provider: string; model: string | null; effort: string | null }>();
+    const model = stored?.provider === "codex" || stored?.provider === "antigravity" ? undefined : (stored?.model ?? (provider === "claude" ? b.model || DEFAULT_CLAUDE_MODEL : b.model));
+    return c.json({
+      id,
+      ...(model && model !== "default" ? { model } : {}),
+      ...(stored && !b.provider && !b.model ? { provider: stored.provider, ...(stored.model ? { picked: { model: stored.model, effort: stored.effort } } : {}) } : {}),
+    });
   } catch (e) {
     if (e instanceof SessionRefused) return fail(412, "onboarding_incomplete", e.message);
     throw e;

@@ -13,6 +13,7 @@ export * from "./pullRequest.ts";
 export * from "./mcp.ts";
 export * from "./properties.ts";
 export * from "./crew.ts";
+export * from "./roster.ts";
 export * from "./prFacts.ts";
 export * from "./modes.ts";
 export * from "./setupNeed.ts";

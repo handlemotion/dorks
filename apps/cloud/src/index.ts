@@ -11,6 +11,7 @@ import type { RuntimeMessage } from "./runtime/jobs";
 import { runtimeRoutes } from "./runtime/routes";
 import { inputsApi } from "./runtime/inputs-api";
 import { vaultApi } from "./runtime/vault-api";
+import { rosterApi } from "./runtime/roster-api";
 import { bridgeRoutes } from "./runtime/bridge";
 import { customizeApi } from "./runtime/customize";
 import { modelCredentialsApi } from "./runtime/modelCredentials-api";
@@ -112,6 +113,8 @@ app.route("/", runtimeRoutes);
 app.route("/", inputsApi);
 // The vault (/v1/orgs/:orgId/api/vault*, and the Allow / Deny on an agent's vault card).
 app.route("/", vaultApi);
+// The member's model roster (/v1/orgs/:orgId/api/roster*, docs/roster.md).
+app.route("/", rosterApi);
 // Automations (src/automations): the UI API under /v1/orgs/:orgId/api/automations; the Dorks GitHub App's webhook and install links.
 app.route("/", automationRoutes);
 app.route("/", githubRoutes);

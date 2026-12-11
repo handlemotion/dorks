@@ -40,6 +40,7 @@ function AppStack() {
         <Stack.Screen name="automations" options={{ ...page, title: "Automations" }} />
         <Stack.Screen name="github" options={{ ...page, title: "GitHub" }} />
         <Stack.Screen name="vault" options={{ ...page, title: "Vault" }} />
+        <Stack.Screen name="models" options={{ ...page, title: "Models" }} />
         {/* Add to the vault, or edit an item: a native sheet over the vault, full height for the keyboard. */}
         <Stack.Screen
           name="vault-item"
