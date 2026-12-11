@@ -43,6 +43,7 @@ import {
   vaultNameFrom,
   vaultRefs,
   vaultScope,
+  workerAttachmentMarkdown,
 } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
 import { mockAutomations } from "./mock-automations.ts";
@@ -1232,22 +1233,27 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const intro = d.mode === "nerd" && /\bintroduce yourself\b/i.test(prompt);
     // "screenshot" or "image": the dork sends a picture, which is a message of its own between its texts.
     const picture = /\b(screenshot|image)\b/i.test(prompt);
+    // "workers": a dork with workers answers with each attached as a card (worker_share), the app drawing their live state.
+    const crew = d.mode === "nerd" ? [...dorks.values()].filter((w) => w.parentId === d.id && !w.archived && !w.deleting) : [];
+    const attached = crew.length && /\bworkers\b/i.test(prompt) ? `Here's where they are:\n\n${crew.map((w) => workerAttachmentMarkdown(w.id, w.title)).join("\n\n")}` : undefined;
     // "links": the answer shows its PR, docs and a private staging page as link cards (link_share), the last one unreadable.
-    const usual = mockLinksAnswer(prompt, () =>
-      d.mode === "nerd" && !long
-        ? picture
-          ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
-          : intro
-            ? `Hey, I'm ${d.title}. What should I look after?`
-            : routine
-              ? "I can do that every morning at 8. Tap Add on the card and it's set."
-              : firstCrew
-                ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
-                : nerdReply(prompt, turn)
-        : long
-          ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
-          : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`,
-    );
+    const usual =
+      attached ??
+      mockLinksAnswer(prompt, () =>
+        d.mode === "nerd" && !long
+          ? picture
+            ? "Here's the invoices page now:\n\n![Invoices page](/favicon.png)\n\nThe totals match the billing API."
+            : intro
+              ? `Hey, I'm ${d.title}. What should I look after?`
+              : routine
+                ? "I can do that every morning at 8. Tap Add on the card and it's set."
+                : firstCrew
+                  ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
+                  : nerdReply(prompt, turn)
+          : long
+            ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
+            : `Done: ${prompt.slice(0, 60)}. I read the code, made the change and the tests pass: [the change](https://github.com/octocat/hello-world/pull/1).`,
+      );
     const answer = worstCaseOr(prompt, usual);
     const condensed = `The reconnect now waits for the bridge handshake before it flushes the queue, so messages sent during a pause are no longer lost.\n\n- Bridge tests pass, with a new one for two messages queued across a pause.\n- PR: [the change](https://github.com/octocat/hello-world/pull/1), CI running.\n- Want the backoff cap (30 s) lower, or the fix on local workers too?${shots}`;
     const progress = `progress-${randomUUID().slice(0, 8)}`;

@@ -3,7 +3,7 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, type Block, type DorkState, type QuestionSubmission, type ShipStage } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, WORKER_ATTACHMENT, type Block, type DorkState, type QuestionSubmission, type ShipStage } from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -46,6 +46,7 @@ import { threadSaid } from '../lib/dorkThread'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
 import { LinkCard } from './LinkCard'
+import { MarkdownWorkerCard, WorkerCard } from './WorkerCard'
 import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
@@ -232,7 +233,15 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
  */
 export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
   return (
-    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} linkCard={LinkCard} isAnimating={streaming} className={className}>
+    <Markdown
+      codeBlock={MarkdownCodeBlock}
+      image={AgentImage}
+      fileLink={fileLinks ? FileLink : undefined}
+      linkCard={LinkCard}
+      workerCard={MarkdownWorkerCard}
+      isAnimating={streaming}
+      className={className}
+    >
       {children}
     </Markdown>
   )
@@ -925,29 +934,42 @@ const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'approva
 
 /**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a
- * picture is its own message in a messages app), and a table or a code block on a card of its own under the words that introduce it.
+ * picture is its own message in a messages app), a table or a code block on a card of its own under the words that introduce it, and
+ * a worker the dork attached (a line of nothing but its `dorks-worker:` link) as that worker's card.
  */
-type MessageRow = { kind: 'text' | 'image' | 'table' | 'code'; text: string }
+type MessageRow = { kind: 'text' | 'image' | 'table' | 'code' | 'worker'; text: string }
 
 /** A fenced code block (```), or one still open at the end of a streaming reply. */
 const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
 /** A markdown table: a header row, its `---|---` divider (outer pipes optional) and the rows after it, each a line with a `|`. */
 const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$(?:\n[^\n]*\|[^\n]*)*/m
 
-/** Splits text into bubbles and the tables and code blocks in it, in order. */
+/** A line of nothing but a worker attachment (@dorks/shared workerAttachmentMarkdown). */
+const WORKER_LINE = new RegExp(String.raw`^[ \t]*\[[^\]\n]*\]\(${WORKER_ATTACHMENT}[A-Za-z0-9_-]{1,64}\)[ \t]*$`, 'gm')
+
+/** Splits text into bubbles and the tables, code blocks and worker attachments in it, in order. */
 function blockRows(text: string, rows: MessageRow[]) {
   const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
+  const words = (t: string) => {
+    let at = 0
+    for (const m of t.matchAll(WORKER_LINE)) {
+      push('text', t.slice(at, m.index))
+      push('worker', m[0].trim())
+      at = m.index + m[0].length
+    }
+    push('text', t.slice(at))
+  }
   let rest = text
   for (;;) {
     const fence = FENCE.exec(rest)
     const table = TABLE.exec(rest)
     const m = fence && (!table || fence.index <= table.index) ? { at: fence.index, s: fence[0], kind: 'code' as const } : table ? { at: table.index, s: table[0], kind: 'table' as const } : null
     if (!m) break
-    push('text', rest.slice(0, m.at))
+    words(rest.slice(0, m.at))
     push(m.kind, m.s)
     rest = rest.slice(m.at + m.s.length)
   }
-  push('text', rest)
+  words(rest)
 }
 
 /** An image still being written at the end of a streaming reply (`![alt](sr`): held back, so no empty bubble flashes for it. */
@@ -987,8 +1009,10 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   const text = condensed && !full ? condensed : block.text
   const rows = splitMessage(text).flatMap((part) => messageRows(part, block.streaming))
   if (!rows.length) return null
+  // A worker card takes the column's width, as the crew's own cards do; bubbles keep a messages app's 80%.
+  const wide = rows.some((row) => row.kind === 'worker')
   return (
-    <div className="relative flex max-w-[80%] flex-col items-start gap-1" data-testid="dork-says">
+    <div className={`relative flex ${wide ? 'max-w-full' : 'max-w-[80%]'} flex-col items-start gap-1`} data-testid="dork-says">
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
       {ball && <ThreadAvatar of={avatar} />}
       {rows.map((row, i) => {
@@ -1000,6 +1024,10 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
         const bubble =
           row.kind === 'image' ? (
             <div className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
+              {markdown}
+            </div>
+          ) : row.kind === 'worker' ? (
+            <div className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid="dork-worker">
               {markdown}
             </div>
           ) : row.kind === 'table' || row.kind === 'code' ? (
@@ -1028,62 +1056,20 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   )
 }
 
-/** Opens one of the dork's sessions (a worker) beside the chat; without it a crew line links to the session's own page. */
-export const OpenSession = createContext<((id: string) => void) | undefined>(undefined)
-
-/** A session's live state, from this client's store when it has one (a worker it has not loaded reads as unknown). */
-function useSessionState(id: string) {
-  const store = useOptionalDorksClient()?.dork(id)
-  const read = () => {
-    const d = store?.getSnapshot().data
-    return d ? `${d.state}|${d.needsAttention ? 1 : 0}` : undefined
-  }
-  const snap = useSyncExternalStore(store?.subscribe ?? noSubscribe, read, read)
-  const [state, attention] = snap?.split('|') ?? []
-  return { state, attention: attention === '1' }
-}
+export { OpenSession } from './WorkerCard'
 
 /**
- * A coding sub-session the dork handed work to (docs/crew.md), as a card in its thread: its name, how it is doing and the start of
- * its report. It opens that session's own chat beside the thread, the full coding transcript; the dork's thread never shows the work.
+ * A coding sub-session the dork handed work to (docs/crew.md), as a card in its thread (WorkerCard): its face and live status, title,
+ * repository, PR and CI, and the start of its report. It opens that session's own chat beside the thread; the thread never shows the work.
  */
 function SessionCard({ block }: { block: CrewBlock }) {
-  const open = useContext(OpenSession)
-  const { state, attention } = useSessionState(block.peer.id)
-  // Only what the face cannot say: that it waits on you, or failed. Working, done and asleep are on the face.
-  const status = attention ? 'Needs you' : state === 'error' ? 'Failed' : undefined
   const line = block.text
     .replace(/^Its turn ended:[^\n]*\n(Final answer:\n)?/, '')
     .trim()
     .split('\n')[0]
     ?.replace(/[#*_`>[\]]|\(http[^)]*\)/g, '')
     .trim()
-  const first = line && withoutDoneLead(line)
-  const body = (
-    <>
-      {/* A worker wears its face alone, as in the sessions lists; a worker that needs you says so in its words, not on its face. */}
-      <WorkerFace id={block.peer.id} state={dorkIconState((state as DorkState | undefined) ?? 'idle')} size={32} />
-      <span className="flex min-w-0 flex-1 flex-col">
-        <span className="flex min-w-0 items-baseline gap-2">
-          <span className="truncate text-sm font-medium text-foreground">{block.peer.title}</span>
-          {status && <span className={`shrink-0 text-xs ${attention ? 'text-foreground' : 'text-destructive'}`}>{status}</span>}
-        </span>
-        {first && <span className="truncate text-xs text-muted-foreground">{first}</span>}
-      </span>
-      <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-    </>
-  )
-  const className =
-    'flex w-80 max-w-[80%] min-w-0 items-center gap-3 rounded-[12px] border border-border bg-background px-3 py-2.5 text-left outline-none hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30'
-  return open ? (
-    <button type="button" data-crew={block.note ? 'note' : 'report'} data-testid="session-card" className={className} onClick={() => open(block.peer.id)}>
-      {body}
-    </button>
-  ) : (
-    <Link to="/dorks" search={{ dork: block.peer.id }} data-crew={block.note ? 'note' : 'report'} data-testid="session-card" className={className}>
-      {body}
-    </Link>
-  )
+  return <WorkerCard id={block.peer.id} title={block.peer.title} note={(line && withoutDoneLead(line)) || undefined} crew={block.note ? 'note' : 'report'} />
 }
 
 /** A quiet line in the middle of the thread: a notice, a stopped turn. */
@@ -1494,6 +1480,14 @@ function usePeer(id: string) {
 }
 
 const noSubscribe = () => () => {}
+
+/** Another session's live state, for its face beside a line that names it. */
+function useSessionState(id: string) {
+  const store = useOptionalDorksClient()?.dork(id)
+  const read = () => store?.getSnapshot().data?.state
+  const state = useSyncExternalStore(store?.subscribe ?? noSubscribe, read, read)
+  return { state }
+}
 
 /**
  * The agent's work between two user messages. Redrawn only when one of its blocks changes: while the agent streams, only the newest

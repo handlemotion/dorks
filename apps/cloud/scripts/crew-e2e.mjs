@@ -163,6 +163,9 @@ void runE2E("crew", async (h) => {
     );
     const got = (await ok(crew(nerd.id, "dork_get", { id: worker.id }), "dork_get")).result;
     assert.match(got.dork.lastAnswer.text, /PING/);
+    // worker_share: the line that attaches the worker to the nerd's message as a card.
+    const shared = (await ok(crew(nerd.id, "worker_share", { id: worker.id }), "worker_share")).result;
+    assert.equal(shared.markdown, "[" + shared.title + "](dorks-worker:" + worker.id + ")");
 
     // --- A screenshot in a worker's report (in a code block, as #854 saw it): the nerd loads it as its own copy, under an id it can forward.
     const nf = follow(nerd.id);

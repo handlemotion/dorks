@@ -56,3 +56,13 @@ test('a table without outer pipes is a table', () => {
     ['text', 'Done.'],
   ])
 })
+
+test('a worker attachment on its own line is its own row, as its card; one inside a sentence stays in the bubble', () => {
+  assert.deepEqual(kinds('Here they are:\n\n[Add the invoices table](dorks-worker:w-1)\n[Wire the API](dorks-worker:w_2)\nMore soon.'), [
+    ['text', 'Here they are:'],
+    ['worker', '[Add the invoices table](dorks-worker:w-1)'],
+    ['worker', '[Wire the API](dorks-worker:w_2)'],
+    ['text', 'More soon.'],
+  ])
+  assert.deepEqual(kinds('Ask [Wire the API](dorks-worker:w2) about it.'), [['text', 'Ask [Wire the API](dorks-worker:w2) about it.']])
+})

@@ -29,6 +29,7 @@ import {
   LOCAL_TARGET,
   NO_PROJECT_TARGET,
   setupNeededText,
+  workerAttachmentMarkdown,
 } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
@@ -701,6 +702,12 @@ export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string
       return status(env, scope, a);
     case "pr_status":
       return prStatus(env, scope, a);
+    case "worker_share": {
+      // One of its workers (or, for a coordinator, any worker it can read), attached to its message as a card the app draws live.
+      only(scope, "peer", "coordinator");
+      const row = await member(env, scope, a.id, true);
+      return { tool: "worker_share", id: row.id, title: row.title, markdown: workerAttachmentMarkdown(row.id, row.title) };
+    }
     default:
       throw new CrewError(403, "forbidden", `${String(body.tool)} is not one of your tools`);
   }

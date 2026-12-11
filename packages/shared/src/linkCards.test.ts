@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { LINK_CARD, linkCardMarkdown, parseLinkCard } from "./cards.ts";
+import { LINK_CARD, linkCardMarkdown, parseLinkCard, WORKER_ATTACHMENT, workerAttachmentMarkdown } from "./cards.ts";
 
 describe("link cards", () => {
   it("writes a markdown link titled dorks-link, its URL kept one token and its words on one line", () => {
@@ -12,5 +12,12 @@ describe("link cards", () => {
     expect(parseLinkCard({ url: "https://example.com/", domain: "example.com", unfurled: false })).toEqual({ url: "https://example.com/", domain: "example.com", unfurled: false });
     expect(parseLinkCard({ url: "https://example.com/", unfurled: true })).toBeUndefined();
     expect(parseLinkCard({ url: "https://example.com/", domain: "example.com" })).toBeUndefined();
+  });
+});
+
+describe("worker attachments", () => {
+  it("writes a markdown link to the worker's id, its title on one line with no brackets", () => {
+    expect(workerAttachmentMarkdown("w-1", "Fix [login]\nflow")).toBe(`[Fix login flow](${WORKER_ATTACHMENT}w-1)`);
+    expect(workerAttachmentMarkdown("w-1", "  ")).toBe("[Worker](dorks-worker:w-1)");
   });
 });
