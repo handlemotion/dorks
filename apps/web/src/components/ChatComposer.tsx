@@ -1,9 +1,10 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
 import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
+import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Switch } from '@dorks/ui/switch'
@@ -68,16 +69,6 @@ function ModelTriggerLabel({ provider, model, label }: { provider: AgentProvider
   )
 }
 
-/** The effort as signal bars: `level` of three filled, the rest faint. */
-function EffortBars({ level }: { level: number }) {
-  return (
-    <svg viewBox="0 0 14 14" aria-hidden className="size-3.5">
-      {[6, 9, 12].map((h, i) => (
-        <rect key={h} x={1 + i * 4.5} y={13 - h} width={3} height={h} rx={0.75} fill="currentColor" opacity={i < level ? 1 : 0.25} />
-      ))}
-    </svg>
-  )
-}
 /** Send and Stop use the foreground fill. A disabled Send has a quiet grey fill and a dimmed arrow. */
 const MAIN = 'rounded-full bg-foreground text-background hover:bg-foreground/85 [&_svg]:size-3.5 disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
@@ -93,12 +84,6 @@ export const claudeStartingEffort = (choices: readonly AgentModelChoice[], model
   const c = choices.find((x) => x.model === (model ?? DEFAULT))
   return startingEffort('claude', model ?? DEFAULT, c?.efforts ?? [], c?.resolved)
 }
-/**
- * An effort as one to three bars, by its name, so medium and high never draw alike (five levels spread over three bars did): low and
- * below one, medium two, high and above three. The menu names the exact level.
- */
-const BARS: Record<string, number> = { none: 1, minimal: 1, low: 1, medium: 2, high: 3, xhigh: 3, max: 3 }
-const barsFor = (effort: string) => BARS[effort] ?? 2
 
 /**
  * The Claude model menu's state. `choices` are the models the agent itself reported (the CLI's own list, never one kept here);
@@ -617,7 +602,7 @@ function menuEntries(o: {
   const listed = own ? ownModels(o.provider, o.choices, o.short, o.catalog) : o.short
   const pool = own ? listed : searchableModels({ ...o.catalog, [o.provider]: o.choices }, o.short)
   const entries = o.q ? pool.filter((e) => `${AGENT_NAMES[e.provider]} ${e.name} ${e.detail ?? ''} ${e.model ?? ''}`.toLowerCase().includes(o.q)) : listed
-  return { own, entries, search: own ? `Search ${AGENT_NAMES[o.provider]} models` : 'Search all models' }
+  return { own, entries, pool }
 }
 
 /**
@@ -637,34 +622,147 @@ function ownModels(provider: AgentProvider, choices: AgentModelChoice[], short: 
   return entries
 }
 
-/** What the agent itself reported, so the trigger is never only what was asked for. */
-function ModelConfirmation({ active }: { active?: { model?: string; effort?: string } }) {
+/** Fast mode, on the Claude models that offer it: a switch beside the chosen model's name. */
+function FastModeSetting({ models, fast }: { models: ModelPicker; fast: boolean }) {
   return (
-    <p className="px-3 pt-1 pb-2.5 text-xs text-muted-foreground" data-testid="model-confirmation">
-      {active ? (
-        <>
-          Running <span className="font-mono">{active.model}</span>
-          {active.effort ? ` at ${effortName(active.effort).toLowerCase()} effort` : ''}.
-        </>
-      ) : (
-        'Applies from your next message.'
-      )}
-    </p>
+    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
+      <ZapIcon aria-hidden className="size-3 fill-current" />
+      Fast
+      <Switch size="sm" checked={fast} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
+    </label>
   )
 }
 
-/** The list's title: "Models" over the short list; search results go untitled. */
-const modelsHeading = (query: string) => (query ? undefined : 'Models')
+/** The providers the picker has a tab for, connected or not, in this order. */
+const PICKER_PROVIDERS: AgentProvider[] = ['claude', 'codex', 'antigravity', 'opencode', 'devin']
+/** A tab's name: the company whose models it lists. */
+const PROVIDER_NAMES: Record<AgentProvider, string> = { claude: 'Anthropic', codex: 'OpenAI', antigravity: 'Google', opencode: 'OpenCode', devin: 'Devin', pi: 'Pi' }
 
-/** Fast mode is available on supported Claude models. */
-function FastModeSetting({ models, offered, fast }: { models: ModelPicker; offered: boolean; fast: boolean }) {
+/** An effort as five bars, one more per level from low to max. */
+const EFFORT_LEVEL: Record<string, number> = { none: 1, minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 5 }
+function EffortMeter({ effort }: { effort: string }) {
+  const level = EFFORT_LEVEL[effort] ?? 2
   return (
-    <div className="flex flex-col p-1">
-      <label className={`flex h-8 items-center gap-2 px-2 text-sm ${offered ? 'cursor-pointer' : 'text-muted-foreground'}`} title={offered ? undefined : 'This model has no fast mode'}>
-        <ZapIcon className="size-3.5 fill-current text-muted-foreground" />
-        <span className="flex-1">Fast mode</span>
-        <Switch size="sm" checked={fast} disabled={!offered} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
-      </label>
+    <span aria-hidden className="flex h-3 items-end gap-[2px]">
+      {[1, 2, 3, 4, 5].map((bar) => (
+        <span key={bar} className={`w-[3px] rounded-[1px] bg-current ${bar <= level ? '' : 'opacity-25'}`} style={{ height: `${4 + bar * 1.6}px` }} />
+      ))}
+    </span>
+  )
+}
+
+/**
+ * The picker's tabs, one per provider with its logo; a provider that is not connected has its logo faded. Left and Right move between
+ * them, from the search field too while it is empty.
+ */
+function PickerTabs({ tabs, tab, onTab, connected }: { tabs: AgentProvider[]; tab: AgentProvider; onTab: (tab: AgentProvider) => void; connected: (p: AgentProvider) => boolean }) {
+  return (
+    <div role="tablist" aria-label="Providers" className="flex items-center gap-1 px-2 pt-1.5">
+      {tabs.map((t) => {
+        const on = t === tab
+        const name = connected(t) ? PROVIDER_NAMES[t] : `${PROVIDER_NAMES[t]} (not connected)`
+        return (
+          <Tip key={t} label={name}>
+            <button
+              type="button"
+              role="tab"
+              aria-selected={on}
+              aria-label={name}
+              tabIndex={on ? 0 : -1}
+              data-picker-tab={t}
+              onClick={() => onTab(t)}
+              onKeyDown={(e) => {
+                const step = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0
+                if (!step) return
+                e.preventDefault()
+                const next = tabs[(tabs.indexOf(t) + step + tabs.length) % tabs.length]!
+                onTab(next)
+                e.currentTarget.parentElement?.parentElement?.querySelector<HTMLElement>(`[data-picker-tab="${next}"]`)?.focus()
+              }}
+              className={`flex size-8 items-center justify-center rounded-[8px] outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none ${on ? 'bg-brand/12' : 'hover:bg-foreground/[0.05]'}`}
+            >
+              <span className={connected(t) || on ? '' : 'opacity-45 grayscale'}>
+                <ModelMark entry={{ provider: t, model: t === 'codex' ? 'gpt' : undefined }} />
+              </span>
+            </button>
+          </Tip>
+        )
+      })}
+    </div>
+  )
+}
+
+/** One model in the picker: its name (and logo in search results, where providers mix); hovered or reached by the arrows, the effort it runs at. */
+function ModelRow({ entry, current, effort, mark, disabled, onSelect }: { entry: ModelEntry; current: boolean; effort?: string; mark: boolean; disabled: boolean; onSelect: () => void }) {
+  return (
+    <CommandItem value={entry.key} disabled={disabled} data-checked={current ? 'true' : undefined} onSelect={onSelect} className={REPO_ITEM} title={entry.model}>
+      {mark && <ModelMark entry={entry} />}
+      <span className="min-w-0 flex-1 truncate">{entry.name}</span>
+      {effort && !disabled && (
+        <span
+          className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity duration-100 group-hover/command-item:opacity-100 group-data-selected/command-item:opacity-100 motion-reduce:transition-none"
+          data-row-effort
+        >
+          {effortName(effort)}
+          <EffortMeter effort={effort} />
+        </span>
+      )}
+    </CommandItem>
+  )
+}
+
+/**
+ * The chosen model's effort: a segment for each effort it offers, all one width so the names never move, the chosen one tinted. Left and
+ * Right (or Down and Up), Home and End move it; a click picks one.
+ */
+function EffortSegments({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
+  const { efforts, effort, set } = choice
+  const last = efforts.length - 1
+  const found = efforts.indexOf(effort ?? '')
+  const index = found >= 0 ? found : Math.max(0, efforts.indexOf('medium'))
+  const go = (i: number, group?: HTMLElement) => {
+    const at = Math.min(last, Math.max(0, i))
+    const next = efforts[at]
+    if (next && next !== effort) set(next)
+    group?.querySelector<HTMLElement>(`[data-effort-index="${at}"]`)?.focus()
+  }
+  const keys: Record<string, number> = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1, Home: 0, End: last }
+  return (
+    <div
+      role="radiogroup"
+      aria-label="Effort"
+      aria-disabled={disabled || undefined}
+      data-testid="effort-control"
+      className={`relative grid rounded-[8px] bg-foreground/[0.05] p-0.5 ${disabled ? 'opacity-50' : ''}`}
+      style={{ gridTemplateColumns: `repeat(${efforts.length}, minmax(0, 1fr))` }}
+      onKeyDown={(e) => {
+        const next = keys[e.key]
+        if (next === undefined || disabled) return
+        e.preventDefault()
+        e.stopPropagation()
+        go(next, e.currentTarget)
+      }}
+    >
+      <span
+        aria-hidden
+        className="absolute inset-y-0.5 left-0.5 rounded-[6px] bg-brand/12 transition-transform duration-150 ease-out motion-reduce:transition-none"
+        style={{ width: `calc((100% - 4px) / ${efforts.length})`, transform: `translateX(${index * 100}%)` }}
+      />
+      {efforts.map((e, i) => (
+        <button
+          key={e}
+          type="button"
+          role="radio"
+          aria-checked={i === index}
+          tabIndex={i === index ? 0 : -1}
+          disabled={disabled}
+          data-effort-index={i}
+          onClick={() => go(i)}
+          className={`relative h-7 rounded-[6px] px-1 text-xs whitespace-nowrap outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none ${i === index ? 'font-medium text-brand' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          {effortName(e)}
+        </button>
+      ))}
     </div>
   )
 }
@@ -725,7 +823,8 @@ function effortChoice(
   if (!efforts.length) return undefined
   return {
     efforts,
-    effort: models.effort ?? active?.effort,
+    // None chosen: the one the agent reported running, else the one the model starts at.
+    effort: models.effort ?? active?.effort ?? (provider === 'claude' ? claudeStartingEffort(choices, models.model) : undefined),
     set: (e: string) => {
       const model = models.model ?? (provider === 'devin' ? models.active?.model : undefined)
       rememberEffort(provider, model ?? DEFAULT, e)
@@ -735,54 +834,8 @@ function effortChoice(
 }
 type EffortChoice = NonNullable<ReturnType<typeof effortChoice>>
 
-function EffortMenu({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
-  const { efforts, effort, set } = choice
-  const label = effort ? effortName(effort) : 'Default'
-  return (
-    <DropdownMenu>
-      <DropdownMenuTrigger
-        disabled={disabled}
-        render={
-          <InputGroupButton
-            size="sm"
-            variant="ghost"
-            aria-label={`Effort: ${label}`}
-            className="h-7 gap-1.5 pe-2 ps-1 text-[13px] text-muted-foreground transition-colors duration-150 motion-reduce:transition-none"
-          />
-        }
-      >
-        <span>{label}</span>
-        <ChevronDownIcon className="size-3.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" aria-label="Effort">
-        <DropdownMenuRadioGroup value={effort ?? ''} onValueChange={set}>
-          {efforts.map((e) => (
-            <DropdownMenuRadioItem key={e} value={e} closeOnClick>
-              <EffortBars level={barsFor(e)} />
-              <span>{effortName(e)}</span>
-            </DropdownMenuRadioItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
-  )
-}
-
-function ModelMenuTrigger({
-  provider,
-  model,
-  label,
-  fast,
-  compactCaret,
-  disabled,
-}: {
-  provider: AgentProvider
-  model?: string
-  label: string
-  fast: boolean
-  compactCaret: boolean
-  disabled: boolean
-}) {
+/** The picker's button: the model's logo and name, the effort it runs at, and a zap with fast mode on. */
+function ModelMenuTrigger({ provider, model, label, effort, fast, disabled }: { provider: AgentProvider; model?: string; label: string; effort?: string; fast: boolean; disabled: boolean }) {
   return (
     <PopoverTrigger
       disabled={disabled}
@@ -790,7 +843,7 @@ function ModelMenuTrigger({
         <InputGroupButton
           size="sm"
           variant="ghost"
-          aria-label={`Model: ${label}${fast ? ', fast mode' : ''}`}
+          aria-label={`Model: ${label}${effort ? `, ${effortName(effort).toLowerCase()} effort` : ''}${fast ? ', fast mode' : ''}`}
           title={label}
           className="min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none h-7"
           data-model-trigger
@@ -798,14 +851,9 @@ function ModelMenuTrigger({
       }
     >
       <ModelTriggerLabel provider={provider} model={model} label={label} />
+      {effort && <span className="shrink-0">{effortName(effort)}</span>}
       {fast && <ZapIcon className="fill-current text-muted-foreground" />}
-      {compactCaret ? (
-        <span aria-hidden data-compact-caret className="-ms-1.5 flex shrink-0 overflow-hidden">
-          <ChevronDownIcon className="ms-1.5 size-3.5" />
-        </span>
-      ) : (
-        <ChevronDownIcon className="size-3.5" />
-      )}
+      <ChevronDownIcon className="size-3.5" />
     </PopoverTrigger>
   )
 }
@@ -818,11 +866,45 @@ function modelSelection(provider: AgentProvider, models: ModelPicker | undefined
   return (e: ModelEntry) => e.provider === provider && (e.model === current || resolves(e))
 }
 
+/** Under a tab whose models cannot be picked: a Connect button for a provider not connected, or which provider this one runs on. */
+function TabNotice({ notice, tab, provider, onConnect }: { notice: 'connect' | 'other'; tab: AgentProvider; provider: AgentProvider; onConnect: () => void }) {
+  if (notice === 'other') return <p className="px-3 pb-2 text-xs text-muted-foreground">This one runs on {PROVIDER_NAMES[provider]}.</p>
+  return (
+    <div className="flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground" data-testid="picker-connect">
+      <span className="min-w-0 flex-1">{PROVIDER_NAMES[tab]} isn’t connected.</span>
+      <Link
+        to="/settings/$page"
+        params={{ page: 'connections' }}
+        onClick={onConnect}
+        className="inline-flex h-7 shrink-0 items-center rounded-[8px] bg-brand px-2.5 text-xs font-medium text-brand-foreground outline-none hover:bg-brand/90 focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        Connect
+      </Link>
+    </div>
+  )
+}
+
+/** Under the list: the chosen model's effort as segments, and fast mode on a Claude model that offers it (`models` only for Claude). */
+function PickerFooter({ models, fastOffered, fast, effort, disabled }: { models?: ModelPicker; fastOffered: boolean; fast: boolean; effort?: EffortChoice; disabled: boolean }) {
+  const fastShown = !!models && fastOffered
+  if (!effort && !fastShown) return null
+  return (
+    <div className="flex flex-col gap-1.5 px-3 pt-1 pb-3" data-testid="model-footer">
+      <div className="flex h-6 items-center text-xs text-muted-foreground">
+        <span className="flex-1">{effort ? 'Effort' : ''}</span>
+        {fastShown && <FastModeSetting models={models} fast={fast} />}
+      </div>
+      {effort && <EffortSegments choice={effort} disabled={disabled} />}
+    </div>
+  )
+}
+
 /**
- * A searchable model picker and a separate effort menu. New sessions can switch agents by choosing a model.
- * Running sessions offer models from the current agent.
+ * The model picker: a search field, a tab per provider (one not connected shows its models greyed and a Connect button), the models of
+ * the chosen tab (each with the effort it runs at on hover), and under them the effort as segments and fast mode. New sessions can switch
+ * agents by choosing a model; running sessions offer models from the current agent. The dork's Details use it too (DorkProfile).
  */
-function ModelControls({
+export function ModelControls({
   provider,
   setProvider,
   codexEnabled,
@@ -832,7 +914,6 @@ function ModelControls({
   devinEnabled,
   picker,
   agentLabel,
-  isNewSession,
   catalog = {},
   disabled,
 }: {
@@ -851,6 +932,7 @@ function ModelControls({
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
+  const [tab, setTab] = useState<AgentProvider>(provider)
   const { models, choices, active, label, fastOffered, fast } = modelMenuState(provider, picker, agentLabel)
   const enabled: Record<AgentProvider, boolean> = {
     claude: true,
@@ -864,50 +946,67 @@ function ModelControls({
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
-  const short = curated(geminiKnown(provider, choices, catalog)).filter(
-    (entry) => (entry.provider !== 'devin' || devinEnabled || provider === 'devin') && (entry.provider !== 'codex' || !codexHidden || provider === 'codex'),
-  )
+  // Codex is hidden where it cannot run at all (a cloud without it); a provider that is only not connected keeps its tab, greyed.
+  const offered = (p: AgentProvider) => p !== 'codex' || !codexHidden || provider === 'codex'
+  const short = curated(geminiKnown(provider, choices, catalog)).filter((entry) => offered(entry.provider))
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
-  const { entries, search } = menuEntries({ provider, setProvider, models, choices, short, catalog, q })
+  const { own, entries, pool } = menuEntries({ provider, setProvider, models, choices, short, catalog, q })
+  const tabs = [...new Set([...PICKER_PROVIDERS, provider])].filter(offered)
+  // Only a new session knows which providers are connected; a running one (or a dork) keeps its own and shows the others greyed.
+  const connected = (p: AgentProvider) => own || enabled[p]
+  // A running session lists every model its own agent reported; another provider's tab shows that provider's short list, greyed.
+  const rows = q ? entries : (own && tab !== provider ? short : pool).filter((e) => e.provider === tab)
+  const notice = q ? undefined : own ? (tab !== provider ? 'other' : undefined) : connected(tab) ? undefined : 'connect'
+  const known = { ...catalog, [provider]: choices }
+  // The effort each row runs at: the chosen one for the model in use, else the one it would start at (an Antigravity slug names its own).
+  const rowEffort = (e: ModelEntry) => (isCurrent(e) ? effortNow?.effort : e.provider === 'antigravity' ? GEMINI_EFFORT.exec(e.model ?? '')?.[2] : effortFor(e, known))
   const pick = (e: ModelEntry) => {
     setOpen(false)
     pickModel(e, { provider, setProvider, models, choices, catalog, searched: !!q })
   }
+  const moveTab = (step: number) => setTab((t) => tabs[(tabs.indexOf(t) + step + tabs.length) % tabs.length] ?? provider)
   return (
     <div className="flex min-w-0 items-center">
       <Popover
         open={open}
         onOpenChange={(next) => {
           setOpen(next)
-          if (next) setQuery('')
+          if (next) {
+            setQuery('')
+            setTab(provider)
+          }
         }}
       >
-        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} fast={fast} compactCaret={!!effortNow} disabled={disabled} />
-        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-80 gap-0 p-0 ring-0`}>
-          <Command shouldFilter={false} loop className="rounded-none bg-transparent p-0">
-            <CommandMenuInput aria-label={search} autoFocus value={query} onValueChange={setQuery} placeholder={`${search}…`} />
-            {!q && models && provider === 'claude' && <FastModeSetting models={models} offered={fastOffered} fast={fast} />}
-            <CommandList className="max-h-80">
-              <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">No models match.</CommandEmpty>
-              <CommandGroup heading={modelsHeading(q)} className="p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5">
-                {entries.map((e) => (
-                  <CommandItem key={e.key} value={e.key} disabled={!canPick(e)} data-checked={isCurrent(e) ? 'true' : undefined} onSelect={() => pick(e)} className={REPO_ITEM} title={e.model}>
-                    <ModelMark entry={e} />
-                    <span className="min-w-0 flex-1 truncate">
-                      {e.name}
-                      {e.detail && <span className="ms-1.5 text-muted-foreground">{e.detail}</span>}
-                    </span>
-                  </CommandItem>
+        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} effort={effortNow?.effort} fast={fast} disabled={disabled} />
+        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-[24rem] gap-0 p-0 ring-0`} data-testid="model-picker">
+          <Command
+            shouldFilter={false}
+            loop
+            className="rounded-none bg-transparent p-0"
+            onKeyDown={(e) => {
+              // Left and Right in the empty search field move between the tabs; typing searches every provider's models.
+              if (query || !(e.target instanceof HTMLInputElement) || (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight')) return
+              e.preventDefault()
+              moveTab(e.key === 'ArrowRight' ? 1 : -1)
+            }}
+          >
+            <CommandMenuInput aria-label="Search models" autoFocus value={query} onValueChange={setQuery} placeholder="Search models…" />
+            {!q && <PickerTabs tabs={tabs} tab={tab} onTab={setTab} connected={connected} />}
+            <CommandList className="max-h-72">
+              {!notice && <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">{q ? 'No models match.' : 'No models listed yet.'}</CommandEmpty>}
+              <CommandGroup className="p-1">
+                {rows.map((e) => (
+                  <ModelRow key={e.key} entry={e} current={isCurrent(e)} effort={rowEffort(e)} mark={!!q} disabled={!canPick(e)} onSelect={() => pick(e)} />
                 ))}
               </CommandGroup>
             </CommandList>
-            {models && !isNewSession && <ModelConfirmation active={active} />}
+            {notice && <TabNotice notice={notice} tab={tab} provider={provider} onConnect={() => setOpen(false)} />}
+            <PickerFooter models={provider === 'claude' ? models : undefined} fastOffered={fastOffered} fast={fast} effort={effortNow} disabled={disabled} />
           </Command>
         </PopoverContent>
       </Popover>
-      {effortNow && <EffortMenu choice={effortNow} disabled={disabled} />}
     </div>
   )
 }
@@ -931,7 +1030,7 @@ function ComposerControls({ attach, action }: { attach?: () => void; action: Rea
 /**
  * The message box: the AI Elements prompt input, copied from the published component (ui.shadcn.com/docs/ai-elements/base/prompt-input,
  * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button on one row; the compact bar below
- * holds where it runs, the model and effort menus and the usage ring, in the new session form and a running chat alike. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
+ * holds where it runs, the model picker (model and effort) and the usage ring, in the new session form and a running chat alike. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
  * message also picks the build or repository). Claude's models and efforts are the ones the agent reported; images are attached with the + button, by pasting or by dropping them
  * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
  */
