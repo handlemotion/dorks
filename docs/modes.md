@@ -113,7 +113,7 @@ so the work done stays in view.
 
 - **The thread** (`ChatMessages` with `look="messages"`, `DorkTurn` in `ChatBlock.tsx`): your messages are bubbles on the right; the
   dork's are bubbles on the left. A line holding only `---` splits a reply into separate bubbles, and short paragraphs are separate
-  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble. What the
+  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble; several in a row are one row that scrolls sideways. Anything attached (a link card, a worker card, a table, a code block) is its own row under the bubble it came from, never inside it; a link card written inside a sentence leaves a plain link there. What the
   dork says is drawn the way a messages app draws texts (`threadSaid`, `apps/web/src/lib/dorkThread.ts`): a turn's last message, and
   an ack sent with its first tool call when it is short; text between tool calls is the dork at work and is not drawn (if a turn ends
   with nothing said after its last tool call, its last such text is). A message the Stop hook sent back to be cut is replaced by its
