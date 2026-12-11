@@ -231,7 +231,17 @@ export function ServerDialog({ initial, onClose }: { initial: Draft; onClose: ()
                   </Field>
                   <Field>
                     <FieldLabel htmlFor="mcp-args">Arguments</FieldLabel>
-                    <Textarea id="mcp-args" rows={3} className="font-mono" placeholder={'-y\n@modelcontextprotocol/server-memory'} value={d.args} onChange={(e) => set({ args: e.target.value })} />
+                    <Textarea
+                      id="mcp-args"
+                      spellCheck={false}
+                      autoCorrect="off"
+                      autoCapitalize="off"
+                      rows={3}
+                      className="font-mono"
+                      placeholder={'-y\n@modelcontextprotocol/server-memory'}
+                      value={d.args}
+                      onChange={(e) => set({ args: e.target.value })}
+                    />
                     <FieldDescription>One per line, exactly as written.</FieldDescription>
                   </Field>
                 </>

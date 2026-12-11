@@ -38,6 +38,7 @@ import { SEND_KEY } from './Reply'
 import { AGENT_NAMES } from './SessionChat'
 import { SettingsDialogHeader } from './settings/kit/dialog'
 import { SettingsCheckboxLabel } from './settings/kit/fields'
+import { PROSE_INPUT } from '@/lib/proseInput'
 
 /*
  * A chat's menus: one short flat list of what a chat really does, no groups, no info marks, no submenu with a single row.
@@ -352,6 +353,7 @@ function FeedbackDialog({ id, onClose }: { id: string; onClose: () => void }) {
               <FieldLabel htmlFor="feedback-note">What happened</FieldLabel>
               <Textarea
                 id="feedback-note"
+                {...PROSE_INPUT}
                 autoFocus
                 rows={4}
                 value={note}

@@ -5,6 +5,7 @@ import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { ago } from '../../lib/time'
 import { Tip } from '../Tip'
+import { PROSE_INPUT } from '@/lib/proseInput'
 
 // A comment thread on a running preview, after omni's comments (CommentRow, Message, ReplyBox and ChatBox): an avatar column joined
 // by a line, the author, the time and the text, Resolve and a menu on the first message, and a reply box under the last.
@@ -33,6 +34,7 @@ function ChatBox(props: {
         ref={props.textareaRef}
         aria-label={props.label}
         placeholder={props.placeholder}
+        {...PROSE_INPUT}
         rows={1}
         value={props.value}
         onChange={(e) => props.onChange(e.target.value)}

@@ -23,6 +23,7 @@ import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
+import { PROSE_INPUT } from '@/lib/proseInput'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin' | 'pi'
 
@@ -1158,6 +1159,7 @@ export function Composer({
               data-1p-ignore
               data-lpignore="true"
               data-form-type="other"
+              {...PROSE_INPUT}
               placeholder={hint}
               value={text}
               {...menu.inputProps}

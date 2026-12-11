@@ -7,6 +7,8 @@ mod login;
 // The menu bar is the Mac's; elsewhere a menu set on the app would be drawn inside the window.
 #[cfg(target_os = "macos")]
 mod menu;
+#[cfg(target_os = "macos")]
+mod spelling;
 mod state;
 mod tray;
 mod updater;
@@ -35,6 +37,8 @@ pub fn quit(app: &AppHandle) {
 }
 
 pub fn run() {
+    #[cfg(target_os = "macos")]
+    spelling::register_defaults();
     let builder = tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, _args, _cwd| boot::show_main(app)))
         .plugin(tauri_plugin_opener::init())
