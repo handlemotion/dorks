@@ -3,4 +3,6 @@
 "@dorks/mobile": patch
 ---
 
-Message fields check spelling, autocorrect and capitalise sentences: the composer, replies, preview comments and feedback, on the web, in the Mac app (which now turns on WebKit's spelling while typing and follows the Mac's "Correct spelling automatically") and in the iPhone composer. Fields for code, IDs, URLs and keys stay unchecked.
+Spelling and autocorrect in every message field
+
+The composer, replies, preview comments and feedback now check your spelling, fix typos as you type and capitalise sentences, on the web, in the Mac app (following the Mac's "Correct spelling automatically") and on iPhone. Fields for code, IDs, URLs and keys stay unchecked.

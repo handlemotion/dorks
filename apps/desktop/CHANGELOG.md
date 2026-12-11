@@ -2,59 +2,103 @@
 
 ## 0.50.0
 
-### Minor Changes
+Dorks are workspaces with their own Details panel
 
-- [#921](https://github.com/handlemotion/dorks/pull/921) [`6f17531`](https://github.com/handlemotion/dorks/commit/6f175316af4ef38170bb7872441835e06b8e18fc) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks mark their workers done when the work is over: when every PR a worker opened has merged or closed, or after it has been quiet for a day. Change the wait or turn it off in the dork's Details, under Finished Workers.
+### New
 
-- [#915](https://github.com/handlemotion/dorks/pull/915) [`7a6dbdf`](https://github.com/handlemotion/dorks/commit/7a6dbdf6df282b64b4abc7c4b613325b752b8840) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks can start a worker in the build that holds its repository, on your own computer (local) or with no project, and New session can start a worker under a dork or with No project.
+- **Dorks are workspaces with their own Details panel**
 
-- [#916](https://github.com/handlemotion/dorks/pull/916) [`537b6e0`](https://github.com/handlemotion/dorks/commit/537b6e0cc75cd4f9e42a5f6a937647490c0568e1) Thanks [@handlemotion](https://github.com/handlemotion)! - Desktop: dorks are workspaces. Your own ball leads the dork strip and shows your sessions; with a dork picked, New session and each group's + start a worker in that dork, and the New session header names it. Worker rows show their faces, and resolved or archived sessions move to a Done group at the bottom, shut until opened. A dork's chat and its Details now share one card, and Details is one narrow panel with no tabs: its face and name (click either to change it), what it runs on, routines, setup, then the pull requests its workers opened, each opening in its worker's chat.
+  Pick a dork in the sidebar and New session starts workers in it, grouped by build and repository like your own sessions. A dork's chat and its Details now share one card, and finished sessions move to a Done group at the bottom. ([#916](https://github.com/handlemotion/dorks/pull/916))
 
-### Patch Changes
+- **Dorks mark finished workers done**
 
-- [#920](https://github.com/handlemotion/dorks/pull/920) [`d973bb1`](https://github.com/handlemotion/dorks/commit/d973bb1557ea84946f933c4de3921c0ba20c141e) Thanks [@handlemotion](https://github.com/handlemotion)! - Desktop: a dork's Details has no title bar, only a floating close button. Its face sits centred with its name below, and either can be clicked to change it. The face picker is a small row under the face. Model and usage are quiet settings rows: the model opens a menu, and usage shows a percentage with a thin bar.
+  A worker is marked done once every pull request it opened has merged or closed, or after a quiet day, so the sidebar lists only work in progress. Change the wait or turn it off under Finished Workers in the dork's Details. ([#921](https://github.com/handlemotion/dorks/pull/921))
 
-- [#922](https://github.com/handlemotion/dorks/pull/922) [`ac9e009`](https://github.com/handlemotion/dorks/commit/ac9e0095d43601cf4858a8db1937849832ec3dc0) Thanks [@handlemotion](https://github.com/handlemotion)! - A failed dork's face is red everywhere it appears: its ball, its title pill, its Details header and its message avatars now agree. An asleep dork's face shows grey in all of them.
+- **Dorks choose where each worker runs**
 
-- [#908](https://github.com/handlemotion/dorks/pull/908) [`79c61cb`](https://github.com/handlemotion/dorks/commit/79c61cbe4b6ac1d9fb7a63e0f41e35d6eb4f5191) Thanks [@handlemotion](https://github.com/handlemotion)! - Dork and worker faces draw every line (mouth, glasses, closed eyes) at one width with round caps, and faces on the ball keep a visible line at 16px. A worker's status line, its subagents, and its rows and title on the iPhone show the worker's face instead of the old stacked mark.
+  A dork can start a worker in the build that holds its repository, on your own Mac, or with no project. New session can also start a worker under a dork or with No project. ([#915](https://github.com/handlemotion/dorks/pull/915))
 
-- [#912](https://github.com/handlemotion/dorks/pull/912) [`7b3fb50`](https://github.com/handlemotion/dorks/commit/7b3fb50c01c17e70d5c1e8b3a118e112ecc8ff1a) Thanks [@handlemotion](https://github.com/handlemotion)! - Loading never shows "Loading…" text or skeletons anymore: threads, lists, settings and panels show the spinning dorks while they load (the composer stays put in a thread), after a short wait so fast loads never flash.
+### Fixes and polish
 
-- [#913](https://github.com/handlemotion/dorks/pull/913) [`bb9530f`](https://github.com/handlemotion/dorks/commit/bb9530f980cd88f31fe52ad92575e4113d759c04) Thanks [@handlemotion](https://github.com/handlemotion)! - Bullet and numbered lists in messages wrap with their text: a long item's next lines start under its words, not under the bullet.
+- **A calmer Details panel for each dork**
 
-- [#914](https://github.com/handlemotion/dorks/pull/914) [`7d33b14`](https://github.com/handlemotion/dorks/commit/7d33b1482d886b10013fb534c7dd903600147462) Thanks [@handlemotion](https://github.com/handlemotion)! - ⌘ Enter queues again right after you send a message, while the agent is starting: the message waits above the composer and goes when the turn ends, instead of steering the turn. A queued message never reaches the agent ahead of the one you sent before it.
+  The title bar is gone. The dork's face sits in the middle with its name under it, and you click either to change it. Model and Usage are quiet rows: a menu, and a percentage with a thin bar. ([#920](https://github.com/handlemotion/dorks/pull/920))
 
-- [#919](https://github.com/handlemotion/dorks/pull/919) [`c19168c`](https://github.com/handlemotion/dorks/commit/c19168cfb63d361a38b99d2889caf32acad2eb83) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks attach a worker to a message as a card (`worker_share`), and the worker card in a thread is redesigned: the worker's face and live status, its repo, its PR with CI, and its last activity. Tap it to open the worker's chat.
+- **A dork's face shows when it failed or fell asleep**
+
+  The face turns red after a failure and grey while the dork sleeps, in the sidebar, the title, the Details panel and its messages alike. ([#922](https://github.com/handlemotion/dorks/pull/922))
+
+- **Faces stay sharp at small sizes**
+
+  Every line of a dork or worker face has the same weight, so glasses and closed eyes stay visible at 16px. Worker rows and status lines show the worker's face instead of the old stacked mark. ([#908](https://github.com/handlemotion/dorks/pull/908))
+
+- **Loading shows the spinning dorks everywhere**
+
+  Threads, lists, settings and panels show the five spinning dorks while they load instead of "Loading…" text or skeletons. They wait a moment first, so fast loads don't flash, and a thread's composer stays in place. ([#912](https://github.com/handlemotion/dorks/pull/912))
+
+- **Long list items wrap under their text**
+
+  In messages, the second line of a long bullet or numbered item starts under its words, not under the bullet. ([#913](https://github.com/handlemotion/dorks/pull/913))
+
+- **⌘ Enter queues again right after you send**
+
+  While the agent is starting, ⌘ Enter puts your next message in the queue above the composer until the turn ends, instead of steering the turn. Queued messages reach the agent in the order you wrote them. ([#914](https://github.com/handlemotion/dorks/pull/914))
+
+- **Dorks attach workers to messages as cards**
+
+  A dork can attach one of its workers to a message. The card shows the worker's face and live status, its repository, its pull request with CI and its last activity, and opens the worker's chat when you tap it. ([#919](https://github.com/handlemotion/dorks/pull/919))
 
 ## 0.49.0
 
-### Minor Changes
+The compact sidebar is back, with your dorks in a strip
 
-- [#907](https://github.com/handlemotion/dorks/pull/907) [`3f98b3a`](https://github.com/handlemotion/dorks/commit/3f98b3add191319fd8e02d4f91cd122defdc20db) Thanks [@handlemotion](https://github.com/handlemotion)! - Desktop sidebar: back to the sidebar from before it became a list of dorks. The org switcher, New session, Builds and Plugins sit on top, then a strip of dork balls (each dork's face; the picked one gets the selection fill), then compact session rows in build groups. Picking a dork lists its workers below; with no dork picked you see the sessions you started yourself. Builds and Plugins open as app pages again, and the Workers link is gone.
+### New
+
+- **The compact sidebar is back, with your dorks in a strip**
+
+  The org switcher, New session, Builds and Plugins sit at the top, then a strip of dork faces, then your sessions as compact rows grouped by build. Pick a dork to list its workers. Builds and Plugins open as full pages again. ([#907](https://github.com/handlemotion/dorks/pull/907))
 
 ## 0.48.0
 
-### Minor Changes
+Pick a dork in the sidebar to see its workers
 
-- [#901](https://github.com/handlemotion/dorks/pull/901) [`9009a1c`](https://github.com/handlemotion/dorks/commit/9009a1caa72447f758bdd5029aa47e5ffe9a5a4c) Thanks [@handlemotion](https://github.com/handlemotion)! - Sidebar: build groups are back. A scope's workers are grouped by the build they run on, then by repository, each group folding shut, with + to start a worker there and Customize sidebar to choose which builds and repositories show. A dork's worker now opens as a full chat in the main area instead of a card stacked on the dork or a tab in its details.
+### New
 
-- [#900](https://github.com/handlemotion/dorks/pull/900) [`191d8eb`](https://github.com/handlemotion/dorks/commit/191d8eb937dd6064a3ee62391718c38789cff1c9) Thanks [@handlemotion](https://github.com/handlemotion)! - Sidebar: the dork balls are back at the top, as tabs. No dork lists the workers you started yourself with New session; a dork's ball lists its thread and the workers it started, each opening as a full chat. Workers, Builds (with changes to review) and Plugins sit under the balls again.
+- **Pick a dork in the sidebar to see its workers**
 
-### Patch Changes
+  The dork balls are back at the top of the sidebar and work as tabs. No dork lists the sessions you started yourself, and a dork's ball lists its chat and the workers it started. ([#900](https://github.com/handlemotion/dorks/pull/900))
 
-- [#902](https://github.com/handlemotion/dorks/pull/902) [`01daf76`](https://github.com/handlemotion/dorks/commit/01daf761ec448b9fb2545ed6212e3aa42d198f11) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks are framed as bots you message that run workers for large pieces of development: New dork says so, a dork's ball names the workers it runs, and an empty dork's sidebar says to message it a goal.
+- **Workers are grouped by build and open as full chats**
 
-- [#888](https://github.com/handlemotion/dorks/pull/888) [`6f96487`](https://github.com/handlemotion/dorks/commit/6f96487a2550a4610b9de910a25faf6d5297ed68) Thanks [@handlemotion](https://github.com/handlemotion)! - Coordinators see the screenshots in their workers' reports, and can forward them to you, instead of reading "attached, but it could not be loaded".
+  Each build and repository gets a group that folds shut, with + to start a worker there, and Customize sidebar picks which ones show. A dork's worker opens as a full chat in the main area instead of a card stacked on the dork. ([#901](https://github.com/handlemotion/dorks/pull/901))
 
-- [#886](https://github.com/handlemotion/dorks/pull/886) [`0800701`](https://github.com/handlemotion/dorks/commit/08007016825ca7f1a3ee7df25066ff93e59b2962) Thanks [@handlemotion](https://github.com/handlemotion)! - Thread: a message on its way shows as its own bubble, muted with a light sheen, and settles to its colour once sent, instead of a "Sending…" label. iPhone: pull down at the top of a chat to refresh it; the dork's face fills with its colours as you pull, taps once when letting go will refresh, and bounces while the chat reloads.
+### Fixes and polish
+
+- **New dork explains what a dork does**
+
+  A dork is a bot you message with a large piece of work: it plans it and runs workers to build it. The New dork dialog says so, a dork's ball says how many workers it runs, and an empty dork asks you to message it a goal. ([#902](https://github.com/handlemotion/dorks/pull/902))
+
+- **Coordinators can see and forward their workers' screenshots**
+
+  Screenshots in a worker's report reach its coordinator as images instead of "attached, but it could not be loaded", and the coordinator can pass them on to you. ([#888](https://github.com/handlemotion/dorks/pull/888))
+
+- **Messages show as a bubble while they send**
+
+  A message on its way appears as its own muted bubble with a light sheen and takes its colour once sent, instead of a "Sending…" label. On iPhone, pull down at the top of a chat to refresh it. ([#886](https://github.com/handlemotion/dorks/pull/886))
 
 ## 0.47.1
 
-### Patch Changes
+Team coordinators can use GitHub again
 
-- [#877](https://github.com/handlemotion/dorks/pull/877) [`24df2ac`](https://github.com/handlemotion/dorks/commit/24df2ac2ec9062755d227785363cb91aeefb54d0) Thanks [@handlemotion](https://github.com/handlemotion)! - Coordinators in a team can use gh again: they read and merge pull requests as the member they run for, like that member's workers, instead of failing with "no GitHub token for gh".
+### Fixes and polish
 
-- [#878](https://github.com/handlemotion/dorks/pull/878) [`550628b`](https://github.com/handlemotion/dorks/commit/550628b1a7cda470a28f89b7c263c0772edfc218) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's secret now goes to the whole site of a host the owner allowed (its registrable domain), so a key saved for dashboard.stripe.com also works on api.stripe.com. Tenants of shared suffixes such as github.io, vercel.app and workers.dev stay separate.
+- **Team coordinators can use GitHub again**
+
+  A coordinator in a team reads and merges pull requests with the GitHub access of the member it runs for, as that member's workers do, instead of failing with "no GitHub token for gh". ([#877](https://github.com/handlemotion/dorks/pull/877))
+
+- **A saved key works across its whole site**
+
+  A key you let a dork use on dashboard.stripe.com now also works on api.stripe.com. Sites on shared domains such as github.io, vercel.app and workers.dev stay separate. ([#878](https://github.com/handlemotion/dorks/pull/878))
 
 ## 0.47.0
 

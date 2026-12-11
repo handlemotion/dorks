@@ -13,7 +13,7 @@
     "lint": "pnpm --filter @dorks/cloud types && vp lint",
     "fmt": "vp fmt",
     "changeset": "changeset",
-    "release:version": "changeset version && node apps/desktop/scripts/sync-version.mjs",
+    "release:version": "changeset version && node apps/desktop/scripts/sync-version.mjs && node apps/desktop/scripts/release-section.mjs",
     "publish:packages": "pnpm -r --filter ./packages/core --filter ./packages/shared publish --access public",
     "deploy": "pnpm --filter @dorks/cloud run deploy"
   },

@@ -113,16 +113,16 @@ export function AccountMenu({
         >
           {version ? `v${version}` : <CircleHelpIcon />}
         </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-72">
+        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-80">
           {shown.length > 0 && (
             <>
               <DropdownMenuGroup aria-label="What's new">
                 <DropdownMenuLabel className="min-h-6 pt-1">What's new</DropdownMenuLabel>
                 {shown.map((r) => (
-                  <DropdownMenuLinkItem key={r.version} href={r.url} target="_blank" rel="noreferrer" title={r.headline} className={JOINED}>
+                  <DropdownMenuLinkItem key={r.version} href={r.url} target="_blank" rel="noreferrer" title={r.headline} className={cn(RELEASE_ROW, JOINED)}>
                     <Dot current={r.version === version} />
-                    <span className="min-w-0 flex-1 truncate">{r.headline}</span>
-                    <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{r.version}</span>
+                    <span className="line-clamp-2 min-w-0 flex-1 text-pretty">{r.headline}</span>
+                    <span className="shrink-0 text-xs leading-5 text-muted-foreground tabular-nums">{r.version}</span>
                   </DropdownMenuLinkItem>
                 ))}
                 <DropdownMenuLinkItem href={CHANGELOG_URL} target="_blank" rel="noreferrer">
@@ -170,15 +170,22 @@ export function AccountMenu({
 }
 
 /**
- * The timeline's line: from under this row's dot to above the next one's, in the 14px icon column (8px padding + 7px), across the
- * 32px row and the 2px gap (34px between dots, less 5px each side).
+ * A release's row: its title on up to two lines (titles are kept short, docs/releasing.md), so the row grows from the menu's 30px to
+ * fit them, with the dot and the version on the first line.
  */
-const JOINED = 'after:pointer-events-none after:absolute after:top-[calc(50%+5px)] after:left-[14.5px] after:h-6 after:w-px after:bg-border'
+const RELEASE_ROW = 'h-auto items-start py-[5px] whitespace-normal'
+
+/**
+ * The timeline's line: from under this row's dot to above the next one's, in the 14px icon column (8px padding + 7px). The dot is
+ * centred on the first line (5px padding + 10px), so the line starts 5px under it (20px) and ends 5px above the next row's dot, past
+ * this row's bottom and the 2px gap (-(2 + 15 - 5) = -12px).
+ */
+const JOINED = 'after:pointer-events-none after:absolute after:top-5 after:-bottom-3 after:left-[14.5px] after:w-px after:bg-border'
 
 /** A release's dot on the timeline: hollow, filled in the brand blue for the version running now. */
 function Dot({ current }: { current?: boolean }) {
   return (
-    <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center">
+    <span aria-hidden className="flex h-5 w-3.5 shrink-0 items-center justify-center">
       <span className={cn('size-[7px] rounded-full border', current ? 'border-brand bg-brand' : 'border-muted-foreground/70')} />
     </span>
   )

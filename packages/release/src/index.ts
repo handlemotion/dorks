@@ -8,7 +8,8 @@ export const REPO = "handlemotion/dorks";
 export const REPO_URL = `https://github.com/${REPO}`;
 export const RELEASES_URL = `${REPO_URL}/releases`;
 export const LATEST_RELEASE_URL = `${RELEASES_URL}/latest`;
-export const CHANGELOG_URL = `${REPO_URL}/blob/main/apps/desktop/CHANGELOG.md`;
+/** Every release's notes, on the site (apps/site/src/pages/changelog.astro, built from apps/desktop/CHANGELOG.md). */
+export const CHANGELOG_URL = "https://dorks.build/changelog";
 /** The release is built for aarch64-apple-darwin only, with tauri.conf.json's `minimumSystemVersion`. */
 export const REQUIREMENTS = "macOS 12 or later · Apple silicon";
 
@@ -27,19 +28,33 @@ export function parseVersion(value: string): string | null {
   return match ? match[1]! : null;
 }
 
-export type Release = { version: string; headline: string; url: string };
+/** One entry of a release: its title, the sentences under it (markdown) and its pull request, when the changelog links one. */
+export type Change = { title: string; body: string; group: ChangeGroup; pr?: number };
+/** The release's groups, named for people: Changesets' minor changes are "New", its patches "Fixes and polish". */
+export type ChangeGroup = "Breaking changes" | "New" | "Fixes and polish";
+const groupOf = (heading: string): ChangeGroup => (/major|breaking/i.test(heading) ? "Breaking changes" : /minor|new/i.test(heading) ? "New" : "Fixes and polish");
+/** A release: `headline` is its title (the curated line under `## x.y.z`, else its first change's title). */
+export type Release = { version: string; headline: string; url: string; changes: Change[] };
 
-// A changeset line (@changesets/changelog-github): `- [#224](…) [\`47c9460\`](…) Thanks [@someone](…)! - The text.` The links
-// before the text are optional.
-const ENTRY = /^- (?:\[#\d+\]\([^)]*\) )?(?:\[`[0-9a-f]+`\]\([^)]*\) )?(?:Thanks \[@[^\]]*\]\([^)]*\)! - )?(.*)$/;
-
-/** A change's headline: the words before its colon when they make a short title (`Comment on images: …`), else its first sentence. */
+/**
+ * A change's headline in the old changelog format, one paragraph per change: the words before its colon when they make a short
+ * title (`Comment on images: …`), else its first sentence. Changes written since 0.50.1 carry a title line of their own.
+ */
 export function headlineOf(text: string): string {
   const plain = text.replace(/\[([^\]]*)\]\([^)]*\)/g, "$1").replace(/`/g, "");
   const colon = plain.indexOf(": ");
   if (colon > 0 && colon <= 48) return plain.slice(0, colon);
   const sentence = /^(.+?[.!?])(?:\s|$)/.exec(plain)?.[1] ?? plain;
   return sentence.replace(/\.$/, "");
+}
+
+/**
+ * A changeset's summary as this repo writes them (docs/releasing.md): a title line, a blank line, then one or two sentences. A
+ * summary with no blank line after its first line is all title.
+ */
+export function splitSummary(summary: string): { title: string; body: string } {
+  const [first = "", ...rest] = summary.trim().split("\n");
+  return { title: first.trim(), body: rest.join("\n").trim() };
 }
 
 const sections = (markdown: string) =>
@@ -51,20 +66,83 @@ const sections = (markdown: string) =>
       return { version: heading.trim(), lines };
     });
 
-/** The releases in `markdown`, newest first: each `## x.y.z` with its first change (Changesets puts minor changes first). */
+// The old entry line (@changesets/changelog-github): `- [#224](…) [\`47c9460\`](…) Thanks [@someone](…)! - The text.`
+const OLD_ENTRY = /^- (?:\[#(\d+)\]\([^)]*\) )?(?:\[`[0-9a-f]+`\]\([^)]*\) )?(?:Thanks \[@[^\]]*\]\([^)]*\)! - )?(.*)$/;
+// The entry .changeset/changelog.mjs writes: `- **The title**`, then its sentences indented, ending with `([#916](…))`.
+const NEW_ENTRY = /^- \*\*(.+)\*\*(.*)$/;
+const PR_LINK = /\s*\(\[#(\d+)\]\([^)]*\)\)\s*$/;
+
+function parseEntry(lines: string[], group: ChangeGroup): Change {
+  const [first = "", ...more] = lines;
+  const rest = more
+    .map((l) => l.replace(/^ {2}/, ""))
+    .join("\n")
+    .trim();
+  const fresh = NEW_ENTRY.exec(first);
+  if (fresh) {
+    let body = [fresh[2]!.trim(), rest].filter(Boolean).join("\n\n");
+    const pr = PR_LINK.exec(body);
+    if (pr) body = body.slice(0, pr.index).trim();
+    return { title: fresh[1]!.trim(), body, group, ...(pr ? { pr: Number(pr[1]) } : {}) };
+  }
+  const old = OLD_ENTRY.exec(first);
+  const text = [old?.[2] ?? first.slice(2), rest].filter(Boolean).join("\n\n");
+  const title = headlineOf(text);
+  // The words after the title: past its colon (`Comment on images: you can…`), or after its first sentence.
+  const after = text.startsWith(`${title}: `) ? text.slice(title.length + 2) : text.startsWith(title) ? text.slice(title.length).replace(/^[.!?]\s*/, "") : text;
+  const body = after.charAt(0).toUpperCase() + after.slice(1);
+  return { title, body, group, ...(old?.[1] ? { pr: Number(old[1]) } : {}) };
+}
+
+/** A section's parts: the curated title (the paragraph between `## x.y.z` and its first heading or change, if any) and its changes. */
+function parseSection(lines: string[]): { title: string | null; changes: Change[] } {
+  const lead: string[] = [];
+  const entries: { lines: string[]; group: ChangeGroup }[] = [];
+  let started = false;
+  let entry: string[] | null = null;
+  let group: ChangeGroup = "Fixes and polish";
+  for (const line of lines) {
+    if (line.startsWith("- ")) {
+      entries.push({ lines: (entry = [line]), group });
+      started = true;
+    } else if (line.startsWith("#")) {
+      started = true;
+      group = groupOf(line);
+      entry = null; // a heading ends the change before it
+    } else if (!started) {
+      if (line.trim()) lead.push(line.trim());
+    } else {
+      entry?.push(line);
+    }
+  }
+  const changes = entries.map((e) => parseEntry(e.lines, e.group));
+  return { title: lead.length > 0 ? lead.join(" ") : null, changes };
+}
+
+/** The releases in `markdown`, newest first. Changesets lists minor changes first, so with no curated title the first new feature names the release. */
 export function parseChangelog(markdown: string): Release[] {
   const releases: Release[] = [];
   for (const { version, lines } of sections(markdown)) {
     if (!/^\d+\.\d+\.\d+/.test(version)) continue;
-    const first = lines.find((l) => l.startsWith("- "));
-    const text = first ? ENTRY.exec(first)?.[1] : undefined;
-    if (text) releases.push({ version, headline: headlineOf(text), url: releaseUrl(version) });
+    const { title, changes } = parseSection(lines);
+    const headline = title ?? changes[0]?.title;
+    if (headline) releases.push({ version, headline, url: releaseUrl(version), changes });
   }
   return releases;
 }
 
-/** The body of `## <version>` in `markdown`, for the GitHub release and the updater's notes; null when there is no such section. */
+/** The title of `## <version>` in `markdown` (for the GitHub release's name); null when there is no such section. */
+export function releaseTitle(markdown: string, version: string): string | null {
+  return parseChangelog(markdown).find((r) => r.version === version)?.headline ?? null;
+}
+
+/**
+ * The body of `## <version>` in `markdown`, without its curated title (the GitHub release's name carries it), for the GitHub release
+ * and the updater's notes; null when there is no such section.
+ */
 export function releaseNotes(markdown: string, version: string): string | null {
   const section = sections(markdown).find((s) => s.version === version);
-  return section ? section.lines.join("\n").trim() : null;
+  if (!section) return null;
+  const first = section.lines.findIndex((l) => l.startsWith("#") || l.startsWith("- "));
+  return (first < 0 ? section.lines : section.lines.slice(first)).join("\n").trim();
 }
