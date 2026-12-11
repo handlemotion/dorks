@@ -178,6 +178,8 @@ export interface MockOptions {
   token?: string;
   /** Start with Boat, a snapshot, GitHub and agents already configured (skips onboarding). */
   configured?: boolean;
+  /** Start with two built builds (web and api), for the sidebar's build groups (MOCK_BUILDS=1). */
+  builds?: boolean;
   /** Milliseconds between the fake agent's steps. */
   tick?: number;
   /** Who `GET /api/me` says the caller is (docs/cloud.md); the local owner by default. Another place's server answers as a teammate. */
@@ -329,6 +331,38 @@ const MOCK_MODELS = [
   { model: "claude-opus-4-8", name: "Opus 4.8", description: "Best for everyday, complex tasks", resolved: "claude-opus-4-8", efforts: [...MOCK_EFFORTS], fast: true },
   { model: "claude-sonnet-4-6", name: "Sonnet 4.6", description: "Efficient for routine tasks", resolved: "claude-sonnet-4-6", efforts: [...MOCK_EFFORTS] },
 ];
+
+/** The two built builds MOCK_BUILDS=1 starts with (web and api), for the sidebar's build groups. */
+function seedBuilds(builds: Map<string, BuildView>, on?: boolean) {
+  if (!on) return;
+  const now = Date.now();
+  for (const [id, name, repos] of [
+    ["build-web", "web", ["acme/web", "acme/docs"]],
+    ["build-api", "api", ["acme/api"]],
+  ] as const) {
+    builds.set(id, {
+      id,
+      name,
+      machineType: "default",
+      setupScript: "corepack enable",
+      repos: repos.map((repo) => ({ repo, setupScript: "pnpm install --frozen-lockfile" })),
+      services: [],
+      previewEnv: null,
+      vars: [],
+      rev: 1,
+      specHash: `mock-${id}`,
+      approved: true,
+      image: { name: `mock-image-${id}`, at: now - 86_400_000, stale: false, staleReason: null },
+      lastRun: null,
+      activeRun: null,
+      drafts: [],
+      dorkCount: 0,
+      isDefault: id === "build-web",
+      createdAt: now - 86_400_000,
+      updatedAt: now,
+    });
+  }
+}
 
 export async function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
   const token = opts.token ?? "mock-owner-token";
@@ -917,6 +951,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
    */
   const builds = new Map<string, BuildView>();
   const buildRuns = new Map<string, RunView[]>();
+  seedBuilds(builds, opts.builds);
   const MACHINE_CHANGES: DraftChanges = {
     services: [
       { name: "release", what: "Added" },
@@ -1475,6 +1510,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ...(str(body.icon) ? { icon: str(body.icon) } : {}),
       ...(str(body.faceSeed) ? { faceSeed: str(body.faceSeed) } : {}),
       repo,
+      ...(str(body.buildId) ? { buildId: str(body.buildId) } : {}),
       branch: `dorks/${id.slice(0, 8)}`,
       provider,
       state: "creating",

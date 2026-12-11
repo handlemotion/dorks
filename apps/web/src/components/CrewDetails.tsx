@@ -89,8 +89,9 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
   useEffect(() => {
     if (all !== undefined) openNewPrs(prKey ? prKey.split(' ') : [])
   }, [all, prKey, openNewPrs])
-  // Each worker opens as a tab of its own, its chat in it, the way a phone opens a conversation.
-  const setOpen = (id: string | undefined) => id && tabs.open(`session:${id}`)
+  // A worker opens as a full chat in the main area, as its sidebar row does (docs/modes.md, "App"); its old tabs still open here.
+  const navigate = useNavigate()
+  const setOpen = (id: string | undefined) => id && void navigate({ to: '/dorks', search: { dork: id } })
   const { open: openTab } = tabs
   useEffect(() => {
     const take = () => {

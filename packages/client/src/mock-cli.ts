@@ -1,5 +1,5 @@
 // Runs the mock UI server: `pnpm --filter @dorks/client mock` (Node 24 runs the TypeScript directly).
-// Env: MOCK_PORT (default 4747), MOCK_TOKEN (default "mock-owner-token"), MOCK_CONFIGURED=1 to skip onboarding, MOCK_TICK ms, MOCK_CLOUD=1 to start signed in to the fake Dorks Cloud, MOCK_BOAT_OAUTH=1 for a Teams org's Sign in with Boat,
+// Env: MOCK_PORT (default 4747), MOCK_BUILDS=1 to start with two built builds (the sidebar's build groups), MOCK_TOKEN (default "mock-owner-token"), MOCK_CONFIGURED=1 to skip onboarding, MOCK_TICK ms, MOCK_CLOUD=1 to start signed in to the fake Dorks Cloud, MOCK_BOAT_OAUTH=1 for a Teams org's Sign in with Boat,
 // MOCK_VERIFICATION=ok|near|paused for production-like testing's usage this month on the fake Teams orgs,
 // MOCK_ORG_RUNTIME='{"url","token","orgId"}' to list a team the Worker runs, live from real s2 (mock-cloud.ts), MOCK_TEAM=1 to answer as a
 // member of a Dorks Teams org (Settings › Connections' team and own subscriptions), MOCK_PI=1 to offer Pi dorks (Settings.piAvailable).
@@ -10,6 +10,7 @@ const server = await startMockServer({
   port: Number(process.env.MOCK_PORT ?? 4747),
   token: process.env.MOCK_TOKEN ?? "mock-owner-token",
   configured: process.env.MOCK_CONFIGURED === "1",
+  builds: process.env.MOCK_BUILDS === "1",
   tick: process.env.MOCK_TICK ? Number(process.env.MOCK_TICK) : undefined,
   cloudSignedIn: process.env.MOCK_CLOUD === "1",
   boatOAuth: process.env.MOCK_BOAT_OAUTH === "1",
