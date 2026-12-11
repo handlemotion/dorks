@@ -273,7 +273,7 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
           {chat.icon}
         </span>
       ) : (
-        <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} label={iconLabel} className="-mx-px" />
+        <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} linePx={ROW_FACE_LINE_PX} label={iconLabel} className="-mx-px" />
       )}
       {!sphere && <RowText title={chat.title} starter={starter} working={chat.working} />}
     </Link>
@@ -300,6 +300,10 @@ export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; 
 }
 
 /** A row's words after its mark: the title (shimmering while the chat works) and the initials of a teammate who started it. */
+/** A worker face's line width in a row, in screen pixels: as thin as the row's Lucide icons (2 units of 24 at 14px, about 1.2px) look
+ * beside a face's solid eyes, so the face reads as one of them rather than a heavier mark. */
+const ROW_FACE_LINE_PX = 1
+
 function RowText({ title, starter, working }: { title: string; starter?: Chat['createdBy']; working: boolean }) {
   return (
     <>

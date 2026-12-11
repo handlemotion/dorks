@@ -43,11 +43,11 @@ import { PROSE_INPUT } from '@/lib/proseInput'
 /*
  * A chat's menus: one short flat list of what a chat really does, no groups, no info marks, no submenu with a single row.
  *
- * The header's ••• (ChatHeaderMenuItems): Rename ⌥⌘R, Mark done ⇧⌘E (Restore once done), Stop session or Wake up, Copy ›, Send
+ * The phone header's ••• (ChatHeaderMenuItems): Rename ⌥⌘R, Mark done ⇧⌘E (Restore once done), Stop session or Wake up, Copy ›, Send
  * feedback, Delete. Nothing under them: what a session is shows elsewhere (its sidebar icon, the composer's model).
  *
- * A sidebar row's right click (ChatRowMenuItems): Rename, Mark unread (or read), Mark done, Stop session or Wake up, Copy link,
- * Add people, Delete. Marking done from the sidebar row's hover ✓ is the main way; the header has no archive button.
+ * A sidebar row's right click (ChatRowMenuItems), the desktop's chat menu: Rename, Mark unread (or read), Mark done, Stop session or
+ * Wake up, Copy ›, Add people, Send feedback, Delete. Marking done from the sidebar row's hover ✓ is the main way; the header has no archive button.
  *
  * Rename, Delete and Send feedback open their dialog from `ChatDialogsHost`, so it outlives the menu that asked for it.
  */
@@ -77,7 +77,6 @@ function useChatActionSet(dork: Dork, link: () => string, at?: Point) {
       ? { label: 'Restore', icon: ArchiveRestoreIcon, run: () => void archive(dork.id, false).catch(fail('restore the chat')) }
       : { label: 'Mark done', icon: CheckIcon, shortcut: DONE_KEY, run: () => void archive(dork.id).catch(fail('mark it done')) }) as Action,
     lifecycle: lifecycleAction(dork, actions),
-    copyLink: { label: 'Copy link', icon: LinkIcon, run: () => copyText(link(), 'Link copied') } as Action,
     copy: [
       { label: 'Link', icon: LinkIcon, run: () => copyText(link(), 'Link copied') },
       ...(branch ? [{ label: 'Branch name', icon: GitBranchIcon, run: () => copyText(branch, 'Branch name copied') }] : []),
@@ -118,28 +117,45 @@ export function ChatHeaderMenuItems({ dork }: { dork: Dork }) {
       {present([a.rename, a.markDone, a.lifecycle]).map((x) => (
         <ActionRow key={x.label} action={x} />
       ))}
-      <DropdownMenuSub>
-        <DropdownMenuSubTrigger className={ICON_MUTED}>
-          <CopyIcon />
-          Copy
-        </DropdownMenuSubTrigger>
-        <DropdownMenuSubContent className="min-w-44">
-          {a.copy.map((x) => (
-            <ActionRow key={x.label} action={x} />
-          ))}
-        </DropdownMenuSubContent>
-      </DropdownMenuSub>
+      <CopySub copy={a.copy} />
       <ActionRow action={a.feedback} />
       <ActionRow action={a.delete} />
     </>
   )
 }
 
-/** A sidebar row's right click: the same actions, flat, plus what only the sidebar offers (Mark as read, Add people). */
+/** Copy ›: the chat's link, its branch and pull request when it has them, and a debug ID. */
+function CopySub({ copy }: { copy: Action[] }) {
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger className={ICON_MUTED}>
+        <CopyIcon />
+        Copy
+      </DropdownMenuSubTrigger>
+      <DropdownMenuSubContent className="min-w-44">
+        {copy.map((x) => (
+          <ActionRow key={x.label} action={x} />
+        ))}
+      </DropdownMenuSubContent>
+    </DropdownMenuSub>
+  )
+}
+
+/**
+ * A sidebar row's right click: every action the header's ••• has (the desktop's only menu for a chat; the header button is the phone's),
+ * plus what only the sidebar offers (Mark as read, Add people).
+ */
 export function ChatRowMenuItems({ dork, link, at, active }: { dork: Dork; link: () => string; at?: Point; active?: boolean }) {
   const a = useChatActionSet(dork, link, at)
   // Its keys show only on the open chat's row: they act on the open chat.
-  return present([a.rename, a.markRead, a.markDone, a.lifecycle, a.copyLink, a.addPeople, a.delete]).map((x) => <ActionRow key={x.label} action={x} noShortcut={!active} />)
+  const row = (x: Action) => <ActionRow key={x.label} action={x} noShortcut={!active} />
+  return (
+    <>
+      {present([a.rename, a.markRead, a.markDone, a.lifecycle]).map(row)}
+      <CopySub copy={a.copy} />
+      {present([a.addPeople, a.feedback, a.delete]).map(row)}
+    </>
+  )
 }
 
 /** Grey icons beside black labels; a destructive row's stay red (the item's own destructive rule). */

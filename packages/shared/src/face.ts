@@ -423,6 +423,9 @@ export type FaceDrawingOptions = {
   ink?: "light" | "dark";
   /** The face's size in pixels: a bare face's lines keep a minimum width on screen. */
   size?: number;
+  /** Every line's width on screen in pixels, for a small bare face set among icons (a sidebar row's, as thin as its Lucide icons);
+   * without it, FACE_STROKE floored at FACE_MIN_LINE_PX. */
+  linePx?: number;
 };
 
 /** Everything a renderer needs to draw one face, in the 100-unit box (viewBox `0 0 100 100`). */
@@ -454,7 +457,7 @@ export type FaceDrawing = {
 };
 
 /** One face, ready to draw: its colours, line colour and widths, and its eyes, lenses and mouth projected onto the ball. */
-export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill = "ball", ink, size = 40 }: FaceDrawingOptions): FaceDrawing {
+export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill = "ball", ink, size = 40, linePx }: FaceDrawingOptions): FaceDrawing {
   const bare = fill === "none";
   const { traits, feel, p, look } = resolveFace(state, seed, fixed, mood, turn, bare);
   const eyes = state === "asleep" ? "closed" : feel === "surprised" ? "wide" : "open";
@@ -464,7 +467,7 @@ export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fi
   const fit = bare ? fitBareFace(faceInkBox(l, feel, eyes, project)) : undefined;
   // One line width for the mouth, lenses and closed eyes, scaled with the face's size and floored at FACE_MIN_LINE_PX on screen.
   // Bare, it is as wide on screen whatever the face was scaled by to fit its box (`fit.scale`), and wider (no orb colour behind it).
-  const weight = Math.max(FACE_STROKE, (FACE_MIN_LINE_PX * 100) / size / BARE_FACE_SCALE);
+  const weight = linePx ? (linePx * 100) / size / BARE_FACE_SCALE : Math.max(FACE_STROKE, (FACE_MIN_LINE_PX * 100) / size / BARE_FACE_SCALE);
   const stroke = fit ? (weight * BARE_FACE_SCALE) / fit.scale : weight;
   const line = bare ? "currentColor" : faceLineColor(state, p, ink);
   const inside = bare ? "currentColor" : FACE_DARK_INK;

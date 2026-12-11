@@ -44,11 +44,16 @@ const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking']
 
 /**
  * Resolved: its work is over (not moving, not failed, not waiting on the owner) and every pull request it opened is merged or closed.
- * It leaves its build group for the Done group; a chat with no pull request stays where it is until it is archived.
+ * Under a dork it leaves its build group for the Done group; a chat with no pull request stays where it is until it is archived.
  */
 function isResolved(c: Chat): boolean {
   if (c.working || c.attention || c.state === 'error' || !c.prs?.length) return false
   return c.prs.every((p) => p.state === 'merged' || p.state === 'closed')
+}
+
+/** A dork's Done group: its resolved workers and its archived ones, newest first. */
+function doneOf(chats: Chat[], archivedChats: Chat[], inScope: (c: Chat) => boolean): Chat[] {
+  return [...chats.filter((c) => inScope(c) && isResolved(c)), ...archivedChats.filter(inScope)].toSorted((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
 }
 
 /**
@@ -68,9 +73,10 @@ function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Record<strin
   // owner's own.
   const dorks = chats.filter(isDork)
   const inScope = (c: Chat) => !isDork(c) && (pickedDork ? c.parentId === pickedDork : !c.parentId)
-  // Active sessions sit in their build and repository groups; resolved and archived ones in one Done group under them, newest first.
-  const sessions = chats.filter((c) => inScope(c) && !isResolved(c))
-  const done = [...chats.filter((c) => inScope(c) && isResolved(c)), ...archivedChats.filter(inScope)].toSorted((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
+  // Under a dork, active workers sit in their build and repository groups and resolved and archived ones in one Done group under them,
+  // newest first. The owner's own view has no Done group: their sessions all stay in their groups, and archived ones leave the sidebar.
+  const sessions = chats.filter((c) => inScope(c) && !(pickedDork && isResolved(c)))
+  const done = pickedDork ? doneOf(chats, archivedChats, inScope) : []
   return { selected, open, pickedDork, dorks, sessions, done }
 }
 
@@ -106,7 +112,7 @@ export function AppSidebar() {
     archived: d.archived,
   })
   const chats: Chat[] = (dorks ?? []).toSorted((a, b) => Number(b.id === primary) - Number(a.id === primary) || b.createdAt - a.createdAt || a.id.localeCompare(b.id)).map(toChat)
-  // Archived workers and chats: the sidebar's Done group, under the dork that ran them or the owner's own.
+  // Archived workers: the Done group of the dork that ran them.
   const archivedChats = (archivedDorks ?? []).filter((d) => !isDork(d)).map(toChat)
   // Agents' changes waiting for the owner: a count beside Builds, so a proposal is found from anywhere.
   const team = useIsTeamOrg()

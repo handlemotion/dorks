@@ -798,9 +798,11 @@ function ThreadHeader({
   detailsOpen: boolean
   onShowDetails: () => void
 }) {
+  // On the desktop a chat's actions are its sidebar row's right click (ChatRowMenuItems); the phone, with no sidebar, keeps the •••.
+  const phone = usePhoneThread()
   return (
     <PageHeader
-      leading={<ChatMenu dork={dork} />}
+      leading={phone ? <ChatMenu dork={dork} /> : undefined}
       className={detailsOpen ? 'lg:pr-1.5' : undefined}
       parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
       title={<ChatTitle dork={dork} />}
