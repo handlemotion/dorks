@@ -1387,6 +1387,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const startTurn = (dorkId: string, text: string, from?: { id: string; title: string }, cid?: string) => {
     append(dorkId, { type: "user_message", text, ...(from ? { from } : {}), ...(cid ? { cid } : {}) });
     append(dorkId, { type: "status", state: "working" });
+    // A message holding "[mock: fail]" ends its turn in error, to show a failed session (its red ball, pill, avatars and Details face).
+    if (text.includes("[mock: fail]")) return void later(tick * 2, () => append(dorkId, { type: "status", state: "error" }));
+    // "[mock: sleep]" ends it asleep instead, to show a sleeping session's grey faces.
+    if (text.includes("[mock: sleep]")) return void later(tick * 2, () => append(dorkId, { type: "status", state: "sleeping" }));
     runTurn(dorkId, text);
   };
 

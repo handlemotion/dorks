@@ -1,5 +1,6 @@
 import { useErrorToast } from '../lib/errorToast'
 import { faceSeedOf } from '../lib/faceSeed'
+import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
@@ -345,7 +346,9 @@ const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look ===
 function useThreadFace(dork: DorkView, state: DorkView['state'], chrome: ScreenChrome, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
   const worker = chrome.face === 'none'
   const messages = chrome.end === 'typing'
-  const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: faceSeedOf(dork), worker }), [dork.id, dork.faceSeed, worker])
+  // Its face as its ball shows it at rest: a failed dork's messages carry the red face its ball and pill do.
+  const rest = faceRestState(dork.state)
+  const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: faceSeedOf(dork), worker, state: rest }), [dork.id, dork.faceSeed, worker, rest])
   return { avatar, typing: messages && dorkTyping(state, live, outcome) }
 }
 
