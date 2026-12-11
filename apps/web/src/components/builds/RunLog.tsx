@@ -84,7 +84,7 @@ export function RunLog({ buildId, run }: { buildId: string; run: RunView }) {
         }}
       >
         {shown.length === 0 ? (
-          <EmptyState figure="terminal" title={query.trim() ? 'No matching lines' : live ? 'Waiting for output…' : 'No output'}>
+          <EmptyState face={query.trim() ? 'curious' : live ? 'focused' : 'asleep'} title={query.trim() ? 'No matching lines' : live ? 'Waiting for output…' : 'No output'}>
             {query.trim() && (
               <Button size="sm" variant="outline" onClick={() => setQuery('')}>
                 Clear search

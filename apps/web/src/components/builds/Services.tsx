@@ -40,7 +40,7 @@ function ServiceList({ build, inDialog }: { build: BuildView; inDialog?: boolean
   return (
     <>
       {build.services.length === 0 ? (
-        <ServiceEmpty figure="plug" title="No services yet" description="Add a service for agents to run when they verify changes.">
+        <ServiceEmpty face="asleep" title="No services yet" description="Add a service for agents to run when they verify changes.">
           <Button size="sm" variant="outline" onClick={() => setEditing('new')}>
             Add service
           </Button>

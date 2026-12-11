@@ -100,7 +100,7 @@ export function PluginsDirectory({
       />
 
       {total === 0 ? (
-        <SettingsEmptyState figure="patch" title="No matching plugins" description="Try another name or category.">
+        <SettingsEmptyState face="curious" title="No matching plugins" description="Try another name or category.">
           <Button variant="outline" size="sm" onClick={() => setQuery('')}>
             Clear search
           </Button>
@@ -256,7 +256,7 @@ export function SkillsDirectory({ skills, onAddSkill, onInspectInstalled }: { sk
       )}
 
       {total === 0 ? (
-        <SettingsEmptyState figure="riffle" title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every worker.'}>
+        <SettingsEmptyState face={q ? 'curious' : 'asleep'} title={q ? 'No matching skills' : 'No skills yet'} description={q ? 'Try another keyword.' : 'Added skills are available in every worker.'}>
           {q ? (
             <Button variant="outline" size="sm" onClick={() => setQuery('')}>
               Clear search

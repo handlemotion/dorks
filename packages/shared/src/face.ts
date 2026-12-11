@@ -250,14 +250,24 @@ const SLEEPING: FaceTraits = { palette: 0, glasses: "none", gap: "mid", eyes: "m
 const SLEEPING_TURN: FaceTurn = { yaw: 0, pitch: -0.38 };
 const BARE_SLEEPING_TURN: FaceTurn = { yaw: 0, pitch: -0.08 };
 
-/** What a face shows in a state: asleep, the one sleeping face on grey; on error, its own face on red; else its own face and colours. */
-export function resolveFace(state: FaceState, seed: string | undefined, fixed: Partial<FaceTraits> | undefined, mood: FaceMood | undefined, turn: Partial<FaceTurn> | undefined, bare: boolean) {
+/** What a face shows in a state: asleep, the one sleeping face on grey; on error, its own face on red; else its own face and colours,
+ * or the asleep grey with `grey` (an empty state's face, awake but nobody's). */
+export function resolveFace(
+  state: FaceState,
+  seed: string | undefined,
+  fixed: Partial<FaceTraits> | undefined,
+  mood: FaceMood | undefined,
+  turn: Partial<FaceTurn> | undefined,
+  bare: boolean,
+  grey = false,
+) {
   // Bare, it sleeps with a smile, its head level: tipped down and with a small mouth it would be a sliver in the box, next to the other states' faces.
   if (state === "asleep" && bare) return { traits: SLEEPING, feel: "happy" as FaceMood, p: FACE_ASLEEP_COLOURS, look: { ...BARE_SLEEPING_TURN, ...turn } };
   if (state === "asleep") return { traits: SLEEPING, feel: SLEEPING.mood, p: FACE_ASLEEP_COLOURS, look: { ...SLEEPING_TURN, ...turn } };
   const traits = { ...faceTraits(seed), ...fixed };
   const feel = mood ?? traits.mood;
-  return { traits, feel, p: state === "error" ? FACE_ERROR_COLOURS : FACE_COLOURS[traits.palette]!, look: { ...FACE_MOOD_TURN[feel], ...turn } };
+  const p = state === "error" ? FACE_ERROR_COLOURS : grey ? FACE_ASLEEP_COLOURS : FACE_COLOURS[traits.palette]!;
+  return { traits, feel, p, look: { ...FACE_MOOD_TURN[feel], ...turn } };
 }
 
 export type FacePt = readonly [number, number];
@@ -426,6 +436,8 @@ export type FaceDrawingOptions = {
   /** Every line's width on screen in pixels, for a small bare face set among icons (a sidebar row's, as thin as its Lucide icons);
    * without it, FACE_STROKE floored at FACE_MIN_LINE_PX. */
   linePx?: number;
+  /** `grey`: the asleep grey orb whatever its state and mood (an empty state's face); error stays red. */
+  tone?: "grey";
 };
 
 /** Everything a renderer needs to draw one face, in the 100-unit box (viewBox `0 0 100 100`). */
@@ -457,9 +469,9 @@ export type FaceDrawing = {
 };
 
 /** One face, ready to draw: its colours, line colour and widths, and its eyes, lenses and mouth projected onto the ball. */
-export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill = "ball", ink, size = 40, linePx }: FaceDrawingOptions): FaceDrawing {
+export function faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill = "ball", ink, size = 40, linePx, tone }: FaceDrawingOptions): FaceDrawing {
   const bare = fill === "none";
-  const { traits, feel, p, look } = resolveFace(state, seed, fixed, mood, turn, bare);
+  const { traits, feel, p, look } = resolveFace(state, seed, fixed, mood, turn, bare, tone === "grey");
   const eyes = state === "asleep" ? "closed" : feel === "surprised" ? "wide" : "open";
   const l = faceLayout(traits);
   // Looking up (the app icon) tips the face up the ball.

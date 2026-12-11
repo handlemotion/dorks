@@ -67,6 +67,7 @@ export function DorkFace({
   mood,
   label,
   fill = "ball",
+  tone,
 }: {
   /** The dork's face seed (its saved one, else its id): the same seed always draws the same face. */
   seed?: string;
@@ -81,11 +82,13 @@ export function DorkFace({
   label?: string;
   /** `ball`: the face on its orb. `none`: the face alone, fitted to its box, in the muted text colour (a worker's mark). */
   fill?: "ball" | "none";
+  /** `grey`: the asleep grey orb with the face awake, in any mood (empty states). */
+  tone?: "grey";
 }) {
   const dark = useIsDark();
   const c = useColors();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
-  const d = faceDrawing({ state, seed, traits, mood, size, fill });
+  const d = faceDrawing({ state, seed, traits, mood, size, fill, tone });
   const p = d.palette;
   const id = (name: string) => `df-${name}-${uid}`;
   // A bare face is scaled about the middle of its lines (`fit`) and moved so that point is the box's middle, as the desktop's is.

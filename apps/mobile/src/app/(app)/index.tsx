@@ -11,7 +11,7 @@ import { KeyboardController } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { AccountPage } from "@/components/AccountPage";
 import { Button as ActionButton } from "@/components/Button";
-import { sentBubble } from "@/components/DorkFace";
+import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { DorkSwitcher } from "@/components/DorkSwitcher";
 import { FloatingBar } from "@/components/FloatingBar";
 import { Glyph } from "@/components/Glass";
@@ -205,6 +205,8 @@ export default function Home() {
     <View style={[s.fill, { backgroundColor: c.thread }]} onLayout={measure}>
       {dorks !== undefined && pages.length === 0 ? (
         <View style={s.empty}>
+          {/* The empty states' face, as on the desktop: the grey ball, asleep while there is nothing yet. */}
+          <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
           <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
           <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={newDork} />
         </View>

@@ -17,7 +17,7 @@ export function Runs({ build }: { build: BuildView }) {
   return (
     <SettingsSection title="Runs">
       {runs?.length === 0 ? (
-        <SettingsEmptyState figure="elevator" title="No runs yet" description="Try the setup on a fresh machine without saving an image.">
+        <SettingsEmptyState face="asleep" title="No runs yet" description="Try the setup on a fresh machine without saving an image.">
           <Button size="sm" variant="outline" disabled={disabled} onClick={trySetup}>
             Try the setup
           </Button>

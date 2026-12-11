@@ -88,7 +88,7 @@ export function SessionGroupsDialog({
             </div>
           </div>
         ) : (
-          <EmptyState figure="drawer" title="No builds or repositories yet" />
+          <EmptyState face="asleep" title="No builds or repositories yet" />
         )}
         <DialogFooter>
           <DialogClose render={<Button size="sm" variant="outline" />}>Cancel</DialogClose>

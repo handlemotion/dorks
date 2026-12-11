@@ -227,7 +227,7 @@ export function ChatDetails({
 
   const sidePanel = (key: TabKey) => {
     if (!isSideChatTab(key)) return undefined
-    if (!sideChatParent) return <EmptyState figure="query" title="Side chat unavailable" />
+    if (!sideChatParent) return <EmptyState face="sad" title="Side chat unavailable" />
     return (
       <SideChat
         parent={sideChatParent}
@@ -285,10 +285,10 @@ export function ChatDetails({
             <Files source={data.workspace} />
           </Suspense>
         ) : (
-          <EmptyState figure="cabinet" title="No sandbox files here" />
+          <EmptyState face="asleep" title="No sandbox files here" />
         )
       case 'computer':
-        if (data.local) return <EmptyState figure="laptop" title="No separate computer" description={`This worker runs on ${HERE}, so its apps open on your own screen.`} />
+        if (data.local) return <EmptyState face="calm" title="No separate computer" description={`This worker runs on ${HERE}, so its apps open on your own screen.`} />
         return (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <ComputerView source={data.computer} />

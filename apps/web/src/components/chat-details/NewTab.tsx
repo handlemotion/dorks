@@ -86,7 +86,7 @@ export function NewTab<P extends string>({
             />
           </InputGroup>
           {nothing && (
-            <EmptyState figure="loupe" title="No matching tabs">
+            <EmptyState face="curious" title="No matching tabs">
               {q && (
                 <Button size="sm" variant="outline" onClick={() => setQuery('')}>
                   Clear search

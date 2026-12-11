@@ -62,14 +62,14 @@ export function ComputerView({ source }: { source?: ComputerSource }) {
   }, [control, source])
 
   if (!source || (!awake && !source.used)) {
-    return <EmptyState figure="laptop" title="No computer in use" description="When the agent uses a computer, its screen shows here." />
+    return <EmptyState face="asleep" title="No computer in use" description="When the agent uses a computer, its screen shows here." />
   }
-  if (!awake) return <EmptyState figure="laptop" title="Computer asleep" description="It wakes with your next message." />
+  if (!awake) return <EmptyState face="asleep" title="Computer asleep" description="It wakes with your next message." />
 
   return (
     <>
       {error ? (
-        <EmptyState figure="laptop" title="Couldn't show the screen" description={error}>
+        <EmptyState face="sad" title="Couldn't show the screen" description={error}>
           <Button size="sm" variant="outline" onClick={() => setReloads((n) => n + 1)}>
             Try again
           </Button>
