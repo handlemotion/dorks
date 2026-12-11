@@ -6,6 +6,7 @@ import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
 import { WorkerFace } from './DorkFace'
+import { ShimmerStatus } from './ShimmerTitle'
 import { SubagentStatus } from './SubagentStatus'
 import { ThreadAvatar, type ThreadAvatarOf } from './ThreadAvatar'
 
@@ -135,7 +136,7 @@ export function AgentStatus({
   const words = (
     <>
       <WorkerFace state={iconState} id={seed} size={15} />
-      <span className={`min-w-0 truncate ${moving ? 'status-shimmer' : ''}`}>{label}</span>
+      {moving ? <ShimmerStatus text={label} className="min-w-0 truncate" /> : <span className="min-w-0 truncate">{label}</span>}
       {/* Hidden from screen readers: a clock ticking every second would be read out each time. */}
       {time && (
         <span aria-hidden className="shrink-0 text-muted-foreground/75 tabular-nums">

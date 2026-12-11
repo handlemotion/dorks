@@ -2,6 +2,7 @@ import { ChevronRightIcon } from 'lucide-react'
 import { workedFor } from '../lib/duration'
 import type { Subagent } from '../lib/progress'
 import { WorkerFace } from './DorkFace'
+import { ShimmerStatus } from './ShimmerTitle'
 
 const ROW = 'grid w-full min-w-0 grid-cols-[15px_minmax(0,1fr)_auto] items-start gap-x-2 gap-y-0.5'
 
@@ -19,7 +20,7 @@ export function SubagentStatus({ agents, now, onOpen }: { agents: readonly Subag
               {agent.since !== undefined && <span>{workedFor(now - agent.since)}</span>}
               {onOpen && <ChevronRightIcon aria-hidden className="mt-0.5 size-3.5 shrink-0" />}
             </span>
-            {agent.step && <span className="status-shimmer col-start-2 col-end-4 min-w-0 wrap-anywhere">{agent.step}</span>}
+            {agent.step && <ShimmerStatus text={agent.step} className="col-start-2 col-end-4 min-w-0 wrap-anywhere" />}
           </>
         )
         return (

@@ -235,11 +235,14 @@
   }
 }
 
-/* AgentStatus (components/AgentStatus.tsx): smooth left-to-right grey shimmer across dimmed status text while an action is moving. */
-.title-shimmer {
+/* Shimmering words (components/ShimmerTitle.tsx): a working chat's title, and a status line while its work moves (AgentStatus, a
+   subagent's step). A light band sweeps across the words, drawn by a copy of them that only the compositor moves. */
+.title-shimmer,
+.status-shimmer {
   position: relative;
 }
-.title-shimmer-band {
+.title-shimmer-band,
+.status-shimmer-band {
   display: none;
 }
 /* Eight 1.6 s sweeps in each 12.8 s iteration: a looping animation wakes the main thread at the end of every iteration, even when the
@@ -345,14 +348,6 @@
     transform: translateX(-75%);
   }
 }
-@keyframes status-shimmer {
-  0% {
-    background-position: 100% 0;
-  }
-  100% {
-    background-position: var(--shimmer-end, -100%) 0;
-  }
-}
 
 /* DorkIcon (components/DorkIcon.tsx): while working, four flaps cycle smoothly upward — the top flap scales down and disappears
    while a new flap scales in underneath in one flat colour. Each flap is an ellipse 160 × 80 of the mark's 206.186-unit box, centred
@@ -433,18 +428,35 @@
 }
 
 @media (prefers-reduced-motion: no-preference) {
+  /* A moving status line: the band of the title shimmer below, in the status line's grey and brighter grey, a sweep every 2.4 s. It
+     used to move a gradient's background-position, which neither Chrome nor WebKit can hand to the compositor, so it restyled and
+     repainted the line 20 times a second; in Chrome each of those frames also restyled every other running animation (the faces).
+     The copy inherits the line's wrapping and ellipsis, so it lies over the words on one line or several. */
   .status-shimmer {
-    --shimmer-base: var(--muted-foreground);
-    --shimmer-peak: color-mix(in oklab, var(--foreground) 65%, var(--muted-foreground));
-    color: transparent;
-    background-image: linear-gradient(90deg, var(--shimmer-base) 0%, var(--shimmer-base) 38%, var(--shimmer-peak) var(--shimmer-peak-stops, 50%), var(--shimmer-base) 62%, var(--shimmer-base) 100%);
-    background-size: 220% 100%;
-    background-clip: text;
-    -webkit-background-clip: text;
-    /* 48 steps over 2.4 s: 20 updates a second. The gradient moves background-position, which WebKit cannot hand to the
-       compositor, so every update restyles and repaints on the main thread; WebKit schedules a steps() animation only at its step
-       boundaries, which cuts that work to a third of a 60 Hz sweep (and further on 120 Hz displays) with the same soft band. */
-    animation: status-shimmer 2.4s steps(48) infinite;
+    color: var(--muted-foreground);
+  }
+  .status-shimmer-band,
+  .status-shimmer-band > span {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    text-overflow: inherit;
+    pointer-events: none;
+    user-select: none;
+    /* The title's eight sweeps, at 2.4 s each. */
+    animation: title-shimmer-band 19.2s linear infinite;
+  }
+  .status-shimmer-band {
+    mask-image: linear-gradient(90deg, transparent 26%, #000 50%, transparent 74%);
+  }
+  .status-shimmer-band > span {
+    color: color-mix(in oklab, var(--foreground) 65%, var(--muted-foreground));
+    animation-name: title-shimmer-words;
+  }
+  .status-shimmer[data-offscreen] .status-shimmer-band,
+  .status-shimmer[data-offscreen] .status-shimmer-band > span {
+    animation-play-state: paused;
   }
   /* A working chat's title (components/ShimmerTitle.tsx): a soft light band sweeps across it, left to right. The band is a copy of the
      words in the light colour, inside a window with soft edges (a mask) that moves right while the copy inside it moves left by as much,
@@ -492,39 +504,59 @@
 /* DorkFace (components/DorkFace.tsx): while it works, the orb turns slowly so its colours swirl and the whole face sways side to side,
    tilting as it goes, as if reading. Every face blinks now and then: two frames to close, one held shut, three to open, once in 7 to
    10 seconds (the length is set per dork). Only HTML boxes move, by transform, so the orb's grain filter rasterises once and the
-   compositor runs the loops. */
+   compositor runs the loops. Each loop holds several of its movements (four blinks, four sways, four turns): the end of every
+   iteration wakes the main thread (an animationiteration event, which React listens for at its root), and Chrome then restyles every
+   running animation on the page. With a blink a cycle, a sidebar of faces woke it about 10 times a second. */
 @keyframes dork-face-swirl {
   to {
-    transform: rotate(360deg);
+    transform: rotate(1440deg);
   }
 }
 @keyframes dork-face-sway {
   0%,
+  25%,
+  50%,
+  75%,
   100% {
     transform: translate(-7%, 1%) rotate(-7deg);
   }
-  50% {
+  12.5%,
+  37.5%,
+  62.5%,
+  87.5% {
     transform: translate(7%, 1%) rotate(7deg);
   }
 }
-/* At 8 seconds a frame is about 0.21%: the blink is the last 1.25% of the cycle. */
+/* Four blinks, each the last 0.3125% of its quarter: at 32 seconds a frame is about 0.05%. */
 @keyframes dork-face-blink {
   0%,
-  98.75%,
+  24.6875%,
+  25%,
+  49.6875%,
+  50%,
+  74.6875%,
+  75%,
+  99.6875%,
   100% {
     transform: scaleY(1);
   }
-  99.17%,
-  99.38% {
+  24.7925%,
+  24.845%,
+  49.7925%,
+  49.845%,
+  74.7925%,
+  74.845%,
+  99.7925%,
+  99.845% {
     transform: scaleY(0.08);
   }
 }
 @media (prefers-reduced-motion: no-preference) {
   .dork-face[data-moving] .dork-face-orb {
-    animation: dork-face-swirl 9s linear infinite;
+    animation: dork-face-swirl 36s linear infinite;
   }
   .dork-face[data-moving] .dork-face-look {
-    animation: dork-face-sway 3.2s cubic-bezier(0.45, 0, 0.55, 1) infinite;
+    animation: dork-face-sway 12.8s cubic-bezier(0.45, 0, 0.55, 1) infinite;
   }
   .dork-face .dork-face-eye {
     animation: dork-face-blink 8s linear infinite;
@@ -539,7 +571,8 @@
     .animate-pulse,
     .animate-ping,
     .animate-bounce,
-    .status-shimmer,
+    .status-shimmer-band,
+    .status-shimmer-band > span,
     .title-shimmer-band,
     .title-shimmer-band > span,
     .dork-flap,

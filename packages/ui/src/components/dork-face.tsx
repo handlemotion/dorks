@@ -47,13 +47,13 @@ const bareTone = (state: DorkIconState) => BARE_TONE[state] ?? "text-muted-foreg
  * only.
  */
 function Eyes({ eyes, blink, color }: { eyes: FaceDrawing["openEyes"]; blink: number; color: string }) {
-  // A blink every 7 to 10 seconds, at a point of its own in the cycle.
+  // A blink every 7 to 10 seconds, at a point of its own in the cycle. The keyframes (dork-face-blink, styles.css) hold four blinks.
   const every = 7000 + (blink % 3000)
   return (
     <span aria-hidden className="absolute inset-0">
       {eyes.map(({ x, cx, cy, w, h, tilt }) => (
         <span key={x} className="absolute" style={{ left: `${cx - w / 2}%`, top: `${cy - h / 2}%`, width: `${w}%`, height: `${h}%`, transform: tilt ? `rotate(${n(tilt)}deg)` : undefined }}>
-          <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDuration: `${every}ms`, animationDelay: `-${blink % every}ms` }} />
+          <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDuration: `${every * 4}ms`, animationDelay: `-${blink % every}ms` }} />
         </span>
       ))}
     </span>
