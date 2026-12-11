@@ -274,7 +274,7 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
           {chat.icon}
         </span>
       ) : (
-        <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} linePx={ROW_FACE_LINE_PX} label={iconLabel} className="-mx-px" />
+        <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} linePx={ROW_FACE_LINE_PX} label={iconLabel} inherit className="-mx-px" />
       )}
       {!sphere && <RowText id={chat.id} title={chat.title} starter={starter} working={chat.working} />}
     </Link>

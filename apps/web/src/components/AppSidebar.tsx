@@ -1,4 +1,4 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, PlusIcon } from 'lucide-react'
 import { primaryDork, type DorkLocation, type DorkState } from '@dorks/shared'
@@ -11,6 +11,7 @@ import { useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
 import { isDork } from '../lib/screenKind'
+import { CountBadge } from './CountBadge'
 import { lastUsedBuild, sessionBuilds } from '../lib/lastEnvironment'
 import { AccountMenu, UserAvatar } from './AccountMenu'
 import { Tip } from './Tip'
@@ -60,7 +61,12 @@ function doneOf(chats: Chat[], archivedChats: Chat[], inScope: (c: Chat) => bool
  * What the sidebar shows for the URL: the chat open in the main area, the picked dork (its own chat open, one of its workers, or New
  * session in it), the dorks for the ball strip, then the picked dork's sessions (else the owner's own) split into active and Done.
  */
-function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Record<string, unknown>) {
+/**
+ * What the sidebar shows. On the dorks page the URL picks the ball (a dork's chat or one of its workers open, or `parent` for a new
+ * session in it; none: the owner's own). Every other page (Builds, Plugins, Settings) keeps the ball picked last (`remembered`, kept
+ * across reloads), so opening one never switches back to the owner's ball: only clicking a ball does.
+ */
+export function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Record<string, unknown>, at?: { pathname: string; remembered?: string }) {
   const dork = search.dork
   const selected = typeof dork === 'string' ? dork : undefined
   // An archived worker open in the main area still picks its dork, so its row shows in that dork's Done group.
@@ -68,7 +74,9 @@ function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Record<strin
   // The picked dork: its own chat open, or one of its workers (which keeps its ball selected and its row in the list).
   const parent = search.parent
   const inDork = !open && typeof parent === 'string' ? chats.find((c) => c.id === parent && isDork(c))?.id : undefined
-  const pickedDork = open && isDork(open) ? open.id : (open?.parentId ?? inDork)
+  const fromUrl = open && isDork(open) ? open.id : (open?.parentId ?? inDork)
+  const keep = at && at.pathname !== '/dorks' && at.remembered && chats.some((c) => c.id === at.remembered && isDork(c)) ? at.remembered : undefined
+  const pickedDork = at && at.pathname !== '/dorks' ? keep : fromUrl
   // The dorks in their strip, then the sessions by build and repository (docs/modes.md, "App"): the picked dork's workers, else the
   // owner's own.
   const dorks = chats.filter(isDork)
@@ -178,6 +186,30 @@ const PLACE_ORDER: Record<DorkLocation, number> = { cloud: 0, mac: 1, local: 2 }
 const COLLAPSED_KEY = 'dorks.collapsed-repos'
 
 /** The repository sections folded shut, remembered per browser. */
+/** The ball picked last (a dork's id; undefined: the owner's own), kept in localStorage under `key`. */
+function useRememberedBall(key: string): [string | undefined, (id: string | undefined) => void] {
+  const [id, setId] = useState<string | undefined>(() => {
+    try {
+      return localStorage.getItem(key) ?? undefined
+    } catch {
+      return undefined
+    }
+  })
+  const remember = useCallback(
+    (next: string | undefined) => {
+      setId(next)
+      try {
+        if (next) localStorage.setItem(key, next)
+        else localStorage.removeItem(key)
+      } catch {
+        // Not remembered.
+      }
+    },
+    [key],
+  )
+  return [id, remember]
+}
+
 function useCollapsedRepos() {
   const [collapsed, setCollapsed] = useState<Set<string>>(() => {
     try {
@@ -255,6 +287,8 @@ function PersonalBall({ login, picked }: { login?: string | null; picked: boolea
       <Link
         to="/dorks"
         search={{}}
+        // Never "active" by the router's loose match (/dorks with any search), which ringed it beside a picked dork: `picked` decides.
+        activeOptions={{ exact: true, includeSearch: true }}
         aria-label="Your sessions"
         aria-current={picked ? 'page' : undefined}
         data-dork-ball
@@ -367,7 +401,12 @@ export function AppSidebarView({
   onArchive?: (id: string) => void
 }) {
   const { pathname, search } = useLocation()
-  const { selected, open, pickedDork, dorks, sessions, done } = sidebarScope(chats, archivedChats, search as Record<string, unknown>)
+  const [remembered, remember] = useRememberedBall(`${orderKey}.picked-ball`)
+  const { selected, open, pickedDork, dorks, sessions, done } = sidebarScope(chats, archivedChats, search as Record<string, unknown>, { pathname, remembered })
+  // The dorks page decides the ball; remember it for the other pages and the next launch (once the chats are there to check it against).
+  useEffect(() => {
+    if (pathname === '/dorks' && chatsLoaded) remember(pickedDork)
+  }, [pathname, pickedDork, chatsLoaded, remember])
   const [collapsed, toggle] = useCollapsedRepos()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })
   return (
@@ -386,14 +425,7 @@ export function AppSidebarView({
           <Link key={to} to={to} {...rowLink(pathname === to)}>
             <Icon />
             {label}
-            {!!counts?.[to] && (
-              <span
-                aria-label={`${counts[to]} to review`}
-                className="ms-auto flex h-4 min-w-4 items-center justify-center rounded-full bg-brand px-1 text-[11px] leading-none text-brand-foreground tabular-nums"
-              >
-                {counts[to]}
-              </span>
-            )}
+            {!!counts?.[to] && <CountBadge count={counts[to]} label={`${counts[to]} to review`} className="ms-auto" />}
           </Link>
         ))}
       </nav>

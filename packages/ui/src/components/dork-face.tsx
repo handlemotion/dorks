@@ -46,24 +46,41 @@ const bareTone = (state: DorkIconState) => BARE_TONE[state] ?? "text-muted-foreg
  * Big oval eyes (`faceDrawing`'s `openEyes`, already wrapped onto the ball), as HTML boxes so blinking and reading move by transform
  * only.
  */
-function Eyes({ eyes, blink, color }: { eyes: FaceDrawing["openEyes"]; blink: number; color: string }) {
+function Eyes({ eyes, blink, color, fit }: { eyes: FaceDrawing["openEyes"]; blink: number; color: string; fit?: FaceDrawing["fit"] }) {
   // A blink every 7 to 10 seconds, at a point of its own in the cycle. The keyframes (dork-face-blink, styles.css) hold four blinks.
   const every = 7000 + (blink % 3000)
   return (
     <span aria-hidden className="absolute inset-0">
-      {eyes.map(({ x, cx, cy, w, h, tilt }) => (
-        <span key={x} className="absolute" style={{ left: `${cx - w / 2}%`, top: `${cy - h / 2}%`, width: `${w}%`, height: `${h}%`, transform: tilt ? `rotate(${n(tilt)}deg)` : undefined }}>
-          <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDuration: `${every * 4}ms`, animationDelay: `-${blink % every}ms` }} />
-        </span>
-      ))}
+      {eyes.map(({ x, ...eye }) => {
+        // A bare face is fitted by its viewBox, not by scaling its box, so the eyes are placed in the fitted frame too.
+        const { cx, cy, w, h, tilt } = fit ? { ...eye, cx: 50 + (eye.cx - fit.cx) * fit.scale, cy: 50 + (eye.cy - fit.cy) * fit.scale, w: eye.w * fit.scale, h: eye.h * fit.scale } : eye
+        return (
+          <span
+            key={x}
+            className="absolute"
+            style={{ left: `${n(cx - w / 2)}%`, top: `${n(cy - h / 2)}%`, width: `${n(w)}%`, height: `${n(h)}%`, transform: tilt ? `rotate(${n(tilt)}deg)` : undefined }}
+          >
+            <span className="dork-face-eye absolute inset-0 rounded-full" style={{ backgroundColor: color, animationDuration: `${every * 4}ms`, animationDelay: `-${blink % every}ms` }} />
+          </span>
+        )
+      })}
     </span>
   )
 }
 
-/** The box the face is drawn in: bare, fitted to its box (`fitBareFace`); else, with `subsurface`, sunk a little under the orb. */
-function faceBox(fit: FaceDrawing["fit"], subsurface: boolean | undefined, size: number): React.CSSProperties | undefined {
-  if (fit) return { transform: `translate(${n(50 - fit.cx)}%, ${n(50 - fit.cy)}%) scale(${n(fit.scale)})`, transformOrigin: `${n(fit.cx)}% ${n(fit.cy)}%` }
+/** With `subsurface`, the face sunk a little under the orb. */
+function faceBox(subsurface: boolean | undefined, size: number): React.CSSProperties | undefined {
   return subsurface ? { opacity: 0.86, filter: `blur(${size * 0.003}px)` } : undefined
+}
+
+/**
+ * The face's viewBox: a bare face is fitted to its box (`fitBareFace`) by zooming the viewBox onto its ink, never by a CSS scale, so the
+ * SVG is drawn at its own whole-pixel size and its lines stay sharp (a scaled box is rasterised at one size, then stretched: blurry).
+ */
+function faceViewBox(fit: FaceDrawing["fit"]): string {
+  if (!fit) return "0 0 100 100"
+  const side = 100 / fit.scale
+  return `${n(fit.cx - side / 2)} ${n(fit.cy - side / 2)} ${n(side)} ${n(side)}`
 }
 
 type OrbIds = { clip: string; blur: string; grain: string; glow: string; rim: string; edge: string }
@@ -149,6 +166,7 @@ export function DorkFace({
   size = 40,
   linePx,
   tone,
+  inherit,
   className,
 }: {
   state: DorkIconState
@@ -177,6 +195,8 @@ export function DorkFace({
   linePx?: number
   /** `grey`: the asleep grey orb with the face awake, in any mood (empty states). */
   tone?: "grey"
+  /** A bare face in its parent's text colour (a sidebar row's, dimmed or not) instead of the muted one; an error stays red. */
+  inherit?: boolean
   className?: string
 }) {
   const asleep = state === "asleep"
@@ -193,8 +213,8 @@ export function DorkFace({
   const face = (
     <>
       {/* Each dork blinks on its own beat, so a list of faces never blinks together. */}
-      {d.eyes !== "closed" && <Eyes eyes={d.openEyes} blink={faceHash(seed)} color={d.line} />}
-      <svg aria-hidden viewBox="0 0 100 100" width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible">
+      {d.eyes !== "closed" && <Eyes eyes={d.openEyes} blink={faceHash(seed)} color={d.line} fit={d.fit} />}
+      <svg aria-hidden viewBox={faceViewBox(d.fit)} width={size} height={size} style={{ width: size, height: size }} className="absolute inset-0 overflow-visible" shapeRendering="geometricPrecision">
         {/* Every line one width, with round caps and joins (`faceDrawing`'s `stroke`); an open grin is also filled. */}
         <g fill="none" stroke={d.line} strokeWidth={d.stroke} strokeLinecap="round" strokeLinejoin="round">
           {d.lenses.map((path, i) => (
@@ -216,7 +236,7 @@ export function DorkFace({
       data-dork-face={state}
       data-fill={bare ? "none" : undefined}
       data-moving={d.moving || undefined}
-      className={`dork-face relative inline-block shrink-0 ${bare ? bareTone(state) : ""} ${className ?? ""}`}
+      className={`dork-face relative inline-block shrink-0 ${bare && !(inherit && state !== "error") ? bareTone(state) : ""} ${className ?? ""}`}
       style={{ width: size, height: size }}
     >
       {!bare && <Orb ids={ids} p={p} edge={d.edge} bloom={bloom} grain={grain} size={size} asleep={asleep} />}
@@ -227,7 +247,7 @@ export function DorkFace({
             {face}
           </span>
         )}
-        <span className="absolute inset-0" style={faceBox(d.fit, subsurface, size)}>
+        <span className="absolute inset-0" style={faceBox(subsurface, size)}>
           {face}
         </span>
       </span>

@@ -9,7 +9,7 @@ import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dial
 import { SettingsDialogHeader } from './kit/dialog'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
-import { DorkLoader, PanelLoader } from '@dorks/ui/dork-loader'
+import { DorkLoader, DorkPulse, PanelLoader } from '@dorks/ui/dork-loader'
 
 /**
  * The settings kit. Its parts, rules and what enforces them: README.md beside this file. Add a pattern here (or in kit/), never in a page.
@@ -541,13 +541,14 @@ export function SettingsFacts({ items }: { items: { label: string; value: ReactN
 }
 
 /**
- * A section before its data is there: the circle of dorks where its rows will be, at about their height so little moves when they land
- * (packages/ui/README.md, "Design rules": loading is the dorks, never a "Loading…" line).
+ * A section before its data is there: the circle of dorks at the panel size (PanelLoader's 96px), centred where its rows will be, at about
+ * their height (never less than the circle needs) so little moves when they land (packages/ui/README.md, "Design rules": loading is the
+ * dorks, never a "Loading…" line).
  */
 export function SettingsLoading({ rows = 2, title = true }: { rows?: number; title?: boolean }) {
   return (
-    <div data-testid="settings-loading" className="flex min-w-0 items-center justify-center" style={{ minHeight: rows * ROW_HEIGHT + (title ? 36 : 0) }}>
-      <DorkLoader size={56} label="Loading" />
+    <div data-testid="settings-loading" className="flex min-w-0 items-center justify-center" style={{ minHeight: Math.max(LOADER_ROOM, rows * ROW_HEIGHT + (title ? 36 : 0)) }}>
+      <DorkLoader size={96} label="Loading" />
     </div>
   )
 }
@@ -561,11 +562,14 @@ export function SettingsLoadingGroup({ rows = 2 }: { rows?: number }) {
   )
 }
 
-/** Rows still loading inside a group that is already there (a list under its heading row): the dorks, small, in their room. */
+/**
+ * Rows still loading inside a group that is already there (a list under its heading row), centred in their room: the circle of dorks at the
+ * panel size when the room is a few rows, one pulsing dork when it is a single row (a shrunk circle is never used).
+ */
 export function SettingsLoadingRows({ rows = 2 }: { rows?: number }) {
   return (
-    <div className="flex items-center justify-center" style={{ minHeight: rows * ROW_HEIGHT }}>
-      <DorkLoader size={rows > 1 ? 40 : 28} label="Loading" />
+    <div data-testid="settings-loading-rows" className="flex items-center justify-center" style={{ minHeight: rows > 1 ? Math.max(LOADER_ROOM, rows * ROW_HEIGHT) : ROW_HEIGHT }}>
+      {rows > 1 ? <DorkLoader size={96} label="Loading" /> : <DorkPulse size={18} label="Loading" />}
     </div>
   )
 }
@@ -577,6 +581,8 @@ export function SettingsPageLoading() {
 
 /** A row's height (`min-h-13`), for loading states that hold the rows' room. */
 const ROW_HEIGHT = 52
+/** The panel-size circle of dorks (96px) with room round it. */
+const LOADER_ROOM = 128
 
 /** A rows' worth of nothing loaded, in place, when a list failed to come back: said plainly instead of loading forever. */
 export function SettingsLoadError({ what }: { what: string }) {

@@ -20,6 +20,7 @@ import type { EnvironmentChoice } from './EnvironmentPicker'
 import { ImageLightbox } from './ImageLightbox'
 import { Keys } from './Keys'
 import { LocationMenu, type LocationChoice } from './LocationMenu'
+import { InputGroupButton } from '@dorks/ui/input-group'
 import type { ModeChoice } from './ModeMenu'
 import type { AgentModelChoice } from '@dorks/shared'
 import { PROSE_INPUT } from '@/lib/proseInput'
@@ -33,10 +34,11 @@ export function taskTitle(text: string): string | undefined {
 
 /**
  * Every property trigger in the row as a pill (Linear's issue properties): the composer's own menus (where it runs, its build and
- * repository, the model and effort) drawn with a hairline, a full radius and the value in the foreground.
+ * repository, the model and effort, and Attach) drawn with a hairline, the controls' 6px radius and the value in the foreground. Attach is the
+ * same button as the menus (InputGroupButton), so the row is one shape.
  */
 const PILLS =
-  'flex flex-wrap items-center gap-1.5 text-[13px] [&_button]:h-7 [&_button]:rounded-full [&_button]:border [&_button]:border-border [&_button]:px-2.5 [&_button]:text-foreground [&_button]:hover:bg-accent'
+  'flex flex-wrap items-center gap-1.5 text-[13px] [&_button]:h-7 [&_button]:rounded-(--control-radius) [&_button]:border [&_button]:border-border [&_button]:px-2.5 [&_button]:text-foreground [&_button]:hover:bg-accent'
 
 /**
  * New session as a page, the way a Linear issue is written: a ball for whose session it is (`icon`), then one borderless,
@@ -196,10 +198,17 @@ export function NewSessionForm({
           catalog={catalog}
           disabled={pending}
         />
-        <button type="button" disabled={!canAttach} title="Attach images (or paste or drop them)" onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 disabled:opacity-50">
+        <InputGroupButton
+          size="sm"
+          variant="ghost"
+          disabled={!canAttach}
+          title="Attach images (or paste or drop them)"
+          onClick={() => fileRef.current?.click()}
+          className="h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+        >
           <PaperclipIcon className="size-3.5" />
           {files.length ? `${files.length} attached` : 'Attach'}
-        </button>
+        </InputGroupButton>
       </div>
       {files.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">

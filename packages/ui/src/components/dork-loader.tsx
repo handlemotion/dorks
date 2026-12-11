@@ -78,13 +78,43 @@ export function DorkLoader({ size = 120, label = "Loading", className }: { size?
 }
 
 /**
- * A whole panel or page while it loads (a tab of Chat details, a build, an artifact): the same circle of dorks, a little smaller, centred in
- * the room the content will fill. It is every loading state in the app: no skeletons, no "Loading…" lines.
+ * A whole panel, page or section while it loads (a tab of Chat details, a build, an artifact, a settings section): the circle of dorks at
+ * the panel size (96px; the full-screen loader is 120px), centred both ways in the room the content will fill. It fills its container
+ * in a flex column (flex-1) and in a plain block of a set height, such as a scrolling tab body (h-full), so it never sits near the top.
+ * The five-ball circle is never shrunk below this: a small inline spot (a tool's output, a bar) takes DorkPulse instead.
  */
 export function PanelLoader({ label = "Loading", size = 96, className }: { label?: string; size?: number; className?: string }) {
   return (
-    <div data-slot="panel-loader" className={`flex min-h-32 w-full flex-1 items-center justify-center p-6 ${className ?? ""}`}>
+    <div data-slot="panel-loader" className={`flex h-full min-h-32 w-full flex-1 items-center justify-center p-6 ${className ?? ""}`}>
       <DorkLoader size={size} label={label} />
     </div>
+  )
+}
+
+const PULSE_CSS = `
+.dork-loader-pulse { display: inline-block; flex-shrink: 0; animation: dork-loader-in 240ms cubic-bezier(0.23, 1, 0.32, 1) 180ms both; }
+.dork-loader-pulse-ball { display: block; }
+@keyframes dork-loader-in { from { opacity: 0 } to { opacity: 1 } }
+@keyframes dork-loader-pulse { 0%, 100% { opacity: 1; scale: 1 } 50% { opacity: 0.5; scale: 0.86 } }
+@media (prefers-reduced-motion: no-preference) { .dork-loader-pulse-ball { animation: dork-loader-pulse 1200ms ease-in-out infinite; } }
+@media (prefers-reduced-motion: reduce) { .dork-loader-pulse-ball { animation: dork-loader-breathe 2400ms ease-in-out infinite; } }
+@keyframes dork-loader-breathe { 0%, 100% { opacity: 1 } 50% { opacity: 0.45 } }
+`
+
+/**
+ * The loader for a small inline spot (a tool's output while it runs, a bar's title while it loads): one dork, the loader's lead ball,
+ * pulsing in place. The caller centres it in its area. Never a shrunk five-ball circle: below the panel size the circle reads as a smudge.
+ */
+export function DorkPulse({ size = 16, label = "Loading", className }: { size?: number; label?: string; className?: string }) {
+  const lead = LOADER_DORKS[0]!
+  return (
+    <span role="status" aria-label={label} className={`dork-loader-pulse ${className ?? ""}`} style={{ width: size, height: size }}>
+      <style href="dork-loader-pulse" precedence="default">
+        {PULSE_CSS}
+      </style>
+      <span aria-hidden className="dork-loader-pulse-ball">
+        <DorkFace state="awake" seed={lead.seed} traits={lead.traits} size={size} label="" />
+      </span>
+    </span>
   )
 }

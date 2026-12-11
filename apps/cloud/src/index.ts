@@ -12,6 +12,7 @@ import { runtimeRoutes } from "./runtime/routes";
 import { inputsApi } from "./runtime/inputs-api";
 import { vaultApi } from "./runtime/vault-api";
 import { rosterApi } from "./runtime/roster-api";
+import { memberSettingsApi } from "./runtime/member-settings-api";
 import { bridgeRoutes } from "./runtime/bridge";
 import { macRoutes } from "./runtime/macRuntime";
 import { vncRoutes } from "./runtime/vnc";
@@ -124,6 +125,7 @@ app.route("/", inputsApi);
 app.route("/", vaultApi);
 // The member's model roster (/v1/orgs/:orgId/api/roster*, docs/roster.md).
 app.route("/", rosterApi);
+app.route("/", memberSettingsApi);
 // Automations (src/automations): the UI API under /v1/orgs/:orgId/api/automations; the Dorks GitHub App's webhook and install links.
 app.route("/", automationRoutes);
 app.route("/", githubRoutes);

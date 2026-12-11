@@ -8,7 +8,7 @@ import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '
 import { ResizablePanel, ResizablePanelGroup } from '@dorks/ui/resizable'
 import { usePanelRef } from 'react-resizable-panels'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
-import { DorkLoader } from '@dorks/ui/dork-loader'
+import { DorkPulse } from '@dorks/ui/dork-loader'
 import { copyText, openContextMenu, type ContextMenuItem } from '../lib/contextMenu'
 import {
   matchesFilter,
@@ -647,8 +647,8 @@ function ToolParts({ block }: { block: ProgressToolBlock }) {
         {output ? (
           <Pre>{output}</Pre>
         ) : running ? (
-          <div className="px-(--details-text) pb-3">
-            <DorkLoader size={28} label="Waiting for the tool" />
+          <div className="flex min-h-16 items-center justify-center px-(--details-text) pb-3">
+            <DorkPulse size={18} label="Waiting for the tool" />
           </div>
         ) : (
           <Note>This tool returned nothing.</Note>

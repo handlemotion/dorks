@@ -14,6 +14,7 @@ import {
 import type { DorksClient, ConnectionState } from "./client.ts";
 import type { QueryState, Store } from "./store.ts";
 import type {
+  MemberSettings,
   AutomationRunView,
   AutomationView,
   BuildView,
@@ -104,6 +105,11 @@ export function usePresence(dorkId: string): Person[] {
 /** Who looks at `dorkId` now, without saying this client shows it (`usePresence` does that, once per open chat). */
 export function useViewers(dorkId: string): Person[] {
   return useStore(useDorksClient().presenceStore).get(dorkId) ?? NO_VIEWERS;
+}
+
+/** The member's own settings, the same for all their dorks (Settings › General); `undefined` while loading. */
+export function useMemberSettings(): MemberSettings | undefined {
+  return useStore(useDorksClient().memberSettings()).data;
 }
 
 export function useSettings(): Settings | undefined {

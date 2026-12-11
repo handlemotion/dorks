@@ -62,6 +62,7 @@ import type {
   VaultAnswer,
   VaultItemInput,
   VaultItemPatch,
+  MemberSettings,
 } from "./types.ts";
 
 export interface ClientConfig extends ApiConfig {
@@ -576,6 +577,11 @@ export class DorksClient {
     return this.query<RosterView>("roster", () => this.api.getRoster());
   }
 
+  /** The member's own settings, the same for all their dorks (Settings › General): when finished workers are marked done. */
+  memberSettings() {
+    return this.query<MemberSettings>("member-settings", () => this.api.getMemberSettings());
+  }
+
   /** The vault's items the reader sees (docs/vault.md): the org's shared ones and their own personal ones, never a value. */
   vault() {
     return this.query<VaultItemView[]>("vault", async () => (await this.api.listVault()).items);
@@ -786,13 +792,6 @@ export class DorksClient {
       await this.optimistic(
         this.dorkEdits(id, (d) => ({ ...d, faceSeed })),
         () => this.api.setDorkFace(id, faceSeed),
-      );
-    },
-    /** A dork's auto-resolve threshold in hours (0: off). */
-    setAutoResolve: async (id: string, hours: number) => {
-      await this.optimistic(
-        this.dorkEdits(id, (d) => ({ ...d, autoResolveHours: hours })),
-        () => this.api.setAutoResolve(id, hours),
       );
     },
     /** A team org: who the chat is shared with besides who started it (the whole list, as it should be now). */
@@ -1171,6 +1170,12 @@ export class DorksClient {
     resetRoster: async () => {
       const r = await this.api.resetRoster();
       this.invalidate("roster");
+      return r;
+    },
+    /** How long a member's dorks wait before marking a quiet worker done, in hours (0: never), for all their dorks. */
+    setAutoResolve: async (hours: number) => {
+      const r = await this.api.saveMemberSettings({ autoResolveHours: hours });
+      this.invalidate("member-settings");
       return r;
     },
     /** The owner's answer to an agent's request to merge. The transcript shows the outcome. */

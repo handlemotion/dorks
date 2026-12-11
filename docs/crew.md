@@ -86,8 +86,10 @@ login can be broken, which is how a dork once told the owner PRs were open after
 Every 10 minutes the cloud cron (`autoResolveSweep` in `apps/cloud/src/runtime/autoResolve.ts`) archives a dork's workers whose work is
 over, for box and Pi dorks alike, so they drop out of the active groups. A settled worker (idle, sleeping or stopped on an error, with
 nothing queued and not waiting on the owner) is done when every PR it opened has merged or closed, or, with no PR open, when it has
-been quiet for the dork's threshold. The threshold is the dork's `autoResolveHours` (`PATCH /dorks/:id`, Details, Finished Workers):
-24 hours by default, 0 turns it off, at most 720. Each resolved worker is logged as an `auto-resolve` line with its dork, title and
+been quiet for its owner's threshold. The threshold is one setting per member for all their dorks (`autoResolveHours`,
+`GET/PUT /api/member-settings`, Settings › General, Mark done when idle; table `member_settings`, migration 0072), read for the member
+who started the dork: 24 hours by default, 0 turns it off, at most 720. Migration 0072 kept, for each member, the value their dorks held
+most often (the newest dork's on a tie). Each resolved worker is logged as an `auto-resolve` line with its dork, title and
 reason (`pr_merged`, `pr_closed` or `idle`), and stamped `auto_resolved_at`, so a worker the owner brings back stays.
 
 ## Grounding
@@ -152,8 +154,8 @@ bubble shows it as a link to that chat (`splitChatMentions`).
   last ([modes](modes.md)). A worker opens full width in the main area, with a crumb back to its dork.
 - **The dork's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text; notes it receives are messages (above).
 - **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: one narrow panel in the thread's card, no tabs. Its
-  face and name (each changed in place), what the dork runs on, its routines and setup, then **Pull requests**: every PR its workers opened, with its state and CI; one opens in
-  its worker's chat, on that PR's tab. Workers are not listed (the sidebar has them).
+  face and name (each changed in place), what the dork runs on, its routines and setup. Its workers' pull requests are not listed: they
+  reach the owner as ready-to-merge cards in the chat. Workers are not listed either (the sidebar has them).
 
 ## Checking it
 

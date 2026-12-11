@@ -79,6 +79,7 @@ import type {
   VerificationStrategy,
   VerificationView,
   BuildProductionView,
+  MemberSettings,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -220,8 +221,6 @@ export function createApi(config: ApiConfig) {
     renameDork: (id: string, title: string) => request<object>("PATCH", dork(id), { title }),
     /** A dork's face: the seed it is drawn from (`faceSeed`). */
     setDorkFace: (id: string, faceSeed: string) => request<object>("PATCH", dork(id), { faceSeed }),
-    /** A dork's auto-resolve threshold in hours (0: off). */
-    setAutoResolve: (id: string, hours: number) => request<object>("PATCH", dork(id), { autoResolveHours: hours }),
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),
     /** `cid`: the client's id for the message; a retry with the same one is sent once, and the transcript's echo carries it. */
@@ -318,6 +317,9 @@ export function createApi(config: ApiConfig) {
     getRoster: () => request<RosterView>("GET", "/api/roster"),
     saveRoster: (roster: Roster) => request<RosterView>("PUT", "/api/roster", roster),
     resetRoster: () => request<RosterView>("DELETE", "/api/roster"),
+    /** The member's own settings, for all their dorks (when finished workers are marked done). */
+    getMemberSettings: () => request<MemberSettings>("GET", "/api/member-settings"),
+    saveMemberSettings: (patch: Partial<MemberSettings>) => request<MemberSettings>("PUT", "/api/member-settings", patch),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */

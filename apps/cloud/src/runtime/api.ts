@@ -9,7 +9,6 @@ import { personalOwner } from "../github/member";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { session, type AppEnv } from "../session";
 import { workspaceRole } from "../teams";
-import { autoResolveHours, autoResolveProblem } from "./autoResolve";
 import { fail } from "../util";
 import { AGY_SLUG, antigravityModels } from "./antigravity";
 import { codexModels } from "./codex";
@@ -82,8 +81,6 @@ type Row = SessionRow & {
   // Migration 0072: the provider the guide preferred for its task but that was not connected (src/runtime/roster.ts).
   roster_prefers?: string | null;
   needs_you?: string | null;
-  // Migration 0068: a dork's auto-resolve threshold (src/runtime/autoResolve.ts).
-  auto_resolve_hours?: number | null;
 };
 
 const list = <T>(s: string | null | undefined): T[] | undefined => {
@@ -135,8 +132,6 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   location: r.location === "local" ? ("local" as const) : r.location === "mac" ? ("mac" as const) : ("cloud" as const),
   ...(r.location === "mac" && r.box_stage && (r.state === "creating" || r.state === "waking") && isMacStage(r.box_stage) ? { macStage: r.box_stage } : {}),
   parentId: r.parent_id ?? null,
-  // A dork's auto-resolve threshold in hours (0: off).
-  ...(r.mode === "nerd" ? { autoResolveHours: autoResolveHours(r.auto_resolve_hours) } : {}),
   // The seed its face is drawn from (the New dork dialog's preview); absent: the face is drawn from its id.
   ...(r.face_seed ? { faceSeed: r.face_seed } : {}),
   // A worker's own word on what it does, and that only the owner can unblock it (status_set): its row in the nerd's Sessions list.
@@ -384,16 +379,14 @@ api.get("/dorks/:id/artifacts/:artifactId", async (c) => {
 api.patch("/dorks/:id", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
-  // Its name, its face (`faceSeed`, docs/modes.md "Dorks": changed in place at the top of its Details), its auto-resolve threshold, or several.
-  const { title, faceSeed, autoResolveHours: resolveHours } = await readJson<{ title?: string; faceSeed?: string; autoResolveHours?: number | null }>(c);
-  if (title === undefined && faceSeed === undefined && resolveHours === undefined) return fail(400, "invalid", "title, faceSeed or autoResolveHours is required");
+  // Its name, its face (`faceSeed`, docs/modes.md "Dorks": changed in place at the top of its Details), or both. When workers are marked
+  // done is the member's (PUT /api/member-settings), not a dork's.
+  const { title, faceSeed } = await readJson<{ title?: string; faceSeed?: string }>(c);
+  if (title === undefined && faceSeed === undefined) return fail(400, "invalid", "title or faceSeed is required");
   if (title !== undefined && (typeof title !== "string" || !title.trim() || title.trim().length > 120)) return fail(400, "invalid", "title must be 1 to 120 characters");
   if (faceSeed !== undefined && (typeof faceSeed !== "string" || !FACE_SEED.test(faceSeed))) return fail(400, "invalid", "faceSeed must be 1 to 64 letters, digits, - or _");
-  const resolveError = resolveHours === undefined ? undefined : autoResolveProblem(row.mode, resolveHours);
-  if (resolveError) return fail(400, "invalid", resolveError);
   if (title !== undefined) await c.env.DB.prepare("update runtime_sessions set title = ?, name_from = null, version = version + 1 where id = ?").bind(title.trim(), row.id).run();
   if (faceSeed !== undefined) await c.env.DB.prepare("update runtime_sessions set face_seed = ?, version = version + 1 where id = ?").bind(faceSeed, row.id).run();
-  if (resolveHours !== undefined) await c.env.DB.prepare("update runtime_sessions set auto_resolve_hours = ?, version = version + 1 where id = ?").bind(resolveHours, row.id).run();
   await publishChange(renv(c), row.org_id, row.id);
   return c.json({});
 });
