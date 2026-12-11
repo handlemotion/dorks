@@ -196,13 +196,7 @@ export function NewSessionForm({
           catalog={catalog}
           disabled={pending}
         />
-        <button
-          type="button"
-          disabled={!canAttach}
-          title="Attach images (or paste or drop them)"
-          onClick={() => fileRef.current?.click()}
-          className="flex items-center gap-1.5 disabled:opacity-50"
-        >
+        <button type="button" disabled={!canAttach} title="Attach images (or paste or drop them)" onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 disabled:opacity-50">
           <PaperclipIcon className="size-3.5" />
           {files.length ? `${files.length} attached` : 'Attach'}
         </button>
