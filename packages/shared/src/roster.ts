@@ -1,10 +1,11 @@
-// The model roster (docs/roster.md): per member, which models their dorks pick for the workers they start, at which effort, for
-// which kind of task, and the hard rules that bind the picks. Kept apart from the rest of @dorks/shared so the brain Worker and the
-// bridge can import just this (`@dorks/shared/roster`).
+// The model guide (docs/roster.md): per member, one plain-text guide in their own words ("Opus for code, Fable for polish, Astra for
+// review, no max reasoning") that their dorks read when they pick the model and effort for the workers they start. Kept apart from
+// the rest of @dorks/shared so the brain Worker and the bridge can import just this (`@dorks/shared/roster`).
 //
-// A roster follows what the member pays for: each model belongs to a runtime (Claude Code, Codex, Antigravity), and a model is
-// available only while its runtime is connected (a subscription or a key). Picks skip what is not available and fall back down the
-// roster's own order, so a roster written for three subscriptions still works on one, and changes as soon as a connection does.
+// The guide follows what the member pays for: each model belongs to a runtime (Claude Code, Codex, Antigravity) and can run only while
+// that runtime is connected. A dork picks for itself from the guide and the list of models it can run; when it names none, or names one
+// it cannot run, the pick here stands in, read from the guide's words: the models it names for that kind of task, then any it names,
+// then any connected model. Rules the guide states ("Claude writes all code", "OpenAI models only review") bind every pick.
 
 /** The kinds of task a model is picked for. `orchestrator` is the dork itself; the rest are its workers. */
 export const ROSTER_ROLES = ["orchestrator", "code", "architecture", "ui", "creative", "review", "research", "computer", "specs"] as const;
@@ -38,8 +39,9 @@ export const ROSTER_RUNTIME_INFO: Record<RosterRuntime, { provider: string; via:
 export const ROSTER_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
 export type RosterEffort = (typeof ROSTER_EFFORTS)[number];
 export const isRosterEffort = (e: unknown): e is RosterEffort => typeof e === "string" && (ROSTER_EFFORTS as readonly string[]).includes(e);
+export const ROSTER_EFFORT_LABEL: Record<RosterEffort, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
 
-/** One model in a roster. `efforts` are the levels to use it at, the first the usual one. */
+/** A model the runtimes offer today. `efforts` are the levels it runs at, the first its usual one. */
 export interface RosterModel {
   /** `runtime:model`, e.g. `claude:opus`, `codex:gpt-6.2-sol`. */
   id: string;
@@ -47,28 +49,20 @@ export interface RosterModel {
   /** What the runtime is started with: a Claude alias, a Codex model, an Antigravity family (its effort makes the slug). */
   model: string;
   name: string;
-  /** What it is best at, in the member's words. */
-  strengths: string;
-  roles: RosterRole[];
   efforts: RosterEffort[];
-}
-
-export interface Roster {
-  models: RosterModel[];
-  /** Hard rules, one per line, in the member's words (the dork reads them; `maxEffort` and roles are enforced). */
-  rules: string[];
-  /** Free notes in markdown, read by the dork with the rest. */
-  notes: string;
-  /** The highest effort any pick may use (e.g. `xhigh` for "no max reasoning"); absent: no cap. */
-  maxEffort?: RosterEffort;
-  /** Where it came from: built from the member's connections, a template, or edited. */
-  source: "default" | "template" | "custom";
 }
 
 export interface RosterModelView extends RosterModel {
   provider: string;
   /** Its runtime is connected for this member now. */
   available: boolean;
+}
+
+export interface Roster {
+  /** The member's guide, plain text or markdown, in their words. */
+  guide: string;
+  /** Where it came from: written for the member's connections, or edited. */
+  source: "default" | "custom";
 }
 
 /** What the member has connected, by runtime. */
@@ -81,164 +75,100 @@ export interface RosterPick {
   model: string;
   name: string;
   effort: RosterEffort;
-  /** Why it is not what was asked for (a model not available, not for this role, an effort over the cap), when it is not. */
+  /** Why it is not what was asked for (a model that cannot run, a rule, an effort over the cap), when it is not. */
   note?: string;
 }
 
 export interface RosterView {
-  roster: Omit<Roster, "models"> & { models: RosterModelView[] };
+  roster: Roster;
   connected: RosterConnections;
-  /** Each role's pick from the available models; null when none is available for it. */
-  picks: Record<RosterRole, RosterPick | null>;
-  /** The guide the dorks read: rules, notes and the available models. */
+  /** Every model the runtimes offer, with whether the member can run it now. */
+  models: RosterModelView[];
+  /** What the dorks read: the guide and the models they can run now. */
   markdown: string;
-  templates: { id: string; name: string; description: string }[];
 }
 
-/** The models a roster can name (the ones the runtimes offer today), with what each is known for. */
-export const ROSTER_CATALOG: Omit<RosterModel, "roles" | "efforts" | "strengths">[] = [
-  { id: "claude:opus", runtime: "claude", model: "opus", name: "Opus 5.5" },
-  { id: "claude:fable", runtime: "claude", model: "fable", name: "Fable 5.2" },
-  { id: "claude:sonnet", runtime: "claude", model: "sonnet", name: "Sonnet 5.5" },
-  { id: "claude:haiku", runtime: "claude", model: "haiku", name: "Haiku 5.5" },
-  { id: "codex:gpt-6.2-astra", runtime: "codex", model: "gpt-6.2-astra", name: "Astra 6.2" },
-  { id: "codex:gpt-6.2-sol", runtime: "codex", model: "gpt-6.2-sol", name: "Sol 6.2" },
-  { id: "codex:gpt-6.1-sol", runtime: "codex", model: "gpt-6.1-sol", name: "Sol 6.1" },
-  { id: "antigravity:gemini-4-neon", runtime: "antigravity", model: "gemini-4-neon", name: "Neon 4" },
+const ALL: RosterEffort[] = ["high", "medium", "low", "xhigh", "max"];
+/** The models a guide can name, with the words that name them in a guide. */
+export const ROSTER_CATALOG: (RosterModel & { words: RegExp })[] = [
+  { id: "claude:opus", runtime: "claude", model: "opus", name: "Opus 5.5", efforts: ALL, words: /\b(opus|claude-opus-5-5)\b/i },
+  { id: "claude:fable", runtime: "claude", model: "fable", name: "Fable 5.2", efforts: ALL, words: /\b(fable|claude-fable-5-2)\b/i },
+  { id: "claude:sonnet", runtime: "claude", model: "sonnet", name: "Sonnet 5.5", efforts: ["medium", "high", "low", "xhigh", "max"], words: /\b(sonnet|claude-sonnet-5-5)\b/i },
+  { id: "claude:haiku", runtime: "claude", model: "haiku", name: "Haiku 5.5", efforts: ["medium", "low", "high"], words: /\b(haiku|claude-haiku-5-5)\b/i },
+  { id: "codex:gpt-6.2-astra", runtime: "codex", model: "gpt-6.2-astra", name: "Astra 6.2", efforts: ["high", "medium", "low", "xhigh"], words: /\b(astra|gpt-6\.2-astra)\b/i },
+  { id: "codex:gpt-6.2-sol", runtime: "codex", model: "gpt-6.2-sol", name: "Sol 6.2", efforts: ["high", "medium", "low", "xhigh"], words: /\b(sol(?! ?6\.1)|gpt-6\.2-sol)\b/i },
+  { id: "codex:gpt-6.1-sol", runtime: "codex", model: "gpt-6.1-sol", name: "Sol 6.1", efforts: ["high", "medium", "low", "xhigh"], words: /\b(sol ?6\.1|gpt-6\.1-sol)\b/i },
+  { id: "antigravity:gemini-4-neon", runtime: "antigravity", model: "gemini-4-neon", name: "Neon 4", efforts: ["high", "medium", "low"], words: /\b(neon|gemini-4-neon)\b/i },
 ];
 
-/** Other names a model goes by (full ids, a dork's shorthand), for matching what a dork asks for. */
-const ALIASES: Record<string, string[]> = {
-  "claude:opus": ["claude-opus-5-5", "opus 5.5"],
-  "claude:fable": ["claude-fable-5-2", "fable 5.2"],
-  "claude:sonnet": ["claude-sonnet-5-5", "sonnet 5.5"],
-  "claude:haiku": ["claude-haiku-5-5", "haiku 5.5"],
-  "codex:gpt-6.2-astra": ["astra", "gpt astra 6.2", "gpt-6.2 astra"],
-  "codex:gpt-6.2-sol": ["sol", "gpt sol 6.2", "gpt-6.2 sol"],
-  "codex:gpt-6.1-sol": ["gpt sol 6.1", "gpt-6.1 sol"],
-  "antigravity:gemini-4-neon": ["neon", "gemini 4 neon", "gemini neon", "gemini-4-neon-high", "gemini-4-neon-medium"],
-};
+/** Every model with its provider and whether the member can run it now. */
+export function rosterModels(connected: RosterConnections): RosterModelView[] {
+  return ROSTER_CATALOG.map(({ words: _, ...x }) => ({ ...x, provider: ROSTER_RUNTIME_INFO[x.runtime].provider, available: connected[x.runtime] }));
+}
 
-const m = (id: string, strengths: string, roles: RosterRole[], efforts: RosterEffort[]): RosterModel => {
-  const c = ROSTER_CATALOG.find((x) => x.id === id)!;
-  return { ...c, strengths, roles, efforts };
-};
-
-/** The roster a member starts with: sensible picks from the runtimes they have connected (Claude alone when none is). */
+/** The guide a member starts with, written for what they have connected (Claude alone when nothing is). */
 export function defaultRoster(connected: RosterConnections): Roster {
-  const models: RosterModel[] = [];
   const claude = connected.claude || (!connected.codex && !connected.antigravity);
+  const lines: string[] = [];
   if (claude) {
-    models.push(m("claude:opus", "Merge-ready code, architecture, everyday UI and running the crew", ["orchestrator", "code", "architecture", "ui", "review", "specs"], ["high", "medium"]));
-    models.push(m("claude:fable", "Creative work, UI systems and polish", ["creative", "ui"], ["high", "medium"]));
-    models.push(m("claude:sonnet", "Quick fixes, research and reviews", ["code", "research", "review", "computer"], ["medium", "high"]));
+    lines.push("Opus 5.5 for code, architecture, UI and running the crew, at high effort.");
+    lines.push("Fable 5.2 for creative work and polish, at high effort.");
+    lines.push("Sonnet 5.5 for quick fixes and research, at medium effort.");
   }
   if (connected.codex) {
-    models.push(
-      m(
-        "codex:gpt-6.2-sol",
-        "Reviews, sweeps, deep dives and computer use",
-        ["review", "research", "computer", ...(claude ? [] : (["orchestrator", "code", "architecture", "ui", "specs"] as RosterRole[]))],
-        ["high", "medium"],
-      ),
-    );
-    models.push(m("codex:gpt-6.2-astra", "Reviews and visual checks", ["review", "computer"], ["high", "medium"]));
+    if (claude) lines.push("Astra 6.2 and Sol 6.2 for review, research and visual checks, at high effort.");
+    else lines.push("Sol 6.2 for running the crew, code, architecture, UI and research, at high effort.", "Astra 6.2 for review and visual checks, at high effort.");
   }
   if (connected.antigravity) {
-    models.push(
-      m(
-        "antigravity:gemini-4-neon",
-        "Orchestration, specs and research",
-        ["orchestrator", "specs", "research", ...(claude || connected.codex ? [] : (["code", "ui", "review", "computer"] as RosterRole[]))],
-        ["high", "medium"],
-      ),
-    );
+    if (claude || connected.codex) lines.push("Neon 4 for specs and plans, at high effort.");
+    else lines.push("Neon 4 for running the crew, code, UI, review and research, at high effort.");
   }
-  return { models, rules: [], notes: "", source: "default" };
+  return { guide: lines.join("\n"), source: "default" };
 }
 
-/** The owner's own roster, as an importable template: Claude writes the code, OpenAI checks it, Gemini runs the crew. */
-export const OWNER_ROSTER: Roster = {
-  models: [
-    m("antigravity:gemini-4-neon", "Orchestration and specs", ["orchestrator", "specs"], ["high", "medium"]),
-    m("claude:opus", "The default for merge-ready code, architecture and everyday UI", ["code", "architecture", "ui", "orchestrator", "specs"], ["high"]),
-    m("claude:fable", "Creative work, UI systems and polish", ["creative", "ui"], ["high", "medium"]),
-    m("codex:gpt-6.2-astra", "Reviews, sweeps, deep dives and computer use", ["review", "research", "computer"], ["high", "medium"]),
-    m("codex:gpt-6.2-sol", "Reviews, sweeps, deep dives and computer use", ["review", "research", "computer"], ["high", "medium"]),
-    m("codex:gpt-6.1-sol", "Reviews and sweeps, when 6.2 is busy", ["review", "research", "computer"], ["high", "medium"]),
-  ],
-  rules: ["Claude writes all code; OpenAI models only review, research, use the computer and do visual checks.", "No max reasoning.", "Keep judgement, architecture and UI on Claude."],
-  notes: "",
-  maxEffort: "xhigh",
-  source: "template",
-};
-
-export const ROSTER_TEMPLATES: { id: string; name: string; description: string; roster: Roster }[] = [
-  { id: "owner", name: "Claude builds, OpenAI checks", description: "Neon 4 runs the crew, Opus and Fable write the code, Astra and Sol review and check", roster: OWNER_ROSTER },
-];
-
-export const MAX_ROSTER_MODELS = 24;
-const MAX_RULES = 20;
-const MAX_TEXT = 300;
-const MAX_NOTES = 4000;
+export const MAX_GUIDE = 4000;
 
 export class RosterError extends Error {}
 
-/** One model of a roster from untrusted JSON, or a RosterError. */
-function parseModel(x: unknown): RosterModel {
-  const e = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
-  if (!isRosterRuntime(e.runtime)) throw new RosterError("runtime must be claude, codex or antigravity");
-  if (typeof e.model !== "string" || !/^[a-zA-Z0-9._:-]{1,64}$/.test(e.model)) throw new RosterError("model must be a model id");
-  const id = e.runtime + ":" + e.model;
-  const named = typeof e.name === "string" ? e.name.trim().slice(0, 60) : "";
-  const name = named || (ROSTER_CATALOG.find((c) => c.id === id)?.name ?? e.model);
-  const efforts = Array.isArray(e.efforts) ? [...new Set(e.efforts.filter(isRosterEffort))] : [];
-  if (!efforts.length) throw new RosterError(name + " needs at least one effort");
-  const roles = Array.isArray(e.roles) ? [...new Set(e.roles.filter(isRosterRole))] : [];
-  const strengths = typeof e.strengths === "string" ? e.strengths.trim().slice(0, MAX_TEXT) : "";
-  return { id, runtime: e.runtime, model: e.model, name, strengths, roles, efforts };
-}
+/** No model may take a task: the guide's rules keep it off every model the member can run (rosterBlock). */
+export class RosterBlocked extends RosterError {}
 
-/** A roster from untrusted JSON (the Settings page's PUT), or a RosterError saying what is wrong. */
+/** A guide from untrusted JSON (the Settings page's PUT, a stored row), or a RosterError. A roster saved in the older list shape reads as text. */
 export function parseRoster(raw: unknown): Roster {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
-  if (!o) throw new RosterError("a roster is an object");
-  if (!Array.isArray(o.models)) throw new RosterError("models must be a list");
-  if (o.models.length > MAX_ROSTER_MODELS) throw new RosterError("at most " + MAX_ROSTER_MODELS + " models");
-  const models: RosterModel[] = [];
-  for (const x of o.models as unknown[]) {
-    const m = parseModel(x);
-    if (models.some((y) => y.id === m.id)) throw new RosterError(m.id + " is listed twice");
-    models.push(m);
+  if (!o) throw new RosterError("a guide is an object with a guide");
+  if (typeof o.guide === "string") {
+    if (o.guide.length > MAX_GUIDE) throw new RosterError("a guide is at most " + MAX_GUIDE + " characters");
+    return { guide: o.guide, source: o.source === "default" ? "default" : "custom" };
   }
-  const rules = (Array.isArray(o.rules) ? o.rules : [])
-    .filter((r): r is string => typeof r === "string")
-    .map((r) => r.trim().slice(0, MAX_TEXT))
-    .filter(Boolean);
-  if (rules.length > MAX_RULES) throw new RosterError("at most " + MAX_RULES + " rules");
-  if (o.maxEffort != null && !isRosterEffort(o.maxEffort)) throw new RosterError("maxEffort must be low, medium, high, xhigh or max");
-  const notes = typeof o.notes === "string" ? o.notes.slice(0, MAX_NOTES) : "";
-  const source = o.source === "default" || o.source === "template" ? o.source : "custom";
-  return { models, rules, notes, ...(isRosterEffort(o.maxEffort) ? { maxEffort: o.maxEffort } : {}), source };
+  if (!Array.isArray(o.models)) throw new RosterError("guide must be text");
+  const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
+  const list = (v: unknown) => (Array.isArray(v) ? v.filter((x): x is string => typeof x === "string") : []);
+  const lines = (o.models as unknown[]).map((x) => {
+    const e = x && typeof x === "object" ? (x as Record<string, unknown>) : {};
+    const roles = list(e.roles)
+      .filter(isRosterRole)
+      .map((r) => ROSTER_ROLE_LABEL[r].toLowerCase());
+    return [
+      str(e.name) || str(e.model),
+      str(e.strengths) && ": " + str(e.strengths),
+      roles.length ? ". For " + roles.join(", ") : "",
+      list(e.efforts).length ? ", at " + list(e.efforts).join(" or ") + " effort." : ".",
+    ].join("");
+  });
+  if (isRosterEffort(o.maxEffort) && o.maxEffort !== "max") lines.push("Never above " + o.maxEffort + " effort.");
+  return { guide: [...lines, ...list(o.rules), str(o.notes)].filter(Boolean).join("\n").slice(0, MAX_GUIDE), source: "custom" };
 }
 
-const EFFORT_ORDER: RosterEffort[] = [...ROSTER_EFFORTS];
-const capEffort = (e: RosterEffort, max?: RosterEffort): RosterEffort => (max && EFFORT_ORDER.indexOf(e) > EFFORT_ORDER.indexOf(max) ? max : e);
-
-/** The roster's models with their provider and whether the member can run them now. */
-export function rosterModels(roster: Roster, connected: RosterConnections): RosterModelView[] {
-  return roster.models.map((x) => ({ ...x, provider: ROSTER_RUNTIME_INFO[x.runtime].provider, available: connected[x.runtime] }));
-}
-
-/** The roster model a dork's `model` names: its id, model, name or another of its names, case and spacing aside. */
+/** The model a dork's `model` names: its id, model, name or another of its names, case and spacing aside. */
 export function findRosterModel<T extends RosterModel>(models: T[], name: string): T | undefined {
   const n = name.trim().toLowerCase();
   if (!n) return undefined;
   return (
     models.find((x) => x.id.toLowerCase() === n || x.model.toLowerCase() === n || x.name.toLowerCase() === n) ??
-    models.find((x) => (ALIASES[x.id] ?? []).includes(n)) ??
     // An Antigravity slug carries its effort (gemini-4-neon-high).
-    models.find((x) => x.runtime === "antigravity" && n.startsWith(x.model.toLowerCase() + "-"))
+    models.find((x) => x.runtime === "antigravity" && n.startsWith(x.model.toLowerCase() + "-")) ??
+    models.find((x) => ROSTER_CATALOG.find((c) => c.id === x.id)?.words.test(n))
   );
 }
 
@@ -258,115 +188,205 @@ export function inferRole(message: string): RosterRole {
   return ROLE_WORDS.find(([, re]) => re.test(message))?.[0] ?? "code";
 }
 
-const pickOf = (x: RosterModelView, role: RosterRole, effort: RosterEffort, note?: string): RosterPick => ({
-  role,
-  modelId: x.id,
-  runtime: x.runtime,
-  model: x.model,
-  name: x.name,
-  effort,
-  ...(note ? { note } : {}),
-});
+// Reading a guide. It is split into sentences and lines; within one, each model named owns the words up to the next model named
+// ("Opus for code, Fable for polish"), and a model with no task words of its own shares the next one's ("Astra and Sol for review").
 
-/** The first available model for a role, in roster order; null when the roster has none. */
-function forRole(models: RosterModelView[], role: RosterRole): RosterModelView | undefined {
-  return models.find((x) => x.available && x.roles.includes(role));
+/** The words in a guide that name a kind of task. */
+const GUIDE_ROLE_WORDS: [RosterRole, RegExp][] = [
+  ["orchestrator", /\b(orchestrat\w*|coordinat\w*|crew|dorks? (itself|themselves))\b/i],
+  ["code", /\b(code|coding|fix(es)?|features?|implement\w*)\b/i],
+  ["architecture", /\b(architect\w*|judge?ment|refactors?)\b/i],
+  ["ui", /\b(ui|interfaces?|front-?end)\b/i],
+  ["creative", /\b(creative|polish|animations?|motion)\b/i],
+  ["review", /\b(reviews?|reviewing|sweeps?|audits?)\b/i],
+  ["research", /\b(research|deep dives?|investigat\w*)\b/i],
+  ["computer", /\b(computer|visual checks?)\b/i],
+  ["specs", /\b(specs?|plans?|planning)\b/i],
+];
+const rolesIn = (text: string) => GUIDE_ROLE_WORDS.filter(([, re]) => re.test(text)).map(([r]) => r);
+
+/** Words that name a whole provider (not one model): what a rule is about. */
+const PROVIDER_WORDS: [RosterRuntime, RegExp][] = [
+  ["claude", /\b(claude|anthropic)\b/i],
+  ["codex", /\b(openai|codex|gpt)\b/i],
+  ["antigravity", /\b(google|gemini|antigravity)\b/i],
+];
+
+const EFFORT_WORDS = /(?<!\b(no|never|not|without) )\b(low|medium|high|xhigh|extra high|max)\b/gi;
+const effortsIn = (text: string): RosterEffort[] => [...text.matchAll(EFFORT_WORDS)].map((x) => (x[2]!.toLowerCase() === "extra high" ? "xhigh" : (x[2]!.toLowerCase() as RosterEffort)));
+
+interface GuideReading {
+  /** For each model named, in order: the kinds of task and the efforts the guide gives it. */
+  uses: { id: string; roles: RosterRole[]; efforts: RosterEffort[] }[];
+  /** Rules: a kind of task kept on one provider, or a provider kept to some kinds. */
+  roleOn: Partial<Record<RosterRole, RosterRuntime[]>>;
+  runtimeOnly: Partial<Record<RosterRuntime, RosterRole[]>>;
+  /** The highest effort any pick may use ("no max reasoning": xhigh). */
+  maxEffort?: RosterEffort;
+}
+
+/** What a guide says, from its words. A rule names a provider and no model ("Claude writes all code"; "keep UI on Claude"; "OpenAI models only review"). */
+export function readGuide(guide: string): GuideReading {
+  const r: GuideReading = { uses: [], roleOn: {}, runtimeOnly: {} };
+  const capped = /\b(no|never( use)?|not?) max\b/i.test(guide) ? "xhigh" : undefined;
+  const above = /\bnever above (low|medium|high|xhigh|extra high)\b/i.exec(guide)?.[1]?.toLowerCase();
+  r.maxEffort = above ? (above === "extra high" ? "xhigh" : (above as RosterEffort)) : capped;
+  for (const raw of guide.split(/\n+|;\s*|(?<=[.!?])\s+/)) {
+    const clause = raw.replace(/^\s*([-*#>]+|\d+[.)])\s*/, "").trim();
+    if (!clause) continue;
+    const named = ROSTER_CATALOG.flatMap((c) => [...clause.matchAll(new RegExp(c.words.source, "gi"))].map((x) => ({ id: c.id, at: x.index! }))).sort((a, b) => a.at - b.at);
+    const ruleText = named.length ? clause.slice(0, named[0]!.at) : clause;
+    const providers = PROVIDER_WORDS.filter(([, re]) => re.test(ruleText)).map(([p]) => p);
+    if (providers.length === 1) {
+      const p = providers[0]!;
+      const only = /\bonly\b/i.exec(ruleText);
+      if (only) {
+        const roles = rolesIn(ruleText.slice(only.index));
+        if (roles.length) r.runtimeOnly[p] = [...new Set([...(r.runtimeOnly[p] ?? []), ...roles])];
+      } else for (const role of rolesIn(ruleText)) r.roleOn[role] = [p];
+    }
+    const segments = named.map((n, i) => ({ id: n.id, text: clause.slice(n.at, named[i + 1]?.at ?? clause.length) }));
+    const uses: GuideReading["uses"] = [];
+    for (let i = segments.length - 1; i >= 0; i--) {
+      const s = segments[i]!;
+      const next = uses[0];
+      const roles = rolesIn(s.text);
+      const efforts = effortsIn(s.text);
+      uses.unshift({ id: s.id, roles: roles.length || !next ? roles : next.roles, efforts: efforts.length || !next ? efforts : next.efforts });
+    }
+    r.uses.push(...uses);
+  }
+  return r;
+}
+
+const EFFORT_ORDER: RosterEffort[] = [...ROSTER_EFFORTS];
+const capEffort = (e: RosterEffort, max?: RosterEffort): RosterEffort => (max && EFFORT_ORDER.indexOf(e) > EFFORT_ORDER.indexOf(max) ? max : e);
+
+/** A kind of task in a sentence: "code", "review", but "UI". */
+const taskWord = (role: RosterRole) => (ROSTER_ROLE_LABEL[role] === ROSTER_ROLE_LABEL[role].toUpperCase() ? ROSTER_ROLE_LABEL[role] : ROSTER_ROLE_LABEL[role].toLowerCase());
+
+const ruleAllows = (g: GuideReading, x: Pick<RosterModel, "runtime">, role: RosterRole) => {
+  const on = g.roleOn[role];
+  const only = g.runtimeOnly[x.runtime];
+  return (!on || on.includes(x.runtime)) && (!only || only.includes(role));
+};
+
+function ruleWhy(g: GuideReading, x: RosterModelView, role: RosterRole): string {
+  const on = g.roleOn[role];
+  if (on && !on.includes(x.runtime)) return "your guide keeps " + taskWord(role) + " on " + on.map((r) => ROSTER_RUNTIME_INFO[r].provider).join(" or ");
+  return "your guide keeps " + x.provider + " models off " + taskWord(role);
+}
+
+/** The models in the order a kind of task tries them: the ones the guide names for it, then any it names, then the rest. */
+function candidates(g: GuideReading, role: RosterRole): string[] {
+  const ids = [...g.uses.filter((u) => u.roles.includes(role)).map((u) => u.id), ...g.uses.map((u) => u.id), ...ROSTER_CATALOG.map((c) => c.id)];
+  return [...new Set(ids)];
 }
 
 /**
- * The model and effort for a task, from the roster: the model asked for when it is available and the roster lets it do this kind of
- * task, else the role's pick, else the first available model. The effort asked for when the model is used at it, else its usual one,
- * never over `maxEffort`. Null when nothing in the roster is available (the caller keeps its own safe default).
+ * Why no model may take a task: something can run, but the guide's rules keep this kind of task off all of it ("your guide keeps code
+ * on Anthropic, and Claude Code is not connected"). Undefined when a model can take it, or when nothing can run at all.
+ */
+export function rosterBlock(roster: Roster, connected: RosterConnections, ask: { role?: RosterRole; message?: string } = {}): string | undefined {
+  const available = rosterModels(connected).filter((x) => x.available);
+  if (!available.length) return undefined;
+  const role = ask.role ?? (ask.message ? inferRole(ask.message) : "code");
+  const g = readGuide(roster.guide);
+  if (available.some((x) => ruleAllows(g, x, role))) return undefined;
+  const on = g.roleOn[role];
+  if (on)
+    return (
+      "Your guide keeps " +
+      taskWord(role) +
+      " on " +
+      on.map((r) => ROSTER_RUNTIME_INFO[r].provider).join(" or ") +
+      ", and " +
+      on.map((r) => ROSTER_RUNTIME_INFO[r].via).join(" or ") +
+      " is not connected."
+    );
+  return "Your guide keeps every connected model off " + taskWord(role) + ".";
+}
+
+/**
+ * The model and effort for a task when the dork does not settle it: the model asked for when it can run and the guide's rules allow
+ * it, else the first that can for this kind of task (candidates). The effort asked for when the model runs at it, else the one the
+ * guide gives it, else its usual one, never over the guide's cap. Null when nothing can take it (the caller keeps its safe default,
+ * or refuses with rosterBlock).
  */
 export function pickModel(roster: Roster, connected: RosterConnections, ask: { role?: RosterRole; model?: string; effort?: string; message?: string } = {}): RosterPick | null {
-  const models = rosterModels(roster, connected);
+  const models = rosterModels(connected);
   const role = ask.role ?? (ask.message ? inferRole(ask.message) : "code");
-  const effortFor = (x: RosterModelView) => {
+  const g = readGuide(roster.guide);
+  const pick = (x: RosterModelView, why?: string): RosterPick => {
     const asked = isRosterEffort(ask.effort) ? ask.effort : undefined;
-    const e = asked && x.efforts.includes(asked) ? asked : x.efforts[0]!;
-    return capEffort(e, roster.maxEffort);
+    const given = g.uses.find((u) => u.id === x.id && u.efforts.some((e) => x.efforts.includes(e)))?.efforts.find((e) => x.efforts.includes(e));
+    const effort = capEffort(asked && x.efforts.includes(asked) ? asked : (given ?? x.efforts[0]!), g.maxEffort);
+    const effortWhy = asked && asked !== effort ? (x.efforts.includes(asked) ? asked + " is over your guide's cap (" + effort + ")" : x.name + " does not run at " + asked) : undefined;
+    const note = [why ? why + ", so " + x.name : undefined, effortWhy].filter(Boolean).join("; ");
+    return { role, modelId: x.id, runtime: x.runtime, model: x.model, name: x.name, effort, ...(note ? { note } : {}) };
   };
-  const effortNote = (x: RosterModelView, e: RosterEffort) =>
-    isRosterEffort(ask.effort) && ask.effort !== e
-      ? roster.maxEffort && EFFORT_ORDER.indexOf(ask.effort) > EFFORT_ORDER.indexOf(roster.maxEffort)
-        ? ask.effort + " is over the roster's cap (" + roster.maxEffort + ")"
-        : x.name + " is used at " + x.efforts.join(" or ") + ", not " + ask.effort
-      : undefined;
   let why: string | undefined;
   if (ask.model) {
     const want = findRosterModel(models, ask.model);
-    if (!want) why = ask.model + " is not in the roster";
-    else if (!want.available) why = want.name + " is not available (" + ROSTER_RUNTIME_INFO[want.runtime].via + " is not connected)";
-    else if (ask.role && !want.roles.includes(role)) why = "the roster does not use " + want.name + " for " + ROSTER_ROLE_LABEL[role].toLowerCase();
-    else {
-      const e = effortFor(want);
-      return pickOf(want, ask.role ? role : want.roles.includes(role) ? role : (want.roles[0] ?? role), e, effortNote(want, e));
-    }
+    if (!want) why = ask.model + " is not a model dorks can run";
+    else if (!want.available) why = want.name + " cannot run (" + ROSTER_RUNTIME_INFO[want.runtime].via + " is not connected)";
+    else if (!ruleAllows(g, want, role)) why = ruleWhy(g, want, role);
+    else return pick(want);
   }
-  const x = forRole(models, role) ?? models.find((y) => y.available);
-  if (!x) return null;
-  const e = effortFor(x);
-  const notes = [why ? why + ", so " + x.name : undefined, effortNote(x, e)].filter(Boolean);
-  return pickOf(x, role, e, notes.length ? notes.join("; ") : undefined);
-}
-
-/** Each role's pick. */
-export function rosterPicks(roster: Roster, connected: RosterConnections): Record<RosterRole, RosterPick | null> {
-  return Object.fromEntries(ROSTER_ROLES.map((r) => [r, pickModel(roster, connected, { role: r })])) as Record<RosterRole, RosterPick | null>;
+  // The rules bind: a model they keep off this kind of task is never the fallback either.
+  const x = candidates(g, role)
+    .map((id) => models.find((m) => m.id === id)!)
+    .find((m) => m.available && ruleAllows(g, m, role));
+  return x ? pick(x, why) : null;
 }
 
 /**
- * The guide a dork reads (its coordinator guidance, the Pi brain's prompt): the rules, the notes, and the models it may pick from now,
- * only the available ones, each with what it is for and its efforts. Empty when nothing is available.
+ * What a dork reads (its coordinator guidance, the Pi brain's prompt): the member's guide and the models it can run now, and the kinds
+ * of task the guide's rules keep off all of them. Empty when nothing can run.
  */
 export function rosterMarkdown(roster: Roster, connected: RosterConnections): string {
-  const models = rosterModels(roster, connected).filter((x) => x.available);
+  const models = rosterModels(connected).filter((x) => x.available);
   if (!models.length) return "";
-  const lines = ["# Model roster", ""];
-  lines.push(
-    "Pick each worker's model and effort from this list with dork_create's role, model and effort. Only these models are available; a model not listed is refused and replaced by the role's pick.",
-  );
-  if (roster.rules.length || roster.maxEffort) {
-    lines.push("", "## Hard rules", "");
-    for (const r of roster.rules) lines.push("- " + r);
-    if (roster.maxEffort && roster.maxEffort !== "max") lines.push("- Never above " + roster.maxEffort + " effort.");
-  }
-  lines.push("", "## Models", "");
-  for (const x of models)
-    lines.push(
-      "- **" +
+  const g = readGuide(roster.guide);
+  const lines = [
+    "# Model guide",
+    "",
+    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Only the models listed below can run; one that cannot, or one the guide's rules keep off the task, is replaced.",
+    "",
+    "## The member's guide",
+    "",
+    roster.guide.trim() || "(empty: pick what fits the task)",
+    "",
+    "## Models you can run now",
+    "",
+    ...models.map(
+      (x) =>
+        "- " +
         x.name +
-        "** (" +
+        " (" +
         x.provider +
-        ", model " +
-        JSON.stringify(x.model) +
-        "): " +
-        (x.strengths || "no notes") +
-        ". For " +
-        (x.roles.map((r) => ROSTER_ROLE_LABEL[r].toLowerCase()).join(", ") || "nothing yet") +
-        ". Effort " +
-        x.efforts.join(" or ") +
-        ".",
-    );
-  const picks = rosterPicks(roster, connected);
-  lines.push("", "## Picks by task (role)", "");
-  for (const r of ROSTER_ROLES) {
-    const p = picks[r];
-    if (p) lines.push("- " + r + ": " + p.name + " at " + p.effort);
-  }
-  if (roster.notes.trim()) lines.push("", "## Notes", "", roster.notes.trim());
+        ', model "' +
+        x.model +
+        '"): effort ' +
+        x.efforts
+          .map((e) => capEffort(e, g.maxEffort))
+          .filter((e, i, a) => a.indexOf(e) === i)
+          .join(", ") +
+        "; usually " +
+        x.efforts[0],
+    ),
+  ];
+  const blocked = ROSTER_ROLES.flatMap((r) => {
+    const b = rosterBlock(roster, connected, { role: r });
+    return b ? ["- " + r + ": " + b] : [];
+  });
+  if (blocked.length) lines.push("", "## Not allowed now", "", "Do not start these kinds of task; tell the owner what to connect.", "", ...blocked);
   return lines.join("\n");
 }
 
 /** The whole view Settings shows. */
 export function rosterView(roster: Roster, connected: RosterConnections): RosterView {
-  return {
-    roster: { ...roster, models: rosterModels(roster, connected) },
-    connected,
-    picks: rosterPicks(roster, connected),
-    markdown: rosterMarkdown(roster, connected),
-    templates: ROSTER_TEMPLATES.map(({ id, name, description }) => ({ id, name, description })),
-  };
+  return { roster, connected, models: rosterModels(connected), markdown: rosterMarkdown(roster, connected) };
 }
 
 /** What each roster model is called by the model providers a Pi brain can think with (packages/shared modelProviders.ts). */
@@ -379,15 +399,13 @@ const BRAIN_IDS: Record<string, Partial<Record<string, string>>> = {
 };
 
 /**
- * The model a dork's Pi brain thinks with: the roster's first orchestrator that the member's model credential (`provider`: anthropic,
- * openrouter, xai, google) can call, else undefined (the provider's own default).
+ * The model a dork's Pi brain thinks with: the first the guide would run the crew on that the member's model credential (`provider`:
+ * anthropic, openrouter, xai, google) can call, else undefined (the provider's own default).
  */
 export function brainModelId(roster: Roster, provider: string): string | undefined {
-  for (const x of roster.models) if (x.roles.includes("orchestrator") && BRAIN_IDS[x.id]?.[provider]) return BRAIN_IDS[x.id]![provider];
+  for (const id of candidates(readGuide(roster.guide), "orchestrator")) if (BRAIN_IDS[id]?.[provider]) return BRAIN_IDS[id]![provider];
   return undefined;
 }
-
-export const ROSTER_EFFORT_LABEL: Record<RosterEffort, string> = { low: "Low", medium: "Medium", high: "High", xhigh: "Extra High", max: "Max" };
 
 /** A worker's model and effort for its row (`Opus 5.5 · High`, `Neon 4 · High` from `gemini-4-neon-high`), or undefined with no model. */
 export function workerModelLabel(provider: string, model: string | null | undefined, effort?: string | null): string | undefined {
@@ -401,10 +419,5 @@ export function workerModelLabel(provider: string, model: string | null | undefi
 export function rosterModelName(provider: string, model: string | null | undefined): string | undefined {
   if (!model) return undefined;
   if (!isRosterRuntime(provider)) return model;
-  return (
-    findRosterModel(
-      ROSTER_CATALOG.map((c) => ({ ...c, roles: [], efforts: [], strengths: "" })),
-      model,
-    )?.name ?? model
-  );
+  return findRosterModel(ROSTER_CATALOG, model)?.name ?? model;
 }

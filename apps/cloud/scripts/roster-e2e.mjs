@@ -1,9 +1,9 @@
-// The model roster end to end (docs/roster.md) against a running "wrangler dev --local" with DEV=1, DEV_PLAN=teams, HOSTED_CODEX=1 and
-// DEV_SESSION_BOAT_URL pointing nowhere (no box is made). A member with only Claude Code connected gets the default roster; a new dork
-// (no agent or model named) starts on the roster's orchestrator pick; the owner's template is imported; the dork starts two workers of
-// different task types through its crew op, as its agent's dork_create does, and each gets its roster pick; a model the member cannot
-// run falls back; connecting Codex and a Gemini key moves review to Astra and the next dork onto Neon 4; the coordinator's configure
-// carries the roster guide.
+// The model guide end to end (docs/roster.md) against a running "wrangler dev --local" with DEV=1, DEV_PLAN=teams, HOSTED_CODEX=1 and
+// DEV_SESSION_BOAT_URL pointing nowhere (no box is made). A member with only Claude Code connected gets the default guide; a new dork
+// (no agent or model named) starts on its pick for running the crew; the owner's guide is saved as text; the dork starts workers of
+// different task types through its crew op, as its agent's dork_create does, and each gets the guide's pick; a model the member cannot
+// run, or one the guide's rules forbid, is replaced; connecting Codex and a Gemini key moves review to Astra and the next dork onto
+// Neon 4; the coordinator's configure carries the guide; with Claude Code gone, a code task is refused, never moved to Sol.
 //
 //   ROSTER_E2E_BASE=http://localhost:8799 BRIDGE_SECRET_KEY=... ROSTER_E2E_STATE=.wrangler/roster node scripts/roster-e2e.mjs
 import assert from "node:assert/strict";
@@ -61,24 +61,33 @@ for (const [n, v] of [
 ])
   await secret(n, v);
 const row = (id) => d1("select provider, model, effort, roster_role, mode, parent_id from runtime_sessions where id = '" + id + "'")[0];
-const picks = (v) => Object.fromEntries(Object.entries(v.picks).map(([r, p]) => [r, p ? p.name + " " + p.effort : null]));
+const OWNER_GUIDE = [
+  "Neon 4 runs the crew: orchestration and specs, at high or medium effort.",
+  "Opus 5.5 is the default for merge-ready code, architecture and everyday UI, at high effort.",
+  "Fable 5.2 for creative work, UI systems and polish, at high or medium effort.",
+  "Astra 6.2 and Sol 6.2 for review, sweeps, deep dives, research and computer use; Sol 6.1 when 6.2 is busy.",
+  "Claude writes all code; OpenAI models only review, research, use the computer and do visual checks.",
+  "Keep judgement, architecture and UI on Claude.",
+  "No max reasoning.",
+].join("\n");
+const canRun = (v) => v.models.filter((m) => m.available).map((m) => m.name);
 
 // 1. Nothing saved: the default roster from what is connected (Claude Code only).
 const v1 = await ok(call("GET", api("/roster"), { token }), "roster");
 assert.deepEqual(v1.connected, { claude: true, codex: false, antigravity: false });
 assert.equal(v1.roster.source, "default");
-log("default roster from Claude Code alone", { models: v1.roster.models.map((m) => m.name), picks: picks(v1) });
+log("default guide from Claude Code alone", { guide: v1.roster.guide, canRun: canRun(v1) });
 
 // 2. A new dork names no agent or model: it runs on the roster's orchestrator pick.
 const dork = await ok(call("POST", api("/dorks"), { token, body: { mode: "nerd", title: "Andy", message: "Introduce yourself." } }), "dork");
 assert.deepEqual([row(dork.id).provider, row(dork.id).model, row(dork.id).roster_role], ["claude", "opus", "orchestrator"]);
 log("a new dork starts on the orchestrator pick", { response: dork, row: row(dork.id) });
 
-// 3. The owner's roster, imported as a template: Neon 4 runs the crew, Opus and Fable code, Astra and Sol review.
-const v2 = await ok(call("POST", api("/roster/template"), { token, body: { id: "owner" } }), "template");
-assert.equal(v2.roster.source, "template");
-assert.equal(v2.picks.orchestrator.name, "Opus 5.5", "Neon 4 is not available: the next orchestrator");
-log("owner's template imported; only Claude is available, so it falls back down the roster", { available: v2.roster.models.filter((m) => m.available).map((m) => m.name), picks: picks(v2) });
+// 3. The owner's guide, saved as text.
+const v2 = await ok(call("PUT", api("/roster"), { token, body: { guide: OWNER_GUIDE } }), "save guide");
+assert.equal(v2.roster.source, "custom");
+assert.match(v2.markdown, /Claude writes all code/);
+log("owner's guide saved; only Claude can run", { canRun: canRun(v2) });
 
 // 4. The dork starts two workers of different task types, as its agent's dork_create does (the bridge's crew op).
 const crew = async (args) => (await ok(rpc(dork.id, "crew", { tool: "dork_create", args }), "dork_create " + JSON.stringify(args))).result;
@@ -91,16 +100,29 @@ log("worker 2 (review, asked for Sol 6.2)", { said: review.text ?? review });
 await secret("CODEX_AUTH_JSON", JSON.stringify({ tokens: { access_token: "e2e" } }));
 await secret("GEMINI_API_KEY", "e2e-placeholder");
 const v3 = await ok(call("GET", api("/roster"), { token }), "roster after connecting");
-log("Codex and Antigravity connected", { connected: v3.connected, picks: picks(v3) });
+log("Codex and Antigravity connected", { connected: v3.connected, canRun: canRun(v3) });
 const review2 = await crew({ message: "Review the invoices change for rounding problems", target: "none" });
 const code2 = await crew({ message: "Add a test for the totals rounding", target: "none", model: "sol", role: "code" });
 log("worker 3 (review, role read from the brief)", { said: review2.text ?? review2 });
-log("worker 4 (code, asked for Sol: the roster keeps code on Claude)", { said: code2.text ?? code2 });
+log("worker 4 (code, asked for Sol: the guide keeps code on Claude)", { said: code2.text ?? code2 });
+assert.match(JSON.stringify(code2), /your guide keeps code on Anthropic/);
 const dork2 = await ok(call("POST", api("/dorks"), { token, body: { mode: "nerd", title: "Neo", message: "Introduce yourself." } }), "dork 2");
 log("a new dork now runs on Neon 4", { response: dork2, row: row(dork2.id) });
 
 // 6. The coordinator's configure carries the roster guide (only what the member can run).
 const cfg = await rpc(dork.id, "configure");
+assert.match(cfg.body?.result?.roster ?? "", /# Model guide/);
 log("configure", { status: cfg.status, roster: cfg.body?.result?.roster?.split("\n").slice(0, 30), error: cfg.body?.error });
 const workers = d1("select title, provider, model, effort, roster_role from runtime_sessions where parent_id = '" + dork.id + "' order by created_at");
 log("the dork's workers as stored", workers);
+
+// 7. The hard rules bind: with Claude Code disconnected, a code task is refused (never moved to Sol), and review still goes to Astra.
+await ok(call("DELETE", "/v1/orgs/" + org + "/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN", { token }), "disconnect Claude Code");
+const v4 = await ok(call("GET", api("/roster"), { token }), "guide without Claude");
+assert.match(v4.markdown, /- code: Your guide keeps code on Anthropic, and Claude Code is not connected/);
+const refused = await rpc(dork.id, "crew", { tool: "dork_create", args: { message: "Add the invoices table and its migration, then open a pr", target: "none" } });
+assert.match(JSON.stringify(refused.body), /keeps code on Anthropic, and Claude Code is not connected/);
+log("Claude Code disconnected: the code task is refused", { status: refused.status, body: refused.body, canRun: canRun(v4) });
+const review3 = await crew({ message: "Review the billing API's invoice totals and report what is off", target: "none" });
+log("worker 5 (review) still on Astra", { said: review3.text ?? review3 });
+assert.match(JSON.stringify(review3), /Astra 6\.2/);

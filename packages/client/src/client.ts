@@ -1171,11 +1171,6 @@ export class DorksClient {
       this.invalidate("roster");
       return r;
     },
-    importRosterTemplate: async (id: string) => {
-      const r = await this.api.importRosterTemplate(id);
-      this.invalidate("roster");
-      return r;
-    },
     /** The owner's answer to an agent's request to merge. The transcript shows the outcome. */
     decideMerge: async (dorkId: string, requestId: string, a: MergeAnswer) => this.api.decideMerge(dorkId, requestId, a),
     /** The owner's answer to a dork's request to change its own setup. The transcript shows the outcome; its Details the change. */

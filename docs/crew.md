@@ -48,7 +48,7 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 
 | Tool | Coordinator | Worker |
 |---|---|---|
-| `dork_create {message, repo?, title?, target?, role?, model?, effort?}` | a worker where `target` says (below; without `repo`, one in an empty directory), on the owner's [roster](roster.md) pick for `role` (else the task) | no |
+| `dork_create {message, repo?, title?, target?, role?, model?, effort?}` | a worker where `target` says (below; without `repo`, one in an empty directory), on the model and effort it names, checked against the owner's [model guide](roster.md), else the guide's pick for `role` (else the task) | no |
 | `dork_list {archived?, query?, all?}` | its workers (`all`: the owner's other workers too, marked `[other]`) | its coordinator and sibling workers |
 | `dork_get {id}`, `dork_read {id, after?, limit?}` | its workers | no |
 | `dork_send {id, text}` | a user message to a worker | a note to its coordinator or a sibling |
@@ -121,7 +121,7 @@ dork (`parentId`), still with no reports.
 
 | Tool | Plain worker (`peer`) |
 |---|---|
-| `dork_create {message, repo?, title?, model?, effort?}` | a new worker on the caller's build; `repo` defaults to the caller's, the model to the owner's [roster](roster.md) pick for the task, else the caller's (Opus when neither names one) |
+| `dork_create {message, repo?, title?, model?, effort?}` | a new worker on the caller's build; `repo` defaults to the caller's, the model to the one it names, checked against the owner's [model guide](roster.md), else the guide's pick for the task, else the caller's (Opus when neither names one) |
 | `dork_list {archived?, query?}` | the workers on the caller's build, the caller marked `[you]` |
 | `dork_get {id}`, `dork_read {id, after?, limit?}`, `dork_wait {ids, …}` | any worker on the caller's build |
 | `dork_send {id, text}` | a note, held for the recipient's turn boundary |

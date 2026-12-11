@@ -140,14 +140,14 @@ export const COORDINATOR_GUIDANCE = [
 ].join(" ");
 
 /**
- * How a coordinator uses its owner's model roster (docs/roster.md), which follows this guidance: the roster's picks and hard rules
- * bind dork_create, and the dork says which model it picked, so the owner sees the roster at work.
+ * How a coordinator uses its owner's model guide (docs/roster.md), which follows this guidance: the dork picks each worker's model and
+ * effort from the guide, the guide's rules bind dork_create, and the dork says which model it picked.
  */
 export const ROSTER_GUIDANCE = [
-  "Your owner keeps a model roster: which model and effort each kind of task gets, and hard rules. It follows. For every worker,",
-  "pass dork_create's `role` (the kind of task: code, architecture, ui, creative, review, research, computer or specs) and the roster",
-  "picks the model and effort; name `model` and `effort` only to choose another model the roster lists for that role. Never break a hard",
-  "rule, never pick a model the roster does not list, and when the result says it fell back, take that pick. When you tell the user you",
+  "Your owner wrote a model guide, below: which models they like for which work, at which effort, and any rules. For every worker,",
+  "pick the model and effort the guide calls for, from the models listed as able to run now, and pass them to dork_create with `model`,",
+  "`effort` and `role` (the kind of task: code, architecture, ui, creative, review, research, computer or specs). Never break a rule in",
+  "the guide; when the result says it used another model, take that pick. When you tell the user you",
   'started a worker, name its model and effort in the same line ("Got a worker on the billing API, Opus 5.5 at high.").',
 ].join(" ");
 
