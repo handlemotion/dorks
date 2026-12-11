@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { ARTIFACT_TOOL, CARD_TOOL, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, claudeModelChoices, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
@@ -25,7 +25,7 @@ import type { WorkspaceSource } from '../components/chat-details/Files'
 import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
 import { currentStep, latestTasks, progressStore, progressTurns, subagents } from '../lib/progress'
-import { Composer, type AgentProvider } from '../components/ChatComposer'
+import { Composer, type AgentProvider, type ModelPicker } from '../components/ChatComposer'
 import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
 import { composerPlaceholder, screenChrome } from '../lib/screenKind'
@@ -921,6 +921,14 @@ export function Demo() {
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(!!unsent)
   const [showNew, setShowNew] = useState(false)
+  // The model menu's choice, as a session keeps it: Claude's known models, Opus at high effort to start.
+  const [demoModel, setDemoModel] = useState<{ model?: string; effort?: string; fast: boolean }>({ model: 'opus', effort: 'high', fast: false })
+  const demoPicker: ModelPicker = {
+    choices: claudeModelChoices(undefined),
+    ...demoModel,
+    active: { model: 'claude-opus-5-5', effort: demoModel.effort },
+    onChange: (model, effort, fast) => setDemoModel({ model, effort, fast }),
+  }
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
   const [detailsOpen, setDetailsOpen] = useDetailsOpen()
@@ -1080,6 +1088,7 @@ export function Demo() {
                     setText={setText}
                     repo={repo}
                     provider="claude"
+                    picker={demoPicker}
                     onSubmit={() => send()}
                     reply={reply}
                     onClearReply={() => setReply(undefined)}

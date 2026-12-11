@@ -12,7 +12,8 @@ import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { usePending } from '../lib/pending'
 import { fullestUsed } from './UsageMenu'
-import { AGENT_NAMES, type DorkView } from './SessionChat'
+import { ModelControls } from './ChatComposer'
+import { AGENT_NAMES, claudePicker, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
 import { faceSeedOf, pickFaceSeed } from '../lib/faceSeed'
 import { DorkFace, facePalette } from './DorkFace'
@@ -75,35 +76,19 @@ function RunsOn({ dork }: { dork: DorkView }) {
   const choices = dork.provider === 'claude' ? claudeModelChoices(dork.modelChoices?.length ? dork.modelChoices : settings?.claudeModels).filter((c) => c.model !== 'default') : []
   const current = choices.find((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel))
   const label = current ? modelLabel(current) : model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]
-  const choose = (next: string) => {
-    const picked = choices.find((c) => c.model === next)
-    const effort = picked?.efforts.some((e) => e === dork.effort) ? dork.effort : undefined
-    actions.chooseModel(dork.id, next || null, effort ?? null, false).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) }))
-  }
+  // A Claude dork's model and effort are changed here, in the composer's model picker (ModelControls); its next turn runs on them.
+  const picker =
+    choices.length && !dork.archived
+      ? claudePicker(dork, settings?.claudeModels, (next, effort, fast) =>
+          actions.chooseModel(dork.id, next ?? null, effort ?? null, fast).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) })),
+        )
+      : undefined
   const percent = used === undefined ? undefined : Math.min(100, Math.round(used * 100))
   return (
     <ProfileSection title="Runs on">
       <div className={PROFILE_ROW}>
         <RowText label="Model" />
-        {choices.length && !dork.archived ? (
-          <DropdownMenu>
-            <DropdownMenuTrigger render={<button type="button" aria-label={`Model: ${label}`} className={VALUE_BUTTON} />}>
-              <span className="truncate">{label}</span>
-              <ChevronDownIcon aria-hidden className="size-3.5 shrink-0" />
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end" className="min-w-44">
-              <DropdownMenuRadioGroup value={current?.model ?? ''} onValueChange={(v: string) => choose(v)}>
-                {choices.map((c) => (
-                  <DropdownMenuRadioItem key={c.model} value={c.model}>
-                    {modelLabel(c)}
-                  </DropdownMenuRadioItem>
-                ))}
-              </DropdownMenuRadioGroup>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        ) : (
-          <span className="min-w-0 truncate text-sm text-muted-foreground">{label}</span>
-        )}
+        {picker ? <ModelControls provider={dork.provider} picker={picker} isNewSession={false} disabled={false} /> : <span className="min-w-0 truncate text-sm text-muted-foreground">{label}</span>}
       </div>
       {percent !== undefined && (
         <div className={PROFILE_ROW}>
