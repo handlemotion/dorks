@@ -184,8 +184,8 @@ background for `splash.png` and `splash-dark.png`.
 
 ### Updates and releases
 
-- EAS Build with `development`, `preview` (internal) and `production` (TestFlight) profiles; `eas submit` sends production
-  builds to TestFlight.
+- Build profiles `development`, `preview` (internal) and `production` (TestFlight). Production builds run on our GitHub macOS runner
+  (`eas build --local`, no EAS build credits) and go to TestFlight with `altool`: [ios-builds.md](ios-builds.md).
 - EAS Update: `expo-updates` with a channel per profile and `runtimeVersion: {policy: "fingerprint"}`, so JS-only changes ship as
   updates and a native change makes a new build.
 - The iPhone app has its own version. The [iOS workflow](../.github/workflows/ios.yml) runs independently on `main`. It publishes

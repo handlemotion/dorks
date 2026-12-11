@@ -66,6 +66,8 @@ npx --yes eas-cli@27.11.0 simulator:control screenshot.capture --output /tmp/dor
 
 ## Builds, TestFlight and updates
 
+The whole pipeline, its secrets and the EAS Update free-tier headroom are in [docs/ios-builds.md](../../docs/ios-builds.md).
+
 On pushes to `main` that touch the app or its workspace dependencies, GitHub Actions checks the production runtime fingerprint.
 If a production binary with the same app version and runtime has been uploaded to Apple, it publishes an EAS Update to the
 `production` channel. Otherwise it builds the binary on a GitHub macOS runner (`eas build --local`), uploads it directly to App Store Connect using Xcode’s `altool`
