@@ -46,13 +46,13 @@ export function VerificationSteps({ run, link, className }: { run: VerificationR
         const error = terminal ? run.error : null
         const cls = cn(
           'flex h-9 min-w-0 items-center gap-2 text-sm @max-md/thread-card:grid @max-md/thread-card:h-auto @max-md/thread-card:min-h-9 @max-md/thread-card:grid-cols-[auto_minmax(0,1fr)_auto] @max-md/thread-card:gap-y-1 @max-md/thread-card:py-2',
-          error ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'px-[calc(var(--card-bleed,15px)-1px)]',
+          error ? 'bg-surface px-[calc(var(--card-inset,15px)-5px)]' : 'px-[calc(var(--card-inset,15px)-1px)]',
         )
         if (error)
           return (
             <li key={i} data-step={step.state} className="bg-destructive p-1 dark:bg-red-700">
               <div className={cls}>{body}</div>
-              <p data-selectable className="px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white">
+              <p data-selectable className="px-[calc(var(--card-inset,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white">
                 {error}
               </p>
             </li>
@@ -98,7 +98,7 @@ function Issues({ step, issues }: { step: VerificationStep; issues: string[] }) 
 function Observations({ observations, checkUrl }: { observations?: VerificationCheck[]; checkUrl?: string | null }) {
   if (!observations?.length && !checkUrl) return null
   return (
-    <div className="space-y-3 px-[calc(var(--card-bleed,15px)-1px)] pb-3 text-sm break-words">
+    <div className="space-y-3 px-[calc(var(--card-inset,15px)-1px)] pb-3 text-sm break-words">
       {observations?.map((observation, i) => {
         const { icon: Icon, className } = STAGE_ICON[observation.outcome === 'blocked' ? 'skipped' : observation.outcome]
         return (

@@ -9,11 +9,11 @@ import { workedFor } from '../lib/duration'
 // moves: other PRs merged around the same time keep their own places, so a merge shows only its own ship.
 
 /**
- * Cards in the thread (ships, builds, todos) bleed past the text column (`--card-bleed`, set on the transcript) by their inset, so
- * their outline sits just outside the column, what is inside lines up with the thread's text, and the sides are inset as much as the
- * top (10px inside the 1px border). Outside the transcript they keep the column and a 14px inset.
+ * Every card in the thread (ships, merges, builds, todos, asks, verification) sits exactly on the message column: its left edge is the
+ * edge of the messages' text and bubbles, and it is never wider than the column. No negative margins. Inside, the sides are inset by
+ * `--card-inset` (set on the transcript: 11px, the phone's 8px), the 1px border included; outside a transcript, 15px.
  */
-export const CARD_BLEED = '-mx-[var(--card-bleed,0px)] w-[calc(100%+2*var(--card-bleed,0px))] max-w-[calc(100%+2*var(--card-bleed,0px))] px-[calc(var(--card-bleed,15px)-1px)]'
+export const CARD_FRAME = 'w-full max-w-full px-[calc(var(--card-inset,15px)-1px)]'
 
 type ShipBlock = Extract<Block, { kind: 'ship' }>
 
@@ -101,7 +101,7 @@ function ShipPanel({ ship, shot }: { ship: ShipView; shot?: Shot }) {
       data-testid="ship"
       data-status={ship.status}
       // pb-1.5: the last 28px row already leaves 4px under its text, so the card's text sits as far from its bottom edge as from its top.
-      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
+      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
     >
       <p className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
         <span className={`min-w-0 max-w-[45%] shrink-0 truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>

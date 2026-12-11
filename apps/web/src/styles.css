@@ -53,7 +53,7 @@
 }
 
 /* The thread column: nothing in a chat is wider than the chat. Its rows and each block of a message are at most the column's width
-   (cards bleed past it by `--card-bleed`, CARD_BLEED in ShipCard.tsx), so a block whose content would be wider (a no-wrap title, a
+   (cards included: CARD_FRAME in ShipCard.tsx keeps them on it), so a block whose content would be wider (a no-wrap title, a
    long word, a wide table) truncates, wraps or scrolls inside itself, never the thread. The rule sits on the column's own children,
    whose width is definite: a block sized to its content (`items-start`, `w-fit`) would otherwise take the width of its widest line.
    Text breaks anywhere it must; a code block or a table keeps its lines and scrolls sideways in its own frame. In the base layer, so
@@ -500,10 +500,10 @@
   content-visibility: visible;
 }
 
-/* The phone thread's side insets. Its transcripts (the chat, a subagent's, a side chat) keep their text 16px from the screen's edges, in line with the native composer, and their cards bleed 8px past that (`--card-bleed`), so they sit 8px from the edges with their text still on the 16px line. Chat details' bars sit 8px in, which puts a tab's icon on that line too, and its panels' text is 16px in. */
+/* The phone thread's side insets. Its transcripts (the chat, a subagent's, a side chat) keep their text 16px from the screen's edges, in line with the native composer, and their cards sit on that same 16px line, with their text 8px inside (`--card-inset`). Chat details' bars sit 8px in, which puts a tab's icon on that line too, and its panels' text is 16px in. */
 [data-phone-thread] [data-slot='message-scroller-content'] {
   padding-inline: 16px;
-  --card-bleed: 8px;
+  --card-inset: 8px;
 }
 [data-phone-thread] [data-details-panel] {
   --details-edge: 8px;

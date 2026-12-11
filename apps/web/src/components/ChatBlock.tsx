@@ -544,9 +544,8 @@ class AnsweredMorph extends Component<AnsweredMorphProps> {
   }
 
   render() {
-    // Reaches the cards' bleed on each side (`CARD_BLEED`), so clipping while it eases never cuts their edges.
     return (
-      <div ref={this.element} className="-mx-[var(--card-bleed,0px)] min-w-0 px-[var(--card-bleed,0px)]">
+      <div ref={this.element} className="min-w-0">
         {this.props.children}
       </div>
     )
@@ -893,11 +892,7 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
             )}
           </div>
           {/* The work keeps the turn's own rhythm (MessageContent's 12px gap), full width and in the agent's colours. */}
-          {/* The panel clips what overflows it, so it reaches the cards' bleed on each side (`CARD_BLEED`). */}
-          <TraceCollapsibleContent
-            panelClassName="-mx-[var(--card-bleed,0px)] px-[var(--card-bleed,0px)]"
-            className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground"
-          >
+          <TraceCollapsibleContent className="mt-3 mb-0 ml-0 flex flex-col gap-3 border-l-0 pr-0 pl-0 leading-normal text-foreground">
             {earlier.map((p, i) => (
               <Fragment key={i}>
                 {show(p.work)}
@@ -1500,9 +1495,8 @@ const AgentEntry = memo(
     if (!parts.length && !live.length) return null
     const hasWork = parts.some((part) => part.work.length > 0)
     return (
-      // `-mt-7 pt-7`: paint room for a first message's hover toolbar, and on both sides for cards that bleed past the column
-      // (`CARD_BLEED`), without moving the layout.
-      <MessageScrollerItem messageId={id} className="-mx-[var(--card-bleed,0px)] -mt-7 px-[var(--card-bleed,0px)] pt-7">
+      // `-mt-7 pt-7`: paint room for a first message's hover toolbar, without moving the layout.
+      <MessageScrollerItem messageId={id} className="-mt-7 pt-7">
         <AnsweredMorph waiting={waiting}>
           <Message {...{ [REPLY_SOURCE]: '' }}>
             <CardNextMessage.Provider value={ownerText(nextMessage)}>

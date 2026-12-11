@@ -6,7 +6,7 @@ import { Button } from '@dorks/ui/button'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
-import { CARD_BLEED } from './ShipCard'
+import { CARD_FRAME } from './ShipCard'
 
 // The agent asks the owner to merge one of its PRs (docs/autonomy.md, "Asking to merge"). While it waits, one row: the PR, its title,
 // Not now / Merge. Merge merges the commit the agent asked about, so a later push is never merged unseen. Once answered,
@@ -54,7 +54,7 @@ function MergePrompt({ block }: { block: MergeBlock }) {
       aria-label={`${agent} wants to merge ${label(block)}`}
       data-testid="merge-request"
       data-status="pending"
-      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col rounded-[6px] border border-surface-line bg-surface py-1.5`}
+      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col rounded-[6px] border border-surface-line bg-surface py-1.5`}
     >
       <div className="flex min-w-0 items-center gap-2 text-sm" title={tip}>
         <GitMergeIcon aria-hidden className="size-4 shrink-0 text-muted-foreground" />
