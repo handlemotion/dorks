@@ -61,6 +61,8 @@ import { usePending } from '../../../lib/pending'
 import { useDraft, useDraftSetter } from '../../../lib/draft'
 import { THUMB_WIDTH } from '../../../lib/images'
 import { isDork, screenChrome, screenKind } from '../../../lib/screenKind'
+import { scopeKey, shownScope, useSidebarScope } from '../../../lib/sidebarScope'
+import { useCloudPlace } from '../../../components/CloudPlace'
 import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
@@ -184,18 +186,20 @@ function artifactOpener(dorkId: string, at: { hasDetails: boolean; phone: boolea
 }
 
 /**
- * Home, /dorks with no chat open (docs/modes.md, "Home"): the primary dork's thread, opened in place of the URL so the sidebar
- * highlights it. With no dork yet, first run (MeetYourDork) names and faces the primary. The coding-worker form is on the Workers
- * page (New coding worker), not here.
+ * Home, /dorks with no chat open (docs/modes.md, "App"): the place of the sidebar's picked ball (lib/sidebarScope.ts), opened in place
+ * of the URL so the sidebar highlights it: No dork's new worker form, else that dork's thread (the primary's until a ball is picked).
+ * With no dork yet and No dork never picked, first run (MeetYourDork) names and faces the primary.
  */
 function DorksHome() {
   const dorks = useDorks(false)
   const navigate = Route.useNavigate()
-  const primary = primaryDork(dorks)?.id
+  const [stored] = useSidebarScope(scopeKey(useCloudPlace()?.org?.id))
+  const live = (dorks ?? []).filter((d) => isDork(d) && !d.archived).map((d) => d.id)
+  const target = dorks === undefined ? undefined : stored === 'none' ? 'none' : live.length ? shownScope(stored, live, primaryDork(dorks)?.id) : undefined
   useEffect(() => {
-    if (primary) void navigate({ search: { dork: primary }, replace: true })
-  }, [primary, navigate])
-  if (dorks === undefined || primary) return <SessionSkeleton />
+    if (target) void navigate({ search: target === 'none' ? { mode: 'code' } : { dork: target }, replace: true })
+  }, [target, navigate])
+  if (dorks === undefined || target) return <SessionSkeleton />
   return (
     <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pt-6 pb-24" data-testid="dorks-home">
       <MeetYourDork />

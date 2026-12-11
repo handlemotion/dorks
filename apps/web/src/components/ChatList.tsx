@@ -16,7 +16,7 @@ import { Tip } from './Tip'
 import { dorkIconState, type DorkIconState } from './DorkIcon'
 import { DorkFace } from './DorkFace'
 import { faceSeedOf } from '../lib/faceSeed'
-import { screenChrome } from '../lib/screenKind'
+import { isDork, screenChrome } from '../lib/screenKind'
 import { SectionMenuItems } from './DorkSections'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PersonAvatar, useTeamView } from './Teammates'
@@ -196,13 +196,7 @@ function usePrefetchIntent(id: string) {
 function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
   // `data` feeds announcements; the link is the handle so interactive-element filtering allows row drags.
   const { ref, handleRef, isDragging } = useSortable({ id: chat.id, index, data: chat })
-  const router = useRouter()
   const [at, setAt] = useState<{ x: number; y: number }>()
-  const link = () => {
-    const { href } = router.buildLocation({ to, search: { dork: chat.id } })
-    // `createHref` adds the history's own prefix (the `#` of hash routing).
-    return new URL(router.history.createHref(href), window.location.origin).href
-  }
   return (
     <ContextMenu>
       <ContextMenuTrigger
@@ -222,10 +216,41 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         )}
       </ContextMenuTrigger>
       <ContextMenuContent className="min-w-56">
-        <SectionMenuItems id={chat.id} primary={chat.primary} />
-        <RowActions id={chat.id} link={link} at={at} active={active} />
+        <ChatMenuItems chat={chat} to={to} active={active} at={at} sections />
       </ContextMenuContent>
     </ContextMenu>
+  )
+}
+
+/**
+ * A chat's right-click menu, for its row and a dork's ball: a dork's Make primary, Pin and Move to (DorkSections, with `sections`),
+ * then the chat's own actions (ChatActions). A worker has no section rows: only dorks are pinned or placed.
+ */
+export function ChatMenuItems({
+  chat,
+  to = '/dorks' as ChatRoute,
+  active,
+  at,
+  sections,
+}: {
+  chat: Chat
+  to?: ChatRoute
+  active: boolean
+  /** Where the menu was opened, for what opens from it. */
+  at?: { x: number; y: number }
+  sections?: boolean
+}) {
+  const router = useRouter()
+  const link = () => {
+    const { href } = router.buildLocation({ to, search: { dork: chat.id } })
+    // `createHref` adds the history's own prefix (the `#` of hash routing).
+    return new URL(router.history.createHref(href), window.location.origin).href
+  }
+  return (
+    <>
+      {sections && isDork(chat) && <SectionMenuItems id={chat.id} primary={chat.primary} />}
+      <RowActions id={chat.id} link={link} at={at} active={active} />
+    </>
   )
 }
 

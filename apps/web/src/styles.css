@@ -146,7 +146,7 @@
   --muted-foreground: #b6b6b6;
 }
 
-[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']),
+[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page'], [role='radio'][aria-checked='true']),
 [data-dork-tabs] [role='tab'][aria-selected='true'] {
   background-color: var(--app-sidebar-selection);
 }
