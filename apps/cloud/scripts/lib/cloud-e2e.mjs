@@ -13,8 +13,13 @@ import { S2 } from "@dorks/shared/s2";
 
 export const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
+// E2E_FAKE_BOAT=1: without a base snapshot, the sessions' boxes are a fake Boat's (scripts/fake-boat.mjs, through the Worker's
+// DEV_SESSION_BOAT_URL), as scripts/bridge-e2e.mjs does. The bridges run here either way.
+const FAKE_BOAT = process.env.E2E_FAKE_BOAT === "1";
+const BOAT_API = FAKE_BOAT ? `http://127.0.0.1:${Number(process.env.E2E_BOAT_PORT ?? 8794)}/api/v1` : "https://boat.dev/api/v1";
+const fake = FAKE_BOAT ? { BOAT_API_KEY: "boat_fake_local", BOAT_ORG: "", BOAT_SNAPSHOT: "fake-snapshot" } : {};
 export async function cloudSession(name, opts = {}) {
-  const { S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI } = process.env;
+  const { S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_ORG = "", BOAT_SNAPSHOT, CLAUDE_CODE_OAUTH_TOKEN, BRIDGE_CLI } = { ...process.env, ...fake };
   // opts.claude === false: no Claude token (a session of another agent, as scripts/antigravity-e2e.mjs).
   const claude = opts.claude !== false;
   for (const [k, v] of Object.entries({ S2_ADMIN_TOKEN, S2_BASIN, BOAT_API_KEY, BOAT_SNAPSHOT, BRIDGE_CLI, ...(claude ? { CLAUDE_CODE_OAUTH_TOKEN } : {}) }))
@@ -76,6 +81,7 @@ export async function cloudSession(name, opts = {}) {
   const stop = new AbortController();
   const readers = [];
   let wrangler;
+  const fakeBoatServer = FAKE_BOAT ? await (await import("../fake-boat.mjs")).fakeBoat(Number(process.env.E2E_BOAT_PORT ?? 8794)) : null;
   let boxId = null;
   const h = { BASE, log, check, call, ok, waitFor, signUp, results, home, workdir: join(home, "work"), bridgeLogs, t0, secretOf };
 
@@ -88,11 +94,12 @@ export async function cloudSession(name, opts = {}) {
       for (const b of bridges) b.kill("SIGKILL");
       stop.abort();
       await Promise.race([Promise.allSettled(readers), sleep(3000)]);
-      if (boxId) await fetch(`https://boat.dev/api/v1/sandboxes/${boxId}`, { method: "DELETE", headers: { ...boatHeaders, "x-ascii-confirm-delete": boxId } }).catch(() => {});
+      if (boxId) await fetch(`${BOAT_API}/sandboxes/${boxId}`, { method: "DELETE", headers: { ...boatHeaders, "x-ascii-confirm-delete": boxId } }).catch(() => {});
       if (h.org && h.alice) await call("POST", "/api/auth/organization/delete", { token: h.alice.token, body: { organizationId: h.org } }).catch(() => {});
       if (workerToken) await admin.revokeToken(workerTokenId).catch(() => {});
     } finally {
       wrangler?.kill();
+      fakeBoatServer?.close();
       rmSync(ENV_FILE, { force: true });
       rmSync(STATE, { recursive: true, force: true });
       rmSync(home, { recursive: true, force: true });
@@ -143,7 +150,7 @@ export async function cloudSession(name, opts = {}) {
     writeFileSync(
       ENV_FILE,
       `${vars}\nORG_SECRETS_KEK=${randomBytes(32).toString("base64")}\nBRIDGE_SECRET_KEY=${BRIDGE_SECRET_KEY}\nRUNTIME_SLEEP_MS=3600000\n` +
-        `S2_ACCESS_TOKEN=${workerToken}\nS2_BASIN=${S2_BASIN}\nS2_ENCRYPTION_KEK=${randomBytes(32).toString("base64")}\n${opts.vars ?? ""}`,
+        `S2_ACCESS_TOKEN=${workerToken}\nS2_BASIN=${S2_BASIN}\nS2_ENCRYPTION_KEK=${randomBytes(32).toString("base64")}\n${FAKE_BOAT ? `DEV_SESSION_BOAT_URL=${BOAT_API}\n` : ""}${opts.vars ?? ""}`,
       { mode: 0o600 },
     );
     if (
@@ -185,7 +192,7 @@ export async function cloudSession(name, opts = {}) {
     h.api = (path) => `/v1/orgs/${h.org}/api${path}`;
 
     h.boatState = async (id) => {
-      const res = await fetch(`https://boat.dev/api/v1/sandboxes/${id}`, { headers: boatHeaders });
+      const res = await fetch(`${BOAT_API}/sandboxes/${id}`, { headers: boatHeaders });
       if (res.status === 404) return 404;
       return (await res.json()).sandbox?.state ?? `HTTP ${res.status}`;
     };

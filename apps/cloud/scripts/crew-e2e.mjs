@@ -2,10 +2,13 @@
 // with REAL s2, REAL Boat sandboxes and REAL Claude (haiku), and handlemotion/dorks's REAL bridge run here as one process per
 // session (scripts/lib/cloud-e2e.mjs). A nerd is configured as a coordinator, uses its own dork_create to start a worker, the worker
 // is configured as its worker and shows the nerd's first message as the nerd's, the worker's turn reaches the nerd as a report that
-// wakes it, and the nerd's dork_send steers the worker; the worker's crew tools are scoped to its crew. About two cents.
+// wakes it, and the nerd's dork_send steers the worker; a screenshot in a worker's report loads for the nerd (#854); the worker's crew
+// tools are scoped to its crew. About two cents.
 //
 //   doppler run -p dorks -c dev_live -- doppler run -p dorks-cloud -c dev -- sh -c \
 //     'S2_ADMIN_TOKEN=$S2_ACCESS_TOKEN BOAT_SNAPSHOT=my-dorks-base BRIDGE_CLI=../../infra/bridge/dist/cli.mjs node scripts/crew-e2e.mjs'
+//
+// Without a base snapshot, E2E_FAKE_BOAT=1 (in place of BOAT_SNAPSHOT) gives the sessions fake Boat boxes; wrangler must be on PATH.
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
 import { mkdtempSync, rmSync } from "node:fs";
@@ -21,6 +24,9 @@ const NERD_MESSAGE = [
   "Then end your turn by saying: Started.",
   "When that worker's report arrives, reply with exactly: Worker said <the worker's answer>. Do nothing else.",
 ].join(" ");
+
+/** A 1×1 PNG, as screenshot_share would send one. */
+const PNG_1PX = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==";
 
 void runE2E("crew", async (h) => {
   const { log, check, call, ok, waitFor } = h;
@@ -50,7 +56,7 @@ void runE2E("crew", async (h) => {
     })().catch(() => {});
     // The transcript as every reader projects it (user messages from the command records, with their `from`).
     const events = () => items.flatMap((i) => transcriptEvents(id, i));
-    return { events, stop: () => stop.abort() };
+    return { events, items, stop: () => stop.abort() };
   };
   const toolNames = (events) =>
     events()
@@ -157,6 +163,48 @@ void runE2E("crew", async (h) => {
     );
     const got = (await ok(crew(nerd.id, "dork_get", { id: worker.id }), "dork_get")).result;
     assert.match(got.dork.lastAnswer.text, /PING/);
+
+    // --- A screenshot in a worker's report (in a code block, as #854 saw it): the nerd loads it as its own copy, under an id it can forward.
+    const nf = follow(nerd.id);
+    const shot = (await ok(rpc(worker.id, "share_image", { data: PNG_1PX, caption: "After" }), "share_image")).result;
+    await ok(
+      crew(nerd.id, "dork_send", {
+        id: worker.id,
+        text:
+          "Your screenshot's id is " +
+          shot.id +
+          ". Now reply with exactly three lines and nothing else, using no tools: a line of three backticks, then ![After](dorks-image:ID) with ID replaced by that id, then a line of three backticks.",
+      }),
+      "dork_send screenshot",
+    );
+    await waitFor("the third report", async () => nerd.events().filter((e) => e.type === "crew" && e.kind === "report").length >= 3, 240_000).catch((e) => {
+      log(
+        "worker answers: " +
+          JSON.stringify(answers(w.events).slice(-3)) +
+          " messages: " +
+          JSON.stringify(
+            w
+              .events()
+              .filter((x) => x.type === "user_message")
+              .map((x) => x.text.slice(0, 120))
+              .slice(-2),
+          ),
+      );
+      throw e;
+    });
+    log("the worker answered: " + JSON.stringify(answers(w.events).at(-1)));
+    const copy = await waitFor(
+      "the report naming the nerd's copy",
+      async () => [...JSON.stringify(nf.items).matchAll(/dorks-image:([0-9a-f]{32})/g)].map((m) => m[1]).find((id) => id !== shot.id),
+      120_000,
+    );
+    const asNerd = (await ok(rpc(nerd.id, "get_image", { id: copy }), "nerd get_image")).result;
+    const original = (await ok(rpc(nerd.id, "get_image", { id: shot.id }), "nerd get_image original")).result;
+    assert.equal(asNerd?.data, PNG_1PX);
+    assert.equal(original, null);
+    nf.stop();
+    check("a worker's screenshot reaches the nerd as an image it loads and an id it can forward", { shared: shot.id, copy, loads: !!asNerd, originalLoadsForNerd: !!original });
+
     const builds = await crew(nerd.id, "build_list");
     const repos = await crew(nerd.id, "repo_list");
     assert.equal(builds.status, 200);
