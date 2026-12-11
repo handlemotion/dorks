@@ -41,7 +41,7 @@ import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
-import { ARTIFACT_TOOL, attachedImages, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard } from "@dorks/shared";
+import { ARTIFACT_TOOL, attachedImages, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard, type TurnUsage } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -466,8 +466,11 @@ export class DorkBrain extends DurableObject<Env> {
     this.ctx.waitUntil(reportError(this.rt, error, { message: "pi: " + r.kind, tags, extra }));
   }
 
-  /** What the turn that just ended spent: Pi's session total now, less the total at the last turn's end. Logged and kept in turn_usage. */
-  private async recordUsage(durationMs: number, outcome: string) {
+  /**
+   * What the turn that just ended spent: Pi's session total now, less the total at the last turn's end. Logged and kept in turn_usage;
+   * returned for the turn's turn_complete (null when Pi could not say).
+   */
+  private async recordUsage(durationMs: number, outcome: string): Promise<TurnUsage | null> {
     try {
       const now = usageTotals(await (await this.harness.pi()).usage(BACKGROUND_CONTEXT));
       const before = JSON.parse(this.meta("usage") ?? "null") as UsageTotals | null;
@@ -486,8 +489,10 @@ export class DorkBrain extends DurableObject<Env> {
         JSON.stringify(turn.models),
       );
       console.log("brain: turn usage " + JSON.stringify({ session: this.sessionId, durationMs, outcome, ...turn }));
+      return { input: turn.input, output: turn.output, cacheRead: turn.cacheRead, cacheWrite: turn.cacheWrite, costUsd: Math.round(turn.cost * 1e6) / 1e6 };
     } catch (e) {
       console.error("brain: usage", e instanceof Error ? e.message : e);
+      return null;
     }
   }
 
@@ -714,10 +719,15 @@ export class DorkBrain extends DurableObject<Env> {
     const started = Number(this.meta("turnStartedAt"));
     this.meta("turnStartedAt", null);
     this.meta("stopped", null);
-    await this.recordUsage(Date.now() - started, stopped ? "stopped" : "done");
+    const usage = await this.recordUsage(Date.now() - started, stopped ? "stopped" : "done");
     const last = stopped ? undefined : fresh.at(-1);
     await w.append([
-      { bseq: ++bseq, body: JSON.stringify([{ type: "turn_complete", durationMs: Date.now() - started, outcome: stopped ? "stopped" : "done", ...(last ? { finalMessageId: last.id } : {}) }]) },
+      {
+        bseq: ++bseq,
+        body: JSON.stringify([
+          { type: "turn_complete", durationMs: Date.now() - started, outcome: stopped ? "stopped" : "done", ...(last ? { finalMessageId: last.id } : {}), ...(usage ? { usage } : {}) },
+        ]),
+      },
     ]);
     // A stopped turn has no final answer, so it is not quiet (infra/bridge/src/s2/normalize.ts endTurn).
     const spoke = stopped || fresh.some((r) => !SILENT.test(r.text));

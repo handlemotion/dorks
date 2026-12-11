@@ -1,4 +1,4 @@
-import type { Block } from '@dorks/shared'
+import { sumUsage, type Block, type TurnUsage } from '@dorks/shared'
 
 export type AgentBlock = Exclude<Block, { kind: 'user' }>
 type TurnEnd = Extract<AgentBlock, { kind: 'turn' }>
@@ -31,11 +31,13 @@ export function groupWork(blocks: AgentBlock[], startAt?: number, nextMessage?: 
   let durationMs = 0
   let live: AgentBlock[] = []
   let previousEnd: number | undefined
+  const spent: (TurnUsage | undefined)[] = []
   for (const block of blocks) {
     if (block.kind !== 'turn') {
       live.push(block)
       continue
     }
+    spent.push(block.usage)
     const part = finishedPart(live, block)
     if (part.work.length || part.answer.length) {
       parts.push(part)
@@ -53,5 +55,6 @@ export function groupWork(blocks: AgentBlock[], startAt?: number, nextMessage?: 
     parts.push(finishedPart(live))
     live = []
   }
-  return { parts, durationMs, live }
+  // What the group's turns spent, when the agent reports it (Claude Code, Pi): shown beside "Worked for".
+  return { parts, durationMs, live, usage: sumUsage(spent) }
 }

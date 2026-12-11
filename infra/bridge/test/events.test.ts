@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { EventPipeline, prepare } from "../src/events";
+import { EventPipeline, prepare, usageSince, usageTotals } from "../src/events";
 import { Outbox } from "../src/outbox";
 import { FakeTransport } from "./helpers";
 
@@ -96,5 +96,41 @@ describe("EventPipeline", () => {
     await o.drained();
     expect(t.events().length).toBeGreaterThan(1);
     for (const e of t.events()) expect(JSON.stringify(e).length).toBeLessThan(100_000);
+  });
+});
+
+describe("turn usage", () => {
+  const mu = (input: number, cost: number) => ({
+    "claude-opus-5-5": { inputTokens: input, outputTokens: 10, cacheReadInputTokens: 1000, cacheCreationInputTokens: 100, costUSD: cost },
+    "claude-haiku-5-5": { inputTokens: 1, outputTokens: 1, cacheReadInputTokens: 0, cacheCreationInputTokens: 0, costUSD: 0.001 },
+  });
+
+  it("sums the CLI's running totals over its models and takes each turn's share", () => {
+    const first = usageTotals(mu(50, 0.1))!;
+    expect(first).toEqual({ input: 51, output: 11, cacheRead: 1000, cacheWrite: 100, costUsd: 0.101 });
+    expect(usageSince(first, null)).toEqual(first);
+    const second = usageTotals({
+      "claude-opus-5-5": { inputTokens: 80, outputTokens: 30, cacheReadInputTokens: 3000, cacheCreationInputTokens: 150, costUSD: 0.3 },
+      "claude-haiku-5-5": mu(0, 0)["claude-haiku-5-5"],
+    })!;
+    expect(usageSince(second, first)).toEqual({ input: 30, output: 20, cacheRead: 2000, cacheWrite: 50, costUsd: 0.2 });
+    // A restarted CLI starts its totals over: the whole of them is the turn's.
+    expect(usageSince(first, second)).toEqual(first);
+    expect(usageTotals(undefined)).toBeNull();
+  });
+
+  it("keeps the turn's usage on the result, and nothing else of the CLI's usage", () => {
+    const raw = {
+      type: "result",
+      subtype: "success",
+      is_error: false,
+      duration_ms: 5,
+      usage: { input_tokens: 9 },
+      modelUsage: mu(1, 1),
+      total_cost_usd: 1,
+      turn_usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, costUsd: 0.5 },
+    };
+    expect(prepare(raw)).toEqual({ type: "result", subtype: "success", is_error: false, duration_ms: 5, turn_usage: { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, costUsd: 0.5 } });
+    expect(prepare({ ...raw, turn_usage: { input: "x" } })).not.toHaveProperty("turn_usage");
   });
 });

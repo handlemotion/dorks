@@ -110,9 +110,19 @@ function fromUser(m: Json): Normalized[] {
     .map((block) => event({ type: "tool_result", toolId: String(block.tool_use_id), ok: block.is_error !== true, preview: clip(toolResultText(block.content), PREVIEW_MAX) }));
 }
 
+/** The turn's tokens the bridge added to its result (infra/bridge events.ts `turn_usage`), when whole. */
+function turnUsage(v: unknown) {
+  const u = obj(v);
+  const n = (k: string) => (typeof u?.[k] === "number" && Number.isFinite(u[k]) && (u[k] as number) >= 0 ? (u[k] as number) : undefined);
+  const [input, output, cacheRead, cacheWrite, costUsd] = [n("input"), n("output"), n("cacheRead"), n("cacheWrite"), n("costUsd")];
+  if (input === undefined || output === undefined || cacheRead === undefined || cacheWrite === undefined) return undefined;
+  return { input, output, cacheRead, cacheWrite, ...(costUsd !== undefined ? { costUsd } : {}) };
+}
+
 function fromResult(m: Json): Normalized[] {
   // `finalMessageId` and a `stopped` outcome are stamped by the caller, which knows the turn (services/bridge.ts).
-  const out = [event({ type: "turn_complete", durationMs: typeof m.duration_ms === "number" ? m.duration_ms : 0, outcome: m.is_error === true ? "failed" : "done" })];
+  const usage = turnUsage(m.turn_usage);
+  const out = [event({ type: "turn_complete", durationMs: typeof m.duration_ms === "number" ? m.duration_ms : 0, outcome: m.is_error === true ? "failed" : "done", ...(usage ? { usage } : {}) })];
   if (m.is_error === true) out.push(event(errorEvent({ code: "turn_failed", message: clip(str(m.result) ?? str(m.subtype) ?? "turn failed", 500) })));
   return out;
 }
