@@ -5,7 +5,7 @@ import { Button } from '@dorks/ui/button'
 import { Kbd } from '@dorks/ui/kbd'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
-import { CARD_BLEED } from './ShipCard'
+import { CARD_FRAME } from './ShipCard'
 
 export const SendQuestionReply = createContext<((response: QuestionSubmission) => Promise<void>) | undefined>(undefined)
 
@@ -80,7 +80,7 @@ function QuestionForm({ block }: { block: QuestionBlock }) {
       aria-label="Questions"
       data-testid="question-card"
       data-status="pending"
-      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-0.5 rounded-(--control-radius) border border-surface-line bg-surface pt-2.5 pb-3`}
+      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-0.5 rounded-(--control-radius) border border-surface-line bg-surface pt-2.5 pb-3`}
       onSubmit={(event) => {
         event.preventDefault()
         advance(false)

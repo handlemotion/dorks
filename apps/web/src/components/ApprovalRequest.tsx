@@ -6,7 +6,7 @@ import { Button } from '@dorks/ui/button'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
-import { CARD_BLEED } from './ShipCard'
+import { CARD_FRAME } from './ShipCard'
 
 // A dork asks to change its own setup (docs/self-config.md): a model or effort, the team's skills or MCP servers. While it waits, a card:
 // what it wants, why, then Deny / Always allow / Allow once. Always allow keeps a rule for this dork (shown on the button's tooltip), so
@@ -54,7 +54,7 @@ function ApprovalPrompt({ block }: { block: ApprovalBlock }) {
       aria-label={`${agent} asks: ${block.title}`}
       data-testid="approval-request"
       data-status="pending"
-      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2.5 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-3`}
+      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-2.5 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-3`}
     >
       <div className="flex min-w-0 items-start gap-2">
         <Icon aria-hidden className="mt-0.5 size-4 shrink-0 text-muted-foreground" />

@@ -235,6 +235,27 @@ const demoBlocks: Block[] = [
   // A message sent while the agent worked: it closes the group above it, and the turn goes on under it.
   { kind: 'user', id: 'u3', text: 'Also check the dispatch order after a reconnect.', at: Date.now() - 10 * 60_000 },
   { kind: 'assistant', id: 'a2a', text: 'Got it: I’ll check the dispatch order after a reconnect too, once the tests are running.', streaming: false, at: Date.now() - 9.5 * 60_000 },
+  // What a merged PR set off (docs/shipping.md): a card on the message column, like every card in the thread (CARD_FRAME).
+  {
+    kind: 'ship',
+    id: 'ship-926',
+    at: Date.now() - 9 * 60_000,
+    ship: {
+      id: 926,
+      repo: 'acme/demo',
+      number: 926,
+      url: 'https://github.com/acme/demo/pull/926',
+      title: 'Wait for the bridge handshake before flushing the queue',
+      baseRef: 'main',
+      sha: 'abcdef1234567890',
+      status: 'watching',
+      startedAt: Date.now() - 9 * 60_000,
+      stages: [
+        { id: 'ci', kind: 'workflow', name: 'CI', state: 'passed', startedAt: Date.now() - 9 * 60_000, endedAt: Date.now() - 6 * 60_000 },
+        { id: 'dep:production', kind: 'deployment', name: 'Deploy to production', state: 'running', startedAt: Date.now() - 6 * 60_000 },
+      ],
+    },
+  },
   // Another thread's note (docs/crew.md): a message from it on the left, like a teammate's.
   {
     kind: 'crew',
@@ -1044,7 +1065,10 @@ export function Demo() {
                 <MessageScrollerProvider autoScroll defaultScrollPosition="end">
                   <MessageScroller>
                     <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                      <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`} data-testid="transcript">
+                      <MessageScrollerContent
+                        className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`}
+                        data-testid="transcript"
+                      >
                         <ShownPreviews.Provider value={demoPreviews}>
                           <DemoCardsProvider on={!!connect}>
                             <SendControls.Provider value={sendControls}>

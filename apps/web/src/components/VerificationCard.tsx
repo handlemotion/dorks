@@ -3,7 +3,7 @@ import { ChevronUpIcon } from 'lucide-react'
 import { cn } from '@dorks/ui/cn'
 import type { Block, VerificationRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
-import { CARD_BLEED, useNow } from './ShipCard'
+import { CARD_FRAME, useNow } from './ShipCard'
 import { AutoHeight } from './AutoHeight'
 import { VerificationScene } from './VerificationScene'
 import { VerificationSteps } from './VerificationSteps'
@@ -29,7 +29,7 @@ function VerificationRail({ run, framed, onFold }: { run: VerificationRun; frame
     <div
       className={cn(
         'flex min-h-9 min-w-0 shrink-0 flex-wrap items-center gap-x-1.5 gap-y-0.5 py-1 text-sm tabular-nums',
-        framed ? 'bg-surface px-[calc(var(--card-bleed,15px)-5px)]' : 'border-b border-surface-line last:border-b-0 dark:border-foreground/10 px-[calc(var(--card-bleed,15px)-1px)]',
+        framed ? 'bg-surface px-[calc(var(--card-inset,15px)-5px)]' : 'border-b border-surface-line last:border-b-0 dark:border-foreground/10 px-[calc(var(--card-inset,15px)-1px)]',
       )}
     >
       <div className="flex min-w-0 flex-1 flex-wrap items-baseline gap-x-1.5 gap-y-0.5">
@@ -83,7 +83,7 @@ export function VerificationCard({ block }: { block: VerificationBlock }) {
       data-status={run.status}
       data-verdict={run.verdict ?? undefined}
       data-past={past || undefined}
-      className={CARD_BLEED + ' @container/thread-card my-1.5 flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line dark:border-foreground/10 bg-surface !px-0'}
+      className={CARD_FRAME + ' @container/thread-card my-1.5 flex min-w-0 flex-col overflow-hidden rounded-[6px] border border-surface-line dark:border-foreground/10 bg-surface !px-0'}
     >
       <AutoHeight>
         {folded ? (
@@ -131,7 +131,7 @@ function PastRun({ run, onOpen }: { run: VerificationRun; onOpen: () => void }) 
       type="button"
       onClick={onOpen}
       aria-expanded={false}
-      className="flex min-h-16 w-full min-w-0 animate-in items-stretch gap-3 pr-[calc(var(--card-bleed,15px)-1px)] text-left duration-300 fade-in hover:bg-foreground/[0.025] motion-reduce:animate-none"
+      className="flex min-h-16 w-full min-w-0 animate-in items-stretch gap-3 pr-[calc(var(--card-inset,15px)-1px)] text-left duration-300 fade-in hover:bg-foreground/[0.025] motion-reduce:animate-none"
     >
       <span aria-hidden className="relative w-24 shrink-0 self-stretch overflow-hidden border-r border-surface-line dark:border-foreground/10">
         <VerificationScene run={run} className="absolute -top-3 left-1/2 h-28 w-auto max-w-none -translate-x-1/2" />
@@ -159,7 +159,7 @@ function VerificationStepless({ run }: { run: VerificationRun }) {
   const failed = run.status === 'failed'
   if (failed || (run.status === 'done' && run.verdict === 'failure')) {
     const text = failed ? (run.error ?? 'The verification stopped') : (run.title ?? 'A check failed')
-    const cls = 'block px-[calc(var(--card-bleed,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white'
+    const cls = 'block px-[calc(var(--card-inset,15px)-5px)] pt-1.5 pb-1 text-sm break-words whitespace-pre-wrap text-white'
     return (
       <div className="bg-destructive p-1 dark:bg-red-700">
         <VerificationRail run={run} framed />
@@ -176,7 +176,7 @@ function VerificationStepless({ run }: { run: VerificationRun }) {
     )
   }
   const text = run.status === 'done' && run.verdict !== 'success' ? run.title : null
-  const cls = 'block px-[calc(var(--card-bleed,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap text-muted-foreground'
+  const cls = 'block px-[calc(var(--card-inset,15px)-1px)] py-2 text-sm break-words whitespace-pre-wrap text-muted-foreground'
   return (
     <>
       <VerificationRail run={run} />

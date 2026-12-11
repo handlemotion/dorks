@@ -10,7 +10,7 @@ import { useRun } from './builds/useRun'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../lib/pending'
 import { workedFor } from '../lib/duration'
-import { CARD_BLEED, STAGE_ICON, useNow } from './ShipCard'
+import { CARD_FRAME, STAGE_ICON, useNow } from './ShipCard'
 import { sizeOf, STEP_NAMES } from './builds/format'
 import { AutoHeight } from './AutoHeight'
 
@@ -22,7 +22,7 @@ type DraftBlock = Extract<Block, { kind: 'build' }>
 type RunBlock = Extract<Block, { kind: 'buildRun' }>
 
 // my-1.5: a card sits 18px from the text around it in a turn (12px gap plus 6px), so it never reads as part of a paragraph.
-const CARD = `${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5`
+const CARD = `${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5`
 
 /** The card's first line: what it is, then its state on the right. */
 function Header({ icon: Icon, title, children }: { icon: typeof BoxIcon; title: string; children?: ReactNode }) {

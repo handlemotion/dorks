@@ -6,7 +6,7 @@ import { Button } from '@dorks/ui/button'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
-import { CARD_BLEED } from './ShipCard'
+import { CARD_FRAME } from './ShipCard'
 
 // The agent asks to use, save or delete vault items (docs/vault.md). Every ask is a card: what it wants, the items by title with their
 // kind and scope, its reason, then Deny / Allow. Nothing is allowed for later. Once answered, one line in the thread. The card never
@@ -80,7 +80,7 @@ function VaultPrompt({ block }: { block: VaultBlock }) {
       aria-label={ask(block, agent)}
       data-testid="vault-request"
       data-status="pending"
-      className={`${CARD_BLEED} my-1.5 flex min-w-0 flex-col gap-2.5 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-3`}
+      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-2.5 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-3`}
     >
       <div className="flex min-w-0 flex-col gap-1">
         <p className="text-sm font-medium text-foreground">{ask(block, agent)}</p>
