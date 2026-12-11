@@ -122,6 +122,9 @@ function nextAction(body) {
   if (!tools.includes("Bash")) return { text: "ok" };
   // Progress is kept here, not read back from the conversation: after a compaction the transcript no longer lists every step.
   const has = (c) => issued.has(c);
+  // --followup: an output Claude Code saved to a file (over BASH_MAX_OUTPUT_LENGTH) is read again in part, as an agent reads a log's end.
+  const saved = argv.includes("--followup") && /Full output saved to: (\S+)/.exec(JSON.stringify(lastUser(body)?.content ?? ""))?.[1];
+  if (saved && !has(`tail -c 3000 ${saved}`)) return { bash: `tail -c 3000 ${saved}` };
   for (let f = 0; f < READS; f++) if (!has(`cat data${f}.js`)) return { bash: `cat data${f}.js` };
   if (!has("node test.js")) return { bash: "node test.js" };
   if (!has("sed -i 's/let i = 1/let i = 0/' cart.js")) return { bash: "sed -i 's/let i = 1/let i = 0/' cart.js" };

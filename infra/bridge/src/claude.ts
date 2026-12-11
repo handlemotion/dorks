@@ -108,6 +108,9 @@ const INTERRUPT_RECEIPT_MS = 5_000;
  *   instead of holding the first answer; the `dorks` server (stdio, local) connects in well under it.
  * With both, the first API call went out about 2.5 s after the CLI started.
  */
+/** BASH_MAX_OUTPUT_LENGTH for agents the bridge starts (childEnv). */
+export const BASH_OUTPUT_CHARS = 12_000;
+
 export const MCP_STARTUP_ENV = { MCP_PROTOCOL_NEGOTIATION: "legacy", CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "5000" };
 
 /** Builds the child's env: the bridge's own env minus its identity, plus the user's CLI secrets and the token. */
@@ -123,6 +126,10 @@ export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>
   env.GIT_TERMINAL_PROMPT = "0"; // a credential prompt would hang an unattended box
   // The to-do tools (TaskCreate, TaskUpdate, ...): the CLI leaves them out for newer models unless asked; the thread shows them as cards.
   env.CLAUDE_CODE_ENABLE_TODO_TOOLS = "1";
+  // A command's output over this many characters is saved to a file and the agent sees its first 2 KB and the path (Claude Code's default
+  // is 30000). Every call re-reads what stays in context, so a 24 KB log kept whole costs ~6k tokens on each later call: on the usage
+  // bench (20 reads of 24 KB) the task cost 64-74% less (docs/research/usage-limits.md). An owner's own setting wins.
+  env.BASH_MAX_OUTPUT_LENGTH ??= String(BASH_OUTPUT_CHARS);
   return env;
 }
 

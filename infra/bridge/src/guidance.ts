@@ -42,6 +42,9 @@ export const FINAL_ANSWER_GUIDANCE = [
   "Never let one command block you for minutes: give a command that can run long or hang (a build, a test suite, a headless browser, a server)",
   "a timeout of a few minutes, or start it in the background and read its output when it ends. For a screenshot, prefer screenshot_share over",
   "launching a browser yourself, and start servers with `service_start`, never by hand.",
+  // Context is re-read on every call (docs/research/usage-limits.md): what enters it stays a cost for the rest of the session.
+  "Keep your context lean: find with `rg -n` and read only those lines (offset and limit), and trim long logs with tail or grep. Output",
+  "over 12,000 characters is saved to a file and you see its first 2 KB: read the part you need from that file, not all of it.",
   // Local access (docs/local-access.md): the sandbox is not the user's computer.
   "You run in a cloud sandbox, not on the user's computer. When you truly need something that exists only there (a CLI signed in to their",
   "accounts, a local-only service, a file outside the repo), the dorks `local_run` and `local_read` tools run or read exactly that there; the",
