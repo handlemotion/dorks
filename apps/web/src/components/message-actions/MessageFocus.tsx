@@ -373,7 +373,7 @@ function FocusMenu({
         role="menu"
         tabIndex={-1}
         aria-label="Message actions"
-        className="absolute overflow-hidden rounded-[22px] bg-popover/80 text-popover-foreground shadow-[0_12px_40px_-6px_rgb(0_0_0/0.28),0_0_0_0.5px_rgb(0_0_0/0.06)] outline-none backdrop-blur-2xl backdrop-saturate-200 dark:bg-[oklch(0.27_0_0/0.8)] dark:shadow-[0_12px_40px_-6px_rgb(0_0_0/0.6),0_0_0_0.5px_rgb(255_255_255/0.1)]"
+        className="absolute overflow-hidden rounded-[22px] bg-popover/80 border-[0.5px] border-black/[0.06] text-popover-foreground outline-none backdrop-blur-2xl backdrop-saturate-200 dark:border-white/10 dark:bg-[oklch(0.27_0_0/0.8)]"
       >
         {rate && (
           <div role="group" aria-label="Rate response" className="grid grid-cols-2 border-b border-foreground/10">
