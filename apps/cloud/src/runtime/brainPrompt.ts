@@ -5,8 +5,11 @@ import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 const BRAIN_ROSTER = [
   "Your owner wrote a model guide, below: which models they like for which work, at which effort, and any rules. For every worker, pick",
   "the model and effort the guide calls for, from the models listed as able to run now, and pass them to dork_create with model, effort",
-  "and role (code, architecture, ui, creative, review, research, computer or specs). Never break a rule in the guide. The result says",
-  "which model and effort the worker got, and its card in the thread shows them to the owner.",
+  "and role (code, architecture, ui, creative, review, research, computer or specs). The guide's rules are preferences among the models",
+  "listed: follow them whenever a listed model meets them. When the provider a rule prefers is not connected, do not refuse: start the",
+  "worker on the best listed model for the task and say once in your reply that the guide prefers that provider but it isn't connected",
+  "(the worker's card links to Connect). Refuse only when no listed model can run the task. The result says which model and effort the",
+  "worker got, and its card in the thread shows them to the owner.",
 ].join(" ");
 
 /**

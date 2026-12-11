@@ -5,7 +5,9 @@
 // The guide follows what the member pays for: each model belongs to a runtime (Claude Code, Codex, Antigravity) and can run only while
 // that runtime is connected. A dork picks for itself from the guide and the list of models it can run; when it names none, or names one
 // it cannot run, the pick here stands in, read from the guide's words: the models it names for that kind of task, then any it names,
-// then any connected model. Rules the guide states ("Claude writes all code", "OpenAI models only review") bind every pick.
+// then any connected model. Rules the guide states ("Claude writes all code", "OpenAI models only review") are preferences among the
+// connected models: they bind while a model they allow can run, and when none can, the best connected model takes the task and the
+// pick says which provider the guide prefers (`prefers`), so the owner sees once that it is not connected.
 
 /** The kinds of task a model is picked for. `orchestrator` is the dork itself; the rest are its workers. */
 export const ROSTER_ROLES = ["orchestrator", "code", "architecture", "ui", "creative", "review", "research", "computer", "specs"] as const;
@@ -30,10 +32,10 @@ export type RosterRuntime = (typeof ROSTER_RUNTIMES)[number];
 export const isRosterRuntime = (r: unknown): r is RosterRuntime => typeof r === "string" && (ROSTER_RUNTIMES as readonly string[]).includes(r);
 
 /** Who makes the models of each runtime, and the subscription that pays for them. */
-export const ROSTER_RUNTIME_INFO: Record<RosterRuntime, { provider: string; via: string }> = {
-  claude: { provider: "Anthropic", via: "Claude Code" },
-  codex: { provider: "OpenAI", via: "Codex" },
-  antigravity: { provider: "Google", via: "Antigravity" },
+export const ROSTER_RUNTIME_INFO: Record<RosterRuntime, { provider: string; via: string; family: string }> = {
+  claude: { provider: "Anthropic", via: "Claude Code", family: "Claude" },
+  codex: { provider: "OpenAI", via: "Codex", family: "OpenAI" },
+  antigravity: { provider: "Google", via: "Antigravity", family: "Gemini" },
 };
 
 export const ROSTER_EFFORTS = ["low", "medium", "high", "xhigh", "max"] as const;
@@ -77,6 +79,8 @@ export interface RosterPick {
   effort: RosterEffort;
   /** Why it is not what was asked for (a model that cannot run, a rule, an effort over the cap), when it is not. */
   note?: string;
+  /** The runtime the guide's rules prefer for this task when none of its models is connected: the pick ran on another, say so once. */
+  prefers?: RosterRuntime;
 }
 
 export interface RosterView {
@@ -129,9 +133,6 @@ export function defaultRoster(connected: RosterConnections): Roster {
 export const MAX_GUIDE = 4000;
 
 export class RosterError extends Error {}
-
-/** No model may take a task: the guide's rules keep it off every model the member can run (rosterBlock). */
-export class RosterBlocked extends RosterError {}
 
 /** A guide from untrusted JSON (the Settings page's PUT, a stored row), or a RosterError. A roster saved in the older list shape reads as text. */
 export function parseRoster(raw: unknown): Roster {
@@ -284,34 +285,28 @@ function candidates(g: GuideReading, role: RosterRole): string[] {
 }
 
 /**
- * Why no model may take a task: something can run, but the guide's rules keep this kind of task off all of it ("your guide keeps code
- * on Anthropic, and Claude Code is not connected"). Undefined when a model can take it, or when nothing can run at all.
+ * The runtime the guide's rules prefer for a kind of task when they allow none of the connected models: the one the rule keeps the task
+ * on ("Claude writes all code"), else the first runtime they allow. Undefined when a connected model meets them, or when nothing can run.
  */
-export function rosterBlock(roster: Roster, connected: RosterConnections, ask: { role?: RosterRole; message?: string } = {}): string | undefined {
-  const available = rosterModels(connected).filter((x) => x.available);
-  if (!available.length) return undefined;
-  const role = ask.role ?? (ask.message ? inferRole(ask.message) : "code");
-  const g = readGuide(roster.guide);
-  if (available.some((x) => ruleAllows(g, x, role))) return undefined;
-  const on = g.roleOn[role];
-  if (on)
-    return (
-      "Your guide keeps " +
-      taskWord(role) +
-      " on " +
-      on.map((r) => ROSTER_RUNTIME_INFO[r].provider).join(" or ") +
-      ", and " +
-      on.map((r) => ROSTER_RUNTIME_INFO[r].via).join(" or ") +
-      " is not connected."
-    );
-  return "Your guide keeps every connected model off " + taskWord(role) + ".";
+export function rosterPrefers(roster: Roster, connected: RosterConnections, role: RosterRole): RosterRuntime | undefined {
+  return unmetRule(readGuide(roster.guide), connected, role);
 }
+
+function unmetRule(g: GuideReading, connected: RosterConnections, role: RosterRole): RosterRuntime | undefined {
+  const can = ROSTER_RUNTIMES.filter((r) => connected[r]);
+  if (!can.length || can.some((r) => ruleAllows(g, { runtime: r }, role))) return undefined;
+  return [...(g.roleOn[role] ?? []), ...ROSTER_RUNTIMES].find((r) => !connected[r] && ruleAllows(g, { runtime: r }, role));
+}
+
+/** What the owner is told once when the guide's preferred provider for a task is not connected. */
+export const preferenceUnmet = (runtime: RosterRuntime, role: RosterRole) =>
+  "Your guide prefers " + ROSTER_RUNTIME_INFO[runtime].family + " for " + taskWord(role) + ", but " + ROSTER_RUNTIME_INFO[runtime].via + " isn't connected";
 
 /**
  * The model and effort for a task when the dork does not settle it: the model asked for when it can run and the guide's rules allow
- * it, else the first that can for this kind of task (candidates). The effort asked for when the model runs at it, else the one the
- * guide gives it, else its usual one, never over the guide's cap. Null when nothing can take it (the caller keeps its safe default,
- * or refuses with rosterBlock).
+ * it (or no connected model meets them), else the first that can for this kind of task (candidates). The effort asked for when the model
+ * runs at it, else the one the guide gives it, else its usual one, never over the guide's cap. Null only when nothing can run at all
+ * (the caller keeps its safe default, and the start's preflight says what to connect).
  */
 export function pickModel(roster: Roster, connected: RosterConnections, ask: { role?: RosterRole; model?: string; effort?: string; message?: string } = {}): RosterPick | null {
   const models = rosterModels(connected);
@@ -325,24 +320,29 @@ export function pickModel(roster: Roster, connected: RosterConnections, ask: { r
     const note = [why ? why + ", so " + x.name : undefined, effortWhy].filter(Boolean).join("; ");
     return { role, modelId: x.id, runtime: x.runtime, model: x.model, name: x.name, effort, ...(note ? { note } : {}) };
   };
+  // The rules are preferences among what can run: they bind while a connected model meets them. When none does, the best connected
+  // model for the task takes it, and the pick says which provider the guide prefers.
+  const prefers = unmetRule(g, connected, role);
+  const allowed = (m: RosterModelView) => m.available && (!!prefers || ruleAllows(g, m, role));
+  const withPrefers = (p: RosterPick): RosterPick => (prefers ? { ...p, prefers } : p);
   let why: string | undefined;
   if (ask.model) {
     const want = findRosterModel(models, ask.model);
     if (!want) why = ask.model + " is not a model dorks can run";
     else if (!want.available) why = want.name + " cannot run (" + ROSTER_RUNTIME_INFO[want.runtime].via + " is not connected)";
-    else if (!ruleAllows(g, want, role)) why = ruleWhy(g, want, role);
-    else return pick(want);
+    else if (!allowed(want)) why = ruleWhy(g, want, role);
+    else return withPrefers(pick(want, prefers ? preferenceUnmet(prefers, role).replace(/^Your/, "your") : undefined));
   }
-  // The rules bind: a model they keep off this kind of task is never the fallback either.
   const x = candidates(g, role)
     .map((id) => models.find((m) => m.id === id)!)
-    .find((m) => m.available && ruleAllows(g, m, role));
-  return x ? pick(x, why) : null;
+    .find(allowed);
+  if (!x) return null;
+  return withPrefers(pick(x, [why, prefers ? preferenceUnmet(prefers, role).replace(/^Your/, "your") : undefined].filter(Boolean).join("; ") || undefined));
 }
 
 /**
  * What a dork reads (its coordinator guidance, the Pi brain's prompt): the member's guide and the models it can run now, and the kinds
- * of task the guide's rules keep off all of them. Empty when nothing can run.
+ * of task whose preferred provider is not connected. Empty when nothing can run.
  */
 export function rosterMarkdown(roster: Roster, connected: RosterConnections): string {
   const models = rosterModels(connected).filter((x) => x.available);
@@ -351,7 +351,7 @@ export function rosterMarkdown(roster: Roster, connected: RosterConnections): st
   const lines = [
     "# Model guide",
     "",
-    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Only the models listed below can run; one that cannot, or one the guide's rules keep off the task, is replaced.",
+    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Only the models listed below can run; one that cannot is replaced. The guide's rules are preferences among these models: follow them whenever a listed model meets them.",
     "",
     "## The member's guide",
     "",
@@ -376,11 +376,19 @@ export function rosterMarkdown(roster: Roster, connected: RosterConnections): st
         x.efforts[0],
     ),
   ];
-  const blocked = ROSTER_ROLES.flatMap((r) => {
-    const b = rosterBlock(roster, connected, { role: r });
-    return b ? ["- " + r + ": " + b] : [];
+  const unmet = ROSTER_ROLES.flatMap((r) => {
+    const p = unmetRule(g, connected, r);
+    return p ? ["- " + r + ": " + preferenceUnmet(p, r) + "."] : [];
   });
-  if (blocked.length) lines.push("", "## Not allowed now", "", "Do not start these kinds of task; tell the owner what to connect.", "", ...blocked);
+  if (unmet.length)
+    lines.push(
+      "",
+      "## Preferred but not connected",
+      "",
+      "No model listed meets the guide's rules for these kinds of task. Do not refuse them: start the worker on the best listed model for the task, and say once in your reply that the guide prefers that provider but it isn't connected (the worker's card has a Connect link).",
+      "",
+      ...unmet,
+    );
   return lines.join("\n");
 }
 

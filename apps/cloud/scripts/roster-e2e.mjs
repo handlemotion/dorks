@@ -3,7 +3,8 @@
 // (no agent or model named) starts on its pick for running the crew; the owner's guide is saved as text; the dork starts workers of
 // different task types through its crew op, as its agent's dork_create does, and each gets the guide's pick; a model the member cannot
 // run, or one the guide's rules forbid, is replaced; connecting Codex and a Gemini key moves review to Astra and the next dork onto
-// Neon 4; the coordinator's configure carries the guide; with Claude Code gone, a code task is refused, never moved to Sol.
+// Neon 4; the coordinator's configure carries the guide; with Claude Code gone, a code task runs on the best connected model and the
+// result, the stored row and the dork's guide say the guide prefers Claude but it isn't connected.
 //
 //   ROSTER_E2E_BASE=http://localhost:8799 BRIDGE_SECRET_KEY=... ROSTER_E2E_STATE=.wrangler/roster node scripts/roster-e2e.mjs
 import assert from "node:assert/strict";
@@ -116,13 +117,37 @@ log("configure", { status: cfg.status, roster: cfg.body?.result?.roster?.split("
 const workers = d1("select title, provider, model, effort, roster_role from runtime_sessions where parent_id = '" + dork.id + "' order by created_at");
 log("the dork's workers as stored", workers);
 
-// 7. The hard rules bind: with Claude Code disconnected, a code task is refused (never moved to Sol), and review still goes to Astra.
+// 7. A rule is a preference among what can run: with Claude Code disconnected, a code task runs on the best connected model (not
+// refused), the result says the guide prefers Claude, and the row keeps it for the worker's card. Review still goes to Astra.
 await ok(call("DELETE", "/v1/orgs/" + org + "/runtime/secrets/CLAUDE_CODE_OAUTH_TOKEN", { token }), "disconnect Claude Code");
 const v4 = await ok(call("GET", api("/roster"), { token }), "guide without Claude");
-assert.match(v4.markdown, /- code: Your guide keeps code on Anthropic, and Claude Code is not connected/);
-const refused = await rpc(dork.id, "crew", { tool: "dork_create", args: { message: "Add the invoices table and its migration, then open a pr", target: "none" } });
-assert.match(JSON.stringify(refused.body), /keeps code on Anthropic, and Claude Code is not connected/);
-log("Claude Code disconnected: the code task is refused", { status: refused.status, body: refused.body, canRun: canRun(v4) });
+assert.match(v4.markdown, /## Preferred but not connected/);
+assert.match(v4.markdown, /- code: Your guide prefers Claude for code, but Claude Code isn't connected\./);
+const moved = await crew({ message: "Add the invoices table and its migration, then open a pr", target: "none" });
+assert.match(JSON.stringify(moved), /Your guide prefers Claude for code, but Claude Code isn't connected/);
+const movedId = moved.id ?? moved.structured?.id;
+const movedRow = d1("select provider, model, effort, roster_role, roster_prefers from runtime_sessions where id = '" + movedId + "'")[0];
+// Neon 4: Antigravity is connected too, and the guide keeps OpenAI models off code ("OpenAI models only review"), so Sol is not it.
+assert.equal(movedRow.provider, "antigravity");
+assert.equal(movedRow.roster_prefers, "claude");
+const movedView = await ok(call("GET", api("/dorks/" + movedId), { token }), "worker view");
+log("Claude Code disconnected: the code task runs on another connected model and says so", {
+  said: moved.text ?? moved,
+  row: movedRow,
+  rosterPrefers: movedView.rosterPrefers ?? movedView.dork?.rosterPrefers,
+  canRun: canRun(v4),
+});
 const review3 = await crew({ message: "Review the billing API's invoice totals and report what is off", target: "none" });
 log("worker 5 (review) still on Astra", { said: review3.text ?? review3 });
 assert.match(JSON.stringify(review3), /Astra 6\.2/);
+
+// 8. Nothing connected at all: the guide has nothing to pick from, so the old default stands (the caller's Claude, which the box may
+// still run), with no preference note; the guide never refuses a task on its own.
+await ok(call("DELETE", "/v1/orgs/" + org + "/runtime/secrets/CODEX_AUTH_JSON", { token }), "disconnect Codex");
+await ok(call("DELETE", "/v1/orgs/" + org + "/runtime/secrets/GEMINI_API_KEY", { token }), "disconnect Antigravity");
+const v5 = await ok(call("GET", api("/roster"), { token }), "guide with nothing connected");
+assert.equal(canRun(v5).length, 0);
+const none = await crew({ message: "Add the invoices table and its migration, then open a pr", target: "none" });
+assert.doesNotMatch(JSON.stringify(none), /prefers/);
+assert.equal(d1("select roster_prefers from runtime_sessions where id = '" + none.id + "'")[0].roster_prefers, null);
+log("nothing connected: no pick, the caller's default, no preference note", { said: none });

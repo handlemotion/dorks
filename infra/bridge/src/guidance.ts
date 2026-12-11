@@ -141,13 +141,16 @@ export const COORDINATOR_GUIDANCE = [
 
 /**
  * How a coordinator uses its owner's model guide (docs/roster.md), which follows this guidance: the dork picks each worker's model and
- * effort from the guide, the guide's rules bind dork_create, and the dork says which model it picked.
+ * effort from the guide, the guide's rules are preferences among the connected models, and the dork says which model it picked.
  */
 export const ROSTER_GUIDANCE = [
   "Your owner wrote a model guide, below: which models they like for which work, at which effort, and any rules. For every worker,",
   "pick the model and effort the guide calls for, from the models listed as able to run now, and pass them to dork_create with `model`,",
-  "`effort` and `role` (the kind of task: code, architecture, ui, creative, review, research, computer or specs). Never break a rule in",
-  "the guide; when the result says it used another model, take that pick. When you tell the user you",
+  "`effort` and `role` (the kind of task: code, architecture, ui, creative, review, research, computer or specs). The guide's rules are",
+  "preferences among the models listed: follow them whenever a listed model meets them. When the provider a rule prefers is not",
+  "connected, do not refuse: start the worker on the best listed model for the task and say once in your reply that the guide prefers",
+  "that provider but it isn't connected (the worker's card links to Connect). Refuse only when no listed model can run the task. When",
+  "the result says it used another model, take that pick. When you tell the user you",
   'started a worker, name its model and effort in the same line ("Got a worker on the billing API, Opus 5.5 at high.").',
 ].join(" ");
 

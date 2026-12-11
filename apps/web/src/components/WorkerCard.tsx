@@ -8,7 +8,7 @@ import { dorkIconState } from './DorkIcon'
 import { WorkerFace } from './DorkFace'
 import { PrIcon } from './PrStatus'
 import { since } from '../lib/time'
-import { isRosterRole, ROSTER_ROLE_LABEL, workerModelLabel } from '@dorks/shared/roster'
+import { isRosterRole, isRosterRuntime, ROSTER_ROLE_LABEL, ROSTER_RUNTIME_INFO, workerModelLabel, type RosterRuntime, type RosterView } from '@dorks/shared/roster'
 
 /** Opens one of the dork's sessions (a worker) beside the chat; without it a worker card links to the session's own page. */
 export const OpenSession = createContext<((id: string) => void) | undefined>(undefined)
@@ -77,14 +77,43 @@ export function WorkerCard({ id, title, note, crew }: { id: string; title: strin
     </>
   )
   const attrs = { 'data-testid': 'worker-card', 'data-crew': crew, 'data-attention': asks ? '' : undefined } as const
-  return open ? (
-    <button type="button" {...attrs} className={CARD} onClick={() => open(id)}>
+  const prefers = prefersOf(w)
+  const className = prefers ? CARD : `my-1 ${CARD}`
+  const card = open ? (
+    <button type="button" {...attrs} className={className} onClick={() => open(id)}>
       {body}
     </button>
   ) : (
-    <Link to="/dorks" search={{ dork: id }} {...attrs} className={CARD}>
+    <Link to="/dorks" search={{ dork: id }} {...attrs} className={className}>
       {body}
     </Link>
+  )
+  if (!prefers) return card
+  return (
+    <div className="my-1 w-full max-w-[28rem] min-w-0">
+      {card}
+      <PrefersLine prefers={prefers} />
+    </div>
+  )
+}
+
+/** The provider the worker's guide preferred for its task but that was not connected when it started (docs/roster.md). */
+const prefersOf = (w: Dork | null | undefined) => (w?.rosterPrefers && isRosterRuntime(w.rosterPrefers) ? w.rosterPrefers : undefined)
+
+/**
+ * The guide's preferred provider for this worker's task was not connected, so it runs on the best connected model (docs/roster.md):
+ * one line under the card with a Connect link, gone once that provider is connected.
+ */
+function PrefersLine({ prefers }: { prefers: RosterRuntime }) {
+  const view = useQueryData<RosterView>(useOptionalDorksClient()?.roster())
+  if (view?.connected[prefers]) return null
+  return (
+    <p data-testid="worker-card-prefers" className="px-3 pt-1 text-xs text-muted-foreground">
+      Your guide prefers {ROSTER_RUNTIME_INFO[prefers].family}, but it isn't connected.{' '}
+      <Link to="/settings/$page" params={{ page: 'connections' }} className="font-medium whitespace-nowrap text-foreground underline underline-offset-4">
+        Connect
+      </Link>
+    </p>
   )
 }
 
@@ -102,7 +131,7 @@ function WorkerModel({ w }: { w: Dork | null | undefined }) {
 
 // Flat: a hairline edge, no shadow. Hover tints it on a pointer that hovers; a press squeezes it a little.
 const CARD =
-  'my-1 flex w-full max-w-[28rem] min-w-0 items-center gap-2.5 rounded-[10px] border border-border/70 px-3 py-2 text-left no-underline outline-none ' +
+  'flex w-full max-w-[28rem] min-w-0 items-center gap-2.5 rounded-[10px] border border-border/70 px-3 py-2 text-left no-underline outline-none ' +
   'transition-[background-color,transform] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] active:scale-[0.99] [@media(hover:hover)]:hover:bg-muted/40 focus-visible:ring-3 focus-visible:ring-ring/30'
 
 /** One line: its repository, its lead PR with that PR's CI as an icon, and what it is doing or asks (amber when it needs the owner). */

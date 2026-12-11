@@ -46,7 +46,7 @@ import {
   workerAttachmentMarkdown,
 } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
-import { defaultRoster, parseRoster, pickModel, rosterBlock, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
+import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -597,8 +597,19 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const pick = pickModel(roster ?? defaultRoster(rosterConnected()), rosterConnected(), ask);
     if (!pick) return undefined;
     const agy = pick.runtime === "antigravity";
-    return { provider: pick.runtime, model: agy ? `${pick.model}-${pick.effort}` : pick.model, effort: agy ? undefined : pick.effort, rosterRole: pick.role };
+    return {
+      provider: pick.runtime,
+      model: agy ? `${pick.model}-${pick.effort}` : pick.model,
+      effort: agy ? undefined : pick.effort,
+      rosterRole: pick.role,
+      ...(pick.prefers ? { rosterPrefers: pick.prefers } : {}),
+    };
   };
+  /** A start's roster fields as a dork stores them: the kind of task it was picked for, and the provider its guide preferred. */
+  const rosterFields = (body: Record<string, unknown>) => ({
+    ...(str(body.rosterRole) ? { rosterRole: str(body.rosterRole) } : {}),
+    ...(str(body.rosterPrefers) ? { rosterPrefers: str(body.rosterPrefers) } : {}),
+  });
   /** Neither an agent nor a model named, and not on the owner's computer: the start takes the roster's pick (a dork its orchestration pick). */
   const withRosterChoice = (body: Record<string, unknown>, mode: string, message: string) =>
     body.provider === undefined && !body.model && body.location !== "local" ? { ...body, ...rosterChoice(mode === "nerd" ? { role: "orchestrator" } : { message }) } : body;
@@ -1386,14 +1397,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       const repo = "acme/demo";
       // Two kinds of task, so the member's roster gives them different models (docs/roster.md), as dork_create does.
       for (const task of ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"]) {
-        // The roster's hard rules bind (docs/roster.md): a task they keep off everything connected is refused, as dork_create does.
-        const block = rosterBlock(roster ?? defaultRoster(rosterConnected()), rosterConnected(), { message: task });
-        if (block) {
-          const toolId = randomUUID();
-          append(d.id, { type: "tool_use", toolId, name: "mcp__dorks__dork_create", summary: task, input: { message: task, repo } });
-          append(d.id, { type: "tool_result", toolId, ok: false, preview: block });
-          continue;
-        }
         const picked = rosterChoice({ message: task });
         const id = addDork({ repo, message: task, provider: "claude", ...picked }, d);
         later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));
@@ -1575,7 +1578,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ...(str(body.buildId) ? { buildId: str(body.buildId) } : {}),
       branch: `dorks/${id.slice(0, 8)}`,
       provider,
-      ...(str(body.rosterRole) ? { rosterRole: str(body.rosterRole) } : {}),
+      ...rosterFields(body),
       state: "creating",
       archived: false,
       lastActivityAt: now,

@@ -32,4 +32,11 @@ describe("brainPrompt", () => {
     expect(p).not.toContain("\u2014");
     expect(brainPrompt("Andy")).not.toContain("model guide");
   });
+  it("runs a task on the best connected model when the provider a rule prefers is not connected, and says so once", () => {
+    const md = rosterMarkdown({ guide: "Opus for code, Sol for review. Claude writes all code.", source: "custom" }, { claude: false, codex: true, antigravity: false });
+    const p = brainPrompt("Andy", md);
+    expect(p).toContain("do not refuse");
+    expect(p).toContain("Refuse only when no listed model can run the task");
+    expect(p).toContain("- code: Your guide prefers Claude for code, but Claude Code isn't connected.");
+  });
 });

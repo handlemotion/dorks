@@ -16,7 +16,7 @@ import { currentBase } from "./buildRuns";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 import { piBrainOn } from "./brainRef";
 import { CONNECT_GITHUB, hasOwnGithub, memberLogin, personalOwner } from "../github/member";
-import { RosterBlocked, rosterPick, startChoice } from "./roster";
+import { rosterPick, startChoice } from "./roster";
 
 /** `need`: the refusal waits on Boat or GitHub, which the owner connects from a card in the dork's thread (crew.ts). */
 export class SessionRefused extends Error {
@@ -45,6 +45,8 @@ export interface SessionEngine {
       effort?: string | null;
       /** The kind of task the roster picked the model for (src/runtime/roster.ts). */
       rosterRole?: string | null;
+      /** The runtime the guide prefers for that task when it is not connected, so the pick ran elsewhere (src/runtime/roster.ts). */
+      rosterPrefers?: string | null;
       /** A build (its image); omitted: the org's default build when it has an image; null: the base machine. */
       buildId?: string | null;
       /** A machine-setup session (docs/builds.md): may start on a build with no image yet, from the base. */
@@ -129,8 +131,6 @@ async function withRosterPick(env: RuntimeEnv, org: string, req: StartReq): Prom
   if (req.provider || req.model || req.local) return req;
   const member = req.accountUser ?? req.by?.id ?? null;
   const pick = await rosterPick(env, org, member, req.mode === "nerd" ? { role: "orchestrator" } : { message: req.instructions }).catch((e: unknown) => {
-    // Rules that keep this task off everything connected: the default (Claude) is what they ask for, and preflight says what to connect.
-    if (e instanceof RosterBlocked) return null;
     console.error("roster pick failed, starting on the default:", e instanceof Error ? e.message : e);
     return null;
   });

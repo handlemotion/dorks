@@ -369,7 +369,7 @@ export interface CrewBuild {
 }
 
 export type CrewResult =
-  | { tool: "dork_create"; id: string; title: string; model?: string; effort?: string; role?: string; note?: string; where?: string }
+  | { tool: "dork_create"; id: string; title: string; model?: string; effort?: string; role?: string; note?: string; unmet?: string; where?: string }
   | { tool: "dork_list"; dorks: CrewDork[] }
   | { tool: "dork_get"; dork: CrewDork }
   | { tool: "dork_read"; id: string; lines: CrewLine[]; next: number; hasMore: boolean }
@@ -426,7 +426,7 @@ function fullDork(d: CrewDork, now: number): string {
 
 const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>, now: number) => string } = {
   dork_create: (r) =>
-    `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}${r.effort ? ` at ${r.effort} effort` : ""}` : ""}${r.role ? `, the roster's pick for ${r.role}` : ""}${r.note ? ` (${r.note})` : ""}${r.where ? `, ${r.where}` : ""}. It works in the background.`,
+    `Started "${r.title}" (id ${r.id})${r.model ? ` on ${r.model}${r.effort ? ` at ${r.effort} effort` : ""}` : ""}${r.role ? `, the roster's pick for ${r.role}` : ""}${r.note ? ` (${r.note})` : ""}${r.where ? `, ${r.where}` : ""}. It works in the background.${r.unmet ? ` ${r.unmet}: tell the owner once in your reply (not again for later workers); the worker's card links to Connect.` : ""}`,
   dork_list: (r, now) => (r.dorks.length ? r.dorks.map((d) => dorkLine(d, now, 300)).join("\n") + (r.dorks.some((d) => d.lastAnswer) ? `\n\n${RELAYED}` : "") : "No dorks."),
   dork_get: (r, now) => fullDork(r.dork, now) + (r.dork.lastAnswer ? `\n\n${RELAYED}` : ""),
   dork_read: (r) =>
