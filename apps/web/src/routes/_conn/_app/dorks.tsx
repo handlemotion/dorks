@@ -20,7 +20,8 @@ import {
   useWorkspaceRoots,
   useWorkspaceTree,
 } from '@dorks/client/react'
-import { NewSessionDorks } from '../../../components/NewSessionDorks'
+import { NewSessionForm } from '../../../components/NewSessionForm'
+import { NewSessionBall, NewSessionDorkPill, type ParentDork } from '../../../components/NewSessionProperties'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
@@ -45,7 +46,7 @@ import { DorkHeader } from '../../../components/DorkHeader'
 import { useMarkRead } from '../../../lib/markRead'
 import type { Environment } from '../../../components/EnvironmentPicker'
 import { initialEnvironment, rememberEnvironment, sessionBuilds } from '../../../lib/lastEnvironment'
-import { withImages, Composer, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
+import { withImages, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
 import { lastModel, rememberModel, type ModelChoice as Choice } from '../../../lib/lastModel'
 import { startingEffort } from '../../../lib/effort'
 import { ChatTitle, useChatShortcuts } from '../../../components/ChatActions'
@@ -153,9 +154,8 @@ function Dorks() {
         <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
           {/* No title bar: the page speaks for itself. This strip keeps the top of the page moving the desktop window. */}
           <div aria-hidden data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-12" />
-          <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-12">
-            <div className="mx-auto flex w-full max-w-[790px] flex-col gap-6">
-              <NewSessionDorks dork={parent} />
+          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+            <div className="flex w-full flex-col">
               <h2 className="sr-only">What should we work on?</h2>
               <NewDork
                 key={visit}
@@ -353,7 +353,7 @@ function NewDork({
   initialLocation?: DorkLocation
   initialMode?: DorkMode
   /** One of the owner's dorks: the session starts as its worker. */
-  parent?: { id: string }
+  parent?: ParentDork
   onCreated: (id: string) => void
   /** A cloud session cannot start yet (Boat, its snapshot or GitHub is missing). */
   disabled: boolean
@@ -392,9 +392,11 @@ function NewDork({
   const mentions = useMentions(provider, undefined, undefined, local ? undefined : mode === 'code' ? buildId : (settings?.defaultBuildId ?? null))
   const picker = newSessionPicker(provider, settings, choice, (next) => setProvider(provider, next))
   return (
-    <div className="[&>div]:max-w-none">
+    <div>
       {agent.notice && <AgentNotice provider={provider} />}
-      <Composer
+      <NewSessionForm
+        icon={<NewSessionBall parent={parent} />}
+        dorkPill={<NewSessionDorkPill parent={parent} />}
         text={message}
         setText={setMessage}
         // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
@@ -416,7 +418,6 @@ function NewDork({
         usage={<UsageMenu provider={provider} />}
         mentions={mentions}
         focusKey={visit}
-        typeToFocus
         onSubmit={(images) =>
           run(async () => {
             const created = await actions

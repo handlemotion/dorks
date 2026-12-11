@@ -1525,7 +1525,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const now = Date.now();
     dorks.set(id, {
       id,
-      title: str(body.title) || message.slice(0, 48),
+      title: str(body.title) || message.replace(/\s+/g, " ").slice(0, 48),
       mode: modeOf(body) ?? "code",
       location: parent?.location ?? (body.location === "local" ? "local" : "cloud"),
       parentId: parent?.id ?? null,
