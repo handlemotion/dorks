@@ -12,6 +12,7 @@ import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
 import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/ThreadComposer";
 import { setMessageMenu } from "@/lib/messageMenu";
+import { threadBridge } from "@/lib/threadBridge";
 import { threadNetwork } from "@/lib/threadNetwork";
 import { readThreadPage, writeThreadPage } from "@/lib/threadPages";
 import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
@@ -47,7 +48,9 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
   const focused = useRef(false);
   const latest = useRef({ id, appearance, insets });
   latest.current = { id, appearance, insets };
-  const emit = useCallback((message: ThreadResponse) => view.current?.injectJavaScript(`window.receiveDorksPhoneMessage?.(${JSON.stringify(message)});true;`), []);
+  // Batched per frame (threadBridge): a streamed reply or a fetch's head, chunks and end go in one script, not one each.
+  const bridge = useMemo(() => threadBridge((script) => view.current?.injectJavaScript(script)), []);
+  const emit = useCallback((message: ThreadResponse) => bridge.send(message), [bridge]);
   // The keyboard as last told, for a thread that reloads while it is up.
   const keyboard = useRef<Extract<ThreadResponse, { kind: "keyboard" }>>(undefined);
   useImperativeHandle(
@@ -137,6 +140,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
   /** A chunk of the thread's code it imports for the first time (threadProtocol's `module`), or null for a name it does not have. */
   const sendModule = (name: unknown) => {
     const chunk = typeof name === "string" ? threadModule(name) : undefined;
+    bridge.flush();
     view.current?.injectJavaScript(`window.__dorksModule?.(${JSON.stringify(name)},${JSON.stringify(chunk?.[0] ?? null)},${!!chunk?.[1]});true;`);
   };
 
@@ -258,6 +262,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
         onContentProcessDidTerminate={() => {
           loaded.current = false;
           setMessageMenu(false);
+          bridge.clear();
           composer?.reset();
           net.reset();
           view.current?.reload();

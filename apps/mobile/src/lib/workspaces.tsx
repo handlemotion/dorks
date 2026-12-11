@@ -13,6 +13,10 @@ import { readLaunchCache, writeLaunchCache } from "./launchCache";
 import { activeWorkspace, workspaceName, workspaceTarget } from "./workspace";
 
 type Choice = { orgId?: string };
+const CHOICE = "workspace";
+/** A stored choice, or undefined when it is not one. */
+const choiceOf = (value: unknown): Choice | undefined =>
+  value && typeof value === "object" ? { orgId: typeof (value as Choice).orgId === "string" ? (value as Choice).orgId : undefined } : undefined;
 type User = { id: string; name: string; email: string; image?: string | null };
 
 interface WorkspaceState {
@@ -43,20 +47,26 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
     return Array.isArray(cached) && cached.length ? decodeCloudOrgs(cached) : undefined;
   });
   const [error, setError] = useState<string>();
-  const [choice, setChoice] = useState<Choice>();
+  // The workspace picked last, from the launch cache: the launch screen does not wait on a keychain read for it. The keychain is read
+  // only when the cache has none (the first launch after this update, or after a sign-out cleared the cache).
+  const [choice, setChoice] = useState<Choice | undefined>(() => choiceOf(readLaunchCache(user.id, CHOICE)));
   const request = useRef<Promise<void> | null>(null);
+  const cachedChoice = useRef(choice !== undefined);
 
   useEffect(() => {
+    if (cachedChoice.current) return;
     let live = true;
     void SecureStore.getItemAsync(key)
       .then((stored) => {
-        if (live) setChoice(stored ? (JSON.parse(stored) as Choice) : {});
+        const next = (stored && choiceOf(JSON.parse(stored))) || {};
+        writeLaunchCache(user.id, CHOICE, next);
+        if (live) setChoice(next);
       })
       .catch(() => live && setChoice({}));
     return () => {
       live = false;
     };
-  }, [key]);
+  }, [key, user.id]);
 
   const refresh = useCallback(() => {
     request.current ??= (async () => {
@@ -95,9 +105,10 @@ export function WorkspacesProvider({ token, user, children }: { token: string; u
     (orgId: string) => {
       const next = { orgId };
       setChoice(next);
+      writeLaunchCache(user.id, CHOICE, next);
       void SecureStore.setItemAsync(key, JSON.stringify(next)).catch(() => {});
     },
-    [key],
+    [key, user.id],
   );
 
   const ready = choice === undefined ? undefined : orgs;

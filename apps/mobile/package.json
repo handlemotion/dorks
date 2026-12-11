@@ -11,6 +11,7 @@
     "doctor": "expo-doctor",
     "ios:preview": "bash scripts/preview-ios.sh",
     "watch:thread": "node scripts/watch-thread.mjs",
+    "bench:thread": "pnpm prepare:thread && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-thread.mjs",
     "build:simulator": "npx --yes eas-cli@27.11.0 build --profile simulator --platform ios --non-interactive",
     "build:dev": "eas build --profile development --platform ios",
     "build:preview": "eas build --profile preview --platform ios",
