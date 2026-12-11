@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
 import { ARTIFACT_TOOL, CARD_TOOL, claudeModelChoices, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
 import type { Usage } from '@dorks/client'
@@ -910,7 +910,10 @@ function DemoCardsProvider({ on, children }: { on: boolean; children: React.Reac
 const faceOf = (dork?: string) => dork ?? 'dewey'
 
 export function Demo() {
-  const { look, worker: asWorker, dork, connect, send: unsent } = useSearch({ from: '/dev/chat' })
+  const { look, worker: asWorker, dork, connect, send: unsent, picker: pickerOpen } = useSearch({ from: '/dev/chat' })
+  useEffect(() => {
+    if (pickerOpen) document.querySelector<HTMLElement>('[data-model-trigger]')?.click()
+  }, [pickerOpen])
   const seed = faceOf(dork)
   // `look=messages`: a dork's thread (Dewey): its name in the centred header, no title and no index ticks. `worker=1` (or neither): a
   // worker's page, a coding session with its own title, the index ticks and its details.

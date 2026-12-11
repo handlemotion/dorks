@@ -4,7 +4,7 @@ export const Route = createFileRoute('/dev/chat')({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
-  validateSearch: (s: Record<string, unknown>): { dork?: string; look?: 'messages'; worker?: boolean; connect?: boolean; send?: boolean } => ({
+  validateSearch: (s: Record<string, unknown>): { dork?: string; look?: 'messages'; worker?: boolean; connect?: boolean; send?: boolean; picker?: boolean } => ({
     ...(typeof s.dork === 'string' ? { dork: s.dork } : {}),
     // `look=messages`: a dork's thread, bubbles and a ball in the left rail, instead of the coding transcript.
     ...(s.look === 'messages' ? { look: 'messages' as const } : {}),
@@ -13,6 +13,8 @@ export const Route = createFileRoute('/dev/chat')({
     ...(s.connect === '1' || s.connect === 1 || s.connect === true ? { connect: true } : {}),
     // `send=1`: the thread ends on a message still sending and one that could not be sent.
     ...(s.send === '1' || s.send === 1 || s.send === true ? { send: true } : {}),
+    // `picker=1`: the composer's model picker opens on load, for a preview link that lands on it.
+    ...(s.picker === '1' || s.picker === 1 || s.picker === true ? { picker: true } : {}),
   }),
   component: import.meta.env.DEV ? lazyRouteComponent(() => import('./-dev-chat-demo'), 'Demo') : undefined,
 })
