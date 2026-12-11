@@ -20,6 +20,7 @@ import { PrIcon, prStatus } from './PrStatus'
 import { STAGE_ICON } from './ShipCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import type { Person } from '@dorks/client'
+import { ShimmerTitle } from './ShimmerTitle'
 
 export type PrState = SubscriptionView['state']
 
@@ -275,7 +276,7 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
       ) : (
         <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} linePx={ROW_FACE_LINE_PX} label={iconLabel} className="-mx-px" />
       )}
-      {!sphere && <RowText title={chat.title} starter={starter} working={chat.working} />}
+      {!sphere && <RowText id={chat.id} title={chat.title} starter={starter} working={chat.working} />}
     </Link>
   )
   return sphere ? <Tip label={title}>{anchor}</Tip> : anchor
@@ -304,10 +305,10 @@ export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; 
  * beside a face's solid eyes, so the face reads as one of them rather than a heavier mark. */
 const ROW_FACE_LINE_PX = 1
 
-function RowText({ title, starter, working }: { title: string; starter?: Chat['createdBy']; working: boolean }) {
+function RowText({ id, title, starter, working }: { id: string; title: string; starter?: Chat['createdBy']; working: boolean }) {
   return (
     <>
-      <span className={`mr-auto min-w-0 truncate ${working ? 'status-shimmer title-shimmer' : ''}`}>{title}</span>
+      <ShimmerTitle id={id} text={title} working={working} className="mr-auto min-w-0 truncate" />
       {starter && <PersonAvatar person={starter} size="xs" />}
     </>
   )
