@@ -1,4 +1,4 @@
-import type { DorkState, ClientEvent, LocalKind, TurnOutcome } from "../events.ts";
+import type { DorkState, ClientEvent, LocalKind, TurnOutcome, TurnUsage } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField, InputLink } from "../inputs.ts";
 import type { VaultAction, VaultRequestItem } from "../vault.ts";
@@ -173,7 +173,7 @@ export type Block =
    * The end of an agent turn: everything since the previous turn (or user message) belongs to it. `outcome` is null for turns stored
    * before the server stamped outcomes and final answers; render those as they always were.
    */
-  | { kind: "turn"; id: string; outcome: TurnOutcome | null; finalId?: string; durationMs: number; /** When it ended (ms since epoch). */ at: number };
+  | { kind: "turn"; id: string; outcome: TurnOutcome | null; finalId?: string; durationMs: number; /** When it ended (ms since epoch). */ at: number; usage?: TurnUsage };
 
 export interface DorkView {
   lastSeq: number;
@@ -312,7 +312,7 @@ const HANDLERS: Handlers = {
       const i = findAssistant(v, e.finalMessageId!);
       if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "assistant" }>), streaming: false, final: true };
     }
-    v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: e.outcome ?? null, finalId: e.finalMessageId, durationMs: e.durationMs, at: e.ts });
+    v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: e.outcome ?? null, finalId: e.finalMessageId, durationMs: e.durationMs, at: e.ts, ...(e.usage ? { usage: e.usage } : {}) });
     v.lastOutcome = e.outcome ?? null;
   },
   answer_condensed(v, e) {

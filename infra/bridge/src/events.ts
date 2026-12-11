@@ -105,8 +105,45 @@ export function prepare(raw: unknown): Json | null {
   }
 }
 
-/** A turn's result, without the usage and cost the backend never reads. */
+/** A turn's tokens and cost (@dorks/shared `turnUsage`): what the bridge adds to a result as `turn_usage`. */
+export type UsageTotals = { input: number; output: number; cacheRead: number; cacheWrite: number; costUsd: number };
+
+/**
+ * Claude Code's `modelUsage` summed over its models: the running totals of the CLI process, subagents and its own side calls included
+ * (a result's `usage` holds only the main conversation's calls). Null when the result has none.
+ */
+export function usageTotals(modelUsage: unknown): UsageTotals | null {
+  const models = obj(modelUsage);
+  if (!models) return null;
+  const t: UsageTotals = { input: 0, output: 0, cacheRead: 0, cacheWrite: 0, costUsd: 0 };
+  for (const u of Object.values(models).map(obj)) {
+    if (!u) continue;
+    t.input += num(u.inputTokens) ?? 0;
+    t.output += num(u.outputTokens) ?? 0;
+    t.cacheRead += num(u.cacheReadInputTokens) ?? 0;
+    t.cacheWrite += num(u.cacheCreationInputTokens) ?? 0;
+    t.costUsd += num(u.costUSD) ?? 0;
+  }
+  return t;
+}
+
+/** What a turn spent: the totals now less those at the last turn's end. A total that went down is a new process's: all of it is this turn's. */
+export function usageSince(now: UsageTotals, before: UsageTotals | null): UsageTotals {
+  const keys = ["input", "output", "cacheRead", "cacheWrite", "costUsd"] as const;
+  if (!before || keys.some((k) => now[k] < before[k])) return now;
+  return Object.fromEntries(keys.map((k) => [k, k === "costUsd" ? Math.round((now[k] - before[k]) * 1e6) / 1e6 : now[k] - before[k]])) as UsageTotals;
+}
+
+function turnUsageOf(v: unknown): Json | undefined {
+  const u = obj(v);
+  const n = (k: string) => num(u?.[k]);
+  if (!u || [n("input"), n("output"), n("cacheRead"), n("cacheWrite")].some((x) => x === undefined)) return undefined;
+  return { input: n("input"), output: n("output"), cacheRead: n("cacheRead"), cacheWrite: n("cacheWrite"), ...(n("costUsd") !== undefined ? { costUsd: n("costUsd") } : {}) };
+}
+
+/** A turn's result, without the CLI's own usage and cost lines: only the turn's totals the bridge worked out (`turn_usage`). */
 function slimResult(m: Json): Json {
+  const usage = turnUsageOf(m.turn_usage);
   return {
     type: "result",
     subtype: m.subtype,
@@ -116,6 +153,7 @@ function slimResult(m: Json): Json {
     session_id: m.session_id,
     // Why the turn ended: an aborted one (a Stop, or the user's next message cutting it short) is not a failure (s2/normalize.ts).
     ...(typeof m.terminal_reason === "string" ? { terminal_reason: m.terminal_reason } : {}),
+    ...(usage ? { turn_usage: usage } : {}),
   };
 }
 

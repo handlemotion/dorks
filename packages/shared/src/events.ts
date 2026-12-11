@@ -19,6 +19,9 @@ export const localKind = z.enum(["run", "read", "computer"]);
 export type LocalKind = z.infer<typeof localKind>;
 
 export const turnOutcome = z.enum(["done", "stopped", "failed"]);
+/** A turn's tokens: new input, output (thinking included), cache reads and cache writes, and its cost at API list prices (USD). */
+export const turnUsage = z.object({ input: z.number(), output: z.number(), cacheRead: z.number(), cacheWrite: z.number(), costUsd: z.number().optional() });
+export type TurnUsage = z.infer<typeof turnUsage>;
 export type TurnOutcome = z.infer<typeof turnOutcome>;
 
 const base = { seq: z.number().int(), dorkId: z.string(), ts: z.number() };
@@ -68,12 +71,15 @@ export const clientEvent = z.discriminatedUnion("type", [
   // stamped by the server from the agent's stream (clients never guess it from position). `outcome` is how the turn ended: `stopped`
   // after the user's Stop, `failed` when the agent reported an error. Both are absent on events stored before they existed, and
   // `outcome` on a turn that made way for the user's next message (sent mid-turn, it cut short an answer still being written).
+  // `usage`: what the turn spent, every model and subagent of it, when the agent reports it (Claude Code, Pi): tokens by kind and the
+  // API list-price equivalent (docs/research/usage-limits.md). Absent for agents that report none and on older events.
   z.object({
     ...base,
     type: z.literal("turn_complete"),
     durationMs: z.number(),
     finalMessageId: z.string().optional(),
     outcome: turnOutcome.optional(),
+    usage: turnUsage.optional(),
   }),
   // A long final answer condensed for reading (yapgate, infra/bridge/src/condense.ts): `text` is shown in place of the message
   // `messageId` names, whose own text stays in the transcript, a click away.

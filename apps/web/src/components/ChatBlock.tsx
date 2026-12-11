@@ -3,7 +3,21 @@ import { Component, createContext, createRef, Fragment, memo, useContext, useLay
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
-import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead, WORKER_ATTACHMENT, type Block, type DorkState, type QuestionSubmission, type ShipStage } from '@dorks/shared'
+import {
+  ARTIFACT_TOOL,
+  CARD_TOOL,
+  splitChatMentions,
+  toBubbles,
+  usageDetail,
+  usageLabel,
+  withoutDoneLead,
+  WORKER_ATTACHMENT,
+  type Block,
+  type DorkState,
+  type QuestionSubmission,
+  type ShipStage,
+  type TurnUsage,
+} from '@dorks/shared'
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -839,7 +853,7 @@ function CardDeck({ cards: all, onOpenSteps }: { cards: AgentBlock[]; onOpenStep
 const AnswerRule = () => <div role="separator" className="border-t border-border" />
 
 /** Pending requests stay visible while the work is folded. Result cards stay in the deck, where live updates remain visible. */
-function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; durationMs: number; onOpenSteps?: (keys: string[]) => void }) {
+function WorkGroup({ parts, durationMs, usage, onOpenSteps }: { parts: WorkPart[]; durationMs: number; usage?: TurnUsage | null; onOpenSteps?: (keys: string[]) => void }) {
   const pauseFollow = useContext(PauseAnswerFollow)
   const [open, setOpen] = useState(false)
   const [full, setFull] = useState(false)
@@ -868,7 +882,10 @@ function WorkGroup({ parts, durationMs, onOpenSteps }: { parts: WorkPart[]; dura
             <TraceCollapsibleTrigger>
               {/* Dim at the messages' 14px, like a tool line; not selectable, so copying the thread picks up only what was said. */}
               <TraceLine className="text-(length:--text-message) select-none">
-                <TraceTitle>Worked for {workedFor(durationMs)}</TraceTitle>
+                <TraceTitle title={usage ? usageDetail(usage) : undefined}>
+                  Worked for {workedFor(durationMs)}
+                  {usage && <span data-testid="turn-usage"> · {usageLabel(usage)}</span>}
+                </TraceTitle>
               </TraceLine>
             </TraceCollapsibleTrigger>
             {condensed && (
@@ -1490,7 +1507,7 @@ function useSessionState(id: string) {
  */
 const AgentEntry = memo(
   function AgentEntry({ id, blocks, startAt, nextMessage, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: MessageBlock; onOpenSteps?: (keys: string[]) => void }) {
-    const { parts, durationMs, live } = groupWork(blocks, startAt, nextMessage)
+    const { parts, durationMs, live, usage } = groupWork(blocks, startAt, nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     if (!parts.length && !live.length) return null
     const hasWork = parts.some((part) => part.work.length > 0)
@@ -1502,7 +1519,7 @@ const AgentEntry = memo(
             <CardNextMessage.Provider value={ownerText(nextMessage)}>
               <MessageContent className="gap-3">
                 {hasWork ? (
-                  <WorkGroup parts={parts} durationMs={durationMs} onOpenSteps={onOpenSteps} />
+                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} onOpenSteps={onOpenSteps} />
                 ) : (
                   agentContent(
                     parts.flatMap((part) => part.answer),

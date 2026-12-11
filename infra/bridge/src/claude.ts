@@ -5,6 +5,7 @@ import { join } from "node:path";
 import { execFile, spawn } from "node:child_process";
 import { attachedImages, effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel, type LoadedImage } from "@dorks/shared";
 import { AgentBase, AgentProcess, type AgentContext, type AgentProvider } from "./agent";
+import { usageSince, usageTotals, type UsageTotals } from "./events";
 import { CHILD_ENV_DENY } from "./config";
 import { settingsPath, writeClaudeMcpConfig } from "./hooks";
 import type { Log } from "./redact";
@@ -167,6 +168,8 @@ export class ClaudeAgent extends AgentBase {
   /** Our control requests that wait for their answer (the interrupt's receipt), by request id. */
   private replies = new Map<string, (response: unknown) => void>();
   private initRequest = randomUUID();
+  /** The CLI's running usage totals at the last turn's end (`usageTotals`): each result carries the turn's share as `turn_usage`. */
+  private usageMark: UsageTotals | null = null;
 
   constructor(ctx: AgentContext, args: string[]) {
     super(ctx);
@@ -214,6 +217,13 @@ export class ClaudeAgent extends AgentBase {
       }
     }
     if (m.type === "system" && m.subtype === "background_tasks_changed") this.tasks = taskIds(msg);
+    if (m.type === "result") {
+      const now = usageTotals((msg as { modelUsage?: unknown }).modelUsage);
+      if (now) {
+        (msg as { turn_usage?: UsageTotals }).turn_usage = usageSince(now, this.usageMark);
+        this.usageMark = now;
+      }
+    }
     if (m.type === "control_request") return this.answerControlRequest(m);
     if (m.type === "control_response") return this.onControlResponse(msg); // receipts for our own requests
     if (m.type === "system" && m.subtype === "init") {

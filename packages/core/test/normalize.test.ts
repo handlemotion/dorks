@@ -51,6 +51,10 @@ describe("normalize", () => {
   it("maps result and rate limits (seconds -> ms)", () => {
     const n = createNormalizer();
     expect(bodies(n({ type: "result", duration_ms: 1234, is_error: false }))).toEqual([{ type: "turn_complete", durationMs: 1234, outcome: "done" }]);
+    // The turn's tokens the bridge worked out ride on the turn's end; a partial record is dropped.
+    const usage = { input: 1, output: 2, cacheRead: 3, cacheWrite: 4, costUsd: 0.01 };
+    expect(bodies(n({ type: "result", duration_ms: 1, is_error: false, turn_usage: usage }))).toEqual([{ type: "turn_complete", durationMs: 1, outcome: "done", usage }]);
+    expect(bodies(n({ type: "result", duration_ms: 1, is_error: false, turn_usage: { input: 1 } }))).toEqual([{ type: "turn_complete", durationMs: 1, outcome: "done" }]);
     expect(bodies(n({ type: "result", is_error: true, result: "boom" })).map((b) => b.type)).toEqual(["turn_complete", "error"]);
     expect(bodies(n({ type: "rate_limit_event", rate_limit_info: { status: "rejected", resetsAt: 1_800_000_000 } }))).toEqual([{ type: "rate_limited", resetsAt: 1_800_000_000_000 }]);
     expect(bodies(n({ type: "rate_limit_event", rate_limit_info: { status: "allowed" } }))).toEqual([]);

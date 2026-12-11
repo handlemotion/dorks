@@ -1339,7 +1339,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         broadcast({ t: "dorks" });
         broadcast({ t: "subscriptions", dorkId });
       }
-      append(dorkId, { type: "turn_complete", durationMs: tick * 5, outcome: "done", finalMessageId: msg });
+      // What a real worker's turn reports (Claude Code's tokens, infra/bridge events.ts): most of it read back from the prompt cache.
+      const usage = { input: 1_800 + prompt.length * 40, output: 2_600, cacheRead: 412_000, cacheWrite: 31_000, costUsd: 0.31 };
+      append(dorkId, { type: "turn_complete", durationMs: tick * 5, outcome: "done", finalMessageId: msg, usage });
       if (long) later(tick, () => append(dorkId, { type: "answer_condensed", messageId: msg, text: condensed }));
       if (!intro) crewTurnEnded(d, answer);
       // Like apps/server: the oldest queued message starts the next turn, with no idle in between.
@@ -1388,9 +1390,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "user_message", text, ...(from ? { from } : {}), ...(cid ? { cid } : {}) });
     append(dorkId, { type: "status", state: "working" });
     // A message holding "[mock: fail]" ends its turn in error, to show a failed session (its red ball, pill, avatars and Details face).
-    if (text.includes("[mock: fail]")) return void later(tick * 2, () => append(dorkId, { type: "status", state: "error" }));
+    if (text.includes("[mock: fail]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "error" }));
     // "[mock: sleep]" ends it asleep instead, to show a sleeping session's grey faces.
-    if (text.includes("[mock: sleep]")) return void later(tick * 2, () => append(dorkId, { type: "status", state: "sleeping" }));
+    if (text.includes("[mock: sleep]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "sleeping" }));
     runTurn(dorkId, text);
   };
 

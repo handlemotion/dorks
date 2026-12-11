@@ -30,6 +30,8 @@ import {
   NO_PROJECT_TARGET,
   setupNeededText,
   workerAttachmentMarkdown,
+  cachedShare,
+  usageLabel,
 } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
@@ -801,7 +803,7 @@ async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEn
   const images = await reportImages(env, w, nerd, cid, clip(answer).text);
   const text = [
     `<${NOTIFY_TAG} source="crew">`,
-    `## Report from your worker "${w.title}" (id ${w.id}): turn ${outcome}${where ? ` · ${where}` : ""}`,
+    `## Report from your worker "${w.title}" (id ${w.id}): turn ${outcome}${where ? ` · ${where}` : ""}${turn.end.usage ? ` · used ${usageLabel(turn.end.usage)} (${cachedShare(turn.end.usage)} from cache)` : ""}`,
     "",
     `  > ${quote(images.text)}`,
     "",
