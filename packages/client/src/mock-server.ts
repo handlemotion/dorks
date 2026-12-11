@@ -1476,7 +1476,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ];
     const refusal = refused.find(([, why]) => why);
     if (refusal) return fail(res, refusal[0], refusal[1]!);
-    const id = addDork({ ...body, repo, message, provider });
+    // A worker the owner starts in one of their dorks (the Worker's POST /dorks parentId): a code worker under a live dork.
+    const parent = str(body.parentId) ? dorks.get(str(body.parentId)!) : undefined;
+    if (body.parentId !== undefined && (mode !== "code" || !parent || parent.mode !== "nerd" || parent.parentId || parent.archived || parent.deleting))
+      return fail(res, "invalid", mode !== "code" ? "only a coding worker can be started in a dork" : "parentId must be one of your live dorks");
+    const id = addDork({ ...body, repo, message, provider }, parent);
     later(tick, () => startTurn(id, message));
     const model = provider === "claude" ? str(body.model) || DEFAULT_CLAUDE_MODEL : undefined;
     return json(res, 200, { id, ...(model && model !== "default" ? { model } : {}) });

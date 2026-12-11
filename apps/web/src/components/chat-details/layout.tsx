@@ -100,13 +100,13 @@ export function useWide() {
  * shadcn's Resizable). The split is remembered. The divider is Chat details' own full-height hairline; the handle sits on it.
  */
 const DETAILS_WIDTH = 688
-/** A dork's details: its profile and the sessions it runs, beside its message thread (docs/modes.md, "Dorks"). Wide enough to read a worker's chat and a pull request's tabs on first open; a width the owner dragged to is kept, and the panel still stops at its minimum and at the chat's own. */
-const DORK_DETAILS_WIDTH = 500
+/** A dork's Details: one narrow panel of facts beside its message thread (docs/modes.md, "Dorks"), as it opened before PR tabs widened it. */
+const DORK_DETAILS_WIDTH = 420
 
 export function ChatSplit({ details, narrow, children }: { details?: ReactNode; narrow?: boolean; children: ReactNode }) {
   const wide = useWide()
-  // Start from the wider default because v7 stored the narrow default alongside custom widths. A dork's split is remembered apart.
-  const layout = useDefaultLayout({ id: narrow ? 'dorks.dork-split.v1' : 'dorks.chat-split.v8', storage: localStorage })
+  // Start from the wider default because v7 stored the narrow default alongside custom widths. A dork's split is remembered apart (v2: 420 wide).
+  const layout = useDefaultLayout({ id: narrow ? 'dorks.dork-split.v2' : 'dorks.chat-split.v8', storage: localStorage })
   const width = narrow ? DORK_DETAILS_WIDTH : DETAILS_WIDTH
   const panel = usePanelRef()
   if (!details || !wide) return <div className="flex min-h-0 min-w-0 flex-1">{children}</div>
@@ -119,14 +119,8 @@ export function ChatSplit({ details, narrow, children }: { details?: ReactNode; 
       onLayoutChanged={layout.onLayoutChanged}
     >
       <ResizablePanel id="chat" minSize={360}>
-        {/* A dork's thread is the page's card on its own; its details sit on the window's material beside it (as omni's right panels). */}
-        {narrow ? (
-          <div data-own-card className={`flex h-full min-w-0 ${PAGE_CARD}`}>
-            {children}
-          </div>
-        ) : (
-          <div className="flex h-full min-w-0">{children}</div>
-        )}
+        {/* The chat and its details share the page's one card (a dork's too), split by the details' hairline. */}
+        <div className="flex h-full min-w-0">{children}</div>
       </ResizablePanel>
       {/* Start below the header so the resize target leaves the toolbar buttons clickable. */}
       <PanelResizeHandle aria-label="Resize chat and details" className="mt-12 w-0 bg-transparent" onReset={() => panel.current?.resize(width)} />

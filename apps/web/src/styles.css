@@ -110,8 +110,7 @@
 /* The cards sit on the frame with the app's one soft shadow (--card-shadow, theme.css). */
 [data-page-card]:not(:has([data-own-card])),
 [data-own-card],
-[data-stack-under],
-[data-dork-details] {
+[data-stack-under] {
   box-shadow: var(--card-shadow); /* ui-rules: allow */
 }
 
@@ -130,24 +129,7 @@
   --muted-foreground: #b6b6b6;
 }
 
-/* A dork's details are a card of their own: the page's raised fill, so a selected tab is a solid quiet chip a step off it and the hover a
-   step lighter than that. */
-[data-dork-details] {
-  --app-sidebar-fill: var(--page-fill);
-  --app-sidebar-selection: oklch(0.955 0 0);
-  --app-sidebar-hover: oklch(0.975 0 0);
-  --muted-foreground: #595959;
-  background-color: var(--app-sidebar-fill);
-}
-
-.dark [data-dork-details] {
-  --app-sidebar-selection: oklch(0.27 0 0);
-  --app-sidebar-hover: oklch(0.24 0 0);
-  --muted-foreground: #b6b6b6;
-}
-
-[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']),
-[data-dork-tabs] [role='tab'][aria-selected='true'] {
+[data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
   background-color: var(--app-sidebar-selection);
 }
 
