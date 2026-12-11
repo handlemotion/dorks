@@ -1,5 +1,25 @@
 # @dorks/mobile
 
+## 0.6.0
+
+### Minor Changes
+
+- [#894](https://github.com/handlemotion/dorks/pull/894) [`dd5a855`](https://github.com/handlemotion/dorks/commit/dd5a855a563e9e65818682c8723205b113b26062) Thanks [@handlemotion](https://github.com/handlemotion)! - Your account is now a page after your last dork on iPhone, in place of the drawer: swipe past your last dork, or tap your avatar to go straight there. Search also finds the app's own pages (Account, Plugins, Automations, Invitations, Settings), by what you call them too: "skills" finds Plugins.
+
+- [#899](https://github.com/handlemotion/dorks/pull/899) [`d07dd2b`](https://github.com/handlemotion/dorks/commit/d07dd2bebd81443ca742b230e8d0790923999259) Thanks [@handlemotion](https://github.com/handlemotion)! - GitHub, Vault and Plan on iPhone, from your account page and from search. GitHub shows where the Dorks Agents app is installed and your own GitHub account, with Manage, Connect and Authorize. Vault lists your items and the team's and lets you add, edit and delete them; values are typed masked and never shown again. Plan shows your workspace's plan, what it includes, and a Teams workspace's trial, renewal and members.
+
+- [#884](https://github.com/handlemotion/dorks/pull/884) [`b9bc5af`](https://github.com/handlemotion/dorks/commit/b9bc5aff3bafa754db71eb56bb897ac6a5dbf298) Thanks [@handlemotion](https://github.com/handlemotion)! - iPhone: Photos opens the system photo picker in a half sheet, as in Messages, with no photo-library permission. Each photo you tick appears above the message field at once and starts uploading; untick it to take it off. HEIC and Live Photos are sent as JPEG without their location. The + menu also has Camera, to take a photo and attach it.
+
+### Patch Changes
+
+- [#897](https://github.com/handlemotion/dorks/pull/897) [`72c4d4a`](https://github.com/handlemotion/dorks/commit/72c4d4a4db2eedbf7873e57be7b2d26b6827cda0) Thanks [@handlemotion](https://github.com/handlemotion)! - The iPhone message box is one pill, as in Messages: + sits inside it at the left and Send inside it at the right, both centred on the line, the same distance from the edges, and they stay on the last line as a long message grows.
+
+- [#904](https://github.com/handlemotion/dorks/pull/904) [`06b8f2f`](https://github.com/handlemotion/dorks/commit/06b8f2f7a548cb0f1b555c04471c061a5ba072a6) Thanks [@handlemotion](https://github.com/handlemotion)! - iPhone: a page opened from a link (GitHub, Vault, Plan, Settings and the rest) has a back button to the dorks, like one opened from the account page.
+
+- [#898](https://github.com/handlemotion/dorks/pull/898) [`4705b94`](https://github.com/handlemotion/dorks/commit/4705b947c4e2f0b9a6541bcee7434d06cf6f694e) Thanks [@handlemotion](https://github.com/handlemotion)! - On iPhone, the long-press menu on a message now matches iOS more closely: a long message shrinks to fit instead of being cut off (and scrolls if it's very long), the menu is sized like the system's and opens above the message near the bottom of the screen, and Good / Bad response sit in a small reaction capsule over the message, as in Messages.
+
+- [#886](https://github.com/handlemotion/dorks/pull/886) [`0800701`](https://github.com/handlemotion/dorks/commit/08007016825ca7f1a3ee7df25066ff93e59b2962) Thanks [@handlemotion](https://github.com/handlemotion)! - Thread: a message on its way shows as its own bubble, muted with a light sheen, and settles to its colour once sent, instead of a "Sending…" label. iPhone: pull down at the top of a chat to refresh it; the dork's face fills with its colours as you pull, taps once when letting go will refresh, and bounces while the chat reloads.
+
 ## 0.5.0
 
 ### Minor Changes
