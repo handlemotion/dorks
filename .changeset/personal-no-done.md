@@ -2,4 +2,6 @@
 "@dorks/desktop": patch
 ---
 
-The sidebar's Done group shows only under a dork; with your own ball picked, your sessions stay in their build groups. Worker faces in sidebar rows draw 1px lines, as light as the icons beside them. A worker chat's header loses its two-bar menu on the desktop: its row's right click now holds every action it had (Copy › with branch, pull request and debug ID, and Send feedback).
+Your own sessions stay in their build groups
+
+The Done group now shows only under a dork, and worker faces in sidebar rows use thin 1px lines. On the desktop a worker chat's header drops its menu: right-click the worker's row for every action, including Copy and Send feedback.
