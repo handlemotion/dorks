@@ -53,16 +53,16 @@ export default function Files({ source }: { source: WorkspaceSource }) {
   }, [refresh])
   if (!list) {
     if (!roots.error) return null
-    if (roots.error.code === 'sleeping') return <EmptyState figure="cabinet" title="Sandbox asleep" description="Its files show here while it is awake." />
+    if (roots.error.code === 'sleeping') return <EmptyState face="asleep" title="Sandbox asleep" description="Its files show here while it is awake." />
     return (
-      <EmptyState figure="cabinet" title="Couldn't load files" description={roots.error.message}>
+      <EmptyState face="sad" title="Couldn't load files" description={roots.error.message}>
         <Button size="sm" variant="outline" onClick={refresh}>
           Try again
         </Button>
       </EmptyState>
     )
   }
-  if (!list.length) return <EmptyState figure="cabinet" title="No repositories yet" description="Repositories cloned into the sandbox show up here." />
+  if (!list.length) return <EmptyState face="asleep" title="No repositories yet" description="Repositories cloned into the sandbox show up here." />
   const root = list.find((r) => r.id === chosen) ?? list.find((r) => r.primary) ?? list[0]!
   let docs = drafts.current.get(root.id)
   if (!docs) drafts.current.set(root.id, (docs = new Map()))
@@ -261,13 +261,13 @@ function EditorBody({ open, onChange, onSave }: { open?: Open; onChange: (text: 
     () => ({ disableFileHeader: true, overflow: 'scroll' as const, useTokenTransformer: true, themeType: (resolvedTheme === 'dark' ? 'dark' : 'light') as 'dark' | 'light' }),
     [resolvedTheme],
   )
-  if (!open) return <EmptyState figure="cabinet" title="No file open" description="Pick a file on the right to read or edit it." />
+  if (!open) return <EmptyState face="asleep" title="No file open" description="Pick a file on the right to read or edit it." />
   if (open.state === 'loading') return <PanelLoader label="Opening the file" />
-  if (open.state === 'error') return <EmptyState figure="cabinet" title="Couldn't open this file" description={open.message} />
+  if (open.state === 'error') return <EmptyState face="sad" title="Couldn't open this file" description={open.message} />
   if (open.state === 'other')
     return (
       <EmptyState
-        figure="cabinet"
+        face="calm"
         title="Can't edit this file here"
         description={open.file.kind === 'binary' ? `It is a binary file (${human(open.file.size)}).` : `It is ${human(open.file.size)}; files up to 1 MB open here.`}
       />

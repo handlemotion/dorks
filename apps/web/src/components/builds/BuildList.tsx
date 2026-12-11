@@ -42,7 +42,7 @@ export function BuildList() {
     return (
       <div className="flex h-full min-h-0 flex-col">
         <RailPage title="Builds">
-          <SettingsEmptyState figure="rebuild" title="No builds yet" description="Save a machine setup with the tools and repositories your agents need.">
+          <SettingsEmptyState face="asleep" title="No builds yet" description="Save a machine setup with the tools and repositories your agents need.">
             {newButton}
           </SettingsEmptyState>
         </RailPage>
@@ -109,7 +109,7 @@ export function BuildList() {
           </SettingsSections>
         )}
         {q && !shown.length && (
-          <SettingsEmptyState figure="rebuild" title="No matching builds" description="Try another name or repository.">
+          <SettingsEmptyState face="curious" title="No matching builds" description="Try another name or repository.">
             <Button size="sm" variant="outline" onClick={() => setQuery('')}>
               Clear search
             </Button>

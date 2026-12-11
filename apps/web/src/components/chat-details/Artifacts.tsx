@@ -52,7 +52,7 @@ export function Artifacts({
 
   if (artifacts.length === 0 && changes.length === 0 && previews.length === 0)
     return (
-      <EmptyState figure="camera" title="No artifacts yet" description="Screenshots, previews and files from this chat appear here.">
+      <EmptyState face="asleep" title="No artifacts yet" description="Screenshots, previews and files from this chat appear here.">
         {onAsk && (
           <Button size="sm" variant="outline" onClick={() => onAsk('Take a screenshot of the current UI and add it to the artifacts.')}>
             Ask for a screenshot

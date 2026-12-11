@@ -228,7 +228,7 @@ export function ProgressPanel({ turns, tasks = [] }: { turns: readonly ProgressT
   const selectedTurn = turnOf(selectedKey)
   const stepsWindow = useStepsWindow(shown, selectedTurn, scroller)
 
-  if (count === 0) return <EmptyState figure="stack" title="No steps yet" description="Each tool the agent uses in this chat shows here, under the message it answered." />
+  if (count === 0) return <EmptyState face="asleep" title="No steps yet" description="Each tool the agent uses in this chat shows here, under the message it answered." />
   return (
     <div
       className="flex min-h-0 flex-1 flex-col"

@@ -37,7 +37,7 @@ function InvitePage() {
       void navigate({ to: '/dorks', search: {} })
     })
   const body = !signedIn ? (
-    <SettingsEmptyState figure="rail" title="Sign in to accept the invitation" description="Use the email address the invitation was sent to.">
+    <SettingsEmptyState face="calm" title="Sign in to accept the invitation" description="Use the email address the invitation was sent to.">
       <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
         Sign in
       </Button>
@@ -45,9 +45,9 @@ function InvitePage() {
   ) : invitation === undefined ? (
     <PanelLoader label="Loading the invitation" />
   ) : !invitation || invitation.status !== 'pending' ? (
-    <SettingsEmptyState figure="rail" title="This invitation is no longer open" description={readError || 'Ask for a new one.'} />
+    <SettingsEmptyState face="sad" title="This invitation is no longer open" description={readError || 'Ask for a new one.'} />
   ) : (
-    <SettingsEmptyState figure="rail" title={`Join ${invitation.organizationName ?? 'the organization'}`} description={`${invitation.inviterEmail ?? 'Someone'} invited you as ${invitation.role}.`}>
+    <SettingsEmptyState face="happy" title={`Join ${invitation.organizationName ?? 'the organization'}`} description={`${invitation.inviterEmail ?? 'Someone'} invited you as ${invitation.role}.`}>
       <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(false)}>
         Decline
       </Button>

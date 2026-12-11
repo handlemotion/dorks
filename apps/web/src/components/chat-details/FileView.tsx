@@ -49,8 +49,8 @@ export function FileView({ path, read }: { path: string; read?: (path: string) =
 function Body({ s }: { s: State }) {
   if (s.state === 'loading') return <PanelLoader label="Opening the file" />
   if (s.state === 'error') {
-    if (s.code === 'sleeping') return <EmptyState figure="format" title="Sandbox asleep" description="Its files open here while it is awake." />
-    return <EmptyState figure="format" title="Couldn't open this file" description={s.message} />
+    if (s.code === 'sleeping') return <EmptyState face="asleep" title="Sandbox asleep" description="Its files open here while it is awake." />
+    return <EmptyState face="sad" title="Couldn't open this file" description={s.message} />
   }
   const { file } = s
   if (file.kind === 'image')
@@ -69,7 +69,7 @@ function Body({ s }: { s: State }) {
     )
   return (
     <EmptyState
-      figure="format"
+      face="calm"
       title="Can't show this file here"
       description={file.kind === 'binary' ? `It is a binary file (${human(file.size)}).` : `It is ${human(file.size)}; files up to 700 KB open here.`}
     />

@@ -126,11 +126,11 @@ function useSideChatView(id: string, chatId: string, enabled: boolean) {
 
 function SideChatHistory({ chat, draft, awake, error, onRetry }: { chat?: SideChatView; draft: boolean; awake: boolean; error: string; onRetry: () => void }) {
   // A sleeping session wakes when its main chat gets a message.
-  if (!awake) return <EmptyState figure="query" title="Sandbox asleep" description="It wakes when the main chat gets a message." />
-  if (draft) return <EmptyState figure="query" title="Start a side chat" description="Ask a follow-up that starts with the main chat’s context." />
+  if (!awake) return <EmptyState face="asleep" title="Sandbox asleep" description="It wakes when the main chat gets a message." />
+  if (draft) return <EmptyState face="asleep" title="Start a side chat" description="Ask a follow-up that starts with the main chat’s context." />
   if (error && !chat)
     return (
-      <EmptyState figure="query" title="Side chat unavailable" description={error}>
+      <EmptyState face="sad" title="Side chat unavailable" description={error}>
         <Button size="sm" variant="outline" onClick={onRetry}>
           Retry
         </Button>

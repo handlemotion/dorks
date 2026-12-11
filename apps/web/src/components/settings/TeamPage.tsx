@@ -54,7 +54,7 @@ export function TeamPage() {
   const navigate = useNavigate()
   if (!place?.cloud?.user)
     return (
-      <SettingsEmptyState figure="settle" title="Not signed in to Dorks Cloud" description="Organizations share chats and servers with the people in them.">
+      <SettingsEmptyState face="calm" title="Not signed in to Dorks Cloud" description="Organizations share chats and servers with the people in them.">
         <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
         </Button>

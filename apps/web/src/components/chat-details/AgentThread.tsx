@@ -44,7 +44,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
   const running = agent?.status === 'running'
   const now = useSeconds(running)
   useErrorToast(agent?.status === 'failed' ? `${agent.title} failed.` : undefined)
-  if (!agent) return <EmptyState figure="query" title="This agent is not loaded" description="Its chat shows here once the part of the transcript that ran it is loaded." />
+  if (!agent) return <EmptyState face="calm" title="This agent is not loaded" description="Its chat shows here once the part of the transcript that ran it is loaded." />
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller>

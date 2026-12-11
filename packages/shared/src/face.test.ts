@@ -72,6 +72,14 @@ describe("faceDrawing", () => {
     expect(d).toMatchSnapshot();
   });
 
+  it("wears the asleep grey awake with tone grey, in any mood, and stays red on error", () => {
+    const sad = faceDrawing({ state: "awake", mood: "sad", tone: "grey" });
+    expect(sad.palette).toBe(FACE_ASLEEP_COLOURS);
+    expect(sad.mood).toBe("sad");
+    expect(sad.openEyes).toHaveLength(2);
+    expect(faceDrawing({ state: "error", tone: "grey" }).palette).toBe(FACE_ERROR_COLOURS);
+  });
+
   it("sleeps grey with closed eyes, and turns red on error", () => {
     const asleep = faceDrawing({ state: "asleep", seed: "agent-0" });
     expect(asleep.palette).toBe(FACE_ASLEEP_COLOURS);

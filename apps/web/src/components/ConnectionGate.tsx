@@ -19,7 +19,7 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
   if (bootError) {
     return (
       <GateScreen>
-        <EmptyState figure="router" title="Dorks could not start" description={bootError} />
+        <EmptyState face="sad" title="Dorks could not start" description={bootError} />
       </GateScreen>
     )
   }
@@ -64,7 +64,7 @@ function Connected({ place, children }: { place: CloudPlace; children: ReactNode
   if (/^\/(settings\/(account|cloud|organization|billing)|invite\/[\w-]+)$/.test(pathname)) return children
   return (
     <GateScreen>
-      <EmptyState figure="router" title="Workspace unavailable" description="Choose another organization to continue.">
+      <EmptyState face="sad" title="Workspace unavailable" description="Choose another organization to continue.">
         <div className="flex min-w-40">
           <OrgSwitcher />
         </div>
@@ -113,7 +113,7 @@ export function Connecting() {
 function ConnectionError({ description, onRetry }: { description: string; onRetry: () => void }) {
   return (
     <GateScreen>
-      <EmptyState figure="router" title="Can’t connect to Dorks" description={description}>
+      <EmptyState face="sad" title="Can’t connect to Dorks" description={description}>
         <Button size="sm" variant="outline" onClick={onRetry}>
           Try again
         </Button>

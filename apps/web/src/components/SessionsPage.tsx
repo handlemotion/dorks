@@ -107,7 +107,7 @@ export function SessionsPage() {
               <SessionGroupSection key={id} id={id} anchor={id === ARCHIVED ? ARCHIVED : undefined} label={label} count={rows.length} open={!closed.has(id)} onOpenChange={(open) => toggle(id, open)}>
                 {rows.length === 0 ? (
                   <li>
-                    <EmptyState figure="drawer" title={scope ? `No archived workers from ${scope}` : 'No archived workers'} />
+                    <EmptyState face="asleep" title={scope ? `No archived workers from ${scope}` : 'No archived workers'} />
                   </li>
                 ) : (
                   rows.map((dork) => <SessionRow key={dork.id} dork={dork} parent={dork.parentId ? dorksById.get(dork.parentId) : undefined} />)
@@ -123,7 +123,7 @@ export function SessionsPage() {
 
 function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => void }) {
   return (
-    <SettingsEmptyState figure="drawer" title={scope ? `No workers from ${scope}` : 'No workers yet'}>
+    <SettingsEmptyState face="asleep" title={scope ? `No workers from ${scope}` : 'No workers yet'}>
       {scope ? (
         <Button size="sm" variant="outline" onClick={clearScope}>
           Show all owners

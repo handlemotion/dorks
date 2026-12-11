@@ -1,6 +1,7 @@
 import { pickFaceSeed } from '#/lib/faceSeed'
 import { DorkAvatar } from '#/components/ChatList'
 import { DORK_ICON_LABEL, type DorkIconState } from '#/components/DorkIcon'
+import { EMPTY_FACES, EmptyFaceMark } from '#/components/EmptyState'
 import { DorkFace, WorkerFace, FACE_MOODS, faceCode, faceTraits, PALETTE_CODES, PALETTE_NAMES, type FaceTraits } from '#/components/DorkFace'
 
 /** Every face shape (glasses × eye spacing × eye size), in code order, a row per kind of glasses. Only bare faces go tight or to the sides. */
@@ -53,6 +54,15 @@ export function Faces() {
     <div className="flex min-h-screen">
       {(['light', 'dark'] as const).map((theme) => (
         <div key={theme} className={`${theme} flex-1 bg-background p-8 text-foreground`}>
+          <div className="mb-2 text-xs font-medium text-muted-foreground">Empty states: the grey ball, one feeling each</div>
+          <div className="mb-8 flex gap-6" data-testid="empty-faces">
+            {EMPTY_FACES.map((face) => (
+              <div key={face} className="flex flex-col items-center gap-2 text-xs text-muted-foreground">
+                <EmptyFaceMark face={face} />
+                {face}
+              </div>
+            ))}
+          </div>
           <div className="mb-2 text-xs font-medium text-muted-foreground">The first six dorks, each a different colour</div>
           <div className="mb-8 flex gap-4">
             {FIRST_SIX.map((seed) => (

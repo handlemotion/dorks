@@ -159,7 +159,7 @@ function PrFallback({ changes, pr, pullRequest, emptyLabel }: Pick<Parameters<ty
       <FilesBar pr={pr} loading={loading} error={pullRequest?.error} onRetry={pullRequest?.refresh} changes={changes} emptyLabel={emptyLabel} />
       {/* A PR GitHub could not be read for: the error above says so, not "No changes yet". */}
       {pr && pullRequest && !loading && !pullRequest.error && changes.length === 0 ? (
-        <EmptyState figure="branches" title="Pull request details unavailable" description="Open the pull request on GitHub to see its details." />
+        <EmptyState face="sad" title="Pull request details unavailable" description="Open the pull request on GitHub to see its details." />
       ) : (
         (!pr || !pullRequest?.error || changes.length > 0) && <FileList changes={changes} />
       )}
@@ -563,7 +563,7 @@ function nextStep({ view, data, onAsk, method, setMethod, busy, run, merging }: 
 /** A section GitHub did not return (rate limit, outage), with a retry. */
 function Unavailable({ section, onRetry }: { section: PullRequestSection; onRetry?: () => void }) {
   return (
-    <EmptyState figure="relay" title={`Couldn't load ${section} from GitHub`}>
+    <EmptyState face="sad" title={`Couldn't load ${section} from GitHub`}>
       {onRetry && (
         <Button size="sm" variant="outline" onClick={onRetry}>
           Try again
@@ -841,7 +841,7 @@ const REVIEW: Record<string, { text: string; className: string }> = {
 
 /** The conversation, oldest first: comments, reviews and inline comments, split by full hairlines. */
 function Comments({ view, now, onAsk }: { view: PullRequestView; now: number; onAsk?: (text: string) => void }) {
-  if (view.comments.length === 0) return <EmptyState figure="relay" title="No comments yet" description="Comments and reviews on the pull request show up here." />
+  if (view.comments.length === 0) return <EmptyState face="asleep" title="No comments yet" description="Comments and reviews on the pull request show up here." />
   return (
     <div>
       <ul className="divide-y border-b">
@@ -895,7 +895,7 @@ function FileList({ changes, open, wrap = false, onToggle, unavailable }: { chan
         if (!next.delete(path)) next.add(path)
         return next
       }))
-  if (changes.length === 0) return <EmptyState figure="branches" title="No changes yet" description="Files the agent edits show up here, with their diff stats." />
+  if (changes.length === 0) return <EmptyState face="asleep" title="No changes yet" description="Files the agent edits show up here, with their diff stats." />
   return (
     <ul className="divide-y border-b">
       {changes.map((c) => (

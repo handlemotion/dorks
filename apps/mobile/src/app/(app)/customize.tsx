@@ -8,6 +8,7 @@ import Ellipsis from "lucide-react-native/icons/ellipsis";
 import { useState, type ReactNode } from "react";
 import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { Button as ActionButton } from "@/components/Button";
+import { DorkFace } from "@/components/DorkFace";
 import { HostedIcon, Icon } from "@/components/Icon";
 import { errorText } from "@/lib/format";
 import { radius, type as size, useColors } from "@/lib/theme";
@@ -43,9 +44,15 @@ function Row({ title, detail, right }: { title: string; detail?: string; right?:
   );
 }
 
+/** A search that found nothing: the empty states' grey face, curious, over the line. */
 function Empty({ children }: { children: string }) {
   const c = useColors();
-  return <Text style={[s.empty, { color: c.muted }]}>{children}</Text>;
+  return (
+    <View style={s.emptyBox}>
+      <DorkFace state="awake" mood="surprised" tone="grey" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={40} label="" />
+      <Text style={[s.empty, { color: c.muted }]}>{children}</Text>
+    </View>
+  );
 }
 
 function SkillRow({ skill, onError }: { skill: SkillView; onError: (e: string | undefined) => void }) {
@@ -209,6 +216,7 @@ const s = StyleSheet.create({
   rowTitle: { fontSize: size.ui },
   detail: { fontSize: size.small, lineHeight: 18 },
   empty: { fontSize: size.ui, paddingVertical: 12 },
+  emptyBox: { alignItems: "center", paddingTop: 16 },
   install: { gap: 10, paddingTop: 12 },
   inputRow: { flexDirection: "row", gap: 8 },
   input: { flex: 1, height: 40, borderRadius: radius.control, paddingHorizontal: 12, fontSize: size.ui },
