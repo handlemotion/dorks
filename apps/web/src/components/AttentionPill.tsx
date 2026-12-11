@@ -85,6 +85,7 @@ export function AttentionPill({
       <button
         type="button"
         data-testid="attention-pill"
+        data-attention-pill
         data-active={shown}
         aria-hidden={!shown}
         tabIndex={shown ? 0 : -1}

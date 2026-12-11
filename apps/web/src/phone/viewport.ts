@@ -41,8 +41,8 @@ export function setKeyboard({ height, lift, duration }: { height: number; lift: 
 let lift = 0
 let frame = 0
 
-/** Transcripts, the reply and queue chips and the bottom scroll edge: what makes room for the composer. */
-const ROOMY = '[data-slot="message-scroller-content"], [data-phone-composer], [data-phone-edge="bottom"]'
+/** Transcripts, the reply and queue chips, the Needs action pill and the bottom scroll edge: what makes room for the composer. */
+const ROOMY = '[data-slot="message-scroller-content"], [data-phone-composer], [data-attention-pill], [data-phone-edge="bottom"]'
 function animateLift(to: number, duration: number) {
   cancelAnimationFrame(frame)
   const from = lift

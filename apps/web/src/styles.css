@@ -543,6 +543,38 @@
 [data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-button'][data-direction='end'] {
   bottom: 1rem;
 }
+/* The Needs action pill (AttentionPill) floats over the native composer and the app's scroll-to-end button above it (a 44px circle,
+   10px over the composer), rising with the keyboard (phone/viewport.ts). With the reply or queue chips showing, the transcript already
+   ends above the composer. It is 36px tall, and its tap area reaches 44px. */
+[data-phone-thread] [data-attention-pill] {
+  bottom: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)) + 62px);
+  height: 36px;
+  padding-inline: 14px;
+  font-size: 13px;
+}
+[data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-attention-pill] {
+  bottom: 62px;
+}
+[data-phone-thread] [data-attention-pill]::before {
+  content: '';
+  position: absolute;
+  inset: -4px 0;
+}
+
+/* Touch in the phone thread, which is an app's screen and not a page in Safari. No grey flash over a tapped control (controls show their
+   own press), no font inflation, a tap that fires at once (no double-tap wait), and no copy or share callout from holding a control.
+   Links and images in messages keep their callouts: those are content. */
+html[data-phone-thread] {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+[data-phone-thread] :is(button, a, summary, label, [role='button'], [role='tab'], [role='menuitem'], [role='option'], [role='switch'], [role='checkbox']) {
+  touch-action: manipulation;
+}
+[data-phone-thread] :is(button, [role='button'], [role='tab'], [role='menuitem'], [role='option']) {
+  -webkit-touch-callout: none;
+}
 
 /* Phone scroll edges (phone/edges.tsx): iOS 26's soft scroll edge under the app's floating chrome. Three backdrop blurs per edge, each
    stronger and shorter than the last, masked to fade out away from the screen's edge: the content under the bar and the composer is
@@ -555,14 +587,16 @@
   z-index: 40;
   pointer-events: none;
 }
+/* Each edge ends where its chrome does, so a message stays sharp until it passes under it: the top one at the bottom of the bar's glass
+   (the bar's row keeps 6px under it, FloatingBar's BAR_ROW), the bottom one at the composer's top. */
 [data-phone-edge='top'] {
   top: 0;
-  height: calc(var(--phone-top, 0px) + 16px);
+  height: max(0px, calc(var(--phone-top, 0px) - 6px));
   --edge-to: to bottom;
 }
 [data-phone-edge='bottom'] {
   bottom: 0;
-  height: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)) + 16px);
+  height: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));
   --edge-to: to top;
 }
 [data-phone-edge] > div {

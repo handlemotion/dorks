@@ -116,7 +116,8 @@ background for `splash.png` and `splash-dark.png`.
   they open from their cards in a dork's thread and from its Details. A link to a dork (`chat/[id]`) goes back to Home on its page.
 - **Chrome**: no page draws a filled bar. Home and a worker's thread float glass circles at the top corners over content that scrolls
   under them (`FloatingBar`). Where the thread runs under the bar and the composer it softens into iOS 26's soft scroll edge: a
-  progressive blur that keeps the content's colours, with no tint or hard line. The thread scrolls in its web view, out of UIKit's reach,
+  progressive blur that keeps the content's colours, with no tint or hard line. It starts behind the bar's glass and the composer's top, so
+  a message stays sharp until it passes under them. The thread scrolls in its web view, out of UIKit's reach,
   so the thread draws it (`apps/web/src/phone/edges.tsx`). To see the thread at a phone width in a browser, run
   `MOCK_PHONE_DEMO=1 pnpm --filter @dorks/web dev:mock` (it seeds a dork named Dove) and open `/?phone=Dove&attach` (add `&dark`,
   `&before`, `&up=300`; `apps/web/scripts/phone-preview.js` draws a stand-in for the native chrome and holds the page's load event
