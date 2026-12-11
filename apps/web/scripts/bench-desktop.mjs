@@ -3,6 +3,8 @@
 //   pnpm --filter @dorks/web build && node scripts/bench-desktop.mjs [--cpu 4] [--rounds 4] [--chats 6] [--working 12] [--json out.json]
 //   --snapshot <prefix>: heap snapshots after the first and the last round (<prefix>-1.heapsnapshot, <prefix>-N.heapsnapshot).
 //   --only open,idle,anatomy: some scenarios. --dist <dir>: another build (to compare two). --dev 1: the Vite dev server instead.
+//   --idle-chat 1: the idle scenario in a working chat. --animations 1: the animations running in each open chat (round 1).
+//   --categories <list>: more trace categories for --trace-open (blink.animations says why an animation is not composited).
 //   --profile <file>: a CPU profile of one open. --trace-open <file>: a Chrome trace of one open (--selectors 1 adds selector stats,
 //   --invalidations 1 style invalidations). --trace <file>: of the idle sidebar. --css <rules>: a style sheet added to the page (to switch
 //   one animation off and see its share). --shot <png>: a screenshot (idle, anatomy). --debug 1: failed requests and console errors.
@@ -262,6 +264,10 @@ const quiet = 'window.__bench.long=0;window.__bench.longCount=0;window.__bench.c
 const frames =
   '(()=>{const f=window.__bench.frames;return {worst:Math.round(Math.max(0,...f)),over50:f.filter((x)=>x>50).length,long:Math.round(window.__bench.long),longCount:window.__bench.longCount,commits:window.__bench.commits}})()'
 
+// --animations 1: the CSS animations and transitions running when an open chat has drawn (by name, with their element's classes).
+const animationsNow =
+  '(()=>{const n={};for(const a of document.getAnimations()){const t=a.effect&&a.effect.target;const k=(a.animationName||a.transitionProperty||a.constructor.name)+" "+a.playState+" | "+(t?(t.tagName+"."+String(t.className&&t.className.baseVal!==undefined?t.className.baseVal:t.className).slice(0,90)):"");n[k]=(n[k]||0)+1}return n})()'
+
 async function scenarioOpen() {
   const app = await openApp()
   const rounds = []
@@ -290,7 +296,8 @@ async function scenarioOpen() {
           categories:
             'devtools.timeline,v8.execute,disabled-by-default-devtools.timeline' +
             (args.get('selectors') ? ',disabled-by-default-blink.debug' : '') +
-            (args.get('invalidations') ? ',disabled-by-default-devtools.timeline.invalidationTracking,disabled-by-default-devtools.timeline.stack' : ''),
+            (args.get('invalidations') ? ',disabled-by-default-devtools.timeline.invalidationTracking,disabled-by-default-devtools.timeline.stack' : '') +
+            (args.get('categories') ? ',' + args.get('categories') : ''),
           transferMode: 'ReportEvents',
         })
       }
@@ -303,8 +310,10 @@ async function scenarioOpen() {
       // Open it from the sidebar, as a click does.
       await app.value('(()=>{const a=document.querySelector(' + JSON.stringify('a[href*="' + id + '"]') + ');if(a)a.click();else location.hash="#/?dork=' + id + '";return true})()')
       const drawn = await app.waitFor('document.body.innerText.includes("Chat ' + c + ' step 79")')
+      const running = args.get('animations') && r === 1 ? await app.value(animationsNow) : undefined
       await sleep(1200)
       const after = await app.metrics()
+      if (running) console.log('animations', c, JSON.stringify(running))
       if (profiling) writeFileSync(args.get('profile'), JSON.stringify((await app.s('Profiler.stop')).profile))
       if (tracingOpen) {
         await send('Tracing.end')
@@ -357,6 +366,11 @@ async function scenarioOpen() {
 
 async function scenarioIdle() {
   const app = await openApp()
+  // --idle-chat 1: sit in a working chat (its status line shimmers, its face moves) instead of on the chat list.
+  if (args.get('idle-chat') && working[0]) {
+    await app.value('(()=>{document.querySelector(' + JSON.stringify('a[href*="' + working[0] + '"]') + ').click();return true})()')
+    await app.waitFor('document.body.innerText.includes("Go 0")')
+  }
   await sleep(2000)
   await app.value(quiet)
   const tracing = args.get('trace')
@@ -373,7 +387,10 @@ async function scenarioIdle() {
       }
       listeners.add(l)
     })
-    await send('Tracing.start', { categories: 'devtools.timeline,v8.execute,blink.animations,disabled-by-default-devtools.timeline', transferMode: 'ReportEvents' })
+    await send('Tracing.start', {
+      categories: 'devtools.timeline,v8.execute,blink.animations,disabled-by-default-devtools.timeline' + (args.get('categories') ? ',' + args.get('categories') : ''),
+      transferMode: 'ReportEvents',
+    })
   }
   const before = await app.metrics()
   await sleep(6000)
@@ -386,6 +403,7 @@ async function scenarioIdle() {
   const d = delta(before, after)
   const f = await app.value(frames)
   const shimmering = await app.value('document.querySelectorAll(".title-shimmer").length')
+  const statusShimmering = await app.value('document.querySelectorAll(".status-shimmer").length')
   if (args.get('debug'))
     console.log(
       'rows',
@@ -397,6 +415,7 @@ async function scenarioIdle() {
   const perSec = (x) => Math.round(ms(x) / 6)
   return {
     shimmering,
+    statusShimmering,
     taskMsPerSec: perSec(d.TaskDuration),
     styleMsPerSec: perSec(d.RecalcStyleDuration),
     layoutMsPerSec: perSec(d.LayoutDuration),

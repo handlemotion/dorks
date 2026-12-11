@@ -26,6 +26,21 @@ export function ShimmerTitle({ id, text, working, className = '', title }: { id:
   )
 }
 
+/**
+ * A status line while its work moves (`status-shimmer` in styles.css): the same band as a title's, in the status line's greys, one sweep
+ * every 2.4 s. The copy takes the line's wrapping and ellipsis, so the line may truncate or wrap.
+ */
+export function ShimmerStatus({ text, className = '' }: { text: string; className?: string }) {
+  return (
+    <span ref={watchOffscreen} className={`status-shimmer ${className}`}>
+      {text}
+      <span aria-hidden className="status-shimmer-band">
+        <span>{text}</span>
+      </span>
+    </span>
+  )
+}
+
 function phase(id: string) {
   let h = 0
   for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0

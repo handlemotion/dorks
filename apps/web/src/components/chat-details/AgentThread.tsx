@@ -6,6 +6,7 @@ import { useDorksClient } from '@dorks/client/react'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { ChatMessages } from '../ChatBlock'
 import { EmptyState } from '../EmptyState'
+import { ShimmerStatus } from '../ShimmerTitle'
 import { useSeconds } from '../AgentStatus'
 import { workedFor } from '../../lib/duration'
 import { progressStore, subagentOf, subagentThread } from '../../lib/progress'
@@ -54,7 +55,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
             {running && (
               <p role="status" className="flex min-w-0 items-center gap-2 text-(length:--text-message) text-muted-foreground select-none">
                 <BotIcon aria-hidden className="size-[15px] shrink-0" />
-                <span className="status-shimmer min-w-0 truncate">{agent.step ?? 'Working'}</span>
+                <ShimmerStatus text={agent.step ?? 'Working'} className="min-w-0 truncate" />
                 {agent.since !== undefined && <span className="shrink-0 text-muted-foreground/75 tabular-nums">{workedFor(now - agent.since)}</span>}
               </p>
             )}

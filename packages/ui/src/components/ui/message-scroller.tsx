@@ -56,7 +56,10 @@ function MessageScrollerContent({
   return (
     <MessageScrollerPrimitive.Content
       data-slot="message-scroller-content"
-      className={cn("flex min-h-full flex-col gap-8", className)}
+      // The viewport hides its scrollbar while it scrolls itself (data-autoscrolling) through scrollbar-color, which every element
+      // inherits: without this, each toggle restyled the whole transcript (2,700 elements on opening a long chat, and again while a
+      // reply streams). Setting it back here stops the change at the content.
+      className={cn("flex min-h-full flex-col gap-8 [scrollbar-color:auto]", className)}
       {...props}
     />
   )
