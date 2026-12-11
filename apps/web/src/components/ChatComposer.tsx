@@ -116,7 +116,7 @@ type Pending = { key: string; name: string; preview: string; state: 'uploading' 
 export type AttachedImage = { id: string; name: string; preview?: string; ready?: Promise<string> }
 /** The markdown that puts attached images in a message; the chat shows them as thumbnails and the agent gets them as images. */
 export const withImages = (text: string, images: AttachedImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, ' ')}](dorks-image:${i.id})`)].filter(Boolean).join('\n\n')
-const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
+export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE = 8 * 1024 * 1024
 
 /**
@@ -150,7 +150,7 @@ export function restoreAttachments(draftKey: string, images: { id: string; name:
 }
 
 /** Images attached to the next message: added, uploaded at once, removed, and cleared once sent. Kept per `draftKey` across visits. */
-function useAttachments(upload: ((file: File) => Promise<string>) | undefined, draftKey: string | undefined) {
+export function useAttachments(upload: ((file: File) => Promise<string>) | undefined, draftKey: string | undefined) {
   const ownKey = useId()
   const key = draftKey ?? ownKey
   const files = useSyncExternalStore(subscribeDrafts, () => attachmentDrafts.get(key) ?? NO_FILES)
@@ -222,7 +222,7 @@ function useAttachments(upload: ((file: File) => Promise<string>) | undefined, d
  * panel beside its chat) a drop goes to the nearest one only (lib/fileDrop.ts). While not `enabled` nothing is taken, and a dropped
  * file is still kept from replacing the page.
  */
-function useFileDrop(attach: (files: File[]) => void, enabled: boolean, formRef: RefObject<HTMLFormElement | null>) {
+export function useFileDrop(attach: (files: File[]) => void, enabled: boolean, formRef: RefObject<HTMLFormElement | null>) {
   const [dragging, setDragging] = useState(false)
   const attachRef = useRef(enabled ? attach : undefined)
   attachRef.current = enabled ? attach : undefined
@@ -274,7 +274,7 @@ function useFileDrop(attach: (files: File[]) => void, enabled: boolean, formRef:
 }
 
 /** One attached image: a 112px tile with the image filling it (a click opens it in the composer's lightbox), its upload state, and a remove button. */
-function AttachmentTile({ file, index, onRemove }: { file: Pending; index: number; onRemove: () => void }) {
+export function AttachmentTile({ file, index, onRemove }: { file: Pending; index: number; onRemove: () => void }) {
   const failed = file.state === 'error'
   return (
     <div
@@ -406,7 +406,7 @@ function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onSt
 }
 
 /** Whether the session needs a repository, and the box's hint: the caller's, else what the mode's agent is asked for. */
-function modeOf(mode: ModeChoice | undefined, placeholder: string | undefined, environment: EnvironmentChoice | undefined) {
+export function modeOf(mode: ModeChoice | undefined, placeholder: string | undefined, environment: EnvironmentChoice | undefined) {
   const needsRepo = !mode || mode.value === 'code'
   return {
     needsRepo,
@@ -416,7 +416,7 @@ function modeOf(mode: ModeChoice | undefined, placeholder: string | undefined, e
 }
 
 /** Where the session runs: the environment chooser for a new session, else its build (or, without one known, its repository). */
-function RepositoryControl({
+export function RepositoryControl({
   repo,
   build,
   environment,
@@ -467,7 +467,7 @@ function RepositoryControl({
 const effortName = (effort: string) => EFFORT_NAMES[effort] ?? effort
 
 /** Something to send: text, an image, or a reply with a note (the note is what the owner wrote). */
-const hasMessage = (text: string, images: number, reply?: Reply) => text.trim().length > 0 || images > 0 || !!reply?.note?.trim()
+export const hasMessage = (text: string, images: number, reply?: Reply) => text.trim().length > 0 || images > 0 || !!reply?.note?.trim()
 
 /** The model menu is locked while sending; a box locked because the chosen agent is not connected keeps it, so another is a click away. */
 const menuLocked = (pending: boolean, disabled: boolean | undefined, canSwitch: boolean) => pending || (!!disabled && !canSwitch)
@@ -1346,7 +1346,7 @@ function takesKeys(el: Element | null) {
 }
 
 /** A printable key pressed with nothing taking text moves the cursor to the end of the box; the key's own input then lands there. */
-function useTypeToFocus(textRef: RefObject<HTMLTextAreaElement | null>, enabled: boolean) {
+export function useTypeToFocus(textRef: RefObject<HTMLTextAreaElement | null>, enabled: boolean) {
   useEffect(() => {
     if (!enabled) return
     const onKey = (e: globalThis.KeyboardEvent) => {

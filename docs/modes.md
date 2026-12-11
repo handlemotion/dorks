@@ -90,9 +90,12 @@ one orchestrates large pieces of development by running workers. The phone app s
   every PR merged or closed) and its archived ones, across every build, newest first, with their count in the header. Active ones
   stay in their build groups. The owner's own ball has no Done group: their sessions stay in their build groups, archived ones leave
   the sidebar (All sessions and Archived sessions still find them).
-- **New session** (`/dorks` with no chat open) is the full worker form: repository, build, model. Under the owner's ball what it
-  starts has no dork; under a dork's (`?parent=`) it starts a worker in that dork (`parentId` on `POST /api/dorks`, one of
-  the owner's live dorks), and a line under the five dorks above the composer names the dork, whose face sits in their centre.
+- **New session** (`/dorks` with no chat open) is a page written like a Linear issue (`NewSessionForm.tsx`): a ball at the column's
+  left edge (the dork's face it starts in, else the owner's avatar), a borderless title-sized line for the task and its details below,
+  then the session's properties as pills: **Dork** (which dork, or none; picking one reopens the page in it), where it runs, its
+  build and repository, the model with its effort, Attach. **Start** (⌘ Enter) creates it. Under the owner's ball what it starts has
+  no dork; under a dork's (`?parent=`) it starts a worker in that dork (`parentId` on `POST /api/dorks`, one of the owner's live
+  dorks). The message is the title, a blank line, then the details.
 - **New dork** (the strip's dashed `+`, File › New Dork on the Mac) is a dialog that asks only a name, with the face the dork will have
   (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The face is
   the dork's `faceSeed` (`NewDorkDialog.tsx`); a dork without one is drawn from its id. A Claude dork's model is set when it is created
