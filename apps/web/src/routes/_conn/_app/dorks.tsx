@@ -20,7 +20,7 @@ import {
   useWorkspaceRoots,
   useWorkspaceTree,
 } from '@dorks/client/react'
-import { BrandCircle } from '../../../components/BrandCircle'
+import { NewSessionDorks } from '../../../components/NewSessionDorks'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
@@ -56,8 +56,6 @@ import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
 import { MeetYourDork } from '../../../components/NewDorkDialog'
 import { DorkFace } from '../../../components/DorkFace'
-import { faceRestState } from '../../../components/DorkIcon'
-import { faceSeedOf } from '../../../lib/faceSeed'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
@@ -111,17 +109,6 @@ function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dor
   return id ? dorks?.find((d) => d.id === id && isDork(d)) : undefined
 }
 
-/** New session's header; in a dork's workspace, its face and name lead it as the crumb before New session. */
-function NewSessionHeader({ dork }: { dork?: { title: string; state?: Parameters<typeof faceRestState>[0] } & Parameters<typeof faceSeedOf>[0] }) {
-  const crumb = dork && (
-    <span className="flex min-w-0 items-center gap-1.5" data-testid="new-session-dork">
-      <DorkFace state={faceRestState(dork.state)} seed={faceSeedOf(dork)} size={18} />
-      {dork.title}
-    </span>
-  )
-  return <PageHeader title="New session" parent={crumb} />
-}
-
 /** A link that sets up the new session (a repository, a build, where it runs): it always opens the form. */
 const presetsSession = (search: { parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
   search.parent !== undefined || search.repo !== undefined || search.buildId !== undefined || search.location !== undefined || search.mode !== undefined
@@ -145,7 +132,6 @@ function Dorks() {
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && !firstRun && <NewSessionHeader dork={parent} />}
       {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
@@ -165,9 +151,11 @@ function Dorks() {
         </div>
       ) : (
         <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
-          <BrandCircle className="w-[124.54%]" />
+          {/* No title bar: the page speaks for itself. This strip keeps the top of the page moving the desktop window. */}
+          <div aria-hidden data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-12" />
           <div className="flex min-h-0 flex-1 flex-col justify-center overflow-y-auto py-12">
             <div className="mx-auto flex w-full max-w-[790px] flex-col gap-6">
+              <NewSessionDorks dork={parent} />
               <h2 className="sr-only">What should we work on?</h2>
               <NewDork
                 key={visit}
