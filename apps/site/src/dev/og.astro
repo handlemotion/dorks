@@ -1,0 +1,20 @@
+---
+// astro dev only (astro.config.mjs, devPages): the link preview card, for scripts/og-image.mjs to screenshot.
+import "../styles/global.css";
+import { OgCard } from "./OgCard";
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="robots" content="noindex" />
+    <title>Dorks link preview</title>
+    <style>
+      html, body { margin: 0; width: 1200px; height: 630px; overflow: hidden; }
+    </style>
+  </head>
+  <body>
+    <OgCard />
+  </body>
+</html>

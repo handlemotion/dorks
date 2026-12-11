@@ -9,6 +9,8 @@ interface Props {
 }
 const { title, description, app = false } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
+const ogImage = new URL("/og.png", Astro.site);
+const OG_IMAGE_ALT = "Dorks: bots you message that ship your code. Five dork faces in a circle.";
 ---
 
 <!doctype html>
@@ -40,8 +42,18 @@ const canonical = new URL(Astro.url.pathname, Astro.site);
     <meta property="og:title" content={title} />
     <meta property="og:description" content={description} />
     <meta property="og:url" content={canonical} />
-    <meta property="og:image" content={new URL("/og.jpg", Astro.site)} />
+    <!-- The link preview: public/og.png, drawn by src/dev/OgCard.tsx (scripts/og-image.mjs). -->
+    <meta property="og:site_name" content="Dorks" />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={OG_IMAGE_ALT} />
     <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content={title} />
+    <meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={OG_IMAGE_ALT} />
   </head>
   <body class:list={[app && "overscroll-none"]}>
     <slot />
