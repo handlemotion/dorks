@@ -484,6 +484,15 @@
   display: none;
 }
 
+/* Phone: a long press on a message opens its focus menu (message-actions/MessageFocus), as in Messages, so a message is not text there (no
+   loupe, no callout) until its menu's Select Text. */
+[data-phone-thread] [data-message-focus]:not([data-selecting]),
+[data-phone-thread] [data-message-focus]:not([data-selecting]) * {
+  -webkit-user-select: none;
+  user-select: none;
+  -webkit-touch-callout: none;
+}
+
 /* Fields in the phone thread are 15px. iOS would zoom the page into a field under 16px; the bundled thread's viewport caps the scale at 1 (prepare-thread), which stops that. */
 [data-phone-thread] :is(input, textarea, [contenteditable='true']) {
   font-size: 15px;

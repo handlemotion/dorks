@@ -7,6 +7,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useBarInset } from "@/components/FloatingBar";
 import { GlassCircle } from "@/components/Glass";
+import { useMessageMenu } from "@/lib/messageMenu";
 
 /** The composer's clearance over the home indicator: the bottom inset less what the indicator itself leaves free. */
 const INDICATOR_SLACK = 16;
@@ -60,6 +61,8 @@ export function ChatPage({
     handler.current = onKeyboard;
   });
   const post = useCallback((keyboard: ChatKeyboard) => handler.current?.(keyboard), []);
+  // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
+  const menu = useMessageMenu();
   useKeyboardHandler(
     {
       // At keyboardWillShow / WillHide (and a height change, such as the emoji keyboard): the destination height, once.
@@ -76,18 +79,24 @@ export function ChatPage({
       <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {jump && (
           <Animated.View
-            pointerEvents={jump.shown ? "box-none" : "none"}
-            accessibilityElementsHidden={!jump.shown}
-            importantForAccessibility={jump.shown ? "auto" : "no-hide-descendants"}
-            style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown ? 1 : 0 }]}
+            pointerEvents={jump.shown && !menu ? "box-none" : "none"}
+            accessibilityElementsHidden={!jump.shown || menu}
+            importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
+            style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
           >
             {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
             <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
           </Animated.View>
         )}
-        <View style={[s.composer, { paddingBottom: rest + GAP }]} onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}>
+        <Animated.View
+          pointerEvents={menu ? "none" : "auto"}
+          accessibilityElementsHidden={menu}
+          importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
+          style={[s.composer, s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
+          onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
+        >
           {composer}
-        </View>
+        </Animated.View>
       </KeyboardStickyView>
       {bar}
     </View>

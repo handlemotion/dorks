@@ -155,6 +155,12 @@ background for `splash.png` and `splash-dark.png`.
   what the box offers, the draft is kept equal both ways (Chat details' "Ask for…" lands in the native field), and the queued messages
   and the reply being written stay at the bottom of the thread (`apps/web/src/phone/composer.tsx`, `ThreadComposer.tsx`). Dictation is
   the keyboard's own.
+- **Message actions**: no hover toolbar on the phone. A long press on a message (or its hidden Message actions button, for VoiceOver
+  and a keyboard) opens its focus menu, as in Messages: the thread blurs and dims, a copy of the message lifts in place, and a menu
+  under it offers Good / Bad response (a final answer), Copy, Select Text (the message becomes selectable, all of it selected, until a
+  tap outside), Reply and the short/full switch, with the message's time at the bottom (`message-actions/MessageFocus.tsx`). The
+  message lives in the web view, so this is drawn there rather than by a native context menu; the thread tells the app
+  (`messageMenu`), which plays the haptic and fades its bar and composer so the blur reaches the screen's edges.
 - **Worker transport**: the shared `@dorks/client` in the thread reads the newest history first and follows the same s2 streams.
   A scoped bridge uses Expo fetch for workspace requests, protected images and s2 reads. It passes stream chunks as they arrive, keeps
   account credentials native and reopens the streams when the app returns to the foreground. Previews run in sandboxed iframes.
