@@ -7,6 +7,7 @@
     "dev:web": "pnpm --filter @dorks/web dev",
     "dev:mock": "pnpm --filter @dorks/web dev:mock",
     "dev:desktop": "pnpm --filter @dorks/desktop dev",
+    "dev:sentry": "sentry local serve",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
     "check": "node scripts/check-companion-env.mjs && pnpm --filter @dorks/cloud types && vp check",
@@ -22,6 +23,7 @@
     "@changesets/cli": "3.0.3",
     "@shadcn/lint": "0.2.5",
     "landmines": "0.2.2",
+    "sentry": "4.8.0",
     "vite-plus": "catalog:"
   },
   "packageManager": "pnpm@12.4.2"

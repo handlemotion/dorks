@@ -37,6 +37,8 @@ await build({
   platform: "node",
   target: "node22",
   format: "esm",
+  // Sentry Local's SDK (src/sentryLocal.ts) loads from the checkout only when SENTRY_SPOTLIGHT is set: never in the bundle.
+  external: ["@sentry/node"],
   banner: { js: "#!/usr/bin/env node\nimport { createRequire as __cr } from 'node:module';const require = __cr(import.meta.url);" },
   logLevel: "warning",
 });

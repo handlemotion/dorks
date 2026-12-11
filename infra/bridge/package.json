@@ -17,6 +17,7 @@
     "@dorks/shared": "workspace:*"
   },
   "devDependencies": {
+    "@sentry/node": "11.25.0",
     "@types/node": "^26.6.4",
     "@types/ws": "^8.18.2",
     "esbuild": "^0.28.1",

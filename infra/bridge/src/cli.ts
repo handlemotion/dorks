@@ -4,6 +4,7 @@ import { runCredentialHelper } from "./credentials";
 import { runDorks } from "./dorks";
 import { runGhShim } from "./gh-shim";
 import { serveMcp } from "./mcp";
+import { reportFatal, startSentryLocal } from "./sentryLocal";
 
 // One bundled binary, several entry points. Which one runs is decided by the name it is invoked as (argv[1], so symlinks work), or by
 // its first argument when it is run as `dorks-bridge`:
@@ -40,10 +41,12 @@ async function main() {
     return process.exit(0);
   }
   if (cmd === "--version" || cmd === "version") return console.log("dorks-bridge 0.1.0");
+  await startSentryLocal(process.env); // development only (docs/sentry-local.md)
   await (await import("./daemon")).runDaemon(); // the daemon pulls in the transport; the short-lived commands above never load it
 }
 
-main().catch((e) => {
+main().catch(async (e) => {
+  await reportFatal(e);
   // Never the message: it may echo configuration. The name and an errno code (EINVAL, EADDRINUSE) are safe and say what went wrong.
   const { name, code } = (e ?? {}) as { name?: string; code?: unknown };
   console.error("[bridge] fatal:", name ?? "error", typeof code === "string" && /^E[A-Z]+$/.test(code) ? code : "");
