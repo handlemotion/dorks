@@ -1110,14 +1110,7 @@ export function Demo() {
                         className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`}
                         data-testid="transcript"
                       >
-                        {!messages && (
-                          <ChatSummary
-                            heading="Fix flaky bridge reconnect after wake"
-                            stats={chatStats(blocks)}
-                            used={0.31}
-                            waiting={window.location.hash.includes('waiting=1') ? 'Waiting on you' : undefined}
-                          />
-                        )}
+                        {!messages && <ChatSummary heading="Fix flaky bridge reconnect after wake" stats={chatStats(blocks)} used={0.31} />}
                         <ShownPreviews.Provider value={demoPreviews}>
                           <DemoCardsProvider on={!!connect}>
                             <SendControls.Provider value={sendControls}>
