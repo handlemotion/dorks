@@ -20,7 +20,7 @@ import {
   useWorkspaceRoots,
   useWorkspaceTree,
 } from '@dorks/client/react'
-import { NewSessionForm } from '../../../components/NewSessionForm'
+import { NewSessionForm, taskTitle } from '../../../components/NewSessionForm'
 import { NewSessionBall, NewSessionDorkPill, type ParentDork } from '../../../components/NewSessionProperties'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
@@ -52,7 +52,6 @@ import { startingEffort } from '../../../lib/effort'
 import { ChatTitle, useChatShortcuts } from '../../../components/ChatActions'
 import { ChatMenu } from '../../../components/ChatMenu'
 import { ChatPeople } from '../../../components/ChatPeople'
-import { UsageMenu } from '../../../components/UsageMenu'
 import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
 import { MeetYourDork } from '../../../components/NewDorkDialog'
@@ -415,7 +414,6 @@ function NewDork({
         catalog={{ claude: claudeModelChoices(settings?.claudeModels), antigravity: settings?.antigravityModels, codex: settings?.codexModels }}
         upload={actions.uploadImage}
         draftKey="new"
-        usage={<UsageMenu provider={provider} />}
         mentions={mentions}
         focusKey={visit}
         onSubmit={(images) =>
@@ -432,6 +430,7 @@ function NewDork({
                 ...(local ? { location: 'local' as const } : {}),
                 ...(parent ? { parentId: parent.id } : {}),
                 message: withImages(message, images),
+                ...(taskTitle(message) ? { title: taskTitle(message) } : {}),
                 provider,
                 ...startChoice(provider, picker),
               })
