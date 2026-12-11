@@ -183,8 +183,11 @@ export function claudePicker(dork: DorkView, fallback: AgentModelChoice[] | unde
   }
 }
 
-/** Blocks drawn when a chat opens (cut at a user message when one is near), and how many more each step up adds. */
-const WINDOW = 60
+/**
+ * Blocks drawn when a chat opens (cut at a user message when one is near), and how many more each step up adds. Mounting the blocks is
+ * most of what opening a chat costs: 30 instead of 60 cut the longest frame of an open by a fifth (`pnpm --filter @dorks/web bench:desktop`).
+ */
+const WINDOW = 30
 const WINDOW_STEP = 30
 const PHONE_WINDOW = 24
 const PHONE_WINDOW_STEP = 12

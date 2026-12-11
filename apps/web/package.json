@@ -11,6 +11,7 @@
     "dev:mock": "node scripts/dev-mock.mjs",
     "generate-routes": "tsr generate",
     "build": "vp build",
+    "bench:desktop": "vp build && node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/bench-desktop.mjs",
     "preview": "vp preview --port 3000",
     "test": "node scripts/check-settings-kit.mjs && vp test run",
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.effect.json"

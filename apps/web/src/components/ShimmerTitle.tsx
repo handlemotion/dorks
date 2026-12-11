@@ -1,0 +1,44 @@
+import type { CSSProperties } from 'react'
+
+/** The length of one iteration of `title-shimmer-band` (styles.css): eight sweeps. */
+const CYCLE_MS = 12_800
+
+/**
+ * A chat's title, which shimmers while the chat works (`title-shimmer` in styles.css): a light band sweeps across it, drawn by a copy of
+ * the words that only the compositor moves. Each title starts at its own point in the sweep, from the chat's id, so the working rows of
+ * a list do not pulse together, and a title scrolled out of view holds still (`data-offscreen`).
+ */
+export function ShimmerTitle({ id, text, working, className = '', title }: { id: string; text: string; working: boolean; className?: string; title?: string }) {
+  if (!working) {
+    return (
+      <span className={className} title={title}>
+        {text}
+      </span>
+    )
+  }
+  return (
+    <span ref={watchOffscreen} style={{ '--shimmer-delay': `-${phase(id)}ms` } as CSSProperties} className={`title-shimmer ${className}`} title={title}>
+      {text}
+      <span aria-hidden className="title-shimmer-band">
+        <span>{text}</span>
+      </span>
+    </span>
+  )
+}
+
+function phase(id: string) {
+  let h = 0
+  for (let i = 0; i < id.length; i++) h = (Math.imul(h, 31) + id.charCodeAt(i)) | 0
+  return Math.abs(h) % CYCLE_MS
+}
+
+let observer: IntersectionObserver | undefined
+
+function watchOffscreen(el: HTMLElement | null) {
+  if (!el || typeof IntersectionObserver === 'undefined') return undefined
+  observer ??= new IntersectionObserver((entries) => {
+    for (const entry of entries) entry.target.toggleAttribute('data-offscreen', !entry.isIntersecting)
+  })
+  observer.observe(el)
+  return () => observer?.unobserve(el)
+}

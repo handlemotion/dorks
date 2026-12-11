@@ -17,6 +17,7 @@ import { SESSION_GROUPS, SessionGroupSection, sessionGroup, type SessionGroup } 
 import { SessionOwnerFilter } from './SessionOwnerFilter'
 import { ownersOf, useOwnerScope } from './ownerScope'
 import { PanelLoader } from '@dorks/ui/dork-loader'
+import { ShimmerTitle } from './ShimmerTitle'
 
 const ARCHIVED = 'archived'
 type Group = SessionGroup | typeof ARCHIVED
@@ -163,9 +164,7 @@ function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
           {dork.archived ? <ArchiveIcon aria-label="Archived" role="img" className="size-3.5 text-muted-foreground" /> : <RowFace dork={dork} state={state} />}
         </span>
         <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] @lg:items-center">
-          <span className={`truncate ${dork.state === 'working' ? 'status-shimmer title-shimmer' : ''}`} title={dork.title}>
-            {dork.title}
-          </span>
+          <ShimmerTitle id={dork.id} text={dork.title} working={dork.state === 'working'} className="truncate" title={dork.title} />
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
             <Location aria-hidden className="size-3.5 shrink-0" />
             <span className="sr-only">{location === 'local' ? 'Local' : 'Cloud'}</span>

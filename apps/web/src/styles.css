@@ -236,6 +236,115 @@
 }
 
 /* AgentStatus (components/AgentStatus.tsx): smooth left-to-right grey shimmer across dimmed status text while an action is moving. */
+.title-shimmer {
+  position: relative;
+}
+.title-shimmer-band {
+  display: none;
+}
+/* Eight 1.6 s sweeps in each 12.8 s iteration: a looping animation wakes the main thread at the end of every iteration, even when the
+   compositor runs it, and rows at different points of the sweep would otherwise wake it ~15 times a second between them. The band
+   jumps back at each 12.5% while it is past the title's edge, where it does not show. */
+@keyframes title-shimmer-band {
+  0% {
+    transform: translateX(-75%);
+  }
+  12.49% {
+    transform: translateX(75%);
+  }
+  12.5% {
+    transform: translateX(-75%);
+  }
+  24.99% {
+    transform: translateX(75%);
+  }
+  25% {
+    transform: translateX(-75%);
+  }
+  37.49% {
+    transform: translateX(75%);
+  }
+  37.5% {
+    transform: translateX(-75%);
+  }
+  49.99% {
+    transform: translateX(75%);
+  }
+  50% {
+    transform: translateX(-75%);
+  }
+  62.49% {
+    transform: translateX(75%);
+  }
+  62.5% {
+    transform: translateX(-75%);
+  }
+  74.99% {
+    transform: translateX(75%);
+  }
+  75% {
+    transform: translateX(-75%);
+  }
+  87.49% {
+    transform: translateX(75%);
+  }
+  87.5% {
+    transform: translateX(-75%);
+  }
+  100% {
+    transform: translateX(75%);
+  }
+}
+@keyframes title-shimmer-words {
+  0% {
+    transform: translateX(75%);
+  }
+  12.49% {
+    transform: translateX(-75%);
+  }
+  12.5% {
+    transform: translateX(75%);
+  }
+  24.99% {
+    transform: translateX(-75%);
+  }
+  25% {
+    transform: translateX(75%);
+  }
+  37.49% {
+    transform: translateX(-75%);
+  }
+  37.5% {
+    transform: translateX(75%);
+  }
+  49.99% {
+    transform: translateX(-75%);
+  }
+  50% {
+    transform: translateX(75%);
+  }
+  62.49% {
+    transform: translateX(-75%);
+  }
+  62.5% {
+    transform: translateX(75%);
+  }
+  74.99% {
+    transform: translateX(-75%);
+  }
+  75% {
+    transform: translateX(75%);
+  }
+  87.49% {
+    transform: translateX(-75%);
+  }
+  87.5% {
+    transform: translateX(75%);
+  }
+  100% {
+    transform: translateX(-75%);
+  }
+}
 @keyframes status-shimmer {
   0% {
     background-position: 100% 0;
@@ -337,15 +446,34 @@
        boundaries, which cuts that work to a third of a 60 Hz sweep (and further on 120 Hz displays) with the same soft band. */
     animation: status-shimmer 2.4s steps(48) infinite;
   }
-  /* Keep the sweep visible across the title for most of the cycle, with room for the highlight to clear both edges. */
-  .title-shimmer {
-    --shimmer-base: var(--foreground);
-    --shimmer-peak: color-mix(in oklab, var(--background) 78%, var(--foreground));
-    --shimmer-peak-stops: 46% 54%;
-    --shimmer-end: 0%;
-    background-size: 250% 100%;
-    animation-duration: 1.6s;
-    animation-timing-function: steps(32);
+  /* A working chat's title (components/ShimmerTitle.tsx): a soft light band sweeps across it, left to right. The band is a copy of the
+     words in the light colour, inside a window with soft edges (a mask) that moves right while the copy inside it moves left by as much,
+     so the copy stays over the words. Only transform moves, so the compositor runs the sweep with no style or paint work on the main
+     thread (the old background-position sweep restyled and repainted every working row on every frame). Each row starts at its own
+     point of the sweep (--shimmer-delay, from its id), so working rows do not pulse together, and a row scrolled out of view
+     (data-offscreen) holds still. The band runs from -25% to 125% of the title so it clears both edges. */
+  .title-shimmer-band,
+  .title-shimmer-band > span {
+    display: block;
+    position: absolute;
+    inset: 0;
+    overflow: hidden;
+    pointer-events: none;
+    user-select: none;
+    animation: title-shimmer-band 12.8s linear var(--shimmer-delay, 0s) infinite;
+  }
+  .title-shimmer-band {
+    mask-image: linear-gradient(90deg, transparent 20%, #000 42% 58%, transparent 80%);
+  }
+  .title-shimmer-band > span {
+    white-space: nowrap;
+    text-overflow: ellipsis;
+    color: color-mix(in oklab, var(--background) 78%, var(--foreground));
+    animation-name: title-shimmer-words;
+  }
+  .title-shimmer[data-offscreen] .title-shimmer-band,
+  .title-shimmer[data-offscreen] .title-shimmer-band > span {
+    animation-play-state: paused;
   }
   .dork-flap-1 {
     animation: dork-flap-cycle 6.4s linear 0s infinite;
@@ -412,6 +540,8 @@
     .animate-ping,
     .animate-bounce,
     .status-shimmer,
+    .title-shimmer-band,
+    .title-shimmer-band > span,
     .dork-flap,
     .dork-face-orb,
     .dork-face-look,
