@@ -73,6 +73,12 @@ It cuts tokens sent by 43% but leaves weighted usage flat, because Opus 5.5 cach
 - **Antigravity side turns on the lightest model.** Titles and condensed answers run on the account's Hydrogen (or Flash-class) model at its lowest thinking level, and fall back to the dork's model only when the account lists none.
 - **A benchmark**: `node infra/bridge/scripts/usage-bench.mjs [--env K=V] [--reads n] [--kb n]`. It uses no model and no usage.
 
+## Shipped later
+
+- **Medium effort by default.** The default model guide and the effort lists now put medium first for Opus, Fable, Sol, Astra and Neon, and say high is for a hard or vague task. Claude Code's own default for these models is medium. A guide the owner wrote keeps its own efforts.
+- **Subagents on Sonnet under an Opus or Fable worker.** Claude Code docs: the built-in Explore agent runs on Opus on a subscription, and `CLAUDE_CODE_SUBAGENT_MODEL` alone does not change Explore or Plan, so the bridge sets it with `CLAUDE_CODE_SUBAGENT_MODEL_FORCE=1`. Sonnet costs about half of Opus per token. An owner's own value wins.
+- **Checked, not changed.** Image blocks: the API resizes anything over about 1568 px on the long edge, so an image costs at most about 1.6k tokens however large the PNG; downscaling first would save upload bytes, not tokens. Stop-hook bounce-backs stay under 5% (one extra warm call at most).
+
 ## Proposed next
 
 For the model roster (owned by the roster worker; not changed here):

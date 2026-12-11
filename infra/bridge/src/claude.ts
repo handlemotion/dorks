@@ -114,7 +114,17 @@ export const BASH_OUTPUT_CHARS = 12_000;
 export const MCP_STARTUP_ENV = { MCP_PROTOCOL_NEGOTIATION: "legacy", CLAUDE_CODE_MCP_STARTUP_WAIT_MS: "5000" };
 
 /** Builds the child's env: the bridge's own env minus its identity, plus the user's CLI secrets and the token. */
-export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>, log?: Log, id?: Identity | null): NodeJS.ProcessEnv {
+/**
+ * The model subagents run on when the main one is Opus or Fable: Sonnet, about half the price per token. A subagent searches, reads and
+ * summarises; Claude Code's built-in Explore and Plan agents otherwise run on Opus on a subscription (they ignore the plain variable, so
+ * it takes the FORCE one as well). Null for any other main model: Sonnet would cost more than a Haiku main model, and a named Sonnet one
+ * already is it.
+ */
+export function subagentModel(model: string | undefined): string | null {
+  return /^(claude-)?(opus|fable)\b/i.test(model ?? "") ? "sonnet" : null;
+}
+
+export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>, log?: Log, id?: Identity | null, model?: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = { ...MCP_STARTUP_ENV };
   for (const [k, v] of Object.entries(base)) if (!CHILD_ENV_DENY.some((re) => re.test(k))) env[k] = v;
   for (const [k, v] of Object.entries(cfgEnv)) {
@@ -130,6 +140,12 @@ export function childEnv(base: NodeJS.ProcessEnv, cfgEnv: Record<string, string>
   // is 30000). Every call re-reads what stays in context, so a 24 KB log kept whole costs ~6k tokens on each later call: on the usage
   // bench (20 reads of 24 KB) the task cost 64-74% less (docs/research/usage-limits.md). An owner's own setting wins.
   env.BASH_MAX_OUTPUT_LENGTH ??= String(BASH_OUTPUT_CHARS);
+  // Subagents on Sonnet under an Opus or Fable main model. An owner's own setting wins.
+  const sub = subagentModel(model);
+  if (sub && !env.CLAUDE_CODE_SUBAGENT_MODEL) {
+    env.CLAUDE_CODE_SUBAGENT_MODEL = sub;
+    env.CLAUDE_CODE_SUBAGENT_MODEL_FORCE ??= "1";
+  }
   return env;
 }
 
