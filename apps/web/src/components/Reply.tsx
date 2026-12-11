@@ -7,6 +7,7 @@ import { quoteText, replyLabel, type Reply } from '../lib/reply'
 import { KeyHints } from './Keys'
 import { Tip } from './Tip'
 import { sizedImage, THUMB_WIDTH } from '../lib/images'
+import { PROSE_INPUT } from '@/lib/proseInput'
 
 /** How the transcript starts a reply: attached to the composer (`onReply`, the default), or sent from a selection's box (`onSend`). */
 export interface ReplyHandlers {
@@ -189,6 +190,7 @@ export function SelectionReply() {
               aria-label={`Reply to ${agent ?? 'the agent'}`}
               placeholder={`Reply to ${agent ?? 'the agent'}`}
               autoComplete="off"
+              {...PROSE_INPUT}
               value={text}
               disabled={sending}
               onChange={(e) => setText(e.target.value)}

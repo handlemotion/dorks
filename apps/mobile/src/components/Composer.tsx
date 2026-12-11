@@ -3,6 +3,7 @@ import { Image } from "expo-image";
 import { Button, HStack, Host, Image as SwiftImage, Menu, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
+  autocorrectionDisabled,
   background,
   buttonStyle,
   contentShape,
@@ -15,6 +16,7 @@ import {
   onLongPressGesture,
   padding,
   shapes,
+  textInputAutocapitalization,
 } from "@expo/ui/swift-ui/modifiers";
 import Plus from "lucide-react-native/icons/plus";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
@@ -262,6 +264,9 @@ export function Composer({
                   placeholder={placeholder}
                   placeholderTextColor={c.muted}
                   accessibilityLabel="Message"
+                  autoCorrect
+                  spellCheck
+                  autoCapitalize="sentences"
                   multiline
                   style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
                 />
@@ -333,8 +338,9 @@ function NativeField({
             typed.current = t;
             setText(t);
           }}
-          // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls.
-          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 11, horizontal: 4 }), accessibilityLabel("Message")]}
+          // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls. A message is prose: the
+          // keyboard's autocorrect, spelling underline and a capital at each sentence's start, as in Messages.
+          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 11, horizontal: 4 }), autocorrectionDisabled(false), textInputAutocapitalization("sentences"), accessibilityLabel("Message")]}
         />
         <Button
           onPress={send.onPress}

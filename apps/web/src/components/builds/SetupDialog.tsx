@@ -9,6 +9,7 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { Textarea } from '@dorks/ui/textarea'
 import { usePending } from '../../lib/pending'
+import { PROSE_INPUT } from '@/lib/proseInput'
 
 /**
  * The brief a setup session starts with: with a target repository (cloned in its box), the agent works out what the repository needs
@@ -70,7 +71,7 @@ export function SetupDialog({ build, open, onOpenChange }: { build: BuildView; o
           </Field>
           <Field>
             <FieldLabel htmlFor="setup-notes">Notes for the agent</FieldLabel>
-            <Textarea id="setup-notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Optional: tools you use, e.g. the Doppler CLI for secrets" />
+            <Textarea id="setup-notes" {...PROSE_INPUT} value={notes} onChange={(e) => setNotes(e.target.value)} rows={3} placeholder="Optional: tools you use, e.g. the Doppler CLI for secrets" />
           </Field>
         </div>
         <DialogFooter>
