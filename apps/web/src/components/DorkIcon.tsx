@@ -46,6 +46,15 @@ function DorkOutline({ id, size }: { id: string; size: number }) {
 const BY_STATE: Partial<Record<DorkState, DorkIconState>> = { creating: 'working', waking: 'working', working: 'working', idle: 'awake', sleeping: 'asleep', error: 'error' }
 
 /**
+ * The face a dork wears where it is not its live status mark (its Details header, its messages' avatars): its colour as the sidebar
+ * ball shows it at rest, red once it failed and grey asleep, never moving (a thread's older messages do not animate).
+ */
+export function faceRestState(state: DorkState | undefined): DorkIconState {
+  const base = (state && BY_STATE[state]) ?? 'awake'
+  return base === 'error' || base === 'asleep' ? base : 'awake'
+}
+
+/**
  * Maps a dork's lifecycle state (and connection, attention and unread state when relevant) to the icon's visual state. Attention
  * comes first (moving while the turn still runs), then movement; an unread finished turn shows on an awake or sleeping dork alike.
  */

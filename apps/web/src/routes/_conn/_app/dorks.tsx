@@ -56,6 +56,7 @@ import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
 import { MeetYourDork } from '../../../components/NewDorkDialog'
 import { DorkFace } from '../../../components/DorkFace'
+import { faceRestState } from '../../../components/DorkIcon'
 import { faceSeedOf } from '../../../lib/faceSeed'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
@@ -111,10 +112,10 @@ function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dor
 }
 
 /** New session's header; in a dork's workspace, its face and name lead it as the crumb before New session. */
-function NewSessionHeader({ dork }: { dork?: { title: string } & Parameters<typeof faceSeedOf>[0] }) {
+function NewSessionHeader({ dork }: { dork?: { title: string; state?: Parameters<typeof faceRestState>[0] } & Parameters<typeof faceSeedOf>[0] }) {
   const crumb = dork && (
     <span className="flex min-w-0 items-center gap-1.5" data-testid="new-session-dork">
-      <DorkFace state="awake" seed={faceSeedOf(dork)} size={18} />
+      <DorkFace state={faceRestState(dork.state)} seed={faceSeedOf(dork)} size={18} />
       {dork.title}
     </span>
   )
