@@ -213,10 +213,21 @@ export function transitionsOf(row: Fields, n: Fields): Transition[] {
   const head = n.head_sha?.slice(0, 12) ?? "";
   if (row.base_ref && n.base_ref && row.base_ref !== n.base_ref)
     out.push({ kind: "base_changed", summary: `The base branch changed from ${row.base_ref} to ${n.base_ref}.`, key: `base:${n.base_ref}:${head}` });
-  if (n.mergeable === 0 && row.mergeable !== 0)
-    out.push({ kind: "conflict", summary: `The PR no longer merges cleanly into ${n.base_ref ?? "its base"}${head ? ` (head ${head.slice(0, 7)})` : ""}.`, key: `conflict:${head}` });
+  if (n.mergeable === 0 && row.mergeable !== 0) out.push(standingConflict(n)!);
   if (isReady(n) && !(isReady(row) && row.head_sha === n.head_sha)) out.push({ kind: "ready", summary: `CI passed on ${head.slice(0, 7)} and the PR is approved.`, key: `ready:${head}` });
   return out;
+}
+
+/**
+ * The conflict of an open PR the session still follows, for as long as it stands. transitionsOf reports it once, on the read where it
+ * began; a notification that could not be delivered then (the box was unreachable), or a chat that came to lead the PR afterwards,
+ * would never hear of it. So every read of a conflicting PR offers it again under the same key (`conflict:<head>`): notifySession
+ * tells each chat once per head, however often it is offered.
+ */
+export function standingConflict(n: Fields): Transition | undefined {
+  if (n.state !== "open" || n.status !== "active" || n.mergeable !== 0) return undefined;
+  const head = n.head_sha?.slice(0, 12) ?? "";
+  return { kind: "conflict", summary: `The PR no longer merges cleanly into ${n.base_ref ?? "its base"}${head ? ` (head ${head.slice(0, 7)})` : ""}.`, key: `conflict:${head}` };
 }
 
 export const prUrl = (repo: string, number: number) => `https://github.com/${repo}/pull/${number}`;

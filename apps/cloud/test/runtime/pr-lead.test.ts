@@ -10,13 +10,21 @@ vi.mock("cloudflare:workers", () => ({ DurableObject: class {}, WorkflowEntrypoi
 vi.mock(import("../../src/github/app.ts"), async (orig) => ({ ...(await orig()), mintInstallationToken: async () => "token" as never }));
 vi.mock(import("../../src/runtime/pullRequest.ts"), async (orig) => ({ ...(await orig()), refreshPr: async () => undefined as never }));
 const woken: string[] = [];
+/** The box cannot be reached: dispatch throws, as when its Durable Object errors. */
+let down = false;
 vi.mock(import("../../src/runtime/lifecycle.ts"), async (orig) => ({
   ...(await orig()),
-  dispatch: async (_env: unknown, id: string) => (woken.push(id), { state: "working", archived: false, effects: [] } as never),
+  // Like the real one, a dispatched command is kept in the outbox under its id.
+  dispatch: async (_env: unknown, id: string, _cmd: unknown, opts?: { command?: { cid: string } }) => {
+    if (down) throw new Error("box unreachable");
+    woken.push(id);
+    if (opts?.command) db.prepare("insert or ignore into runtime_command_outbox (cid) values (?)").run(opts.command.cid);
+    return { state: "working", archived: false, effects: [] } as never;
+  },
 }));
 
 const { subscribePr } = await import("../../src/runtime/github.ts");
-const { notifySession, sessionSubscriptions } = await import("../../src/runtime/prStore.ts");
+const { applyPrPatch, notifySession, sessionSubscriptions } = await import("../../src/runtime/prStore.ts");
 const { subscriptionView } = await import("../../src/runtime/prState.ts");
 
 const migration = (name: string) => readFileSync(decodeURIComponent(new URL(`../../migrations/${name}`, import.meta.url).pathname), "utf8");
@@ -42,6 +50,7 @@ beforeEach(() => {
   add.run("worker", ORG, "Solid surfaces", "nerd");
   add.run("other", ORG, "Another chat", null);
   woken.length = 0;
+  down = false;
 });
 const lead = () => db.exec(migration("0061_runtime_pr_lead.sql"));
 const s = (id: string) => ({ id, org_id: ORG }) as never;
@@ -92,6 +101,30 @@ test("when the lead is archived, the watchers hear about the PR again", async ()
   db.exec("update runtime_sessions set archived = 1 where id = 'worker'");
   assert.equal(await notify("nerd", 7), true);
   assert.equal((await view("nerd"))[0]?.lead, true);
+});
+
+test("a conflict is told until the chat that leads the PR has heard it, and then not again", async () => {
+  lead();
+  await sub("worker", 7, "auto");
+  const conflicting = { headSha: "a".repeat(40), state: "open" as const, mergeable: false };
+  const read = () => applyPrPatch(env, REPO, 7, conflicting, { orgId: ORG });
+  // The read that finds the conflict cannot reach the box: nobody was told, though the conflict is recorded.
+  down = true;
+  await read();
+  assert.deepEqual(woken, []);
+  assert.equal((await view("worker"))[0]?.mergeable, false);
+  // The next read (the minute cron, the panel) says nothing new about the PR, and still tells it.
+  down = false;
+  await read();
+  assert.deepEqual(woken, ["worker"]);
+  // Heard once per head: more reads of the same conflict stay quiet.
+  await read();
+  await read();
+  assert.deepEqual(woken, ["worker"]);
+  // A chat that takes the PR over hears of the conflict it inherits; the old lead does not hear it twice.
+  await sub("nerd", 7, "agent", { lead: true });
+  await read();
+  assert.deepEqual(woken, ["worker", "nerd"]);
 });
 
 test("the migration makes a coordinator a watcher of PRs its workers follow, and leaves other chats leading", async () => {

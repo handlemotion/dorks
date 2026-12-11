@@ -5,7 +5,7 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import { sessionCard } from "./chatCards";
 import type { RuntimeEnv } from "./env";
 import { dispatch } from "./lifecycle";
-import { changed, nextState, prUrl, transitionsOf, type PrPatch, type SubRow } from "./prState";
+import { changed, nextState, prUrl, standingConflict, transitionsOf, type PrPatch, type SubRow } from "./prState";
 import { startShip } from "./ships";
 
 /**
@@ -65,9 +65,13 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
         .run();
       touched.push({ ...row, ...n });
       if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);
-      const moved = transitionsOf(row, n);
+      // A conflict goes out below, under its own key, so a later read can offer it again without telling twice.
+      const moved = transitionsOf(row, n).filter((t) => t.kind !== "conflict");
       if (moved.length) await notifySession(env, { ...row, ...n }, moved, moved.map((t) => t.key).join(","));
     }
+    // Told until heard: a conflict whose first notification did not reach the chat that leads the PR is offered on every read.
+    const conflict = standingConflict(n);
+    if (conflict) await notifySession(env, { ...row, ...n }, [conflict], conflict.key);
     // A REST read can supply the merge SHA even after the panel has recorded the merge. The webhook uses the same insert.
     if ("orgId" in scope && patch.mergeSha && patch.baseRef) {
       await startShip(env, { sessionId: row.session_id, repo, number, title: n.title, baseRef: patch.baseRef, sha: patch.mergeSha, mergedAt: patch.mergedAt });

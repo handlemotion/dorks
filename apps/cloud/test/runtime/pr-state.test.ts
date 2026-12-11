@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { nextState, patchOfPr, prFields, prPatchOf, refreshOf, reviewOf, subscriptionView, transitionsOf, type SubRow } from "../../src/runtime/prState.ts";
+import { nextState, patchOfPr, prFields, prPatchOf, refreshOf, reviewOf, standingConflict, subscriptionView, transitionsOf, type SubRow } from "../../src/runtime/prState.ts";
 
 const row = (o: Partial<SubRow> = {}): SubRow => ({
   session_id: "s",
@@ -123,6 +123,22 @@ test("the agent is woken when its PR starts to conflict, changes base or becomes
   // Nothing for a PR that ended or a subscription that stalled.
   assert.deepEqual(kinds(open, { ...open, mergeable: 0, status: "stalled" }), []);
   assert.deepEqual(kinds(open, { ...open, mergeable: 0, state: "merged", status: "ended" }), []);
+});
+
+test("a conflict is offered on every read while it stands, under one key per head", () => {
+  const sha = "a".repeat(40);
+  const open = row({ head_sha: sha, base_ref: "main", mergeable: 1 });
+  const conflicted = { ...open, ...nextState(open, { mergeable: false }) };
+  // The read where it began and every later one carry the same key: the outbox tells each chat once.
+  const first = transitionsOf(open, conflicted)[0]!;
+  assert.deepEqual(standingConflict(conflicted), first);
+  assert.equal(standingConflict({ ...conflicted, ...nextState(conflicted, { mergeable: false }) })?.key, first.key);
+  assert.match(first.summary, /no longer merges cleanly into main \(head aaaaaaa\)/);
+  // Nothing once it merges cleanly again, while GitHub computes a new head, or for a PR that ended or stalled.
+  assert.equal(standingConflict(open), undefined);
+  assert.equal(standingConflict({ ...conflicted, ...nextState(conflicted, { headSha: "b".repeat(40) }) }), undefined);
+  assert.equal(standingConflict({ ...conflicted, status: "stalled" }), undefined);
+  assert.equal(standingConflict({ ...conflicted, state: "merged", status: "ended" }), undefined);
 });
 
 test("which webhooks make the Worker read PRs again: a merge or push moves every PR on that base", () => {
