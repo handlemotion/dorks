@@ -1,7 +1,9 @@
 # Modes: dorks and workers
 
-The app says two words. A **dork** is an agent you text: it answers, looks things up, researches and makes artifacts itself, and
-hands repository changes to workers. A **worker** is a coding session that ends in a pull request. Every session has a **mode**
+The app says two words. A **dork** is a bot you message, in the spirit of Devin: give it a large piece of development and it plans
+it, runs workers to build it and reports back; it also answers, looks things up, researches and makes artifacts itself. A **worker**
+is a coding session that ends in a pull request. The desktop app is the ADE around them ("App" below): the dorks are the balls at the
+top of the sidebar, and the workers they run are listed under them by build. Every session has a **mode**
 that decides which one it is: its instructions and the crew tools it is offered. One table (`packages/shared/src/modes.ts`)
 declares what each mode changes; the bridge and the app read it. The identifiers keep their old names (`mode: "nerd"` is a dork,
 `mode: "code"` a worker); only the words people read changed ([product model](research/dork-product-model-2026.md)).

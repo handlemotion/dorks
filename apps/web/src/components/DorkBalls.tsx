@@ -36,12 +36,15 @@ export function DorkBalls({
   scope,
   onPick,
   needsYou,
+  workers,
 }: {
   groups: Chat[][]
   scope: SidebarScope
   onPick: (scope: SidebarScope) => void
   /** The scopes with a worker (or the dork itself) waiting on the owner. */
   needsYou: ReadonlySet<SidebarScope>
+  /** How many live workers each dork runs, for its ball's name. */
+  workers?: ReadonlyMap<string, number>
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const row = useRef<HTMLDivElement>(null)
@@ -76,7 +79,15 @@ export function DorkBalls({
             {/* A hairline before every group after No dork's: primary and pins, each section, the rest. */}
             <span aria-hidden className={cn('mx-0.5 h-5 w-px shrink-0 bg-border', i > 0 ? '' : 'opacity-0 -mx-px')} />
             {group.map((chat) => (
-              <Ball key={chat.id} chat={chat} picked={scope === chat.id} needsYou={needsYou.has(chat.id)} tabIndex={tabIndex(chat.id)} onPick={() => pick(chat.id)} />
+              <Ball
+                key={chat.id}
+                chat={chat}
+                running={workers?.get(chat.id) ?? 0}
+                picked={scope === chat.id}
+                needsYou={needsYou.has(chat.id)}
+                tabIndex={tabIndex(chat.id)}
+                onPick={() => pick(chat.id)}
+              />
             ))}
           </div>
         ))}
@@ -99,12 +110,13 @@ export function DorkBalls({
   )
 }
 
-function Ball({ chat, picked, needsYou, tabIndex, onPick }: { chat: Chat; picked: boolean; needsYou: boolean; tabIndex: number; onPick: () => void }) {
+/** A dork's ball: its face, and on hover its name and the workers it runs ("Dove · runs 2 workers"). */
+function Ball({ chat, running, picked, needsYou, tabIndex, onPick }: { chat: Chat; running: number; picked: boolean; needsYou: boolean; tabIndex: number; onPick: () => void }) {
   const state = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
   const [at, setAt] = useState<{ x: number; y: number }>()
   return (
     <ContextMenu>
-      <Tip label={chat.title}>
+      <Tip label={running ? `${chat.title} · runs ${running} worker${running === 1 ? '' : 's'}` : chat.title}>
         <ContextMenuTrigger
           render={<button type="button" />}
           role="radio"
