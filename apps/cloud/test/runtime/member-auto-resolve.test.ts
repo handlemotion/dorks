@@ -1,4 +1,4 @@
-// When a member's dorks mark quiet workers done (src/runtime/autoResolve.ts, migration 0072): one setting per member, backfilled from
+// When a member's dorks mark quiet workers done (src/runtime/autoResolve.ts, migration 0074): one setting per member, backfilled from
 // the values their dorks held, and read by the sweep for the member who started the dork. On an in-memory SQLite D1.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -7,7 +7,7 @@ import { beforeEach, test } from "vite-plus/test";
 import { autoResolveSweep, DEFAULT_AUTO_RESOLVE_HOURS, memberAutoResolveHours, setMemberAutoResolveHours } from "../../src/runtime/autoResolve.ts";
 
 const dir = decodeURIComponent(new URL("../../migrations/", import.meta.url).pathname);
-const MIGRATION = "0072_member_auto_resolve.sql";
+const MIGRATION = "0074_member_auto_resolve.sql";
 const files = readdirSync(dir)
   .filter((n) => n.endsWith(".sql"))
   .sort();

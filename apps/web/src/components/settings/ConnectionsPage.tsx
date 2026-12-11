@@ -1,7 +1,8 @@
 import { useState, type ReactNode } from 'react'
 import type { AccountScope, AgentAccounts, AgentSource, Settings } from '@dorks/client'
 import { useDorksClient, useUsage } from '@dorks/client/react'
-import { AppleIcon, SmartphoneIcon, type LucideIcon } from 'lucide-react'
+import { SmartphoneIcon } from 'lucide-react'
+import { AppleLogo } from '../OsLogos'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
@@ -46,7 +47,7 @@ function Machines({ settings }: { settings: Settings }) {
     <SettingsSection title="Machines" description="Your own accounts, billed by the minute.">
       <SettingsGroup>
         <MachineKey
-          icon={AppleIcon}
+          icon={AppleLogo}
           name="Mac Workers"
           description={status(!!settings.namespaceKey, settings.mac.billing === 'dorks-hosted', 'mac')}
           connected={!!settings.namespaceKey}
@@ -85,7 +86,7 @@ function MachineKey({
   help,
   region,
 }: {
-  icon: LucideIcon
+  icon: React.ComponentType<{ className?: string }>
   name: string
   description: string
   connected: boolean

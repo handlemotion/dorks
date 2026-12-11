@@ -2,7 +2,7 @@
 // alike (both start workers as children, `parent_id`), so the owner's sidebar moves them to Done without anyone archiving them.
 // A worker is finished when it is settled (idle, sleeping or failed, nothing queued, not waiting on the owner) and either every PR it
 // opened is merged or closed, or it opened none and has been quiet for its owner's threshold: one setting per member for all their dorks
-// (`member_settings.auto_resolve_hours`, migration 0072, Settings › General; default 24, 0 off), read for the member who started the dork.
+// (`member_settings.auto_resolve_hours`, migration 0074, Settings › General; default 24, 0 off), read for the member who started the dork.
 // A PR still open keeps it. A worker resolved once and brought back by the owner is left alone. Runs from the 10-minute cron.
 import type { RuntimeEnv } from "./env";
 import type { PrStateName } from "./prState";

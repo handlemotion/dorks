@@ -1,4 +1,4 @@
-// A member's own settings in the UI API, across their workspaces (migration 0072). Settings › General edits them.
+// A member's own settings in the UI API, across their workspaces (migration 0074). Settings › General edits them.
 //
 //   GET /v1/orgs/:orgId/api/member-settings    {autoResolveHours}: how long their dorks wait before marking a quiet worker done (0: never)
 //   PUT /v1/orgs/:orgId/api/member-settings    {autoResolveHours}: sets it (null: back to the default); answers as GET

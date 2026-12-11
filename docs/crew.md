@@ -87,8 +87,8 @@ Every 10 minutes the cloud cron (`autoResolveSweep` in `apps/cloud/src/runtime/a
 over, for box and Pi dorks alike, so they drop out of the active groups. A settled worker (idle, sleeping or stopped on an error, with
 nothing queued and not waiting on the owner) is done when every PR it opened has merged or closed, or, with no PR open, when it has
 been quiet for its owner's threshold. The threshold is one setting per member for all their dorks (`autoResolveHours`,
-`GET/PUT /api/member-settings`, Settings › General, Mark done when idle; table `member_settings`, migration 0072), read for the member
-who started the dork: 24 hours by default, 0 turns it off, at most 720. Migration 0072 kept, for each member, the value their dorks held
+`GET/PUT /api/member-settings`, Settings › General, Mark done when idle; table `member_settings`, migration 0074), read for the member
+who started the dork: 24 hours by default, 0 turns it off, at most 720. Migration 0074 kept, for each member, the value their dorks held
 most often (the newest dork's on a tie). Each resolved worker is logged as an `auto-resolve` line with its dork, title and
 reason (`pr_merged`, `pr_closed` or `idle`), and stamped `auto_resolved_at`, so a worker the owner brings back stays.
 
