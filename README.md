@@ -2,7 +2,7 @@
 
 ![Dorks: a worker chat beside the PR it opened and merged](docs/assets/hero.jpg)
 
-Run coding agents in your own [Boat](https://boat.dev) sandboxes. Dorks hosts your workspace, chats, and automations. You connect your Boat account, agent sign-in, and GitHub repositories. Workers keep working through CI failures and review comments while your devices are offline.
+An agentic development environment: run coding agents in your own [Boat](https://boat.dev) sandboxes, by hand or through dorks, bots you message that run workers for large pieces of development. Dorks hosts your workspace, chats, and automations. You connect your Boat account, agent sign-in, and GitHub repositories. Workers keep working through CI failures and review comments while your devices are offline.
 
 ## Get started
 

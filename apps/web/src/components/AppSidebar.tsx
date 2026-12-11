@@ -152,6 +152,17 @@ function NewDorkButton() {
   )
 }
 
+/** What the balls and pages count: the scopes waiting on the owner, the workers that do, and how many workers each dork runs. */
+function scopeCounts(chats: Chat[]) {
+  const running = new Map<string, number>()
+  for (const c of chats) if (c.parentId) running.set(c.parentId, (running.get(c.parentId) ?? 0) + 1)
+  return {
+    needsYou: new Set(chats.filter((c) => c.attention).map(scopeOf)),
+    workersNeedYou: chats.filter((c) => !isDork(c) && c.attention).length,
+    running,
+  }
+}
+
 /**
  * The dorks in the balls' order: the primary and the pinned dorks, then each of the owner's sections (lib/sidebarSections.ts), then
  * the rest, newest first. A group the owner has none in is left out.
@@ -247,8 +258,7 @@ export function AppSidebarView({
   }, [openScope, stored, setScope])
   const shown = openScope ?? scope
   const scoped = chats.filter((c) => !isDork(c) && scopeOf(c) === shown)
-  const needsYou = new Set(chats.filter((c) => c.attention).map(scopeOf))
-  const workersNeedYou = chats.filter((c) => !isDork(c) && c.attention).length
+  const { needsYou, workersNeedYou, running } = scopeCounts(chats)
   const pick = (next: SidebarScope) => {
     setScope(next)
     // A ball opens its place: the dork's thread, or for No dork the new worker form. Demos (another chat route) only filter.
@@ -269,7 +279,7 @@ export function AppSidebarView({
           </>
         }
       >
-        <DorkBalls groups={ballGroups(dorks, layout.layout)} scope={shown} onPick={pick} needsYou={needsYou} />
+        <DorkBalls groups={ballGroups(dorks, layout.layout)} scope={shown} onPick={pick} needsYou={needsYou} workers={running} />
         <Pages workersNeedYou={workersNeedYou} reviews={counts?.builds ?? 0} />
         <div className="flex shrink-0 flex-col gap-0.5">
           {head ? (
@@ -461,7 +471,7 @@ function BuildGroups({
     ])
   const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
   const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${scope}.${id}`} />
-  if (loaded && !own && workers.length === 0) return <p className="px-2 text-xs leading-5 text-muted-foreground">Workers this dork starts show here, grouped by build.</p>
+  if (loaded && !own && workers.length === 0) return <p className="px-2 text-xs leading-5 text-muted-foreground">Message it a goal. The workers it runs show here, grouped by build.</p>
   return (
     <div className="flex shrink-0 flex-col gap-4">
       {customizing && (

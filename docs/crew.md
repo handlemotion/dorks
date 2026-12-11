@@ -6,7 +6,7 @@ they are a **crew**.
 
 ## Vocabulary
 
-The app says two words ([modes](modes.md)): a **dork** is an agent you text (a coordinator, `mode: "nerd"`), and a **worker** is a
+The app says two words ([modes](modes.md)): a **dork** is a bot you message that orchestrates workers for large pieces of development (a coordinator, `mode: "nerd"`), and a **worker** is a
 coding session that ends in a pull request (`mode: "code"`). "Its workers" are the ones a dork started. "Nerd" survives only as the
 mode's identifier; it is never shown or said.
 

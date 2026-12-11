@@ -3,7 +3,7 @@ import { useNavigate } from '@tanstack/react-router'
 import { useDorks, useDorksClient, useSettings } from '@dorks/client/react'
 import { DicesIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
-import { DialogClose, DialogContent, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@dorks/ui/tabs'
@@ -149,6 +149,7 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
         >
           <DialogHeader className="gap-1.5">
             <DialogTitle className="text-sm font-medium">New dork</DialogTitle>
+            <DialogDescription>A bot you message. Give it a big piece of work: it plans it and runs workers to build it.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex items-end gap-4">
