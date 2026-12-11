@@ -25,6 +25,8 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supportsTablet: false,
       usesAppleSignIn: true,
       config: { usesNonExemptEncryption: false },
+      // The composer's camera (modules/photo-picker). Photos need no permission: the system picker runs outside the app.
+      infoPlist: { NSCameraUsageDescription: "Dorks attaches the photos you take to your messages." },
     },
     plugins: [
       "expo-router",
@@ -36,7 +38,6 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         "expo-splash-screen",
         { image: "./assets/splash.png", imageWidth: 96, resizeMode: "contain", backgroundColor: "#ffffff", dark: { image: "./assets/splash-dark.png", backgroundColor: "#0a0a0a" } },
       ],
-      ["expo-image-picker", { photosPermission: "Dorks attaches the photos you pick to your messages.", cameraPermission: false }],
       "expo-updates",
     ],
     runtimeVersion: { policy: "fingerprint" },
