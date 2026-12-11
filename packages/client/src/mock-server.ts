@@ -1518,6 +1518,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       location: parent?.location ?? (body.location === "local" ? "local" : "cloud"),
       parentId: parent?.id ?? null,
       ...(str(body.icon) ? { icon: str(body.icon) } : {}),
+      // A dork resolves its finished workers after a day by default (apps/cloud autoResolve.ts).
+      ...(modeOf(body) === "nerd" ? { autoResolveHours: 24 } : {}),
       ...(str(body.faceSeed) ? { faceSeed: str(body.faceSeed) } : {}),
       repo,
       ...(str(body.buildId) ? { buildId: str(body.buildId) } : {}),
@@ -1639,6 +1641,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
             touched(d);
             return json(res, 200, {});
           }
+        }
+        // A dork's auto-resolve threshold (apps/cloud autoResolve.ts): hours, 0 off.
+        if (body.autoResolveHours !== undefined && body.title === undefined) {
+          const h = body.autoResolveHours;
+          if (typeof h !== "number" || !Number.isInteger(h) || h < 0 || h > 720) return fail(res, "invalid", "autoResolveHours must be a whole number from 0 to 720");
+          d.autoResolveHours = h;
+          touched(d);
+          return json(res, 200, {});
         }
         const title = str(body.title)?.trim();
         if (!title) return fail(res, "invalid", "title is required");

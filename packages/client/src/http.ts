@@ -219,6 +219,8 @@ export function createApi(config: ApiConfig) {
     renameDork: (id: string, title: string) => request<object>("PATCH", dork(id), { title }),
     /** A dork's face: the seed it is drawn from (`faceSeed`). */
     setDorkFace: (id: string, faceSeed: string) => request<object>("PATCH", dork(id), { faceSeed }),
+    /** A dork's auto-resolve threshold in hours (0: off). */
+    setAutoResolve: (id: string, hours: number) => request<object>("PATCH", dork(id), { autoResolveHours: hours }),
     setDorkPeople: (id: string, people: Person[]) => request<object>("PATCH", dork(id), { people }),
     deleteDork: (id: string) => request<object>("DELETE", dork(id)),
     /** `cid`: the client's id for the message; a retry with the same one is sent once, and the transcript's echo carries it. */

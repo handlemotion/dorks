@@ -80,6 +80,15 @@ login can be broken, which is how a dork once told the owner PRs were open after
   or GitHub contradicts the claim. Another live read this turn that returned the PR (`gh pr view`, `gh api`, a curl to
   api.github.com, a fetch) counts as read too, as long as GitHub still agrees with the claim. A live read that fails lets the message through.
 
+## Finished workers
+
+Every 10 minutes the cloud cron (`autoResolveSweep` in `apps/cloud/src/runtime/autoResolve.ts`) archives a dork's workers whose work is
+over, for box and Pi dorks alike, so they drop out of the active groups. A settled worker (idle, sleeping or stopped on an error, with
+nothing queued and not waiting on the owner) is done when every PR it opened has merged or closed, or, with no PR open, when it has
+been quiet for the dork's threshold. The threshold is the dork's `autoResolveHours` (`PATCH /dorks/:id`, Details, Finished Workers):
+24 hours by default, 0 turns it off, at most 720. Each resolved worker is logged as an `auto-resolve` line with its dork, title and
+reason (`pr_merged`, `pr_closed` or `idle`), and stamped `auto_resolved_at`, so a worker the owner brings back stays.
+
 ## Grounding
 
 A dork states as fact only what it saw this turn, and attributes or checks everything else. PR facts above are the fast, deterministic

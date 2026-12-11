@@ -6,6 +6,7 @@ import { getAuth, signInMethods, webOrigins } from "./auth";
 import { cloudCredit } from "./cloud-credit/routes";
 import { realtimeRoutes } from "./realtime/routes";
 import { consumeJobs } from "./runtime/jobs";
+import { autoResolveSweep } from "./runtime/autoResolve";
 import type { RuntimeMessage } from "./runtime/jobs";
 import { runtimeRoutes } from "./runtime/routes";
 import { inputsApi } from "./runtime/inputs-api";
@@ -355,8 +356,13 @@ export default {
   // cloud credit sweep (meters Boat minutes into recordUsage, enforces limits) and the runtime's timers and unsent box jobs.
   // Awaited so /__scheduled answers once done; one failing does not stop the other.
   scheduled: async (controller, env) => {
-    if (controller.cron === "*/10 * * * *") await prodlikeUsageSweep(env, controller.scheduledTime); // production-like testing's trace usage, hourly (src/prodlike/limits.ts)
-    else {
+    if (controller.cron === "*/10 * * * *") {
+      const tasks = await Promise.allSettled([
+        prodlikeUsageSweep(env, controller.scheduledTime), // production-like testing's trace usage, hourly (src/prodlike/limits.ts)
+        autoResolveSweep(env, controller.scheduledTime), // dorks' finished workers go to Done (src/runtime/autoResolve.ts)
+      ]);
+      for (const r of tasks) if (r.status === "rejected") console.error("10-minute cron:", r.reason instanceof Error ? r.reason.message : r.reason);
+    } else {
       // Automation schedules are evaluated at the tick's scheduledTime.
       const tasks = await Promise.allSettled([
         sweep(env),

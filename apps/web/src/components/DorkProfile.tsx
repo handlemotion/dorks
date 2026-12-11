@@ -50,6 +50,7 @@ export function DorkProfile({ dork, onAsk, pullRequests }: { dork: DorkView; onA
         </div>
       </ProfileSection>
       <DeleteRoutine routine={deleting} onClose={() => setDeleting(undefined)} />
+      <FinishedWorkers dork={dork} />
       <DorkSetup dork={dork} />
       {pullRequests}
     </div>
@@ -114,6 +115,51 @@ function RunsOn({ dork }: { dork: DorkView }) {
           </span>
         </div>
       )}
+    </ProfileSection>
+  )
+}
+
+/** How long a settled worker with nothing open waits before its dork marks it done; one whose PRs all merged or closed goes at once. */
+const AUTO_RESOLVE = [
+  { hours: 6, label: 'After 6 hours' },
+  { hours: 12, label: 'After 12 hours' },
+  { hours: 24, label: 'After 1 day' },
+  { hours: 48, label: 'After 2 days' },
+  { hours: 168, label: 'After 1 week' },
+  { hours: 0, label: 'Never' },
+]
+
+/** Finished workers (docs/crew.md): the dork archives a worker whose work is over, so it leaves the sidebar's active groups. */
+function FinishedWorkers({ dork }: { dork: DorkView }) {
+  const { actions } = useDorksClient()
+  if (dork.autoResolveHours === undefined) return null
+  const hours = dork.autoResolveHours
+  const label = AUTO_RESOLVE.find((o) => o.hours === hours)?.label ?? `After ${hours} hours`
+  const set = (next: number) => actions.setAutoResolve(dork.id, next).catch((e: unknown) => toast.error('Could not change when workers are done', { description: errorMessage(e) }))
+  return (
+    <ProfileSection title="Finished Workers">
+      <div className={PROFILE_ROW}>
+        <RowText label="Mark done when idle" detail="Merged or closed PRs are done at once" />
+        {dork.archived ? (
+          <span className="min-w-0 truncate text-sm text-muted-foreground">{label}</span>
+        ) : (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<button type="button" aria-label={`Mark done when idle: ${label}`} className={VALUE_BUTTON} />}>
+              <span className="truncate">{label}</span>
+              <ChevronDownIcon aria-hidden className="size-3.5 shrink-0" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-40">
+              <DropdownMenuRadioGroup value={String(hours)} onValueChange={(v: string) => void set(Number(v))}>
+                {AUTO_RESOLVE.map((o) => (
+                  <DropdownMenuRadioItem key={o.hours} value={String(o.hours)}>
+                    {o.label}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        )}
+      </div>
     </ProfileSection>
   )
 }
