@@ -3,15 +3,22 @@ import type { Block } from '@dorks/shared'
 import { useUsage } from '@dorks/client/react'
 import { chatHeading, chatStats, dollars, tokensLabel, type ChatStats } from '../lib/chatSummary'
 import { workedFor } from '../lib/duration'
+import { usePhoneThread } from '../phone/context'
+import { screenChrome } from '../lib/screenKind'
 import type { DorkView } from './SessionChat'
 import { fullestUsed } from './UsageMenu'
 
-/** The summary of an open worker, from its transcript: its title (else its first line) and what its turns used. */
-export function WorkerSummary({ dork, blocks }: { dork: DorkView; blocks: readonly Block[] }) {
+/**
+ * The summary of an open worker, from its transcript: its title (else its first line) and what its turns used. It is the top of the
+ * transcript, so it shows once no older messages are left to load; a dork's thread has none, and the phone's top rail is native.
+ */
+export function WorkerSummary({ dork, blocks, older }: { dork: DorkView; blocks: readonly Block[]; older: boolean }) {
+  const phone = usePhoneThread()
   const usage = useUsage()
   const stats = useMemo(() => chatStats(blocks), [blocks])
   const heading = useMemo(() => chatHeading(dork.title, blocks), [dork.title, blocks])
   const used = usage ? fullestUsed(usage, dork.provider) : undefined
+  if (phone || older || screenChrome(dork).kind !== 'worker') return null
   return <ChatSummary heading={heading} stats={stats} used={used} />
 }
 

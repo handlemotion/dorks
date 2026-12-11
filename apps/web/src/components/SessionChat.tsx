@@ -629,7 +629,7 @@ export function SessionChat({
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
                 {/* A worker's transcript opens on its title and what it has used; a phone's top rail is native, and a dork's thread has neither. */}
-                {chrome.kind === 'worker' && !phone && !transcript.hasOlder && <WorkerSummary dork={dork} blocks={view.blocks} />}
+                <WorkerSummary dork={dork} blocks={view.blocks} older={transcript.hasOlder} />
                 {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>
                   <ShownPreviews.Provider value={previews}>

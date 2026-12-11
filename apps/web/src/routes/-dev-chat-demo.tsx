@@ -963,6 +963,13 @@ function DemoCardsProvider({ on, children }: { on: boolean; children: React.Reac
   )
 }
 
+const SCROLL_START = { true: 'start', false: 'end' } as const
+
+/** A worker page's heading and what its turns used (the app's WorkerSummary needs a client; this takes the same pieces). */
+function DemoSummary({ show, blocks }: { show: boolean; blocks: Block[] }) {
+  return show ? <ChatSummary heading="Fix flaky bridge reconnect after wake" stats={chatStats(blocks)} used={0.31} /> : null
+}
+
 /** `dork=<id>`: whose face (and colour) the thread wears; Dewey by default. */
 const faceOf = (dork?: string) => dork ?? 'dewey'
 
@@ -1103,14 +1110,14 @@ export function Demo() {
               </div>
             ) : (
               <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread" data-screen={chrome.kind}>
-                <MessageScrollerProvider autoScroll={!fromTop} defaultScrollPosition={fromTop ? 'start' : 'end'}>
+                <MessageScrollerProvider autoScroll={!fromTop} defaultScrollPosition={SCROLL_START[String(fromTop) as 'true' | 'false']}>
                   <MessageScroller>
                     <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                       <MessageScrollerContent
                         className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`}
                         data-testid="transcript"
                       >
-                        {!messages && <ChatSummary heading="Fix flaky bridge reconnect after wake" stats={chatStats(blocks)} used={0.31} />}
+                        <DemoSummary show={!messages} blocks={blocks} />
                         <ShownPreviews.Provider value={demoPreviews}>
                           <DemoCardsProvider on={!!connect}>
                             <SendControls.Provider value={sendControls}>
