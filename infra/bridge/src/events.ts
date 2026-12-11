@@ -60,6 +60,20 @@ function task(m: Json): Json | null {
   return JSON.parse(JSON.stringify(out)) as Json; // drops the undefined fields
 }
 
+/** A `system` line as it goes out, or null to drop it. */
+function prepareSystem(m: Json): Json | null {
+  // init carries cwd, tools, mcp servers, env-derived info: send only what the backend uses.
+  if (m.subtype === "init") return { type: "system", subtype: "init", session_id: m.session_id, ...(typeof m.model === "string" ? { model: m.model.slice(0, 64) } : {}) };
+  if (m.subtype === "session_state_changed") return { type: "system", subtype: "session_state_changed", state: m.state };
+  if (typeof m.subtype === "string" && TASK_SUBTYPES.has(m.subtype)) return task(m);
+  // The running turn's total so far (usage.ts), the bridge's own line.
+  if (m.subtype === "turn_usage") {
+    const usage = turnUsageOf(m.usage);
+    return usage ? { type: "system", subtype: "turn_usage", usage } : null;
+  }
+  return null;
+}
+
 /**
  * Decides what of the CLI's stream-json goes to the backend. The server-side normalizer (packages/core/src/normalize.ts) only reads:
  * system init/session_state_changed/task_* and turn_usage, stream message_start + text deltas, assistant, user (tool_result), result, rate_limit_event.
@@ -71,16 +85,7 @@ export function prepare(raw: unknown): Json | null {
   if (!m) return null;
   switch (m.type) {
     case "system":
-      // init carries cwd, tools, mcp servers, env-derived info: send only what the backend uses.
-      if (m.subtype === "init") return { type: "system", subtype: "init", session_id: m.session_id, ...(typeof m.model === "string" ? { model: m.model.slice(0, 64) } : {}) };
-      if (m.subtype === "session_state_changed") return { type: "system", subtype: "session_state_changed", state: m.state };
-      if (typeof m.subtype === "string" && TASK_SUBTYPES.has(m.subtype)) return task(m);
-      // The running turn's total so far (usage.ts), the bridge's own line.
-      if (m.subtype === "turn_usage") {
-        const usage = turnUsageOf(m.usage);
-        return usage ? { type: "system", subtype: "turn_usage", usage } : null;
-      }
-      return null;
+      return prepareSystem(m);
     case "stream_event": {
       const e = obj(m.event);
       if (e?.type === "message_start") return { type: "stream_event", event: { type: "message_start", message: { id: obj(e.message)?.id } } };
