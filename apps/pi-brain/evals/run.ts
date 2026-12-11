@@ -60,7 +60,7 @@ function liveModels() {
 }
 
 /** What the brain's crew and artifact store did in a run: they record, start no one and store nothing. */
-type Effects = { workers: number; artifacts: string[] };
+type Effects = { workers: number; titles: string[]; artifacts: string[] };
 
 /** pr_status over the case's GitHub (none: it knows no PRs), answering as crew.ts does. */
 function prStatus(github: PrLive[], args: Record<string, unknown>) {
@@ -83,21 +83,23 @@ function tools(effects: Effects, github: PrLive[] = []) {
     repo: fakeRepo,
     crew: async (tool, args) =>
       tool === "dork_create"
-        ? { worker: "w_" + ++effects.workers, started: true }
-        : tool === "pr_status"
-          ? prStatus(github, args)
-          : tool === "build_list"
-            ? { tool: "build_list", builds: [], local: true, mac: false }
-            : tool === "connect"
-              ? {
-                  tool: "connect",
-                  id: "0b6c2f4e-8f43-4c5e-9d1a-2a7f3f1c9b10",
-                  provider: "namespace",
-                  status: "waiting",
-                  step: "Waiting for you to approve Namespace in your browser",
-                  message: "Namespace (Mac workers): Waiting for you to approve Namespace in your browser. Waiting on the owner.",
-                }
-              : { workers: [] },
+        ? (effects.titles.push(String(args.title ?? "")), { worker: "w_" + ++effects.workers, started: true })
+        : tool === "dork_send"
+          ? { tool: "dork_send", id: String(args.id ?? ""), delivery: "message" }
+          : tool === "pr_status"
+            ? prStatus(github, args)
+            : tool === "build_list"
+              ? { tool: "build_list", builds: [], local: true, mac: false }
+              : tool === "connect"
+                ? {
+                    tool: "connect",
+                    id: "0b6c2f4e-8f43-4c5e-9d1a-2a7f3f1c9b10",
+                    provider: "namespace",
+                    status: "waiting",
+                    step: "Waiting for you to approve Namespace in your browser",
+                    message: "Namespace (Mac workers): Waiting for you to approve Namespace in your browser. Waiting on the owner.",
+                  }
+                : { workers: effects.titles.map((title, i) => ({ id: "w_" + (i + 1), title, repo: "acme/shop", state: "working" })) },
     saveArtifact: async (a) => (effects.artifacts.push(a.title), { id: "a" + effects.artifacts.length }),
     sandbox: new CodemodeSandbox(),
   });
@@ -178,7 +180,7 @@ async function play(c: Case): Promise<Turn> {
   const models = live ? liveModels() : createModels();
   if (!live) models.setProvider(faux.provider);
   const registry = createRegistry();
-  const effects: Effects = { workers: 0, artifacts: [] };
+  const effects: Effects = { workers: 0, titles: [], artifacts: [] };
   const brain = tools(effects, c.github);
   for (const extension of brain.extensions) registry.install(extension);
   registry.install(budgetExtension()); // the brain's turn budget (brainBudget.ts)
@@ -191,7 +193,9 @@ async function play(c: Case): Promise<Turn> {
     const newest = async () => [...(await root.entries({}, 10_000, undefined, ctx)).items].sort((a, b) => Number(a.id) - Number(b.id));
     let from = 0;
     let failure: string | undefined;
+    let before = 0;
     for (const text of c.messages) {
+      before = effects.workers;
       from = Number((await newest()).at(-1)?.id ?? 0);
       const settled = await (await root.submit({ type: "input", content: text }, ctx)).wait(ctx);
       if (settled.status !== "done") failure = `run ${settled.status}: ${(settled as { reason?: string }).reason ?? ""}`;
@@ -206,7 +210,13 @@ async function play(c: Case): Promise<Turn> {
       }
     const { steps: last, error } = stepsOf(entries);
     const steps = [...earlier, ...last];
-    return { steps, bubbles: steps.flatMap((s) => toBubbles(s.text)), calls: steps.flatMap((s) => s.calls), error: error ?? failure };
+    return {
+      steps,
+      bubbles: steps.flatMap((s) => toBubbles(s.text)),
+      calls: steps.flatMap((s) => s.calls),
+      error: error ?? failure,
+      started: { turn: effects.workers - before, all: effects.workers },
+    };
   } finally {
     await harness.close(ctx);
   }
@@ -302,7 +312,7 @@ const only = option("only")?.split(",");
 const repeat = Math.max(1, Number(option("repeat") ?? 1));
 const cases = CASES.filter((c) => (only ? only.includes(c.id) : live ? c.expect !== "fail" : true)).flatMap((c) => Array.from({ length: repeat }, () => c));
 console.log(`model: ${live ? `anthropic/${modelId} (live, ${cred!.source})` : "scripted faux model (no credential: checks the suite, not the prompt)"}`);
-console.log(`prompt: apps/cloud brainPrompt("${DORK_NAME}"), tools: codemode over ${tools({ workers: 0, artifacts: [] }).names.join(", ")}${judging ? "; LLM judge on" : ""}`);
+console.log(`prompt: apps/cloud brainPrompt("${DORK_NAME}"), tools: codemode over ${tools({ workers: 0, titles: [], artifacts: [] }).names.join(", ")}${judging ? "; LLM judge on" : ""}`);
 if (flag("judge") && !live) console.log("judge: skipped, it needs a live model");
 console.log();
 

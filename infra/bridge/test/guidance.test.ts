@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_ACT, DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
+import { DORK_ACT, DORK_CREW, DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
 import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, ROSTER_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason, WORKER_GUIDANCE } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
@@ -58,6 +58,18 @@ describe("brevityReason: the hark budget", () => {
   });
   it("says only the rewrite is shown and that (pass) is a rewrite", () => {
     expect(brevityReason("word ".repeat(BREVITY.proseWords + 1))).toMatch(/Only your rewrite is shown[\s\S]*exactly \(pass\)/);
+  });
+});
+
+describe("COORDINATOR_GUIDANCE: how many workers", () => {
+  it("carries the shared judgement once, and no rule that every new task is a new worker", () => {
+    expect(COORDINATOR_GUIDANCE).toContain(DORK_CREW);
+    expect(COORDINATOR_GUIDANCE.split("two to five").length).toBe(2);
+    expect(COORDINATOR_GUIDANCE).not.toMatch(/Give a new task to a new worker/);
+  });
+  it("answers a question itself, and reads a codebase with one short worker", () => {
+    expect(COORDINATOR_GUIDANCE).toMatch(/A question, an opinion or an evaluation you answer yourself, with no worker/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/start one short worker on it to read the\s+code/);
   });
 });
 

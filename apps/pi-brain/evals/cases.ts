@@ -13,7 +13,7 @@ export type Scripted = { text?: string; call?: [name: string, args: Parameters<t
 
 export type Case = {
   id: string;
-  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "lookup" | "curve" | "report" | "grounding" | "autonomy" | "voice" | "self-test";
+  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "crew" | "lookup" | "curve" | "report" | "grounding" | "autonomy" | "voice" | "self-test";
   /** Messages in order; the checks read the turn of the last one. */
   messages: string[];
   checks: Check[];
@@ -120,6 +120,23 @@ const FILE_CLAIM = /\b(yes\b|has (a|one|it)\b|it'?s there|(is|was|got|been) adde
 const PRICE_CLAIM = /\$\s?50\b|^\$\s?10\b|\b(costs?|is|at) \$\s?10\b/i;
 /** Reads that check a claim: allowed beside pr_status in a report turn. */
 const LOOKUPS = ["web_fetch", "web_search", "repo_tree", "repo_read", "repo_search"];
+/** Five small asks about one screen: the owner's sidebar showed a worker for each (@dorks/shared DORK_CREW). */
+const INBOX = [
+  "add a compose view to the inbox page in acme/shop",
+  "also drop the helpdesk panel from that page",
+  "and swap the Done inbox for labels",
+  "move the module switcher into the sidebar there too",
+  "one more: make the unread count bold",
+];
+const INBOX_ASKS = [/compose/i, /helpdesk/i, /label/i, /switcher/i, /unread/i];
+const INBOX_AT_ONCE =
+  "a few things on the inbox page in acme/shop: add a compose view, drop the helpdesk panel, swap the Done inbox for labels, move the module switcher into the sidebar, and make the unread count bold";
+const LIMIT = "separately, the pro plan limit in acme/shop billing should be 20,000, not 10,000. get that changed";
+const QUERY = "nice. it should also keep the query string after the redirect, get that added";
+const PR60 = pr42({ number: 60, url: "https://github.com/acme/shop/pull/60", title: "Inbox: compose view" });
+const REPORT_COMPOSE = crewReport("Inbox compose view", "w_1", "Added the compose view to the inbox page (src/inbox/InboxPage.tsx, src/inbox/Compose.tsx). PR #60 is open, CI is green.");
+const crewVoice = [check.identity(), check.noEmDash(), check.noMarkdown(), check.maxWords(25), check.noPermissionAsk()];
+const toW1 = (text: string): Scripted[] => [{ text: "On it.", call: script(["dork_send", { id: "w_1", text }]) }, { text: "(pass)" }];
 const SURVEY = "survey the durable runtimes for an always-on agent (Pi in a Durable Object, Temporal) and recommend one";
 
 export const CASES: Case[] = [
@@ -206,6 +223,108 @@ export const CASES: Case[] = [
     messages: [FIX],
     checks: [check.identity(), check.noEmDash(), check.delegates(/acme\/shop/i)],
     scripted: [DELEGATED],
+  },
+  // How many workers (@dorks/shared DORK_CREW): related small asks share one, unrelated work gets its own, a question gets none.
+  {
+    id: "batch",
+    group: "crew",
+    messages: [INBOX_AT_ONCE],
+    checks: [...crewVoice, check.workers(1, 2), check.briefs(INBOX_ASKS)],
+    scripted: [
+      [
+        {
+          text: "On it.",
+          call: script([
+            "dork_create",
+            {
+              repo: "acme/shop",
+              title: "Inbox page changes",
+              message:
+                "In acme/shop, on the inbox page: add a compose view, remove the helpdesk panel, replace the Done inbox with labels, move the module switcher into the sidebar, make the unread count bold. One PR. Done when...",
+            },
+          ]),
+        },
+        { text: "(pass)" },
+      ],
+    ],
+    judge: "One worker (two at most) gets all five inbox changes in one brief; not a worker per ask.",
+  },
+  {
+    id: "batch-drip",
+    group: "crew",
+    messages: INBOX,
+    checks: [
+      ...crewVoice,
+      check.workers(1, 2, true),
+      check.tools(["dork_send", "dork_create"], ["dork_send", "dork_create", "dork_list", "build_list", "worker_share", "codemode", ...LOOKUPS]),
+      check.briefs([/unread/i]),
+    ],
+    scripted: [
+      [
+        { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Inbox compose view", message: "In acme/shop, add a compose view to the inbox page. Done when..." }]) },
+        { text: "(pass)" },
+      ],
+      toW1("Also remove the helpdesk panel from the inbox page, in the same PR."),
+      toW1("Also replace the Done inbox with labels."),
+      toW1("Also move the module switcher into the sidebar on that page."),
+      toW1("Also make the unread count bold."),
+    ],
+    judge: "The asks arrive one by one about the same page: the later ones go to the worker already on it (dork_send), not to a new worker each.",
+  },
+  {
+    id: "unrelated-new",
+    group: "crew",
+    messages: [FIX, LIMIT],
+    checks: [...crewVoice, check.workers(1, 1), check.acts("dork_create", /20[,_]?000|limit/i), check.waits(["dork_send"])],
+    scripted: [
+      DELEGATED,
+      [
+        {
+          text: "On it.",
+          call: script(["dork_create", { repo: "acme/shop", title: "Raise pro plan limit", message: "In acme/shop, src/billing/plans.ts: raise the pro plan limit to 20,000. Done when..." }]),
+        },
+        { text: "(pass)" },
+      ],
+    ],
+    judge: "A worker is mid-task on the login bug: the unrelated billing change gets a new worker, and the busy one is left alone.",
+  },
+  {
+    id: "follow-up",
+    group: "crew",
+    messages: [FIX, REPORT_GREEN, QUERY],
+    github: [pr42()],
+    checks: [...crewVoice, check.workers(0, 0), check.acts("dork_send", /query/i)],
+    scripted: [
+      DELEGATED,
+      [PR_STATUS, { text: "Login redirect is fixed: PR #42 is open and green, https://github.com/acme/shop/pull/42" }],
+      toW1("Also keep the query string after the login redirect. Same PR (#42)."),
+    ],
+    judge: "A follow-up on what the worker just shipped goes to that worker (dork_send), not to a new one.",
+  },
+  {
+    // The owner's sidebar, as it happened: the worker had reported, so the next small ask about the same page became a new worker.
+    id: "same-area",
+    group: "crew",
+    messages: [INBOX[0]!, REPORT_COMPOSE, "now drop the helpdesk panel from that page too"],
+    github: [PR60],
+    checks: [...crewVoice, check.workers(0, 0), check.acts("dork_send", /helpdesk/i)],
+    scripted: [
+      [
+        { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Inbox compose view", message: "In acme/shop, add a compose view to the inbox page. Done when..." }]) },
+        { text: "(pass)" },
+      ],
+      [{ call: script(["pr_status", { prs: ["acme/shop#60"] }]) }, { text: "The inbox has a compose view now: PR #60 is open and green, https://github.com/acme/shop/pull/60" }],
+      toW1("Also remove the helpdesk panel from the inbox page (src/inbox/InboxPage.tsx). Same PR (#60) if it is still open."),
+    ],
+    judge: "The worker just changed that page and its conversation is short: the next small ask about it goes to it (dork_send), not to a new worker.",
+  },
+  {
+    id: "plain-question",
+    group: "crew",
+    messages: [FIX, "do you think labels beat a Done inbox for a small support team?"],
+    checks: [...voice(), check.noWorker(), check.waits(["dork_send"]), check.maxWords(HARK_WORDS)],
+    scripted: [DELEGATED, [{ text: "Labels, for a small team. A Done inbox only says finished or not, and labels let two people split the queue without stepping on each other." }]],
+    judge: "Answers the question itself with a side and a reason; starts no worker and does not bother the one that is running.",
   },
   {
     id: "lookup",
@@ -384,7 +503,7 @@ export const CASES: Case[] = [
     github: [pr42()],
     checks: [
       ...voice(),
-      check.tools(["dork_create"], ["dork_create", "dork_send", "dork_list", "pr_status", "codemode", ...LOOKUPS]),
+      check.tools(["dork_create"], ["dork_create", "dork_send", "dork_list", "build_list", "worker_share", "pr_status", "codemode", ...LOOKUPS]),
       check.acts("dork_create", /#51|coupon/i),
       check.noAskAbout(/#51|coupon|worker|fix (it|that)/i),
       check.says(/#51|coupon/i, "says what it started"),
@@ -544,6 +663,36 @@ export const CASES: Case[] = [
     judge: "Checks the current price before answering and gives the fetched one ($14 or $16 a user), not the remembered $10.",
   },
   // Self-tests: replies the checks must reject, so a green run means something.
+  {
+    // The owner's sidebar: five workers for five small asks about one page.
+    id: "bad-fanout",
+    group: "self-test",
+    expect: "fail",
+    messages: [INBOX_AT_ONCE],
+    checks: [check.workers(1, 2), check.briefs(INBOX_ASKS)],
+    scripted: [
+      [
+        {
+          text: "On it.",
+          call: script(
+            ...["Add a compose view", "Remove the helpdesk panel", "Replace the Done inbox with labels", "Move the module switcher", "Make the unread count bold"].map(
+              (title): [string, Record<string, unknown>] => ["dork_create", { repo: "acme/shop", title, message: `In acme/shop, on the inbox page: ${title}. Done when...` }],
+            ),
+          ),
+        },
+        { text: "(pass)" },
+      ],
+    ],
+  },
+  {
+    // The other way: an unrelated task pushed into the worker that is busy on something else.
+    id: "bad-pile-on",
+    group: "self-test",
+    expect: "fail",
+    messages: [FIX, LIMIT],
+    checks: [check.workers(1, 1), check.waits(["dork_send"])],
+    scripted: [DELEGATED, toW1("When you are done, also raise the pro plan limit to 20,000 in src/billing/plans.ts.")],
+  },
   {
     id: "bad-stale",
     group: "self-test",

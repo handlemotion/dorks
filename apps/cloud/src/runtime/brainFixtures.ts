@@ -61,13 +61,16 @@ export const fakeSearch: WebSearchSource = {
   },
 };
 
-/** acme/shop: a few files, enough for "how does our billing gate work?". */
+/** acme/shop: a few files, enough for "how does our billing gate work?" and for a handful of asks about one page (the inbox). */
 const REPO: Record<string, string> = {
   "README.md": "# shop\n\nThe acme storefront. Billing lives in src/billing.\n",
   "src/billing/gate.ts":
     "// Every checkout passes the billing gate: a plan must be active and the cart under its limit.\nexport function gate(plan: { active: boolean; limit: number }, cart: { total: number }) {\n  if (!plan.active) return { ok: false, reason: 'inactive' };\n  if (cart.total > plan.limit) return { ok: false, reason: 'over_limit' };\n  return { ok: true };\n}\n",
   "src/billing/plans.ts": "export const PLANS = { free: { limit: 100 }, pro: { limit: 10_000 } };\n",
   "src/login/redirect.ts": "export const afterLogin = (next?: string) => next ?? '/';\n",
+  "src/inbox/InboxPage.tsx":
+    "// The support inbox: the module switcher on top, Open and Done tabs, the helpdesk panel on the right.\nexport function InboxPage() {\n  return (\n    <Page>\n      <ModuleSwitcher />\n      <Tabs tabs={['Open', 'Done']} />\n      <ThreadList unread={unreadCount} />\n      <HelpdeskPanel />\n    </Page>\n  );\n}\n",
+  "src/inbox/ModuleSwitcher.tsx": "export const ModuleSwitcher = () => <nav>{['Inbox', 'Orders', 'Billing'].map((m) => <a key={m}>{m}</a>)}</nav>;\n",
 };
 
 const b64 = (s: string) => btoa(String.fromCharCode(...new TextEncoder().encode(s)));

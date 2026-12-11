@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
+import { DORK_CREW } from "@dorks/shared/dorkVoice";
 import { rosterMarkdown } from "@dorks/shared/roster";
 import { brainPrompt } from "../src/runtime/brainPrompt";
 
@@ -13,6 +14,11 @@ describe("brainPrompt", () => {
     expect(p).toContain("codemode");
     expect(p).toMatch(/never start a worker for them/);
     expect(p).toMatch(/Only a change to a repository that ends in a pull request/);
+  });
+  it("judges how many workers to run: related asks share one, independent work gets its own", () => {
+    const p = brainPrompt("Andy");
+    expect(p).toContain(DORK_CREW);
+    expect(p).toContain("tools.dork_send({ id, text })");
   });
   it("keeps delegation and the texting voice", () => {
     const p = brainPrompt(null);
