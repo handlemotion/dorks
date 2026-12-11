@@ -93,7 +93,7 @@ export function previewMethods(
       if (!["list", "reply", "resolve"].includes(p.action as string)) throw new RpcError("invalid", "unknown comment action");
       return callBackend(t, log, () => t.comment(p), true);
     },
-    // `simulator`: the simulator_* MCP tools (docs/mac-workers.md). The Worker holds the Limrun key, checks the worker may lease and meters it.
+    // `simulator`: the simulator_* MCP tools (docs/mac-workers.md). The Worker holds the Run Cloud key, checks the worker may lease and meters it.
     simulator: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
       if (!["status", "lease", "release", "upload"].includes(p.action as string)) throw new RpcError("invalid", "action must be status, lease, release or upload");

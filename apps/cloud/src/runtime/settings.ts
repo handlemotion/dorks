@@ -25,8 +25,8 @@ import { AntigravityError, ANTIGRAVITY_TOKEN, antigravityModels, cancelSignIn, f
 import * as codex from "./codex";
 import { authorizeUrl, BOAT_OAUTH, BoatAuthError, CALLBACK_PATH, connectWithCode, disconnectBoat, oauthConfigured, safeReturnTo, takeState, type BoatAuthEnv } from "./boatAuth";
 import { connectedMac } from "./local";
-import { hostedOn, LIMRUN_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type RuntimesEnv } from "./runtimes";
-import { limrunClient, LimrunError } from "@dorks/core/limrun";
+import { hostedOn, RUNCLOUD_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type RuntimesEnv } from "./runtimes";
+import { runcloudClient, RunCloudError } from "@dorks/core/runcloud";
 import { namespaceClient, NamespaceError } from "@dorks/core/namespace";
 import { isSharedAgent, namesOf, ownWorkspace, setSource, sourcesFor } from "./agentAccounts";
 
@@ -152,7 +152,7 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     boatKey: boatConnected,
     boatSignIn: boatSignInView(env, boatConnected),
     // Mac workers (src/runtime/macRuntime.ts) and Linux workers' simulators (src/runtime/simulators.ts): the workspace's own Namespace
-    // and Limrun accounts (Settings › Connections), or Dorks' where a hosted plan turns them on.
+    // and Run Cloud accounts (Settings › Connections), or Dorks' where a hosted plan turns them on.
     ...runtimeConnections(env, orgId, has),
     // Settings › Boat: Sign in with Boat (Connect / Disconnect), with a pasted key as the fallback below it.
     boatOAuth: { available: oauthConfigured(env), connected: has.has(BOAT_OAUTH), keySaved: has.has("BOAT_API_KEY") },
@@ -179,25 +179,27 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
 function runtimeConnections(env: RuntimesEnv, orgId: string, has: Set<string>) {
   const hosted = hostedOn(env, orgId);
   const mac = has.has(NAMESPACE_TOKEN) ? ("byo" as const) : hosted.mac ? ("dorks-hosted" as const) : null;
-  const simulator = has.has(LIMRUN_API_KEY) ? ("byo" as const) : hosted.simulator ? ("dorks-hosted" as const) : null;
+  const simulator = has.has(RUNCLOUD_API_KEY) ? ("byo" as const) : hosted.simulator ? ("dorks-hosted" as const) : null;
   return {
     namespaceKey: has.has(NAMESPACE_TOKEN),
-    limrunKey: has.has(LIMRUN_API_KEY),
+    runcloudKey: has.has(RUNCLOUD_API_KEY),
     mac: mac ? { available: true, billing: mac } : { available: false, billing: null, reason: "Connect Namespace in Settings › Connections to run Mac workers." },
-    simulators: simulator ? { available: true, billing: simulator } : { available: false, billing: null, reason: "Connect Limrun in Settings › Connections to give Linux workers an iOS simulator." },
+    simulators: simulator
+      ? { available: true, billing: simulator }
+      : { available: false, billing: null, reason: "Connect Run Cloud in Settings › Connections to give Linux workers an iOS simulator." },
   };
 }
 
-/** Asks Namespace or Limrun whether a key works (one cheap list call). A message when it is refused; null when it works. */
-async function checkRuntimeKey(env: RuntimeEnv, k: "namespaceToken" | "limrunKey", value: string, region: unknown): Promise<string | null> {
+/** Asks Namespace or Run Cloud whether a key works (one cheap list call). A message when it is refused; null when it works. */
+async function checkRuntimeKey(env: RuntimeEnv, k: "namespaceToken" | "runcloudKey", value: string, region: unknown): Promise<string | null> {
   // Local development and the e2e scripts save stand-in keys.
   if (env.DEV === "1") return null;
   try {
-    if (k === "limrunKey") await limrunClient({ apiKey: value }).listIos("dorks-check=1");
+    if (k === "runcloudKey") await runcloudClient({ apiKey: value }).account();
     else await namespaceClient({ token: value, region: typeof region === "string" && region.trim() ? region.trim() : undefined }).listInstances({ "dorks-check": "1" });
     return null;
   } catch (e) {
-    if (e instanceof LimrunError && (e.status === 401 || e.status === 403)) return "Limrun refused this key. Copy an API key from console.limrun.com.";
+    if (e instanceof RunCloudError && (e.status === 401 || e.status === 403)) return "Run Cloud refused this key. Create an API key in the run.cloud dashboard.";
     if (e instanceof NamespaceError && (e.status === 401 || e.status === 403 || e.code === "unauthenticated" || e.code === "permission_denied"))
       return "Namespace refused this token. Make one with `nsc token create` (it needs compute access).";
     if (e instanceof NamespaceError && e.code === "invalid_argument") return "That is not a Namespace region (us or eu).";
@@ -225,7 +227,7 @@ const SECRET_OF: Record<string, string> = {
   boatOrg: "BOAT_ORG",
   namespaceToken: NAMESPACE_TOKEN,
   namespaceRegion: NAMESPACE_REGION,
-  limrunKey: LIMRUN_API_KEY,
+  runcloudKey: RUNCLOUD_API_KEY,
   baseSnapshotId: "BOAT_SNAPSHOT",
 };
 
@@ -251,9 +253,9 @@ settingsApi.put(P, session, member, async (c) => {
   for (const [k, v] of writes) {
     if (typeof v !== "string" || new TextEncoder().encode(v).length > MAX_SECRET_BYTES) return fail(400, "invalid", `${k} must be a string`);
   }
-  // A Namespace token or Limrun key is tried before it is saved, so a typo is caught here rather than when a worker starts.
+  // A Namespace token or Run Cloud key is tried before it is saved, so a typo is caught here rather than when a worker starts.
   for (const [k, v] of writes) {
-    const refused = (k === "namespaceToken" || k === "limrunKey") && (v as string).trim() ? await checkRuntimeKey(renv(c), k, (v as string).trim(), patch.namespaceRegion) : null;
+    const refused = (k === "namespaceToken" || k === "runcloudKey") && (v as string).trim() ? await checkRuntimeKey(renv(c), k, (v as string).trim(), patch.namespaceRegion) : null;
     if (refused) return fail(400, "invalid", refused);
   }
   try {

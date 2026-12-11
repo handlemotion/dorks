@@ -1,5 +1,5 @@
 // Mac workers' and simulators' paid minutes (src/runtime/runtimes.ts, simulators.ts, vnc.ts): whose account pays, each member's caps,
-// the usage view and a simulator lease end to end against a fake Limrun. Runs on an in-memory SQLite D1 with the real usage migration.
+// the usage view and a simulator lease end to end against a fake Run Cloud. Runs on an in-memory SQLite D1 with the real usage migration.
 import assert from "node:assert/strict";
 import { randomBytes } from "node:crypto";
 import { readFileSync } from "node:fs";
@@ -14,7 +14,7 @@ vi.mock("cloudflare:sockets", () => ({
   },
 }));
 
-const { capsFor, checkCaps, endUsage, macCredentials, RuntimeCapError, simulatorCredentials, startUsage, usageView, LIMRUN_API_KEY, NAMESPACE_TOKEN } = await import("../../src/runtime/runtimes.ts");
+const { capsFor, checkCaps, endUsage, macCredentials, RuntimeCapError, simulatorCredentials, startUsage, usageView, RUNCLOUD_API_KEY, NAMESPACE_TOKEN } = await import("../../src/runtime/runtimes.ts");
 const { setSecret } = await import("../../src/runtime/secrets.ts");
 const { simulatorOp, SimulatorError, sweepRuntimes } = await import("../../src/runtime/simulators.ts");
 const { vncTarget } = await import("../../src/runtime/vnc.ts");
@@ -59,11 +59,11 @@ test("a started minute is billed whole past 15 seconds, and never less than one"
 test("the workspace's own key pays first; Dorks' only with the hosted flag on for that org", async () => {
   assert.equal(await macCredentials(env, "o1"), null);
   assert.equal(await simulatorCredentials(env, "o1"), null);
-  const hosted = { ...env, HOSTED_MAC: "o2,o1", NAMESPACE_HOSTED_TOKEN: "ours", HOSTED_SIMULATORS: "o2", LIMRUN_HOSTED_API_KEY: "lim_ours" };
+  const hosted = { ...env, HOSTED_MAC: "o2,o1", NAMESPACE_HOSTED_TOKEN: "ours", HOSTED_SIMULATORS: "o2", RUNCLOUD_HOSTED_API_KEY: "rc_ours" };
   assert.deepEqual(await macCredentials(hosted, "o1"), { billing: "dorks-hosted", token: "ours", region: undefined });
   assert.equal(await simulatorCredentials(hosted, "o1"), null);
   await setSecret(env, "o1", NAMESPACE_TOKEN, "theirs", "alice");
-  await setSecret(env, "o1", LIMRUN_API_KEY, "lim_theirs", "alice");
+  await setSecret(env, "o1", RUNCLOUD_API_KEY, "rc_theirs", "alice");
   assert.deepEqual(await macCredentials(hosted, "o1"), { billing: "byo", token: "theirs", region: undefined });
   assert.equal((await simulatorCredentials(hosted, "o1"))?.billing, "byo");
 });
@@ -115,49 +115,82 @@ test("VNC endpoints read as host and port, whatever form Namespace gives them in
   assert.equal(vncTarget("not a host"), null);
 });
 
-function fakeLimrun() {
+function fakeRunCloud() {
   const calls: string[] = [];
-  const inst = (id: string) => ({
-    metadata: { id, labels: {} },
-    spec: { model: "iphone" },
-    status: { state: "ready", apiUrl: "https://i.limrun.test", token: "inst-token", mcpUrl: "https://i.limrun.test/mcp", signedStreamUrl: "https://console.limrun.test/s" },
-  });
+  const bodies: Record<string, unknown>[] = [];
+  const sess = (id: string) => ({ id, status: "active", url: "https://run.cloud/viewer#secret" });
   const live = new Set<string>();
   vi.stubGlobal("fetch", async (url: string | URL | Request, init?: RequestInit) => {
     const u = new URL(String(url instanceof Request ? url.url : url));
     const method = init?.method ?? "GET";
     calls.push(`${method} ${u.pathname}`);
-    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer lim_key");
-    if (method === "POST" && u.pathname === "/v1/ios_instances") {
+    if (init?.body) bodies.push(JSON.parse(String(init.body)));
+    assert.equal(new Headers(init?.headers).get("authorization"), "Bearer rc_key");
+    if (method === "POST" && u.pathname === "/run-cloud/ios") {
       const id = `ios_${live.size + 1}`;
       live.add(id);
-      return Response.json(inst(id));
+      return Response.json(sess(id));
     }
-    const id = u.pathname.split("/").pop()!;
+    if (method === "POST" && u.pathname === "/run-cloud/assets/uploads") return Response.json({ asset: { id: "a1" }, upload: { url: "https://up.test/a1", headers: { "x-amz": "1" } } });
+    if (method === "POST" && u.pathname === "/run-cloud/assets/a1/finalize") return Response.json({ asset: { id: "a1" } });
+    const id = u.pathname.split("/")[3] ?? "";
     if (method === "DELETE") return (live.delete(id), new Response(null, { status: 204 }));
-    if (method === "GET" && u.pathname.startsWith("/v1/ios_instances/")) return live.has(id) ? Response.json(inst(id)) : new Response("not found", { status: 404 });
+    if (method === "POST" && /\/(interactions|install|open-url)$/.test(u.pathname)) return Response.json({ status: "ok" });
+    if (method === "GET" && u.pathname.endsWith("/screenshot")) return new Response(new Uint8Array([137, 80, 78, 71]), { headers: { "content-type": "image/png" } });
+    if (method === "GET" && u.pathname.endsWith("/accessibility")) return Response.json({ screen: { width: 390, height: 844 }, children: [] });
+    if (method === "GET" && u.pathname.startsWith("/run-cloud/ios/")) return live.has(id) ? Response.json(sess(id)) : new Response("not found", { status: 404 });
     return new Response("unexpected", { status: 500 });
   });
-  return { calls, live };
+  return { calls, live, bodies };
 }
 
 test("a Linux worker leases one simulator, gets it back on asking again, and releasing it ends the minutes", async () => {
-  await setSecret(env, "o1", LIMRUN_API_KEY, "lim_key", "alice");
-  const lim = fakeLimrun();
+  await setSecret(env, "o1", RUNCLOUD_API_KEY, "rc_key", "alice");
+  const rc = fakeRunCloud();
   const s = { id: "s1", org_id: "o1" } as never;
-  const first = (await simulatorOp(env, s, { action: "lease" })) as { lease: { instanceId: string; token: string; mcpUrl: string }; reused: boolean };
+  const first = (await simulatorOp(env, s, { action: "lease" })) as { lease: Record<string, unknown> & { instanceId: string }; reused: boolean };
   assert.equal(first.reused, false);
   assert.equal(first.lease.instanceId, "ios_1");
-  assert.equal(first.lease.token, "inst-token");
+  assert.equal(first.lease.streamUrl, "https://run.cloud/viewer#secret");
+  assert.deepEqual(Object.keys(first.lease).sort(), ["expiresAt", "instanceId", "model", "streamUrl"], "the box gets no token to drive the simulator with");
   const again = (await simulatorOp(env, s, { action: "lease" })) as { lease: { instanceId: string }; reused: boolean };
   assert.deepEqual([again.lease.instanceId, again.reused], ["ios_1", true]);
   assert.equal((db.prepare("select count(*) n from runtime_usage where kind = 'simulator' and ended_at is null").get() as { n: number }).n, 1);
   await simulatorOp(env, s, { action: "release" });
-  assert.equal(lim.live.size, 0);
+  assert.equal(rc.live.size, 0);
   assert.equal((db.prepare("select count(*) n from runtime_usage where ended_at is null").get() as { n: number }).n, 0);
 });
 
-test("no simulators for a Mac or local worker, nor without a Limrun account", async () => {
+test("the box drives its simulator through the Worker: install, look, tap, and a bad action is refused before it is sent", async () => {
+  await setSecret(env, "o1", RUNCLOUD_API_KEY, "rc_key", "alice");
+  const rc = fakeRunCloud();
+  const s = { id: "s1", org_id: "o1" } as never;
+  await assert.rejects(simulatorOp(env, s, { action: "screenshot" }), /Lease a simulator first/);
+  await simulatorOp(env, s, { action: "lease" });
+  const up = (await simulatorOp(env, s, { action: "upload", name: "App.tar.gz", byteSize: 10, md5: "0123456789abcdef0123456789abcdef" })) as { assetId: string; upload: { url: string } };
+  assert.deepEqual([up.assetId, up.upload.url], ["a1", "https://up.test/a1"]);
+  await simulatorOp(env, s, { action: "finalize", assetId: "a1", md5: "0123456789abcdef0123456789abcdef" });
+  await simulatorOp(env, s, { action: "install", assetId: "a1" });
+  const shot = (await simulatorOp(env, s, { action: "screenshot" })) as { png: string; accessibility: { screen: { width: number } } };
+  assert.equal(shot.png, btoa("\x89PNG"));
+  assert.equal(shot.accessibility.screen.width, 390);
+  await simulatorOp(env, s, {
+    action: "use",
+    actions: [
+      { action: "tap", x: 0.5, y: 0.25 },
+      { action: "typeText", text: "hi" },
+      { action: "openUrl", url: "exp://x" },
+    ],
+  });
+  assert.deepEqual(rc.calls.slice(-3), ["POST /run-cloud/ios/ios_1/interactions", "POST /run-cloud/ios/ios_1/interactions", "POST /run-cloud/ios/ios_1/open-url"]);
+  const before = rc.calls.length;
+  await assert.rejects(simulatorOp(env, s, { action: "use", actions: [{ action: "tap", x: 120, y: 640 }] }), /fractions of the screen/);
+  assert.equal(rc.calls.length, before);
+  // The viewer link cannot end the session; only the key can.
+  assert.equal(rc.bodies[0]!.tokenCanEndSession, false);
+});
+
+test("no simulators for a Mac or local worker, nor without a Run Cloud account", async () => {
   const s = { id: "s1", org_id: "o1" } as never;
   const refused = (args: Record<string, unknown>) =>
     simulatorOp(env, s, args).then(
@@ -172,13 +205,13 @@ test("no simulators for a Mac or local worker, nor without a Limrun account", as
 });
 
 test("the sweep releases a lease whose worker went to sleep", async () => {
-  await setSecret(env, "o1", LIMRUN_API_KEY, "lim_key", "alice");
-  const lim = fakeLimrun();
+  await setSecret(env, "o1", RUNCLOUD_API_KEY, "rc_key", "alice");
+  const rc = fakeRunCloud();
   await simulatorOp(env, { id: "s1", org_id: "o1" } as never, { action: "lease" });
   db.exec("update runtime_sessions set state = 'sleeping'");
   await sweepRuntimes(env, Date.now() + 60_000);
-  assert.equal(lim.live.size, 1, "a lease younger than two minutes is left to its job");
+  assert.equal(rc.live.size, 1, "a lease younger than two minutes is left to its job");
   await sweepRuntimes(env, Date.now() + 3 * 60_000);
-  assert.equal(lim.live.size, 0);
+  assert.equal(rc.live.size, 0);
   assert.equal((db.prepare("select count(*) n from runtime_usage where ended_at is null").get() as { n: number }).n, 0);
 });

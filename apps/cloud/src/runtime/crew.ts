@@ -278,7 +278,7 @@ async function workerBuild(env: RuntimeEnv, me: Row, repo: string | undefined): 
 type Placement = { buildId?: string | null; local?: { macId: string }; location?: "mac"; where?: string };
 
 const NO_MAC =
-  "Mac workers are not set up: the team has not connected Namespace (Settings › Connections). Start this worker on Linux instead; for iOS work it can lease a hosted simulator with simulator_lease when Limrun is connected.";
+  "Mac workers are not set up: the team has not connected Namespace (Settings › Connections). Start this worker on Linux instead; for iOS work it can lease a hosted simulator with simulator_lease when Run Cloud is connected.";
 
 const NO_DESKTOP =
   "The user's Dorks desktop app is not connected, so a local worker cannot start. Tell them in one short line to open Dorks on their computer, signed in, then try again; or start it in a build (build_list).";

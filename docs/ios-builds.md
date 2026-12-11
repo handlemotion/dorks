@@ -85,3 +85,43 @@ Only the hand-run scripts use EAS's cloud build servers: `pnpm build:simulator` 
 `build:preview`. The Free plan gives 15 iOS cloud builds a month, and they were all used by 11 December 2026. CI never uses them. From
 Linux, use the "iPhone: native compile" check to see native code compile. On a Mac, use `pnpm ios` or `eas build --local`.
 Expo Simulators (`pnpm ios:preview`) needs a paid plan and is not available to this account.
+
+## Trying Run Cloud for the TestFlight build (not switched)
+
+[Run Cloud](https://run.cloud) offers free Xcode builds (`runcloud xcode build`) that can archive, sign with a distribution certificate and
+profile, and return a signed `.ipa`. The idea: the build leaves GitHub's macOS runner, `ios.yml` keeps its Linux jobs, and the existing
+`xcrun altool --upload-app` step moves to Linux too (altool needs macOS, so that step would become Apple's Transporter or the App Store
+Connect build upload API from a Linux runner). Run Cloud never takes an App Store Connect key: its docs say upload happens in your own
+pipeline.
+
+**Status: not run, so `ios.yml` is unchanged.** The prototype needs a Run Cloud API key, and none exists yet in Doppler `dorks/ci`
+or the team vault. Signing up is the owner's step. What the docs promise, and what only a real run can answer:
+
+| | Now (GitHub `macos-26`) | Run Cloud |
+|---|---|---|
+| Build time | about 37 minutes (install, `eas build --local`, upload) | unknown: not measured. The docs give no numbers. |
+| Cost | GitHub's macOS minutes, about 37 a build (estimate: $2 to $3 at list price; check the account's billing) | Free ("Xcode builds: free"); the signed IPA is a retained asset |
+| Signing | Our p12 and App Store profile, written to `credentials.json` for `eas build --local` | `--certificate-p12`, `--certificate-password`, `--provisioning-profile` (manual signing, device build picked automatically) |
+| Expo and monorepo | `eas build --local` reads `eas.json`, prebuilds, runs CocoaPods | Detects Expo and React Native from `package.json`; `--expo-app-dir apps/mobile`; npm, pnpm and Yarn are recognized |
+| Upload | `altool` with the App Store Connect key | Ours, from Linux (Transporter or the build upload API) |
+
+Things to check on the first real run, because the docs do not settle them:
+
+1. Does it install a **pnpm workspace** (`pnpm-workspace.yaml`, `patches/`, `workspace:` packages, the local modules in
+   `apps/mobile/modules`) from a source snapshot? The limit is 500 MiB compressed and 4 GiB expanded; send only what the app needs with
+   `--ignore` (the web, cloud and site apps) and `--include`.
+2. Does `app.config.ts` run without `EXPO_TOKEN` (the local build used it for the project lookup)? `--additional-file` can place files;
+   build settings accept only `APP_CONFIG_` keys.
+3. Does the Release scheme pick up the push entitlement (`aps-environment`) from the profile, and do the production `eas.json` profile's
+   settings (build number, `credentialsSource: "local"`) carry over? The docs say to set the build number in the project first
+   (`ios.buildNumber`), since Run Cloud does not use `eas.json`.
+4. How long it takes, queue time included, and whether `--idempotency-key "xcode-$GITHUB_SHA-$GITHUB_RUN_ATTEMPT"` makes a re-run safe.
+5. The fingerprint tag step and the plan job stay as they are; they run on Linux already.
+
+**To run it, the owner creates:** a Run Cloud account at <https://run.cloud/login>, an organization, a card on file (it lifts the $5
+unpaid-usage cap and starts the $15 a month free grant), and a named **API key** from the dashboard. Save it in Doppler `dorks/ci` as
+`RUN_CLOUD_API_KEY` (and sync it to the GitHub secret). The same key, pasted under Settings › Connections › iOS Simulators, powers the
+Linux workers' simulators ([mac-workers](mac-workers.md)). With the key, the trial is a `workflow_dispatch` job that runs
+`runcloud xcode build . --expo-app-dir apps/mobile --certificate-p12 … --provisioning-profile … --output app.ipa --idempotency-key …`
+and prints the elapsed time next to a run of the current job; switch `ios.yml` only if the IPA uploads to TestFlight and passes
+processing.

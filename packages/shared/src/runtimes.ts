@@ -1,8 +1,8 @@
-// Paid runtimes beside Linux sandboxes (docs/mac-workers.md): Mac workers on Namespace macOS VMs, and hosted iOS simulators on Limrun that a
+// Paid runtimes beside Linux sandboxes (docs/mac-workers.md): Mac workers on Namespace macOS VMs, and hosted iOS simulators on Run Cloud that a
 // Linux worker leases. Each is billed per minute by its provider, so Dorks caps what one member can run and shows what it cost.
 //
 // Who pays (`RuntimeBilling`):
-//   byo           the workspace's own Namespace or Limrun account (a key in Settings › Connections), as with Boat. Shipped.
+//   byo           the workspace's own Namespace or Run Cloud account (a key in Settings › Connections), as with Boat. Shipped.
 //   dorks-hosted  Dorks' own account, metered per member against minutes a plan includes. Behind a flag (HOSTED_MAC, HOSTED_SIMULATORS)
 //                 until a plan sells it; the metering below is the same for both.
 
@@ -13,9 +13,9 @@ export type RuntimeBilling = "byo" | "dorks-hosted";
 /**
  * List prices, in US dollars a minute, used to show cost (the provider's bill is the truth):
  * - mac: Namespace macOS 6 vCPU / 14 GB, prepaid rate ($0.09 overage), 1-minute minimum (namespace.so/pricing, 2026-12).
- * - simulator: Limrun iOS simulator, included rate on a paid plan ($0.10 overage), per minute (limrun.com/pricing, 2026-12).
+ * - simulator: Run Cloud iOS simulator, $0.02 per active minute (run.cloud/pricing, 2026-12; $15 a month free with a card).
  */
-export const RUNTIME_USD_PER_MINUTE: Record<RuntimeKind, number> = { mac: 0.06, simulator: 0.08 };
+export const RUNTIME_USD_PER_MINUTE: Record<RuntimeKind, number> = { mac: 0.06, simulator: 0.02 };
 
 /** A minute count as a provider bills it: at least one, the rest rounded to the nearest minute (Namespace rounds 15 s down). */
 export const billedMinutes = (ms: number) => Math.max(1, Math.floor((Math.max(0, ms) / 1000 + 45) / 60));
@@ -26,7 +26,7 @@ export interface RuntimeCaps {
   concurrent: number;
   /** Minutes in a calendar month (UTC), counted across the member's workspaces. 0: no limit. */
   monthlyMinutes: number;
-  /** The longest one may run: a Mac VM's deadline at Namespace, a lease's hard timeout at Limrun. */
+  /** The longest one may run: a Mac VM's deadline at Namespace, a lease's hard timeout at Run Cloud. */
   maxMinutes: number;
 }
 

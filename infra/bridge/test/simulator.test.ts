@@ -1,46 +1,15 @@
-import { createServer, type IncomingMessage } from "node:http";
-import type { AddressInfo } from "node:net";
+import { mkdtempSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { McpServer } from "../src/mcp";
-import { readAnswer, type Lease } from "../src/simulator";
+import type { Lease } from "../src/simulator";
 import { closeBridges, fakeBridge } from "./helpers";
 
 afterEach(closeBridges);
 
 const listed = async (s: McpServer) => ((await s.handle(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }))) as any).result.tools.map((t: { name: string }) => t.name) as string[];
 const call = (s: McpServer, name: string, args: unknown) => s.handle(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as Promise<any>;
-
-/** A stand-in for a Limrun instance's MCP server (streamable HTTP, a session id, answers as server-sent events). */
-async function fakeLimrunMcp() {
-  const seen: { method: string; auth?: string; session?: string; params?: any }[] = [];
-  const body = (req: IncomingMessage) =>
-    new Promise<string>((r) => {
-      let s = "";
-      req.on("data", (c) => (s += c));
-      req.on("end", () => r(s));
-    });
-  const srv = createServer(async (req, res) => {
-    const msg = JSON.parse(await body(req));
-    seen.push({ method: msg.method, auth: req.headers.authorization, session: req.headers["mcp-session-id"] as string | undefined, params: msg.params });
-    if (msg.method === "notifications/initialized") return res.writeHead(202).end();
-    const result =
-      msg.method === "initialize"
-        ? { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "limrun" } }
-        : msg.params?.name === "ios-screenshot-and-element-tree"
-          ? {
-              content: [
-                { type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" },
-                { type: "text", text: "Button 'Sign in' at (120, 640)" },
-              ],
-            }
-          : { content: [{ type: "text", text: "ok" }] };
-    res.writeHead(200, { "content-type": "text/event-stream", ...(msg.method === "initialize" ? { "mcp-session-id": "sess-1" } : {}) });
-    res.end(`event: message\ndata: ${JSON.stringify({ jsonrpc: "2.0", id: msg.id, result })}\n\n`);
-  });
-  await new Promise<void>((r) => srv.listen(0, "127.0.0.1", r));
-  const url = `http://127.0.0.1:${(srv.address() as AddressInfo).port}/mcp`;
-  return { url, seen, close: () => srv.close() };
-}
 
 describe("simulator tools", () => {
   it("are listed on a Linux worker only: not on a Mac (Xcode's own simulators) nor locally", async () => {
@@ -56,38 +25,75 @@ describe("simulator tools", () => {
     }
   });
 
-  it("leases through the bridge, drives the instance's MCP with its own token and releases it", async () => {
-    const lim = await fakeLimrunMcp();
-    const lease: Lease = {
-      instanceId: "ios_1",
-      model: "iphone",
-      apiUrl: "https://d.test",
-      token: "inst-token",
-      mcpUrl: lim.url,
-      streamUrl: "https://console.limrun.com/s#x",
-      expiresAt: Date.now() + 3_600_000,
-    };
+  it("leases through the bridge, then asks the Worker for every look and tap, and releases it", async () => {
+    const lease: Lease = { instanceId: "ios_1", model: "iphone", streamUrl: "https://run.cloud/viewer#x", expiresAt: Date.now() + 3_600_000 };
     const sent: any[] = [];
     const b = await fakeBridge({
       "crew.role": () => ({ role: null, provider: "claude", runtime: "linux" }),
-      simulator: (p: any) => (sent.push(p), p.action === "release" ? { released: true } : { lease, reused: false }),
+      simulator: (p: any) => (
+        sent.push(p),
+        p.action === "release"
+          ? { released: true }
+          : p.action === "screenshot"
+            ? { png: "iVBORw0KGgo=", accessibility: { screen: { width: 390 }, children: [{ label: "Sign in" }] } }
+            : p.action === "use"
+              ? { done: p.actions.map((a: any) => ({ action: a.action, ok: true })) }
+              : { lease, reused: false }
+      ),
     });
     const s = new McpServer(b.env);
     const leased = await call(s, "simulator_lease", {});
     expect(leased.result.content[0].text).toContain("Leased an iPhone simulator (ios_1)");
-    expect(leased.result.content[0].text).toContain("https://console.limrun.com/s#x");
+    expect(leased.result.content[0].text).toContain("https://run.cloud/viewer#x");
     const shot = await call(s, "simulator_screenshot", {});
     expect(shot.result.isError).toBe(false);
     expect(shot.result.content[0]).toEqual({ type: "image", data: "iVBORw0KGgo=", mimeType: "image/png" });
     expect(shot.result.content[1].text).toContain("Sign in");
-    await call(s, "simulator_use", { actions: [{ type: "tap", x: 120, y: 640 }] });
-    expect(lim.seen.map((m) => m.method)).toEqual(["initialize", "notifications/initialized", "tools/call", "tools/call"]);
-    expect(lim.seen.every((m) => m.auth === "Bearer inst-token")).toBe(true);
-    expect(lim.seen.slice(1).every((m) => m.session === "sess-1")).toBe(true);
-    expect(lim.seen[3]!.params).toEqual({ name: "ios-use", arguments: { actions: [{ type: "tap", x: 120, y: 640 }] } });
+    const used = await call(s, "simulator_use", {
+      actions: [
+        { action: "tap", x: 0.5, y: 0.8 },
+        { action: "typeText", text: "hi" },
+      ],
+    });
+    expect(used.result.content[0].text).toBe("Ran 2 actions: tap, typeText.");
     expect((await call(s, "simulator_release", {})).result.content[0].text).toBe("Released the simulator.");
-    expect(sent.map((p) => p.action)).toEqual(["lease", "release"]);
-    lim.close();
+    expect(sent.map((p) => p.action)).toEqual(["lease", "screenshot", "use", "release"]);
+  });
+
+  it("hashes a build, uploads it to the signed URL the Worker reserved, then finalizes and installs it", async () => {
+    const lease: Lease = { instanceId: "ios_1", model: "iphone", streamUrl: null, expiresAt: Date.now() + 3_600_000 };
+    const dir = mkdtempSync(join(tmpdir(), "sim-test-"));
+    const file = join(dir, "App.tar.gz");
+    writeFileSync(file, "abc");
+    const puts: { url: string; headers: Record<string, string>; len: number }[] = [];
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: any, init?: any) =>
+      url === "https://up.test/a1" ? (puts.push({ url, headers: init.headers, len: init.body.length }), new Response(null, { status: 200 })) : realFetch(url, init)) as typeof fetch;
+    const sent: any[] = [];
+    try {
+      const b = await fakeBridge({
+        "crew.role": () => ({ role: null, provider: "claude", runtime: "linux" }),
+        simulator: (p: any) => (
+          sent.push(p),
+          p.action === "upload"
+            ? { assetId: "a1", reused: false, upload: { url: "https://up.test/a1", headers: { "x-amz": "1" }, finalizeUrl: null } }
+            : p.action === "lease"
+              ? { lease, reused: false }
+              : {}
+        ),
+      });
+      const s = new McpServer(b.env);
+      await call(s, "simulator_lease", {});
+      const r = await call(s, "simulator_install", { path: file });
+      expect(r.result.isError).toBe(false);
+      await call(s, "simulator_release", {});
+    } finally {
+      globalThis.fetch = realFetch;
+    }
+    expect(sent.map((p) => p.action)).toEqual(["lease", "upload", "finalize", "install", "release"]);
+    expect(sent[1]).toMatchObject({ byteSize: 3, md5: "900150983cd24fb0d6963f7d28e17f72", name: "App.tar.gz" });
+    expect(puts).toEqual([{ url: "https://up.test/a1", headers: { "content-type": "application/octet-stream", "x-amz": "1" }, len: 3 }]);
+    expect(sent[3]).toMatchObject({ assetId: "a1" });
   });
 
   it("says to lease first when none is held", async () => {
@@ -95,10 +101,5 @@ describe("simulator tools", () => {
     const r = await call(new McpServer(b.env), "simulator_screenshot", {});
     expect(r.result.isError).toBe(true);
     expect(r.result.content[0].text).toContain("simulator_lease");
-  });
-
-  it("reads a JSON-RPC answer from a plain JSON body too", async () => {
-    const res = new Response(JSON.stringify({ jsonrpc: "2.0", id: 4, result: { ok: 1 } }), { headers: { "content-type": "application/json" } });
-    expect(await readAnswer(res, 4)).toMatchObject({ result: { ok: 1 } });
   });
 });

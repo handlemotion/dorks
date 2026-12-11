@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vite-plus/test";
 import { BoxNotFoundError } from "../src/box";
 import { instanceOf, MAC_BOOTSTRAP, MAC_SHAPE, namespaceMacBox, NamespaceError, nsBoxId } from "../src/namespace";
-import { limrunClient, LimrunError } from "../src/limrun";
+import { runcloudClient, RunCloudError } from "../src/runcloud";
 
 // Contract tests against a fake of Namespace's Connect JSON API, shaped after the public proto
 // (namespace.cloud.compute.v1beta, the TypeScript SDK's compute_pb.ts and command_pb.ts).
@@ -149,46 +149,53 @@ describe("MAC_BOOTSTRAP", () => {
   });
 });
 
-describe("limrunClient", () => {
-  function fakeLimrun() {
+describe("runcloudClient", () => {
+  function fakeRunCloud() {
     const calls: Call[] = [];
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
       calls.push({ url, method: init?.method ?? "GET", headers: Object.fromEntries(new Headers(init?.headers).entries()), body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (url.includes("/v1/ios_instances/gone")) return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
-      if (url.includes("/v1/ios_instances") && init?.method === "POST")
-        return Response.json({
-          metadata: { id: "ios_1" },
-          status: { state: "ready", apiUrl: "https://d.limrun.net/ios_1", token: "lim_tok", mcpUrl: "https://d.limrun.net/ios_1/mcp", signedStreamUrl: "https://console.limrun.com/stream#t" },
-        });
-      if (url.endsWith("/v1/assets")) return Response.json({ id: "a1", name: init?.body ? JSON.parse(String(init.body)).name : "", signedUploadUrl: "https://up", signedDownloadUrl: "https://down" });
-      if (url.includes("/v1/ios_instances/") && init?.method === "DELETE") return Response.json({});
+      if (url.endsWith("/run-cloud/ios/gone") && init?.method === "DELETE") return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
+      if (url.endsWith("/run-cloud/ios") && init?.method === "POST") {
+        const body = JSON.parse(String(init.body));
+        if (body.tokenCanEndSession === false && url.includes("old")) return new Response(JSON.stringify({ code: "token_can_end_session_unsupported", message: "no" }), { status: 400 });
+        return Response.json({ id: "ios_1", status: "active", url: "https://run.cloud/viewer#t" });
+      }
+      if (url.endsWith("/run-cloud/assets/uploads")) return Response.json({ asset: { id: "a1" }, upload: { url: "https://up", headers: {} } });
+      if (init?.method === "DELETE") return Response.json({});
       return new Response(JSON.stringify({ message: "nope" }), { status: 400 });
     }) as typeof globalThis.fetch;
     return { fetch, calls };
   }
 
-  it("creates a ready simulator with labels and both timeouts, with the key as a bearer", async () => {
-    const f = fakeLimrun();
-    const lim = limrunClient({ apiKey: "lim_key", fetch: f.fetch });
-    const inst = await lim.createIos({ labels: { "dorks-session": "s1" }, inactivityTimeout: "10m", hardTimeout: "60m" });
-    expect(inst.status?.token).toBe("lim_tok");
+  it("creates a session with both timeouts and a viewer link that cannot end it, with the key as a bearer", async () => {
+    const f = fakeRunCloud();
+    const rc = runcloudClient({ apiKey: "rc_key", fetch: f.fetch });
+    const s = await rc.createIos({ displayName: "dorks s1", inactivityTimeout: "10m", hardTimeout: "60m" });
+    expect(s.id).toBe("ios_1");
     expect(f.calls[0]).toMatchObject({
-      url: "https://api.limrun.com/v1/ios_instances?wait=true",
+      url: "https://api.run.cloud/run-cloud/ios",
       method: "POST",
-      body: { metadata: { labels: { "dorks-session": "s1" } }, spec: { model: "iphone", inactivityTimeout: "10m", hardTimeout: "60m" } },
+      body: { model: "iphone", displayName: "dorks s1", inactivityTimeout: "10m", hardTimeout: "60m", tokenCanEndSession: false },
     });
-    expect(f.calls[0]!.headers.authorization).toBe("Bearer lim_key");
+    expect(f.calls[0]!.headers.authorization).toBe("Bearer rc_key");
   });
 
-  it("deletes idempotently (gone is done) and makes app assets for installs", async () => {
-    const f = fakeLimrun();
-    const lim = limrunClient({ apiKey: "k", fetch: f.fetch });
-    await lim.deleteIos("gone");
-    await lim.deleteIos("ios_1");
-    const asset = await lim.createAppAsset("dorks-s1-app.zip");
-    expect(asset).toMatchObject({ signedUploadUrl: "https://up", signedDownloadUrl: "https://down" });
-    expect(f.calls.at(-1)!.body).toEqual({ name: "dorks-s1-app.zip", kind: "App", platform: "ios", ttl: "2h" });
-    await expect(lim.getIos("x")).rejects.toBeInstanceOf(LimrunError);
+  it("retries without tokenCanEndSession when a host cannot enforce it", async () => {
+    const f = fakeRunCloud();
+    const rc = runcloudClient({ apiKey: "k", baseUrl: "https://old.run.cloud", fetch: f.fetch });
+    await rc.createIos({ displayName: "d", inactivityTimeout: "10m", hardTimeout: "60m" });
+    expect(f.calls.map((c) => c.body?.tokenCanEndSession)).toEqual([false, undefined]);
+  });
+
+  it("deletes idempotently (gone is done) and reserves app assets for installs", async () => {
+    const f = fakeRunCloud();
+    const rc = runcloudClient({ apiKey: "k", fetch: f.fetch });
+    await rc.deleteIos("gone");
+    await rc.deleteIos("ios_1");
+    const asset = await rc.prepareAsset({ filename: "app.tar.gz", byteSize: 3, md5: "d41d8cd98f00b204e9800998ecf8427e" });
+    expect(asset.upload?.url).toBe("https://up");
+    expect(f.calls.at(-1)!.body).toMatchObject({ filename: "app.tar.gz", byteSize: 3, checksum: { algorithm: "md5", value: "d41d8cd98f00b204e9800998ecf8427e" } });
+    await expect(rc.getIos("x")).rejects.toBeInstanceOf(RunCloudError);
   });
 });

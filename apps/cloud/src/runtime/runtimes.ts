@@ -1,13 +1,13 @@
 // Mac workers and simulator leases as a member's paid minutes (handlemotion/dorks docs/mac-workers.md): who pays (the workspace's own
-// Namespace or Limrun account, or later Dorks' own behind a flag), each member's caps, the usage rows, and the view the app shows.
+// Namespace or Run Cloud account, or later Dorks' own behind a flag), each member's caps, the usage rows, and the view the app shows.
 import { billedMinutes, DEFAULT_RUNTIME_CAPS, RUNTIME_KINDS, RUNTIME_USD_PER_MINUTE, type RuntimeBilling, type RuntimeCaps, type RuntimeKind, type RuntimeUsageView } from "@dorks/shared";
 import type { RuntimeEnv } from "./env";
 import { getSecret } from "./secrets";
 
-/** Org secrets the runtime reads (never an agent's environment): the workspace's own Namespace token and region, and Limrun key. */
+/** Org secrets the runtime reads (never an agent's environment): the workspace's own Namespace token and region, and Run Cloud key. */
 export const NAMESPACE_TOKEN = "NAMESPACE_TOKEN";
 export const NAMESPACE_REGION = "NAMESPACE_REGION";
-export const LIMRUN_API_KEY = "LIMRUN_API_KEY";
+export const RUNCLOUD_API_KEY = "RUNCLOUD_API_KEY";
 
 export type RuntimesEnv = RuntimeEnv & {
   /** Dorks-hosted Mac minutes (a future plan): "1" or "*" for every org, else a comma list of org ids. Unset: off, BYO only. */
@@ -17,10 +17,10 @@ export type RuntimesEnv = RuntimeEnv & {
   NAMESPACE_HOSTED_REGION?: string;
   /** Dorks-hosted simulators, as HOSTED_MAC. */
   HOSTED_SIMULATORS?: string;
-  /** Secret: Dorks' own Limrun key, used only for dorks-hosted simulators. */
-  LIMRUN_HOSTED_API_KEY?: string;
-  /** DEV=1 only: a fake Limrun API (scripts and the local mock). */
-  DEV_LIMRUN_URL?: string;
+  /** Secret: Dorks' own Run Cloud key, used only for dorks-hosted simulators. */
+  RUNCLOUD_HOSTED_API_KEY?: string;
+  /** DEV=1 only: a fake Run Cloud API (scripts and the local mock). */
+  DEV_RUNCLOUD_URL?: string;
   /** Caps per member, overriding DEFAULT_RUNTIME_CAPS: MAC_CAPS / SIMULATOR_CAPS as "concurrent,monthlyMinutes,maxMinutes". */
   MAC_CAPS?: string;
   SIMULATOR_CAPS?: string;
@@ -46,19 +46,19 @@ export async function macCredentials(env: RuntimesEnv, orgId: string): Promise<M
   return null;
 }
 
-/** The account a simulator is leased on: the workspace's own Limrun key, else Dorks' (only with HOSTED_SIMULATORS on). */
+/** The account a simulator is leased on: the workspace's own Run Cloud key, else Dorks' (only with HOSTED_SIMULATORS on). */
 export async function simulatorCredentials(env: RuntimesEnv, orgId: string): Promise<SimulatorCredentials | null> {
-  const baseUrl = env.DEV === "1" && env.DEV_LIMRUN_URL ? env.DEV_LIMRUN_URL : undefined;
-  const apiKey = await getSecret(env, orgId, LIMRUN_API_KEY);
+  const baseUrl = env.DEV === "1" && env.DEV_RUNCLOUD_URL ? env.DEV_RUNCLOUD_URL : undefined;
+  const apiKey = await getSecret(env, orgId, RUNCLOUD_API_KEY);
   if (apiKey) return { billing: "byo", apiKey, baseUrl };
-  if (flagOn(env.HOSTED_SIMULATORS, orgId) && env.LIMRUN_HOSTED_API_KEY) return { billing: "dorks-hosted", apiKey: env.LIMRUN_HOSTED_API_KEY, baseUrl };
+  if (flagOn(env.HOSTED_SIMULATORS, orgId) && env.RUNCLOUD_HOSTED_API_KEY) return { billing: "dorks-hosted", apiKey: env.RUNCLOUD_HOSTED_API_KEY, baseUrl };
   return null;
 }
 
 /** What hosted runtimes this org may use (Settings shows them, new sessions offer them). */
 export const hostedOn = (env: RuntimesEnv, orgId: string) => ({
   mac: flagOn(env.HOSTED_MAC, orgId) && !!env.NAMESPACE_HOSTED_TOKEN,
-  simulator: flagOn(env.HOSTED_SIMULATORS, orgId) && !!env.LIMRUN_HOSTED_API_KEY,
+  simulator: flagOn(env.HOSTED_SIMULATORS, orgId) && !!env.RUNCLOUD_HOSTED_API_KEY,
 });
 
 /** A member's caps for a runtime: the defaults, or the Worker's MAC_CAPS / SIMULATOR_CAPS. */

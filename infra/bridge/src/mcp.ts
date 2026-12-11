@@ -35,7 +35,7 @@ import { newestChange } from "./fresh-shots";
 import { describeTelemetry, verificationBuild } from "./verification";
 import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
-import { forgetSessions, installApp, packApp, removeTemp, simulatorMcp, uploadApp, type Lease, type McpContent } from "./simulator";
+import { fingerprint, packApp, removeTemp, uploadApp, type Lease } from "./simulator";
 
 const candidateVerification = new CandidateVerification();
 
@@ -276,14 +276,14 @@ const TOOLS: Tool[] = [
       return `Showing port ${shown.port} in the user's Artifacts at ${shown.url}. If the page is blank or errors, check that the server answers on that port.`;
     },
   },
-  // A hosted iOS simulator for a Linux worker (docs/mac-workers.md, "Simulators on Linux"): leased from Limrun through the Worker, which
-  // holds the team's key; driven with the instance's own MCP server and device token (simulator.ts). Not on a Mac (it has Xcode's own).
+  // A hosted iOS simulator for a Linux worker (docs/mac-workers.md, "Simulators on Linux"): leased from Run Cloud through the Worker, which
+  // holds the team's key and runs every action (simulator.ts). Not on a Mac (it has Xcode's own).
   {
     name: "simulator_lease",
     title: "Lease an iOS simulator",
     description:
-      "Lease a hosted iOS simulator (Limrun) to run and test an iOS app from this Linux box: install a simulator build (simulator_install), then look and act " +
-      "(simulator_screenshot, simulator_use). One per worker; asking again returns the one you hold. It is billed per minute to the team's Limrun account, so lease " +
+      "Lease a hosted iOS simulator (Run Cloud) to run and test an iOS app from this Linux box: install a simulator build (simulator_install), then look and act " +
+      "(simulator_screenshot, simulator_use). One per worker; asking again returns the one you hold. It is billed per active minute to the team's Run Cloud account, so lease " +
       "it when you are ready to test and release it (simulator_release) as soon as you are done; it is also released when you go to sleep, after 10 idle minutes, " +
       "and at its time cap. Build the app for the simulator first (an Expo app: `eas build --platform ios --profile <a profile with ios.simulator: true>`, " +
       "or `npx expo run:ios` output; a native app: an iphonesimulator .app).",
@@ -299,7 +299,7 @@ const TOOLS: Tool[] = [
       heldLease = r.lease;
       const until = new Date(r.lease.expiresAt).toISOString().slice(11, 16);
       return (
-        `${r.reused ? "You already hold" : "Leased"} an ${r.lease.model === "ipad" ? "iPad" : "iPhone"} simulator (${r.lease.instanceId}), billed per minute until you release it (simulator_release), at the latest ${until} UTC.` +
+        `${r.reused ? "You already hold" : "Leased"} an ${r.lease.model === "ipad" ? "iPad" : "iPhone"} simulator (${r.lease.instanceId}), billed per active minute until you release it (simulator_release), at the latest ${until} UTC.` +
         (r.lease.streamUrl ? ` The user can watch it live: ${r.lease.streamUrl}` : "") +
         " Next: simulator_install with your build, then simulator_screenshot and simulator_use."
       );
@@ -321,7 +321,7 @@ const TOOLS: Tool[] = [
     runtimes: ["linux"],
     async run(args, sock) {
       if (typeof args.path !== "string" || !args.path.startsWith("/")) throw new ToolError("`path` must be an absolute path.");
-      const lease = await currentLease(sock);
+      await currentLease(sock);
       let packed: Awaited<ReturnType<typeof packApp>>;
       try {
         packed = await packApp(args.path);
@@ -329,10 +329,18 @@ const TOOLS: Tool[] = [
         throw new ToolError(e instanceof Error ? e.message : String(e));
       }
       try {
-        const urls = await rpcCall<{ uploadUrl: string; downloadUrl: string }>(sock, "simulator", { action: "upload", name: packed.name });
-        await uploadApp(urls.uploadUrl, packed.file);
-        const out = await installApp(lease, urls.downloadUrl);
-        return `Installed and opened ${packed.name} on the simulator.${out.trim() ? ` Limrun said: ${out.trim().slice(0, 500)}` : ""} Look at it with simulator_screenshot.`;
+        const fp = await fingerprint(packed.file);
+        const prep = await rpcCall<{ assetId: string; reused: boolean; upload: { url: string; headers: Record<string, string>; finalizeUrl: string | null } | null }>(sock, "simulator", {
+          action: "upload",
+          name: packed.name,
+          ...fp,
+        });
+        if (prep.upload) {
+          await uploadApp(prep.upload, packed.file);
+          await rpcCall(sock, "simulator", { action: "finalize", assetId: prep.assetId, md5: fp.md5, finalizeUrl: prep.upload.finalizeUrl });
+        }
+        await rpcCall(sock, "simulator", { action: "install", assetId: prep.assetId });
+        return `Installed ${packed.name} on the simulator. Look at it with simulator_screenshot.`;
       } catch (e) {
         throw new ToolError(`Could not install the app: ${e instanceof Error ? e.message : String(e)}`);
       } finally {
@@ -343,24 +351,32 @@ const TOOLS: Tool[] = [
   {
     name: "simulator_screenshot",
     title: "Screenshot the simulator",
-    description: "A screenshot of your leased simulator and its accessibility element tree (the labels and frames to tap), in one call.",
+    description:
+      "A screenshot of your leased simulator and its accessibility tree (labels and frames, in points; its screen size turns them into the 0 to 1 fractions simulator_use takes), in one call.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
     annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true },
     runtimes: ["linux"],
     async run(_args, sock) {
-      return limrunTool(await currentLease(sock), "ios-screenshot-and-element-tree", {});
+      await currentLease(sock);
+      const r = await simulatorCall<{ png: string; accessibility: unknown }>(sock, { action: "screenshot" });
+      const tree = r.accessibility ? JSON.stringify(r.accessibility).slice(0, 20_000) : "(no accessibility tree)";
+      return [
+        { type: "image" as const, data: r.png, mimeType: "image/png" },
+        { type: "text" as const, text: `Accessibility tree: ${tree}` },
+      ];
     },
   },
   {
     name: "simulator_use",
-    title: "Tap, type and record on the simulator",
+    title: "Tap, type and open URLs on the simulator",
     description:
-      "Run a batch of actions on your leased simulator, in order (Limrun's ios-use): tap at x,y (screen points, as the element tree gives them), tapElement by selector, " +
-      "type text into the focused field, pressKey, scroll, swipe and touch gestures, startRecording and stopRecording (a video of the screen). " +
-      "Each action is an object with `type` and its fields; call simulator_call with no `tool` to read the exact schema first. A failing action stops the batch.",
+      "Run a batch of up to 20 actions on your leased simulator, in order; a failing action stops the batch. Coordinates are fractions of the screen from 0 to 1, " +
+      "(0,0) the top left. Actions (each an object with `action`): tap {x, y}; swipe {from:{x,y}, to:{x,y}, durationMs?}; scroll {x?, y?, deltaX?, deltaY?}; " +
+      "typeText {text} (US ASCII); pressKey {key, modifiers?}; pressButton {button: home, lock...}; rotate {orientation}; reload; " +
+      "openUrl {url} (a web page or deep link, exp:// included); wait {ms}. Take a simulator_screenshot after to see the result.",
     inputSchema: {
       type: "object",
-      properties: { actions: { type: "array", items: { type: "object" }, description: 'e.g. [{"type":"tap","x":120,"y":640},{"type":"type","text":"hello"}]' } },
+      properties: { actions: { type: "array", items: { type: "object" }, description: 'e.g. [{"action":"tap","x":0.5,"y":0.8},{"action":"typeText","text":"hello"}]' } },
       required: ["actions"],
       additionalProperties: false,
     },
@@ -368,29 +384,22 @@ const TOOLS: Tool[] = [
     runtimes: ["linux"],
     async run(args, sock) {
       if (!Array.isArray(args.actions) || !args.actions.length) throw new ToolError("`actions` must be a non-empty array.");
-      return limrunTool(await currentLease(sock), "ios-use", { actions: args.actions });
+      await currentLease(sock);
+      const r = await simulatorCall<{ done: { action: string }[] }>(sock, { action: "use", actions: args.actions });
+      return `Ran ${r.done.length} action${r.done.length === 1 ? "" : "s"}: ${r.done.map((d) => d.action).join(", ")}.`;
     },
   },
   {
-    name: "simulator_call",
-    title: "Call a simulator tool",
-    description:
-      "Call any tool of your leased simulator's own MCP server by name: ios-open-url (a URL or deep link, exp:// included), ios-app (list, launch, terminate apps), " +
-      "ios-logs (an app's recent log lines), or the ones above. Without `tool`: lists them with their input schemas.",
-    inputSchema: {
-      type: "object",
-      properties: { tool: { type: "string" }, arguments: { type: "object" } },
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    name: "simulator_logs",
+    title: "Read the simulator's logs",
+    description: "The most recent device log lines of your leased simulator (what the app printed, and what crashed it).",
+    inputSchema: { type: "object", properties: { tail: { type: "integer", minimum: 1, maximum: 1000, description: "Lines, default 200." } }, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true },
     runtimes: ["linux"],
     async run(args, sock) {
-      const lease = await currentLease(sock);
-      if (typeof args.tool !== "string" || !args.tool) {
-        const r = (await simulatorMcp(lease, "tools/list", {})) as { tools?: { name: string; description?: string; inputSchema?: unknown }[] };
-        return (r.tools ?? []).map((t) => `- ${t.name}: ${(t.description ?? "").slice(0, 300)}\n  input: ${JSON.stringify(t.inputSchema ?? {})}`).join("\n") || "The simulator lists no tools.";
-      }
-      return limrunTool(lease, args.tool, (args.arguments as Record<string, unknown>) ?? {});
+      await currentLease(sock);
+      const r = await simulatorCall<{ logs: unknown }>(sock, { action: "logs", ...(typeof args.tail === "number" ? { tail: args.tail } : {}) });
+      return JSON.stringify(r.logs).slice(0, 30_000);
     },
   },
   {
@@ -403,7 +412,6 @@ const TOOLS: Tool[] = [
     async run(_args, sock) {
       const r = await rpcCall<{ released: boolean }>(sock, "simulator", { action: "release" });
       heldLease = null;
-      forgetSessions();
       return r.released ? "Released the simulator." : "You held no simulator.";
     },
   },
@@ -2137,20 +2145,14 @@ async function currentLease(sock: string): Promise<Lease> {
   return r.lease;
 }
 
-/** A tool of the simulator's own MCP server, its content passed on (screenshots as images). */
-async function limrunTool(lease: Lease, name: string, args: Record<string, unknown>): Promise<Content[]> {
-  let r: { content?: McpContent[]; isError?: boolean };
+/** One call to the Worker's `simulator` op for the held lease; a lease it no longer has (released, timed out) is forgotten so the next call asks again. */
+async function simulatorCall<T>(sock: string, args: Record<string, unknown>): Promise<T> {
   try {
-    r = (await simulatorMcp(lease, "tools/call", { name, arguments: args })) as typeof r;
+    return await rpcCall<T>(sock, "simulator", args);
   } catch (e) {
-    heldLease = null; // released or timed out at Limrun: the next call asks the Worker again
-    throw new ToolError(e instanceof Error ? e.message : String(e));
+    heldLease = null;
+    throw e;
   }
-  const out: Content[] = (r.content ?? []).map((c) =>
-    c.type === "image" && c.data && c.mimeType ? { type: "image" as const, data: c.data, mimeType: c.mimeType } : { type: "text" as const, text: c.text ?? JSON.stringify(c) },
-  );
-  if (r.isError) throw new ToolError(out.map((c) => (c.type === "text" ? c.text : "")).join("\n") || `${name} failed`);
-  return out.length ? out : [{ type: "text", text: "Done." }];
 }
 
 // ---------------------------------------------------------------- crew tools (docs/crew.md)
