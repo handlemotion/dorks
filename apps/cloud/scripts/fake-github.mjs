@@ -19,7 +19,7 @@ const ALL_REPOS = ["acme/api", "acme/web", "acme/docs", "acme/mobile", "acme/inf
 
 export function fakeGithub({ cloud, slug = "dorks-agents", installationId = 4711 } = {}) {
   // checksPermission: whether the installation approved the App's checks: write (an App permission change waits for each one).
-  const st = { installed: false, repos: [], codes: new Map(), asked: [], checksPermission: true, checkRuns: [], refreshes: 0, userToken: "ghu_ada", userRefresh: "ghr_ada", userTtl: 28800 };
+  const st = { installed: false, repos: [], codes: new Map(), asked: [], checksPermission: true, checkRuns: [], administration: true, selection: "all", created: [], contents: {},  refreshes: 0, userToken: "ghu_ada", userRefresh: "ghr_ada", userTtl: 28800 };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const html = (res, title, body) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -127,7 +127,7 @@ h1{font-size:20px;margin:0 0 8px}p{color:#59636e}label{display:block;padding:6px
       }
       if (req.method === "GET" && p === `/app/installations/${installationId}`) {
         if (!req.headers.authorization?.startsWith("Bearer ey")) return json(res, 401, { message: "Bad credentials" });
-        return json(res, 200, { id: installationId, account: ACCOUNT, suspended_at: null });
+        return json(res, 200, { id: installationId, account: ACCOUNT, suspended_at: null, repository_selection: st.selection });
       }
       if (req.method === "POST" && p === `/app/installations/${installationId}/access_tokens`) {
         if (!req.headers.authorization?.startsWith("Bearer ey")) return json(res, 401, { message: "Bad credentials" });
@@ -136,6 +136,35 @@ h1{font-size:20px;margin:0 0 8px}p{color:#59636e}label{display:block;padding:6px
       if (req.method === "GET" && p === "/installation/repositories") {
         if (req.headers.authorization !== "token ghs_standin") return json(res, 401, { message: "Bad credentials" });
         return json(res, 200, { total_count: st.repos.length, repositories: st.repos.map((full_name) => ({ full_name })) });
+      }
+      // Creating repositories (src/github/repoCreate.ts): the member's user token, and only once the App has Administration: write.
+      const mk = req.method === "POST" && /^\/(?:user\/repos|orgs\/([^/]+)\/repos)$/.exec(p);
+      if (mk) {
+        if (req.headers.authorization !== `Bearer ${st.userToken}`) return json(res, 401, { message: "Bad credentials" });
+        if (!st.administration) return json(res, 403, { message: "Resource not accessible by integration" });
+        const b = JSON.parse(body || "{}");
+        const owner = mk[1] ?? USER.login;
+        const full_name = `${owner}/${b.name}`;
+        if (st.created.some((r) => r.full_name === full_name)) return json(res, 422, { message: "Repository creation failed.", errors: [{ message: "name already exists on this account" }] });
+        const repo = { id: 9100 + st.created.length, full_name, private: b.private !== false, auto_init: !!b.auto_init, html_url: `https://github.com/${full_name}` };
+        st.created.push(repo);
+        if (st.selection === "all") st.repos.push(full_name);
+        return json(res, 201, repo);
+      }
+      const addRepo = req.method === "PUT" && /^\/user\/installations\/(\d+)\/repositories\/(\d+)$/.exec(p);
+      if (addRepo) {
+        const repo = st.created.find((r) => r.id === Number(addRepo[2]));
+        if (req.headers.authorization !== `Bearer ${st.userToken}` || !repo) return json(res, 404, { message: "Not Found" });
+        st.repos.push(repo.full_name);
+        res.writeHead(204);
+        return res.end();
+      }
+      const contents = /^\/repos\/([^/]+\/[^/]+)\/contents\/(.+)$/.exec(p);
+      if (contents) {
+        if (req.headers.authorization !== `Bearer ${st.userToken}`) return json(res, 401, { message: "Bad credentials" });
+        const key = `${contents[1]}:${contents[2]}`;
+        if (req.method === "GET") return key in st.contents ? json(res, 200, { name: contents[2] }) : json(res, 404, { message: "Not Found" });
+        if (req.method === "PUT") return (st.contents[key] = JSON.parse(body || "{}").content), json(res, 201, { content: { name: contents[2] } });
       }
       // A repository as the authorized user sees it: push access to the installation's repositories.
       const repoRead = req.method === "GET" && /^\/repos\/([^/]+\/[^/]+)$/.exec(p);

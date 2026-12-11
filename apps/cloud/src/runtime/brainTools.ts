@@ -45,7 +45,7 @@ export type RepoReader = (repo: string, path: string) => Promise<{ status: numbe
 /** The Worker's AI binding, as the web tools take it (so this module needs no Worker types: the evals load it under node). */
 type AiBinding = Extract<WebFetchToolOptions, { binding: unknown }>["binding"];
 
-export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list" | "worker_share";
+export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list" | "worker_share" | "repo_create";
 
 export type BrainHost = {
   /** The dork's standing instructions (brainPrompt.ts), rendered before each request. */
@@ -205,6 +205,22 @@ function crewTools(host: BrainHost): ToolRegistration[] {
       structuredOutputSchema: OBJECT,
       replay: "safe",
       execute: run("dork_create"),
+    },
+    {
+      name: "repo_create",
+      description:
+        "Create a new GitHub repository as the owner, for a project that has none yet; then start a worker in it with dork_create. Outward-facing: call it without confirmed (it creates nothing and returns the card text), ask the owner once in your reply (name, owner, visibility) and end the turn; call it again with the same arguments and confirmed true only after they said yes. Private unless they asked for public. If it returns permission_missing, tell the owner in one short line what the message says to approve in GitHub.",
+      parameters: obj({
+        name: str({ description: "Repository name" }),
+        owner: opt(str({ description: "The owner's GitHub login or an organization's (default: the owner's own login)" })),
+        private: opt(bool({ description: "Default true" })),
+        description: opt(str({ description: "One line shown on GitHub" })),
+        template: opt(str({ description: "owner/name of a template repository to copy" })),
+        confirmed: opt(bool({ description: "true only after the owner said yes" })),
+      }),
+      structuredOutputSchema: OBJECT,
+      // Creates a repository once per call id: a rerun after a crash would hit "already exists", which the result explains.
+      execute: run("repo_create"),
     },
     {
       name: "build_list",

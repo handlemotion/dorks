@@ -98,7 +98,7 @@ async function gh<T>(env: GithubAppEnv, method: string, path: string, auth: stri
   return (await res.json()) as T;
 }
 
-export type Installation = { id: number; account: { login: string; type: string } | null; suspended_at?: string | null };
+export type Installation = { id: number; account: { login: string; type: string } | null; suspended_at?: string | null; repository_selection?: "all" | "selected" };
 
 export const getInstallation = async (env: GithubAppEnv, id: number) => gh<Installation>(env, "GET", `/app/installations/${id}`, `Bearer ${await appJwt(env)}`);
 
