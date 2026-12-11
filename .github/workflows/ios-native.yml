@@ -1,0 +1,63 @@
+name: "iPhone: native compile"
+
+# Compiles the iOS app (expo prebuild, then xcodebuild for the simulator, unsigned) when a pull request changes its native side: the app's
+# local Expo modules, its config or its dependencies. Native code that does not compile would otherwise first fail in the TestFlight build
+# after it merged. Runs on GitHub's macOS runner, not EAS (whose monthly build quota the Free plan shares).
+on:
+  pull_request:
+    paths:
+      - apps/mobile/modules/**
+      - apps/mobile/app.config.ts
+      - apps/mobile/package.json
+      - patches/**
+      - .github/workflows/ios-native.yml
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+concurrency:
+  group: ios-native-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  compile:
+    name: Compile for the simulator
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        with:
+          cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install
+        run: pnpm install --frozen-lockfile
+
+      - name: Prebuild
+        working-directory: apps/mobile
+        run: npx expo prebuild --platform ios --clean
+
+      - name: Compile
+        working-directory: apps/mobile/ios
+        run: |
+          set -o pipefail
+          workspace="$(ls -d *.xcworkspace | head -1)"
+          scheme="${workspace%.xcworkspace}"
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 \
+            | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '(error|fatal error):|BUILD (SUCCEEDED|FAILED)|DorksPhotoPicker' || true
+          tail -5 "$RUNNER_TEMP/xcodebuild.log"
+          grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Show the errors in context
+        if: failure()
+        run: grep -n -B 3 -A 8 -E '(error|fatal error):' "$RUNNER_TEMP/xcodebuild.log" | head -400 || true
