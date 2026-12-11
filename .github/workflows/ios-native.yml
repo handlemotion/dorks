@@ -46,6 +46,16 @@ jobs:
         working-directory: apps/mobile
         run: npx expo prebuild --platform ios --clean
 
+      - name: Check every local module is linked
+        working-directory: apps/mobile
+        run: |
+          for spec in modules/*/ios/*.podspec; do
+            [[ -e "$spec" ]] || continue
+            pod="$(basename "$spec" .podspec)"
+            grep -q "^  - $pod " ios/Podfile.lock || { echo "$pod is not in ios/Podfile.lock" >&2; exit 1; }
+            echo "$pod linked"
+          done
+
       - name: Compile
         working-directory: apps/mobile/ios
         run: |
