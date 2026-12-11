@@ -13,6 +13,9 @@ import { inputsApi } from "./runtime/inputs-api";
 import { vaultApi } from "./runtime/vault-api";
 import { rosterApi } from "./runtime/roster-api";
 import { bridgeRoutes } from "./runtime/bridge";
+import { macRoutes } from "./runtime/macRuntime";
+import { vncRoutes } from "./runtime/vnc";
+import { sweepRuntimes } from "./runtime/simulators";
 import { customizeApi } from "./runtime/customize";
 import { modelCredentialsApi } from "./runtime/modelCredentials-api";
 import { appRoutes } from "./runtime/appRoutes";
@@ -126,6 +129,9 @@ app.route("/", automationRoutes);
 app.route("/", githubRoutes);
 // The sandbox bridge's endpoints (HMAC-proved, no user session): s2 grant, lifecycle frames, rpc.
 app.route("/", bridgeRoutes);
+// A Mac worker's setup fetches the bridge (signed URL); its Computer tab is a VNC viewer (docs/mac-workers.md).
+app.route("/", macRoutes);
+app.route("/", vncRoutes);
 // Customize for cloud orgs: MCP servers (/v1/orgs/:orgId/api/mcp-servers*).
 app.route("/", customizeApi);
 // A dork's connect card: OpenRouter's PKCE sign-in callback (src/runtime/modelCredentials.ts).
@@ -384,6 +390,7 @@ export default withSentryLocal({
         expireCodexSignIns(env), // and Codex's (src/runtime/codex.ts)
         twinSweep(env, controller.scheduledTime), // hosted production-like data projects: retention after a downgrade, hourly usage (src/prodlike/setup.ts)
         sweepCandidateVerifications(env),
+        sweepRuntimes(env), // Mac VMs and simulator leases that outlived their worker or deadline (src/runtime/simulators.ts)
         sentryAutomations(env).then((rows) => sentryWatchTick(env, rows)), // automations' Sentry triggers (src/automations/sentry.ts)
       ]);
       for (const r of tasks) if (r.status === "rejected") console.error("minute cron:", r.reason instanceof Error ? r.reason.message : r.reason);

@@ -28,6 +28,7 @@ import {
   type NotifyKind,
   type PrLive,
   LOCAL_TARGET,
+  MAC_TARGET,
   NO_PROJECT_TARGET,
   setupNeededText,
   workerAttachmentMarkdown,
@@ -44,6 +45,7 @@ import { runtimeEngine, SessionRefused } from "./engine";
 import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
 import { connectedMac } from "./local";
+import { macCredentials } from "./runtimes";
 import { dispatch, publishChange, type SessionRow } from "./lifecycle";
 import { MAX_MESSAGE_BYTES } from "./api";
 import { readMany, openPrNumbers, MAX_LIVE_PRS } from "./prLive";
@@ -86,9 +88,9 @@ const RESTING = new Set(["idle", "sleeping", "error"]);
 const settled = (r: Row) => RESTING.has(r.state) && !r.queued;
 
 /** The threads a session reaches: cloud sessions of its org on its build (`is` matches the base machine's null too). */
-const SCOPE = "org_id = ? and deleting = 0 and build_id is ? and location = 'cloud'";
-/** The sessions a nerd reaches beyond its crew: the org's cloud sessions (a local one runs on its starter's own computer). */
-const ORG = "org_id = ? and deleting = 0 and location = 'cloud'";
+const SCOPE = "org_id = ? and deleting = 0 and build_id is ? and location in ('cloud', 'mac')";
+/** The sessions a nerd reaches beyond its crew: the org's cloud sessions, Linux and Mac (a local one runs on its starter's own computer). */
+const ORG = "org_id = ? and deleting = 0 and location in ('cloud', 'mac')";
 
 async function caller(env: RuntimeEnv, s: SessionRow): Promise<Row> {
   const row = await env.DB.prepare("select * from runtime_sessions where id = ?").bind(s.id).first<Row>();
@@ -141,7 +143,7 @@ async function member(env: RuntimeEnv, scope: Scope, id: unknown, reach = false)
   const row =
     id === me.id
       ? null
-      : await env.DB.prepare("select * from runtime_sessions where id = ? and org_id = ? and deleting = 0 and (location = 'cloud' or parent_id = ? or id = ?)")
+      : await env.DB.prepare("select * from runtime_sessions where id = ? and org_id = ? and deleting = 0 and (location in ('cloud', 'mac') or parent_id = ? or id = ?)")
           .bind(id, me.org_id, crew, crew)
           .first<Row>();
   const ok = !!row && (scope.who === "coordinator" ? row.parent_id === me.id || reach : row.id === scope.parent.id || row.parent_id === scope.parent.id);
@@ -273,7 +275,10 @@ async function workerBuild(env: RuntimeEnv, me: Row, repo: string | undefined): 
 }
 
 /** Where a coordinator's worker runs (dork_create `target`, or its older `buildId`), and the words its result says it with. */
-type Placement = { buildId?: string | null; local?: { macId: string }; where?: string };
+type Placement = { buildId?: string | null; local?: { macId: string }; location?: "mac"; where?: string };
+
+const NO_MAC =
+  "Mac workers are not set up: the team has not connected Namespace (Settings › Connections). Start this worker on Linux instead; for iOS work it can lease a hosted simulator with simulator_lease when Limrun is connected.";
 
 const NO_DESKTOP =
   "The user's Dorks desktop app is not connected, so a local worker cannot start. Tell them in one short line to open Dorks on their computer, signed in, then try again; or start it in a build (build_list).";
@@ -284,13 +289,19 @@ const NO_DESKTOP =
  */
 async function placement(env: RuntimeEnv, me: Row, a: Record<string, unknown>, repo: string | undefined): Promise<Placement> {
   const target = a.target ?? a.buildId;
-  if (target !== undefined && target !== null && (typeof target !== "string" || !target.trim())) throw new CrewError(400, "invalid", "target must be a build id from build_list, 'local' or 'none'");
+  if (target !== undefined && target !== null && (typeof target !== "string" || !target.trim()))
+    throw new CrewError(400, "invalid", "target must be a build id from build_list, 'mac', 'local' or 'none'");
   const t = typeof target === "string" ? target.trim() : target;
   if (t === LOCAL_TARGET) {
     const user = me.created_by ?? me.account_user_id;
     const macId = user ? await connectedMac(env, user) : null;
     if (!macId) throw new CrewError(412, "refused", NO_DESKTOP);
     return { buildId: null, local: { macId }, where: "on the user's computer (local)" };
+  }
+  // A Mac worker (src/runtime/macRuntime.ts): a macOS VM with Xcode and its simulators, on the workspace's Namespace account.
+  if (t === MAC_TARGET) {
+    if (!(await macCredentials(env, me.org_id))) throw new CrewError(412, "refused", NO_MAC);
+    return { buildId: null, location: "mac", where: "on a Mac" };
   }
   if (t === NO_PROJECT_TARGET) {
     if (a.repo !== undefined) throw new CrewError(400, "invalid", "target 'none' starts a worker with no project: leave out repo, or pick the build that holds it");
@@ -386,6 +397,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
       rosterPrefers: choice.rosterPrefers,
       buildId: place.buildId,
       local: place.local ?? null,
+      ...(place.location ? { location: place.location } : {}),
       by: me.created_by ? { id: me.created_by, name: me.created_by_name ?? "" } : undefined,
       // It runs on the subscriptions its caller runs on.
       accountUser: me.account_user_id ?? null,
@@ -668,7 +680,7 @@ async function builds(env: RuntimeEnv, scope: Scope): Promise<CrewResult> {
   };
   const list: CrewBuild[] = results.map((b) => ({ id: b.id, name: b.name, machineType: b.machine_type, repos: repos(b.repos), image: b.image ? "current" : "none", default: b.id === def }));
   const user = scope.me.created_by ?? scope.me.account_user_id;
-  return { tool: "build_list", builds: list, local: !!user && !!(await connectedMac(env, user)) };
+  return { tool: "build_list", builds: list, local: !!user && !!(await connectedMac(env, user)), mac: !!(await macCredentials(env, scope.me.org_id).catch(() => null)) };
 }
 
 async function repos(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {

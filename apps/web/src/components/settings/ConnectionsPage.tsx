@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import type { AccountScope, AgentAccounts, AgentSource, Settings } from '@dorks/client'
-import { useDorksClient } from '@dorks/client/react'
+import { useDorksClient, useUsage } from '@dorks/client/react'
+import { AppleIcon, SmartphoneIcon, type LucideIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'
@@ -23,7 +24,139 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
       <SettingsGroup label="Provider connections">
         <OwnAccounts settings={settings} own={settings} />
       </SettingsGroup>
+      <Machines settings={settings} />
     </SettingsSections>
+  )
+}
+
+/**
+ * Paid machines beside Linux sandboxes (docs/mac-workers.md), on the workspace's own accounts, as with Boat: Namespace for Mac workers,
+ * Limrun for the iOS simulators Linux workers lease. Each row says this month's minutes and their list price. Only cloud servers offer
+ * them (`Settings.mac`).
+ */
+function Machines({ settings }: { settings: Settings }) {
+  const runtimes = useUsage()?.runtimes
+  if (!settings.mac) return null
+  const spent = (kind: 'mac' | 'simulator') => {
+    const k = runtimes?.kinds.find((r) => r.kind === kind)
+    return k && k.minutes > 0 ? ` · ${k.minutes} min this month (${dollars.format(k.usd)})` : ''
+  }
+  const status = (connected: boolean, hosted: boolean, kind: 'mac' | 'simulator') => (connected ? 'Connected' : hosted ? 'Included with your plan' : 'Not connected') + spent(kind)
+  return (
+    <SettingsSection title="Machines" description="Your own accounts, billed by the minute.">
+      <SettingsGroup>
+        <MachineKey
+          icon={AppleIcon}
+          name="Mac Workers"
+          description={status(!!settings.namespaceKey, settings.mac.billing === 'dorks-hosted', 'mac')}
+          connected={!!settings.namespaceKey}
+          field="namespaceToken"
+          label="Namespace Token"
+          help={
+            <>
+              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Run <code>nsc token create</code> and paste the token.
+            </>
+          }
+          region
+        />
+        <MachineKey
+          icon={SmartphoneIcon}
+          name="iOS Simulators"
+          description={status(!!settings.limrunKey, settings.simulators?.billing === 'dorks-hosted', 'simulator')}
+          connected={!!settings.limrunKey}
+          field="limrunKey"
+          label="Limrun API Key"
+          help={<>Linux workers lease a hosted iPhone simulator from your Limrun account, about $0.08 a minute. Copy an API key from console.limrun.com.</>}
+        />
+      </SettingsGroup>
+    </SettingsSection>
+  )
+}
+
+const dollars = new Intl.NumberFormat(undefined, { style: 'currency', currency: 'USD' })
+
+function MachineKey({
+  icon,
+  name,
+  description,
+  connected,
+  field,
+  label,
+  help,
+  region,
+}: {
+  icon: LucideIcon
+  name: string
+  description: string
+  connected: boolean
+  field: 'namespaceToken' | 'limrunKey'
+  label: string
+  help: ReactNode
+  /** Namespace's region beside the token (us when empty). */
+  region?: boolean
+}) {
+  const { actions } = useDorksClient()
+  const [open, setOpen] = useState(false)
+  const [key, setKey] = useState('')
+  const [where, setWhere] = useState('')
+  const { run, pending } = usePending()
+  const save = (value: string) =>
+    void run(async () => {
+      await actions.updateSettings({ [field]: value, ...(region && value ? { namespaceRegion: where.trim() } : {}) })
+      setKey('')
+      setOpen(false)
+    })
+  const id = `machine-${field}`
+  return (
+    <>
+      <SettingsRow
+        icon={icon}
+        label={name}
+        description={description}
+        control={
+          <Button size="sm" variant="outline" aria-label={connected ? `Manage ${name}` : `Connect ${name}`} onClick={() => setOpen(true)}>
+            {connected ? 'Manage' : 'Connect'}
+          </Button>
+        }
+      />
+      <Dialog open={open} onOpenChange={setOpen}>
+        <DialogContent>
+          <SettingsDialogHeader title={name} description={description} />
+          {open && (
+            <form
+              data-slot="dialog-body"
+              className="flex flex-col gap-4"
+              onSubmit={(event) => {
+                event.preventDefault()
+                if (key.trim()) save(key.trim())
+              }}
+            >
+              <p className="text-sm text-muted-foreground">{help}</p>
+              <Field>
+                <FieldLabel htmlFor={id}>{label}</FieldLabel>
+                <Input id={id} type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} />
+              </Field>
+              {region && (
+                <Field>
+                  <FieldLabel htmlFor={`${id}-region`}>Region</FieldLabel>
+                  <Input id={`${id}-region`} placeholder="us" autoComplete="off" value={where} onChange={(event) => setWhere(event.target.value)} />
+                </Field>
+              )}
+              <div className="flex justify-end gap-2">
+                {connected && (
+                  <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => save('')}>
+                    Disconnect
+                  </Button>
+                )}
+                <Button type="submit" size="sm" variant="outline" disabled={!key.trim() || pending}>
+                  {connected ? 'Replace' : 'Connect'}
+                </Button>
+              </div>
+            </form>
+          )}
+        </DialogContent>
+      </Dialog>
+    </>
   )
 }
 
@@ -61,6 +194,7 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
           <OwnAccounts settings={settings} own={own} account="personal" />
         </SettingsGroup>
       </SettingsSection>
+      <Machines settings={settings} />
     </SettingsSections>
   )
 }

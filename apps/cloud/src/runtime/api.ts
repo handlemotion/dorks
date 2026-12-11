@@ -2,7 +2,7 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
-import { claudeModelError, DEFAULT_CLAUDE_MODEL, MAX_DORKS, parseMessageContext, questionNotification, questionSubmission, type MessageContext } from "@dorks/shared";
+import { claudeModelError, DEFAULT_CLAUDE_MODEL, isMacStage, MAX_DORKS, parseDorkLocation, parseMessageContext, questionNotification, questionSubmission, type MessageContext } from "@dorks/shared";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -69,8 +69,10 @@ type Row = SessionRow & {
   codex_model_choices?: string | null;
   agent_commands?: string | null;
   fast?: number;
-  // Migration 0044: 'local' runs on its starter's Mac (src/runtime/macBox.ts).
+  // Migration 0044: 'local' runs on its starter's Mac (src/runtime/macBox.ts); 'mac' on a Namespace macOS VM (src/runtime/macRuntime.ts).
   location?: string;
+  // Migration 0070: a Mac worker's VM on its way up.
+  box_stage?: string | null;
   // Migration 0055: the nerd that started it (src/runtime/crew.ts).
   parent_id?: string | null;
   face_seed?: string | null;
@@ -130,7 +132,8 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   modelChoices: list<AgentModelChoice>(r.model_choices),
   buildId: r.build_id,
   mode: r.mode,
-  location: r.location === "local" ? ("local" as const) : ("cloud" as const),
+  location: r.location === "local" ? ("local" as const) : r.location === "mac" ? ("mac" as const) : ("cloud" as const),
+  ...(r.location === "mac" && r.box_stage && (r.state === "creating" || r.state === "waking") && isMacStage(r.box_stage) ? { macStage: r.box_stage } : {}),
   parentId: r.parent_id ?? null,
   // A dork's auto-resolve threshold in hours (0: off).
   ...(r.mode === "nerd" ? { autoResolveHours: autoResolveHours(r.auto_resolve_hours) } : {}),
@@ -233,7 +236,10 @@ api.post("/dorks", async (c) => {
     faceSeed: string;
     parentId: string;
   }>(c);
-  if (b.location !== undefined && b.location !== "cloud" && b.location !== "local") return fail(400, "invalid", "location must be cloud or local");
+  // "linux" names the cloud sandbox (packages/shared location.ts).
+  const location = b.location === undefined ? "cloud" : parseDorkLocation(b.location);
+  if (!location) return fail(400, "invalid", "location must be linux, mac or local");
+  b.location = location;
   if (b.faceSeed !== undefined && (typeof b.faceSeed !== "string" || !FACE_SEED.test(b.faceSeed))) return fail(400, "invalid", "faceSeed must be 1 to 64 letters, digits, - or _");
   // Local: on the starter's own Mac, connected now (Settings' `local`); its agents use the CLI logins there.
   const macId = b.location === "local" ? await connectedMac(renv(c), c.get("userId")) : null;
@@ -245,7 +251,7 @@ api.post("/dorks", async (c) => {
   if (provider === "pi") {
     if (!piBrainOn(renv(c), c.req.param("orgId")!)) return fail(400, "invalid", "pi dorks are not on for this team");
     if (b.repo || (b.mode !== undefined && b.mode !== "nerd")) return fail(400, "invalid", "a pi dork is a coordinator: mode nerd, no repository");
-    if (b.location === "local") return fail(400, "invalid", "a pi dork runs in the cloud");
+    if (b.location !== "cloud") return fail(400, "invalid", "a pi dork runs in the cloud");
   } else if (provider !== undefined && provider !== "claude" && provider !== "antigravity" && provider !== "codex" && provider !== "devin")
     return fail(400, "invalid", provider === "opencode" ? "opencode is not in cloud workers yet" : "provider must be claude, antigravity, codex or devin");
   // Claude takes a model from the known list (the agent's own list is checked once it reports one, in POST /dorks/:id/model).
@@ -282,6 +288,7 @@ api.post("/dorks", async (c) => {
   if (new TextEncoder().encode(b.message).length > MAX_MESSAGE_BYTES) return fail(400, "invalid", "message is too long");
   // A nerd (the app's Nerds strip) is a coordinator (src/runtime/crew.ts): no repository of its own, it runs workers in theirs.
   if (b.mode === "nerd" && b.repo) return fail(400, "invalid", "a nerd works in no repository");
+  if (b.mode === "nerd" && b.location === "mac") return fail(400, "invalid", "a dork plans in the cloud: start its Mac work as a worker");
   const mode = provider === "pi" ? "nerd" : b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
   // Under one of the member's own dorks (New session with a dork picked): its worker, as dork_create starts one (src/runtime/crew.ts).
   let parent: { id: string; title: string } | null = null;
@@ -311,6 +318,7 @@ api.post("/dorks", async (c) => {
       setup: b.setup === true,
       by: by(c),
       local: macId ? { macId } : null,
+      ...(b.location === "mac" ? { location: "mac" as const } : {}),
       accountUser: c.get("userId"),
       faceSeed: b.faceSeed,
       // The owner wrote its first message, so it shows as theirs, not the dork's.

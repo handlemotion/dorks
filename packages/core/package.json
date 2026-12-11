@@ -29,7 +29,9 @@
     "./skillSource": "./src/skillSource.ts",
     "./sentry": "./src/sentry.ts",
     "./sentryWatch": "./src/sentryWatch.ts",
-    "./github": "./src/github.ts"
+    "./github": "./src/github.ts",
+    "./namespace": "./src/namespace.ts",
+    "./limrun": "./src/limrun.ts"
   },
   "publishConfig": {
     "exports": {
@@ -96,6 +98,14 @@
       "./github": {
         "types": "./dist/github.d.ts",
         "default": "./dist/github.js"
+      },
+      "./namespace": {
+        "types": "./dist/namespace.d.ts",
+        "default": "./dist/namespace.js"
+      },
+      "./limrun": {
+        "types": "./dist/limrun.d.ts",
+        "default": "./dist/limrun.js"
       },
       "./package.json": "./package.json"
     },

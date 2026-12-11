@@ -143,8 +143,8 @@ export function AppSidebar() {
 }
 
 /**
- * Sessions without a listed build stay grouped by repository and place (docs/local-dorks.md).
- * Alphabetical by repository name, a repository's cloud section before its local one, Other last. A cloud
+ * Sessions without a listed build stay grouped by repository and place (docs/local-dorks.md, docs/mac-workers.md).
+ * Alphabetical by repository name, a repository's Linux section before its Mac one and its local one, Other last. A Linux
  * section keeps the repository as its key (folded state and row order remembered from before local sessions). Once any session runs
  * locally (`placed`), every section says where its sessions run. A section is named by the repository alone (`dorks`), with its owner
  * only when two owners share the name.
@@ -152,29 +152,28 @@ export function AppSidebar() {
 function repoSections(sessions: Chat[], emptyRepos: string[], emptyLocation: DorkLocation) {
   const sections = new Map<string, { repo: string; location: DorkLocation; list: Chat[] }>()
   for (const repo of emptyRepos) {
-    const key = emptyLocation === 'local' ? `local:${repo}` : repo
+    const key = emptyLocation === 'cloud' ? repo : `${emptyLocation}:${repo}`
     sections.set(key, { repo, location: emptyLocation, list: [] })
   }
   for (const chat of sessions) {
     const repo = chat.repo ?? ''
     const location = chat.location ?? 'cloud'
-    const key = location === 'local' ? `local:${repo || 'other'}` : repo || 'other'
+    const key = location === 'cloud' ? repo || 'other' : `${location}:${repo || 'other'}`
     const section = sections.get(key) ?? { repo, location, list: [] }
     section.list.push(chat)
     sections.set(key, section)
   }
   const groups = [...sections].sort(
     ([, a], [, b]) =>
-      (a.repo === '' ? 1 : 0) - (b.repo === '' ? 1 : 0) ||
-      nameOf(a.repo).localeCompare(nameOf(b.repo)) ||
-      a.repo.localeCompare(b.repo) ||
-      (a.location === 'local' ? 1 : 0) - (b.location === 'local' ? 1 : 0),
+      (a.repo === '' ? 1 : 0) - (b.repo === '' ? 1 : 0) || nameOf(a.repo).localeCompare(nameOf(b.repo)) || a.repo.localeCompare(b.repo) || PLACE_ORDER[a.location] - PLACE_ORDER[b.location],
   )
-  const placed = groups.some(([, g]) => g.location === 'local')
+  const placed = groups.some(([, g]) => g.location !== 'cloud')
   const names = [...new Set(groups.map(([, g]) => g.repo))].map(nameOf)
   const label = (repo: string) => (!repo ? 'Other' : names.filter((n) => n === nameOf(repo)).length > 1 ? repo : nameOf(repo))
   return { groups, placed, label }
 }
+
+const PLACE_ORDER: Record<DorkLocation, number> = { cloud: 0, mac: 1, local: 2 }
 
 const COLLAPSED_KEY = 'dorks.collapsed-repos'
 
@@ -424,7 +423,7 @@ export function AppSidebarView({
 
 function focusedSessionSearch(chat: Chat | undefined, builds: BuildView[]): SessionSearch | undefined {
   if (!chat) return undefined
-  if (chat.location === 'local' && chat.repo) return { repo: chat.repo, buildId: null, location: 'local' }
+  if ((chat.location === 'local' || chat.location === 'mac') && chat.repo) return { repo: chat.repo, buildId: null, location: chat.location }
   const build = builds.find((b) => b.id === chat.buildId)
   if (build?.image && build.repos.length > 0) return { repo: chat.repo, buildId: build.id, location: 'cloud' }
   if (!chat.buildId && chat.repo) return { repo: chat.repo, buildId: null, location: 'cloud' }
@@ -541,7 +540,7 @@ function SessionsSection({
         )
       })}
       {groups.map(([key, { repo, location, list }]) => {
-        const where = location === 'local' ? ` on ${HERE}` : placed ? ' in the cloud' : ''
+        const where = location === 'local' ? ` on ${HERE}` : location === 'mac' ? ' on a Mac' : placed ? ' on Linux' : ''
         const search = inScope({ repo, buildId: null, location })
         return (
           <Group

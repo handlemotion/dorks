@@ -59,6 +59,7 @@ import { FeedbackError, feedbackOp } from "./feedback";
 import { CrewError, crewOp, crewRoleOfSession, reportTurnLater } from "./crew";
 import { jobOp } from "../automations/jobTools";
 import { AutomationError } from "../automations/store";
+import { SimulatorError, simulatorOp } from "./simulators";
 import { MergeRequestError, mergeOp } from "./mergeRequests";
 import { SelfConfigError, selfOp } from "./selfConfig";
 import { PrError } from "./pullRequest";
@@ -292,7 +293,19 @@ async function publish(env: RuntimeEnv, s: SessionRow) {
 }
 
 /** Org secrets that are the runtime's own, never handed to the agent's environment (Codex's saved sign-in holds its refresh token). */
-const NOT_AGENT_ENV = new Set(["BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT", "GITHUB_TOKEN", CODEX_AUTH, DEVIN_CREDENTIALS, ANTIGRAVITY_TOKEN]);
+const NOT_AGENT_ENV = new Set([
+  "BOAT_API_KEY",
+  "BOAT_OAUTH",
+  "BOAT_ORG",
+  "BOAT_SNAPSHOT",
+  "NAMESPACE_TOKEN",
+  "NAMESPACE_REGION",
+  "LIMRUN_API_KEY",
+  "GITHUB_TOKEN",
+  CODEX_AUTH,
+  DEVIN_CREDENTIALS,
+  ANTIGRAVITY_TOKEN,
+]);
 /** The org's agent sign-ins, which a local session (on its starter's Mac, with their own logins) never gets. */
 const AGENT_LOGINS = new Set<string>(["CLAUDE_CODE_OAUTH_TOKEN", ...ANTIGRAVITY_SECRETS]);
 /** States in which a bridge may be configured: its box exists and is (coming) up. */
@@ -512,6 +525,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "debug") return c.json({ result: await debugOp(env, s, args) });
     // The agent's feedback_send (src/runtime/feedback.ts): an issue in the Dorks repository, filed as the Dorks GitHub App.
     if (op === "feedback") return c.json({ result: await feedbackOp(env, s, args) });
+    // The agent's simulator_* tools (src/runtime/simulators.ts): a Linux worker's leased iOS simulator.
+    if (op === "simulator") return c.json({ result: await simulatorOp(env, s, args) });
     // The agent's dork_* tools (src/runtime/crew.ts): the other threads on its build.
     if (op === "crew") return c.json({ result: await crewOp(env, s, args) });
     // The agent's job_* tools (src/automations/jobTools.ts): its own standing jobs, the automations that wake it.
@@ -533,6 +548,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof ImageError || e instanceof LinkError) return fail(e.status, e.code, e.message);
     if (e instanceof MergeRequestError || e instanceof PrError || e instanceof SelfConfigError) return fail(e.status, e.code, e.message);
     if (e instanceof AutomationError) return fail(e.status, e.code, e.message);
+    if (e instanceof SimulatorError) return fail(e.status, e.code, e.message);
     if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)
       return fail(e.status, e.code, e.message);
     throw e;

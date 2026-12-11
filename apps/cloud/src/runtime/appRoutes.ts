@@ -3,7 +3,7 @@
 //   GET  /api/github/repos              the repositories the org's Dorks GitHub App installations reach (the new-session menu)
 //   GET  /api/snapshot, POST .../build  the base snapshot sessions start from: Dorks' published one once Boat is connected, or the team's own
 //   GET  /api/usage                     Claude's windows (the token the reader's sessions use) and the sandbox time on the org's own Boat account (GET
-//                                       /limits with its key)
+//                                       /limits with its key), and the reader's Mac and simulator minutes this month
 //   GET/POST/DELETE /api/dorks/:id/subscriptions, POST .../resume   the PRs a session follows (src/runtime/github.ts)
 //   GET /api/dorks/:id/pr, POST .../pr/merge, .../pr/ready, .../pr/update-branch   Chat details' PR panel (src/runtime/pullRequest.ts)
 //   POST /api/dorks/:id/local/:requestId   the starter's answer to a local_run / local_read card (src/runtime/local.ts)
@@ -31,6 +31,7 @@ import { sessionSubscriptions } from "./prStore";
 import { getSecret, SecretsUnavailable } from "./secrets";
 import { credentialOrg } from "./agentAccounts";
 import { boatConnected, teamBoatKey } from "./boatAuth";
+import { usageView } from "./runtimes";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 
 type REnv = AppEnv & { Variables: { role: string } };
@@ -231,7 +232,9 @@ appRoutes.post(`${A}/snapshot/build`, session, member, async (c) => c.json(await
 // Claude's windows are those of the subscription the reader's sessions use: the team's or their own (src/runtime/agentAccounts.ts).
 appRoutes.get(`${A}/usage`, session, member, async (c) => {
   const claudeOrg = (await credentialOrg(renv(c), org(c), c.get("userId"), "claude")) ?? org(c);
-  return c.json(await memo(`usage|${org(c)}|${claudeOrg}`, () => orgUsage(renv(c), org(c), fetch, claudeOrg)));
+  const [usage, runtimes] = await Promise.all([memo(`usage|${org(c)}|${claudeOrg}`, () => orgUsage(renv(c), org(c), fetch, claudeOrg)), usageView(renv(c), org(c), c.get("userId"))]);
+  // The reader's own Mac and simulator minutes (src/runtime/runtimes.ts), once the workspace can use either or they ran this month.
+  return c.json(runtimes.kinds.some((k) => k.billing || k.minutes > 0) ? { ...usage, runtimes } : usage);
 });
 
 /** The org's session :id (another org's is the same 404 as none). */

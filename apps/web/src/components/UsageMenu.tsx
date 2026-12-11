@@ -132,8 +132,29 @@ export function UsageSections({ usage, provider }: { usage: Usage; provider: Age
           {cloud.walletDollars !== undefined && <Row label="Wallet" value={dollars.format(cloud.walletDollars)} />}
         </Section>
       )}
+      <RuntimeSections usage={usage} divided={modelLimits.length > 0 || !!cloud} />
     </>
   )
+}
+
+const RUNTIME_TITLES = { mac: 'Mac Workers', simulator: 'iOS Simulators' } as const
+
+/**
+ * The reader's Mac and simulator minutes this month (docs/mac-workers.md), against their monthly cap, with the list price they add up
+ * to and how many run now. Only the kinds the workspace can use or that ran this month.
+ */
+function RuntimeSections({ usage, divided }: { usage: Usage; divided: boolean }) {
+  const kinds = usage.runtimes?.kinds.filter((k) => k.billing || k.minutes > 0) ?? []
+  return kinds.map((k, i) => (
+    <Section key={k.kind} title={RUNTIME_TITLES[k.kind]} divided={divided || i > 0}>
+      {k.caps.monthlyMinutes > 0 ? (
+        <Bar limit={{ label: 'This month', used: k.minutes / k.caps.monthlyMinutes, note: dollars.format(k.usd), title: `${k.minutes} of ${k.caps.monthlyMinutes} minutes used` }} />
+      ) : (
+        <Row label="This month" value={`${k.minutes} min · ${dollars.format(k.usd)}`} />
+      )}
+      {k.active.length > 0 && <Row label="Running now" value={`${k.active.length} of ${k.caps.concurrent}`} />}
+    </Section>
+  ))
 }
 
 /** A titled group with a link to the provider's usage page on the web (opened in the browser); a full-width hairline above every group but the first. */

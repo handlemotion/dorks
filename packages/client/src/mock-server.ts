@@ -45,7 +45,7 @@ import {
   vaultScope,
   workerAttachmentMarkdown,
 } from "@dorks/shared";
-import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
+import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
 import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { mockAutomations } from "./mock-automations.ts";
@@ -676,6 +676,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     localAlwaysAllow: false,
     // The mock stands in for the owner's own server: local sessions are offered (docs/local-dorks.md).
     local: { available: true },
+    // Mac workers and simulators (docs/mac-workers.md): configured, the team's own Namespace account is connected, Limrun is not.
+    ...runtimeKeys(!!opts.configured, false),
     claudeModels: MOCK_MODELS,
     ...(opts.pi ? { piAvailable: true } : {}),
   };
@@ -1568,7 +1570,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       id,
       title: str(body.title) || (modeOf(body) === "nerd" ? freshDorkName([...dorks.values()].filter((d) => d.mode === "nerd").map((d) => d.title)) : message.replace(/\s+/g, " ").slice(0, 48)),
       mode: modeOf(body) ?? "code",
-      location: parent?.location ?? (body.location === "local" ? "local" : "cloud"),
+      location: parent?.location ?? placeOf(body.location),
       parentId: parent?.id ?? null,
       ...(str(body.icon) ? { icon: str(body.icon) } : {}),
       // A dork resolves its finished workers after a day by default (apps/cloud autoResolve.ts).
@@ -2266,6 +2268,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     set("claudeToken");
     if (typeof body.boatKey === "string") settings.boatSignIn = body.boatKey ? null : { state: "signed_out" };
     for (const k of ["boatOrg", "baseSnapshotId"] as const) if (typeof body[k] === "string") settings[k] = body[k] || null;
+    if (typeof body.namespaceToken === "string" || typeof body.limrunKey === "string")
+      Object.assign(
+        settings,
+        runtimeKeys(typeof body.namespaceToken === "string" ? !!body.namespaceToken : !!settings.namespaceKey, typeof body.limrunKey === "string" ? !!body.limrunKey : !!settings.limrunKey),
+      );
     savePreferences(body);
     syncAccounts();
     return null;
@@ -2426,6 +2433,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         return json(res, 200, {
           ...(settings.claudeToken ? { claude: { session: { used: 0.07, resetsAt: now + 3 * 3600_000 }, weekly: { used: 0.26, resetsAt: now + 4 * 86400_000 } } } : {}),
           ...(settings.antigravityToken ? { google: { session: { used: 0.02, resetsAt: now + 4 * 3600_000 }, weekly: { used: 0.01, resetsAt: now + 7 * 86400_000 } } } : {}),
+          ...(settings.namespaceKey || settings.limrunKey ? { runtimes: mockRuntimeUsage(now, !!settings.namespaceKey, !!settings.limrunKey) } : {}),
           ...(settings.boatKey
             ? {
                 cloud: {
@@ -2839,3 +2847,36 @@ function mockVerification(usage?: MockVerificationUsage): VerificationView {
     allowance: mockVerificationAllowance(usage, true),
   };
 }
+
+/** Settings' Mac worker and simulator keys and what they make available (dorks-cloud settings.ts runtimeConnections). */
+function runtimeKeys(namespace: boolean, limrun: boolean): Pick<Settings, "namespaceKey" | "limrunKey" | "mac" | "simulators"> {
+  return {
+    namespaceKey: namespace,
+    limrunKey: limrun,
+    mac: namespace ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Namespace in Settings › Connections to run Mac workers." },
+    simulators: limrun ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Limrun in Settings › Connections to give Linux workers an iOS simulator." },
+  };
+}
+
+/** `GET /api/usage`'s runtimes: a month with some Mac minutes, one Mac awake now. */
+function mockRuntimeUsage(now: number, mac: boolean, simulator: boolean): NonNullable<Usage["runtimes"]> {
+  const d = new Date(now);
+  const caps = { mac: { concurrent: 2, monthlyMinutes: 1200, maxMinutes: 180 }, simulator: { concurrent: 2, monthlyMinutes: 1200, maxMinutes: 60 } };
+  return {
+    since: Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1),
+    kinds: [
+      {
+        kind: "mac",
+        billing: mac ? "byo" : null,
+        minutes: mac ? 312 : 0,
+        usd: mac ? 18.72 : 0,
+        caps: caps.mac,
+        active: mac ? [{ sessionId: "mock-mac", title: "Ship the iOS app", startedAt: now - 23 * 60_000, minutes: 23, usd: 1.38 }] : [],
+      },
+      { kind: "simulator", billing: simulator ? "byo" : null, minutes: simulator ? 46 : 0, usd: simulator ? 3.68 : 0, caps: caps.simulator, active: [] },
+    ],
+  };
+}
+
+/** A new dork's location as dorks-cloud reads it: Mac and Local, else Linux. */
+const placeOf = (location: unknown): "cloud" | "mac" | "local" => (location === "local" || location === "mac" ? location : "cloud");

@@ -7,8 +7,23 @@ import type { RuntimeEnv } from "./env";
 /** Names an org may set: environment variable shape, plus the ones the runtime itself reads (below). */
 export const SECRET_NAME = /^[A-Z][A-Z0-9_]{0,63}$/;
 export const MAX_SECRET_BYTES = 16 * 1024;
-/** Read by the runtime itself: the agents' sign-ins (Claude, Antigravity, Codex), and a Teams org's Boat sign-in (src/runtime/boatAuth.ts) or key, organization and base snapshot. */
-export const RUNTIME_SECRETS = ["CLAUDE_CODE_OAUTH_TOKEN", "ANTIGRAVITY_OAUTH_TOKEN", "CODEX_AUTH_JSON", "DEVIN_CREDENTIALS_TOML", "BOAT_API_KEY", "BOAT_OAUTH", "BOAT_ORG", "BOAT_SNAPSHOT"] as const;
+/**
+ * Read by the runtime itself: the agents' sign-ins (Claude, Antigravity, Codex), a Teams org's Boat sign-in (src/runtime/boatAuth.ts) or
+ * key, organization and base snapshot, and the workspace's Namespace token and region (Mac workers) and Limrun key (simulators).
+ */
+export const RUNTIME_SECRETS = [
+  "CLAUDE_CODE_OAUTH_TOKEN",
+  "ANTIGRAVITY_OAUTH_TOKEN",
+  "CODEX_AUTH_JSON",
+  "DEVIN_CREDENTIALS_TOML",
+  "BOAT_API_KEY",
+  "BOAT_OAUTH",
+  "BOAT_ORG",
+  "BOAT_SNAPSHOT",
+  "NAMESPACE_TOKEN",
+  "NAMESPACE_REGION",
+  "LIMRUN_API_KEY",
+] as const;
 
 export class SecretsUnavailable extends Error {}
 

@@ -1,6 +1,6 @@
 # Local workers
 
-A worker runs either in the **cloud** (its own Boat sandbox, the default) or **locally**: on the owner's Mac, in the Mac app, with the
+A worker runs on **Linux** (its own Boat sandbox in the cloud, the default), on a **Mac** VM in the cloud ([Mac workers](mac-workers.md)), or **locally**: on the owner's Mac, in the Mac app, with the
 agent CLIs installed there (`claude`, `codex`, …). The choice is per worker, made when it starts, and fixed for its life. Either way
 the dorks-cloud Worker runs the worker; a local worker's box is on the Mac instead of on Boat (`apps/server/src/services/macBoxes.ts`,
 dorks-cloud `src/runtime/macBox.ts`).
@@ -52,7 +52,7 @@ to run.
 
 ## Using it
 
-- The new-worker composer has a compact **Cloud / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
+- The new-worker composer has a compact **Linux / Mac / Local** menu next to the repository picker (`apps/web/src/components/LocationMenu.tsx`).
   It appears only when the settings say this reader may start local workers (`local.available`).
 - The menu says it once: local agents run **unsandboxed, as the owner**. The agent is told the same (`LOCAL_GUIDANCE`,
   `infra/bridge/src/guidance.ts`) and asked to stay inside its work directory.

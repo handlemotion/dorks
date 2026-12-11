@@ -10,6 +10,7 @@ import { DORK_ICON_LABEL, dorkIconState } from './DorkIcon'
 import { DorkFace, WorkerFace } from './DorkFace'
 import { EmptyState } from './EmptyState'
 import { SettingsEmptyState } from './settings/kit/empty'
+import { LOCATION_NAMES } from '@dorks/shared'
 import { LOCATION_ICONS } from './LocationMenu'
 import { PageHeader } from './PageHeader'
 import { ownerOf } from './RepoAvatar'
@@ -167,7 +168,7 @@ function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
           <ShimmerTitle id={dork.id} text={dork.title} working={dork.state === 'working'} className="truncate" title={dork.title} />
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
             <Location aria-hidden className="size-3.5 shrink-0" />
-            <span className="sr-only">{location === 'local' ? 'Local' : 'Cloud'}</span>
+            <span className="sr-only">{LOCATION_NAMES[location]}</span>
             <span className="truncate">{isDork(dork) ? 'Dork' : dork.repo || 'No repository'}</span>
             {parent && (
               <span className="flex min-w-0 shrink items-center gap-1" title={`Started by ${parent.title}`}>
