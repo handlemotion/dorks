@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { faceRestState } from './DorkIcon'
 
 describe('faceRestState', () => {
-  it("is red once the dork failed and grey asleep, as its ball shows", () => {
+  it('is red once the dork failed and grey asleep, as its ball shows', () => {
     expect(faceRestState('error')).toBe('error')
     expect(faceRestState('sleeping')).toBe('asleep')
   })
