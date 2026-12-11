@@ -127,8 +127,10 @@ dork (`parentId`), still with no reports.
 | `threads` is its own configure field, not a third `role` | A bridge from before it still parses the configure (an unknown role would fail it) |
 
 A note arrives as a `<dorks-event source="thread">` turn naming the sender's title and id. The Worker adds it to each transcript as a `note` command. The sender's chat shows a folded "Note to …" line; the
-recipient's shows it as a message from the sender, on the left in an outlined bubble under its mark, title (a link to its chat) and
-repository, the way a teammate's or a coordinator's message shows. Your own messages stay on the right, filled.
+recipient's shows it as a message from the sender, the way the sender's messages read in its own thread: its grey bubbles on the left
+with its face beside the last, on its ball for a dork and alone for a worker. A coordinator's message to its worker reads the same. In a
+dork's own thread a note from a worker is for the dork, not the owner: one folded "Note from …" line with the worker's face, which opens
+to the note. Your own messages stay on the right, filled.
 
 **Mentions.** The composer's `@` menu offers the other live chats on the worker's build above its files. Picking one inserts
 `@[title](dork:id)` (`chatMention` in `packages/shared/src/mentions.ts`): the agent reads the id for its `dork_*` tools, and the user

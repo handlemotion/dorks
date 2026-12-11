@@ -7,6 +7,7 @@ import { ARTIFACT_TOOL, CARD_TOOL, splitChatMentions, toBubbles, withoutDoneLead
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
+import { screenKind, type ScreenKind } from '../lib/screenKind'
 import { openContextMenu } from '../lib/contextMenu'
 import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
@@ -1252,8 +1253,8 @@ const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'mess
 
 /**
  * One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. Yours sit on the
- * right on the composer's fill; a teammate's (docs/cloud.md) or a coordinator's (docs/crew.md) sit on the left, outlined, under who
- * sent them, the way another dork's note does.
+ * right on the composer's fill; a teammate's (docs/cloud.md) sits on the left, outlined, under their name; a coordinator's (docs/crew.md)
+ * reads as that dork's own messages do, in its grey bubbles beside its face (SessionMessage).
  */
 const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string; run?: boolean }) {
   const { team, identityKnown, isSelf } = useTeamView()
@@ -1359,8 +1360,9 @@ const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
 })
 
 /**
- * A message from someone else in the thread: a teammate, a coordinator or another dork. On the left, outlined on the page's own
- * white (a card on a dork's grey details), under who sent it, so it never reads as yours (right, filled) or as the agent's own words (no bubble).
+ * A message from someone else in the thread. A teammate's sits on the left, outlined on the page's own white (a card on a dork's grey
+ * details), under their name, so it never reads as yours (right, filled) or as the agent's own words (no bubble). Another session's is
+ * SessionMessage.
  */
 function OtherMessage({
   id,
@@ -1373,35 +1375,92 @@ function OtherMessage({
   id: string
   at?: number
   text: string
-  /** Another dork's note, or a teammate's message (`person`). */
+  /** Another dork's or a worker's message (docs/crew.md), or a teammate's (`person`). */
   from?: { id: string; title: string }
   person?: { id: string; name: string }
   children?: ReactNode
 }) {
   const messages = useContext(MessagesLook)
+  if (from)
+    return (
+      <SessionMessage id={id} at={at} text={text} from={from}>
+        {children}
+      </SessionMessage>
+    )
   return (
     // The same air and toolbar room as your own messages (UserEntry), and in a dork's thread the same rail.
     <MessageScrollerItem messageId={id} className={messages ? '-mt-7 pt-10 pb-3 pl-(--thread-rail)' : '-mt-7 pt-10 pb-3'} data-testid="other-message">
       <Message>
         <MessageContent className="items-start gap-1.5">
-          {from ? <DorkSender dork={from} /> : person && <PersonSender person={person} />}
+          {person && <PersonSender person={person} />}
           {children}
           {text && (
-            // In a dork's thread the sender's face floats in the rail beside the bubble, bottom to bottom, like beside the dork's own (ThreadAvatar).
-            <div className="relative w-fit max-w-[80%]">
-              {messages && from && <DorkRail dork={from} />}
-              <HoverActions className="flex w-fit max-w-full flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
-                <Bubble variant="outline" className="max-w-full">
-                  <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
-                    <MentionedText text={text} />
-                  </BubbleContent>
-                </Bubble>
-              </HoverActions>
-            </div>
+            <HoverActions className="flex w-fit max-w-[80%] flex-col items-start" text={text} sentAt={at ? new Date(at) : undefined}>
+              <Bubble variant="outline" className="max-w-full">
+                <BubbleContent className="rounded-[10px]! border-border! bg-background! px-3! py-2! whitespace-pre-wrap text-(length:--text-message)!">
+                  <MentionedText text={text} />
+                </BubbleContent>
+              </Bubble>
+            </HoverActions>
           )}
         </MessageContent>
       </Message>
     </MessageScrollerItem>
+  )
+}
+
+/**
+ * A message another session sent this thread (docs/crew.md): a dork's, or a worker's. It reads the way that dork's messages do in its
+ * own thread, its grey bubbles with its face in the rail beside the last (DorkSays); a worker wears its face alone, never the ball. In
+ * a dork's own thread a worker's note is for the dork, not the owner: one folded line with the worker's face, which opens to the note.
+ */
+function SessionMessage({ id, at, text, from, children }: { id: string; at?: number; text: string; from: { id: string; title: string }; children?: ReactNode }) {
+  const messages = useContext(MessagesLook)
+  const { seed, kind } = usePeer(from.id)
+  const worker = kind === 'worker'
+  if (messages && worker)
+    return (
+      <MessageScrollerItem messageId={id} className="-mt-7 pt-7 pl-(--thread-rail)" data-testid="worker-note">
+        <WorkerNote id={from.id} seed={seed} title={from.title} text={text} />
+      </MessageScrollerItem>
+    )
+  return (
+    // The air and toolbar room of a message (OtherMessage), in the rail a dork's thread gives its own bubbles.
+    <MessageScrollerItem messageId={id} className="-mt-7 pt-10 pb-3 pl-(--thread-rail)" data-testid="other-message" data-from={worker ? 'worker' : 'dork'}>
+      <Message>
+        <MessageContent className="items-start gap-1.5">
+          <span className="sr-only">{from.title}:</span>
+          {children}
+          {text && (
+            <ThreadAvatarContext.Provider value={{ seed, worker }}>
+              <DorkSays block={{ kind: 'assistant', id, text, streaming: false, at }} ball />
+            </ThreadAvatarContext.Provider>
+          )}
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  )
+}
+
+/** A worker's note in its dork's thread: "Note from <worker>" beside its face, folded; open, the note itself. */
+function WorkerNote({ id, seed, title, text }: { id: string; seed: string; title: string; text: string }) {
+  const { state } = useSessionState(id)
+  return (
+    <Trace data-crew="note">
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <TraceIcon>
+              <WorkerFace id={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle')} size={16} />
+            </TraceIcon>
+            <TraceTitle>Note from {title}</TraceTitle>
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent>
+          <p className="pl-6 text-sm whitespace-pre-wrap text-muted-foreground">{text}</p>
+        </TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
   )
 }
 
@@ -1415,46 +1474,23 @@ function PersonSender({ person }: { person: { id: string; name: string } }) {
   )
 }
 
-/** What this client knows of another dork: its repository and the seed of its face. */
-function useDorkMeta(id: string) {
-  const store = useOptionalDorksClient()?.dork(id)
-  const repo = useSyncExternalStore(
-    store?.subscribe ?? noSubscribe,
-    () => store?.getSnapshot().data?.repo,
-    () => store?.getSnapshot().data?.repo,
-  )
-  const faceSeed = useSyncExternalStore(
-    store?.subscribe ?? noSubscribe,
-    () => store?.getSnapshot().data?.faceSeed,
-    () => store?.getSnapshot().data?.faceSeed,
-  )
-  return { repo, faceSeed }
-}
+/** Who another session is, for a screen with no client that knows it (the dev chat demo): its id to a dork or a worker. */
+export const PeerKinds = createContext<Readonly<Record<string, ScreenKind>> | undefined>(undefined)
 
 /**
- * Another dork over its message: its title (a link to its chat) and the repository it works in, when this client knows it. In a dork's
- * thread its face is in the rail beside the bubble (DorkRail) and the line is a small caption on the bubble's own left edge. A transcript
- * is a worker's screen, which never wears a dork's ball (lib/screenKind.ts): there the line is its name alone.
+ * What this client knows of another session: the seed of its face and whether it is a dork or a worker (lib/screenKind.ts). One it
+ * does not know reads as a dork, so its message still shows.
  */
-function DorkSender({ dork }: { dork: { id: string; title: string } }) {
-  const messages = useContext(MessagesLook)
-  const { repo } = useDorkMeta(dork.id)
-  return (
-    <span className={`inline-flex min-w-0 items-center gap-2 text-sm ${messages ? 'text-xs' : 'px-0.5'}`}>
-      <span className="inline-flex min-w-0 items-baseline gap-1">
-        <Link to="/dorks" search={{ dork: dork.id }} className={'truncate font-medium text-foreground hover:underline'}>
-          {dork.title}
-        </Link>
-        <span className="shrink-0 text-muted-foreground">· {repo ? `dork in ${repo}` : 'dork'}</span>
-      </span>
-    </span>
-  )
-}
-
-/** Another dork's face in a dork thread's left rail, beside its note: the same place and size as the thread owner's own. */
-function DorkRail({ dork }: { dork: { id: string } }) {
-  const { faceSeed } = useDorkMeta(dork.id)
-  return <ThreadAvatar of={{ seed: faceSeedOf({ id: dork.id, faceSeed }) }} />
+function usePeer(id: string) {
+  const store = useOptionalDorksClient()?.dork(id)
+  const read = () => {
+    const d = store?.getSnapshot().data
+    return d ? `${screenKind(d)}|${d.faceSeed ?? ''}` : undefined
+  }
+  const snap = useSyncExternalStore(store?.subscribe ?? noSubscribe, read, read)
+  const named = useContext(PeerKinds)?.[id]
+  const [kind, faceSeed] = snap?.split('|') ?? []
+  return { seed: faceSeedOf({ id, faceSeed: faceSeed || undefined }), kind: named ?? (kind as ScreenKind | undefined) }
 }
 
 const noSubscribe = () => () => {}
