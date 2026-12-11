@@ -11,7 +11,7 @@
 // Without a base snapshot, E2E_FAKE_BOAT=1 (in place of BOAT_SNAPSHOT) gives the sessions fake Boat boxes; wrangler must be on PATH.
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamReader } from "@dorks/shared/s2Reader";
@@ -233,6 +233,8 @@ void runE2E("crew", async (h) => {
     await waitFor("the nerd woken by the milestone", async () => nerdTurns() > turnsBefore, 300_000);
     const digest = await waitFor("the held digest in the nerd's chat", async () => /held while you were idle/.test(JSON.stringify(nerd.items)) && true, 60_000);
     check("the milestone's report wakes the nerd and carries the held report", { digest, nerdTurns: nerdTurns() - turnsBefore });
+    // E2E_DUMP=<file>: the nerd's transcript items and events as read here, to look at the quiet phase afterwards.
+    if (process.env.E2E_DUMP) writeFileSync(process.env.E2E_DUMP, JSON.stringify({ turnsBefore, events: nerd.events(), items: nerd.items }));
 
     const builds = await crew(nerd.id, "build_list");
     const repos = await crew(nerd.id, "repo_list");
