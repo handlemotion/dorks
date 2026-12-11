@@ -5,6 +5,9 @@ import { accessibilityLabel, autocorrectionDisabled, keyboardType, onSubmit, sub
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import Clock from "lucide-react-native/icons/clock";
+import CreditCard from "lucide-react-native/icons/credit-card";
+import KeyRound from "lucide-react-native/icons/key-round";
+import GitBranch from "lucide-react-native/icons/git-branch";
 import Mail from "lucide-react-native/icons/mail";
 import Puzzle from "lucide-react-native/icons/puzzle";
 import Settings from "lucide-react-native/icons/settings";
@@ -39,6 +42,9 @@ const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: LucideIcon }> = {
   settings: { symbol: "gearshape", icon: Settings },
   customize: { symbol: "puzzlepiece.extension", icon: Puzzle },
   automations: { symbol: "clock.arrow.circlepath", icon: Clock },
+  github: { symbol: "chevron.left.forwardslash.chevron.right", icon: GitBranch },
+  vault: { symbol: "key", icon: KeyRound },
+  plan: { symbol: "creditcard", icon: CreditCard },
   invite: { symbol: "envelope", icon: Mail },
 };
 const ENTER = FadeIn.duration(180).easing(Easing.out(Easing.quad));
