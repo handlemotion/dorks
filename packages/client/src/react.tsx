@@ -253,6 +253,7 @@ export function useDorkEvents(dorkId: string) {
   return {
     ...state,
     loadMore: () => feed.loadMore(),
+    refresh: () => feed.refresh(),
     send: (text: string, opts?: { prepare?: () => Promise<string> }) => feed.send(text, opts),
     retry: (id: string) => feed.retry(id),
     discard: (id: string) => feed.discard(id),
