@@ -56,7 +56,11 @@ const BY_INTEGRATION = /not accessible by integration/i;
  */
 export async function createRepository(env: GithubAppEnv, orgId: string, token: string, login: string, a: RepoCreateArgs): Promise<RepoCreateResult> {
   const installationId = await installationFor(env, orgId, a.owner);
-  if (installationId === null) return { status: "no_installation", message: `The Dorks GitHub App is not installed on ${a.owner}, so workers could not use a repository there. Tell the owner to install it on ${a.owner} (Settings › Organization › GitHub installations), then try again.` };
+  if (installationId === null)
+    return {
+      status: "no_installation",
+      message: `The Dorks GitHub App is not installed on ${a.owner}, so workers could not use a repository there. Tell the owner to install it on ${a.owner} (Settings › Organization › GitHub installations), then try again.`,
+    };
 
   const self = a.owner.toLowerCase() === login.toLowerCase();
   const repo = `${a.owner}/${a.name}`;
@@ -69,15 +73,33 @@ export async function createRepository(env: GithubAppEnv, orgId: string, token: 
   if (made.status === 422) {
     const why = [made.json.message, ...(made.json.errors ?? []).map((e) => e.message)].filter(Boolean).join("; ");
     const taken = /already exists/i.test(why);
-    return { status: taken ? "exists" : "refused", ...(taken ? { repo } : {}), message: taken ? `${repo} already exists: use it as it is, or choose another name.` : `GitHub refused the repository: ${why}` };
+    return {
+      status: taken ? "exists" : "refused",
+      ...(taken ? { repo } : {}),
+      message: taken ? `${repo} already exists: use it as it is, or choose another name.` : `GitHub refused the repository: ${why}`,
+    };
   }
   if (made.status === 401) return { status: "refused", message: "GitHub no longer accepts the owner's authorization. Tell them to authorize their GitHub account again in Settings › Organization." };
   if (made.status === 403 || made.status === 404) {
-    return { status: "refused", message: a.template && made.status === 404 ? `GitHub could not find the template ${a.template}, or it is not a template repository the owner can read.` : `GitHub refused: the owner's account cannot create repositories under ${a.owner} (${made.json.message ?? made.status}).` };
+    return {
+      status: "refused",
+      message:
+        a.template && made.status === 404
+          ? `GitHub could not find the template ${a.template}, or it is not a template repository the owner can read.`
+          : `GitHub refused: the owner's account cannot create repositories under ${a.owner} (${made.json.message ?? made.status}).`,
+    };
   }
   if (made.status < 200 || made.status >= 300 || !made.json.id) throw new GithubAppError(502, `GitHub POST repository: ${made.status} ${made.json.message ?? ""}`.trim());
 
-  const done: RepoCreateResult = { status: "created", repo: made.json.full_name ?? repo, url: made.json.html_url ?? `https://github.com/${repo}`, private: made.json.private ?? a.private, app: "yes", seeded: a.template ? [] : ["README.md"], message: "" };
+  const done: RepoCreateResult = {
+    status: "created",
+    repo: made.json.full_name ?? repo,
+    url: made.json.html_url ?? `https://github.com/${repo}`,
+    private: made.json.private ?? a.private,
+    app: "yes",
+    seeded: a.template ? [] : ["README.md"],
+    message: "",
+  };
 
   // An installation on "selected repositories" does not see a new repository until it is added (the user token may do it when the
   // member administers the installation).
@@ -100,7 +122,9 @@ export async function createRepository(env: GithubAppEnv, orgId: string, token: 
   }
 
   done.message = `Created ${done.repo} (${done.private ? "private" : "public"})${done.seeded?.length ? `, with ${done.seeded.join(" and ")}` : ""}. ${
-    done.app === "yes" ? "The Dorks GitHub App reaches it: start workers in it with dork_create repo." : `The Dorks GitHub App does not reach it yet: tell the owner to add ${done.repo} to the installation at ${done.manage}, then start workers in it.`
+    done.app === "yes"
+      ? "The Dorks GitHub App reaches it: start workers in it with dork_create repo."
+      : `The Dorks GitHub App does not reach it yet: tell the owner to add ${done.repo} to the installation at ${done.manage}, then start workers in it.`
   }`;
   return done;
 }

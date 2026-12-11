@@ -22,7 +22,11 @@ const { server, state } = fakeGithub({ cloud: BASE });
 await new Promise((r) => server.listen(8832, "127.0.0.1", r));
 try {
   const call = async (method, path, { token, body } = {}) => {
-    const res = await fetch(BASE + path, { method, headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}), "expo-origin": "dorks://" }, body: body ? JSON.stringify(body) : undefined });
+    const res = await fetch(BASE + path, {
+      method,
+      headers: { ...(token ? { authorization: `Bearer ${token}` } : {}), ...(body ? { "content-type": "application/json" } : {}), "expo-origin": "dorks://" },
+      body: body ? JSON.stringify(body) : undefined,
+    });
     return { status: res.status, headers: res.headers, body: await res.json().catch(() => null) };
   };
   const browse = async (url, form) => {
@@ -55,19 +59,27 @@ try {
   await browse(`${GH}/login/oauth/authorize`, { state: hidden(ask.html, "state") });
   const { body: auth } = await call("POST", `/v1/orgs/${org}/api/github/authorize`, { token: alice, body: {} });
   const authorizePage = await browse(auth.url);
-  const code = await fetch(`${GH}/login/oauth/authorize`, { method: "POST", body: new URLSearchParams({ state: hidden(authorizePage.html, "state"), challenge: hidden(authorizePage.html, "challenge") }), redirect: "manual" }).then((r) => r.headers.get("location"));
+  const code = await fetch(`${GH}/login/oauth/authorize`, {
+    method: "POST",
+    body: new URLSearchParams({ state: hidden(authorizePage.html, "state"), challenge: hidden(authorizePage.html, "challenge") }),
+    redirect: "manual",
+  }).then((r) => r.headers.get("location"));
   assert.equal((await fetch(code, { headers: { cookie: aliceCookie } })).status, 200);
   d1(`insert into github_installations (installation_id, org_id, account_login, account_type, created_at) values (4712, '${org}', 'ada', 'User', 0)`);
   check("the App is installed on acme and ada, and the member authorized their GitHub account", { member: (await call("GET", `/v1/orgs/${org}/api/github`, { token: alice })).body.memberAccount });
 
   const id = crypto.randomUUID();
-  d1(`insert into runtime_sessions (id, org_id, title, mode, repo, branch, state, created_at, last_activity_at, account_user_id, created_by) values ('${id}', '${org}', 'Coordinator', 'nerd', null, null, 'idle', 0, 0, '${aliceId}', '${aliceId}')`);
+  d1(
+    `insert into runtime_sessions (id, org_id, title, mode, repo, branch, state, created_at, last_activity_at, account_user_id, created_by) values ('${id}', '${org}', 'Coordinator', 'nerd', null, null, 'idle', 0, 0, '${aliceId}', '${aliceId}')`,
+  );
   const crew = async (args, status = 200) => {
     const path = `/v1/bridge/${id}/rpc`;
     const text = JSON.stringify({ op: "crew", args: { tool: "repo_create", args } });
     const ts = Date.now();
     const secret = createHmac("sha256", process.env.BRIDGE_SECRET_KEY).update(`bridge|${id}`).digest("hex");
-    const proof = createHmac("sha256", secret).update(`bridge|${ts}|POST ${path} ${createHash("sha256").update(text).digest("hex")}`).digest("hex");
+    const proof = createHmac("sha256", secret)
+      .update(`bridge|${ts}|POST ${path} ${createHash("sha256").update(text).digest("hex")}`)
+      .digest("hex");
     const res = await fetch(BASE + path, { method: "POST", body: text, headers: { authorization: `DorksBridge ${ts}.${proof}` } });
     const out = await res.text();
     assert.equal(res.status, status, out);
@@ -84,7 +96,10 @@ try {
   state.selection = "selected";
   const made = await crew({ name: "shop", owner: "acme", description: "A shop", confirmed: true });
   assert.deepEqual([made.status, made.repo, made.private, made.app, made.seeded], ["created", "acme/shop", true, "yes", ["README.md", ".gitignore"]]);
-  assert.deepEqual(state.created.map((r) => [r.full_name, r.private, r.auto_init]), [["acme/shop", true, true]]);
+  assert.deepEqual(
+    state.created.map((r) => [r.full_name, r.private, r.auto_init]),
+    [["acme/shop", true, true]],
+  );
   assert.ok(state.repos.includes("acme/shop") && "acme/shop:.gitignore" in state.contents);
   check("confirmed: created as the member, added to the selected installation, README and .gitignore seeded", { made });
 

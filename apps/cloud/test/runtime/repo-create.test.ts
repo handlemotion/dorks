@@ -29,7 +29,10 @@ const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   db = new DatabaseSync(":memory:");
-  for (const f of readdirSync(dir).filter((n) => n.endsWith(".sql")).sort()) db.exec(readFileSync(dir + f, "utf8"));
+  for (const f of readdirSync(dir)
+    .filter((n) => n.endsWith(".sql"))
+    .sort())
+    db.exec(readFileSync(dir + f, "utf8"));
   const stmt = (sql: string, binds: unknown[] = []) => ({
     bind: (...b: unknown[]) => stmt(sql, b),
     first: async () => (db.prepare(sql).get(...(binds as never[])) as Record<string, unknown> | undefined) ?? null,
@@ -45,7 +48,12 @@ beforeEach(() => {
   calls = [];
   github = () => ({ status: 404, json: { message: "Not Found" } });
   globalThis.fetch = (async (url: string, init: RequestInit) => {
-    const c: Call = { method: init.method ?? "GET", path: new URL(url).pathname, auth: String((init.headers as Record<string, string>).authorization), body: init.body ? JSON.parse(String(init.body)) : null };
+    const c: Call = {
+      method: init.method ?? "GET",
+      path: new URL(url).pathname,
+      auth: String((init.headers as Record<string, string>).authorization),
+      body: init.body ? JSON.parse(String(init.body)) : null,
+    };
     calls.push(c);
     const r = github(c);
     return new Response(r.status === 204 ? null : JSON.stringify(r.json), { status: r.status });
@@ -57,7 +65,9 @@ const create = (args: Record<string, unknown>, from = "n1") => crewOp(env as nev
 const happy = (c: Call) =>
   c.method === "POST" && /\/(user|orgs\/[^/]+)\/repos$/.test(c.path)
     ? { status: 201, json: { id: 99, full_name: `${c.path.includes("/orgs/") ? c.path.split("/")[2] : "octo"}/${c.body!.name}`, html_url: "https://github.com/x/y", private: c.body!.private } }
-    : c.method === "PUT" && c.path.includes("/contents/") ? { status: 201, json: {} } : { status: 404, json: { message: "Not Found" } };
+    : c.method === "PUT" && c.path.includes("/contents/")
+      ? { status: 201, json: {} }
+      : { status: 404, json: { message: "Not Found" } };
 
 test("without confirmed nothing is created: the card text names the repository, owner and visibility (private by default)", async () => {
   const r = await create({ name: "shop" });
@@ -93,7 +103,10 @@ test("a template is generated instead of an empty repository, and nothing is see
   const r = await create({ name: "shop", template: "acme/starter", confirmed: true });
   assert.equal(r.status, "created");
   assert.deepEqual(r.seeded, []);
-  assert.deepEqual(calls.map((c) => c.path), ["/repos/acme/starter/generate"]);
+  assert.deepEqual(
+    calls.map((c) => c.path),
+    ["/repos/acme/starter/generate"],
+  );
   assert.equal(calls[0].body!.owner, "octo");
 });
 

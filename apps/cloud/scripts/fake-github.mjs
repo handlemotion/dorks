@@ -19,7 +19,22 @@ const ALL_REPOS = ["acme/api", "acme/web", "acme/docs", "acme/mobile", "acme/inf
 
 export function fakeGithub({ cloud, slug = "dorks-agents", installationId = 4711 } = {}) {
   // checksPermission: whether the installation approved the App's checks: write (an App permission change waits for each one).
-  const st = { installed: false, repos: [], codes: new Map(), asked: [], checksPermission: true, checkRuns: [], administration: true, selection: "all", created: [], contents: {},  refreshes: 0, userToken: "ghu_ada", userRefresh: "ghr_ada", userTtl: 28800 };
+  const st = {
+    installed: false,
+    repos: [],
+    codes: new Map(),
+    asked: [],
+    checksPermission: true,
+    checkRuns: [],
+    administration: true,
+    selection: "all",
+    created: [],
+    contents: {},
+    refreshes: 0,
+    userToken: "ghu_ada",
+    userRefresh: "ghr_ada",
+    userTtl: 28800,
+  };
   const esc = (s) => String(s).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
   const html = (res, title, body) => {
     res.writeHead(200, { "content-type": "text/html; charset=utf-8" });
@@ -164,7 +179,7 @@ h1{font-size:20px;margin:0 0 8px}p{color:#59636e}label{display:block;padding:6px
         if (req.headers.authorization !== `Bearer ${st.userToken}`) return json(res, 401, { message: "Bad credentials" });
         const key = `${contents[1]}:${contents[2]}`;
         if (req.method === "GET") return key in st.contents ? json(res, 200, { name: contents[2] }) : json(res, 404, { message: "Not Found" });
-        if (req.method === "PUT") return (st.contents[key] = JSON.parse(body || "{}").content), json(res, 201, { content: { name: contents[2] } });
+        if (req.method === "PUT") return ((st.contents[key] = JSON.parse(body || "{}").content), json(res, 201, { content: { name: contents[2] } }));
       }
       // A repository as the authorized user sees it: push access to the installation's repositories.
       const repoRead = req.method === "GET" && /^\/repos\/([^/]+\/[^/]+)$/.exec(p);
