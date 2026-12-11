@@ -290,6 +290,25 @@ export const CREW_TOOLS: CrewToolDef[] = [
     audience: ["coordinator"],
   },
   {
+    name: "connect",
+    title: "Connect a provider from the user's Mac",
+    description:
+      "Connect Namespace (Mac workers) or Run Cloud (iOS simulators) for this workspace without the credential ever reaching you or the chat. It runs on the user's own Mac (their Dorks desktop app must be connected: build_list says) and saves the result straight into Settings › Connections. " +
+      "namespace: installs nsc if it is missing, runs nsc login (the browser opens for the user to approve), creates a token with the instance grant Mac workers need and saves it with the region. runcloud: opens the Run Cloud dashboard on the Mac; the user creates an API key there and pastes it into Settings › Connections › iOS Simulators. " +
+      "Returns at once with the flow's status and id. A flow that waits on the user (the browser approval, the paste) is theirs alone: tell them in one short line, end your turn, and call connect again with flowId to see it finish. Never ask the user to run commands or paste a token to you.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        provider: { type: "string", enum: ["namespace", "runcloud"], description: "What to connect. Not needed with flowId." },
+        region: { type: "string", description: "Namespace region, us (default) or eu." },
+        flowId: { type: "string", description: "A flow id connect returned: read how it is going instead of starting one." },
+      },
+      additionalProperties: false,
+    },
+    annotations: WRITE,
+    audience: ["coordinator"],
+  },
+  {
     name: "pr_status",
     title: "Live PR state",
     description:
@@ -425,6 +444,7 @@ export type CrewResult =
       manage?: string;
       message: string;
     }
+  | { tool: "connect"; id: string; provider: "namespace" | "runcloud"; status: "running" | "waiting" | "done" | "failed"; step: string; error?: string; message: string }
   | { tool: "status_set"; note: string; needsYou: boolean }
   | { tool: "worker_share"; id: string; title: string; markdown: string }
   | { tool: "pr_status"; prs: PrLive[]; errors: PrLiveError[]; open?: { repos: string[] } };
@@ -512,6 +532,7 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
     ].join("\n"),
   worker_share: (r) => `The user sees "${r.title}" as a card once you put this line in your message:\n\n${r.markdown}`,
   repo_create: (r) => r.message,
+  connect: (r) => r.message,
   repo_list: (r) => (r.repos.length ? r.repos.join("\n") : r.login ? "No matching repositories." : "GitHub is not connected."),
 };
 

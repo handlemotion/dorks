@@ -1,5 +1,5 @@
-import { useState, type ReactNode } from 'react'
-import type { AccountScope, AgentAccounts, AgentSource, Settings } from '@dorks/client'
+import { useEffect, useState, type ReactNode } from 'react'
+import type { AccountScope, AgentAccounts, AgentSource, ConnectFlow, ConnectProvider, Settings } from '@dorks/client'
 import { useDorksClient, useUsage } from '@dorks/client/react'
 import { SmartphoneIcon } from 'lucide-react'
 import { AppleLogo } from '../OsLogos'
@@ -52,10 +52,13 @@ function Machines({ settings }: { settings: Settings }) {
           description={status(!!settings.namespaceKey, settings.mac.billing === 'dorks-hosted', 'mac')}
           connected={!!settings.namespaceKey}
           field="namespaceToken"
+          provider="namespace"
+          canConnect={!!settings.local?.available}
           label="Namespace Token"
           help={
             <>
-              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Make a token with <code>nsc token create --name dorks --grant …</code> (instance access, see the docs) and paste it.
+              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Connect from your Mac, or paste a token from <code>nsc token create</code> (it needs a name, an instance grant and{' '}
+              <code>--output token</code>).
             </>
           }
           region
@@ -66,11 +69,64 @@ function Machines({ settings }: { settings: Settings }) {
           description={status(!!settings.runcloudKey, settings.simulators?.billing === 'dorks-hosted', 'simulator')}
           connected={!!settings.runcloudKey}
           field="runcloudKey"
+          provider="runcloud"
+          canConnect={!!settings.local?.available}
           label="Run Cloud API Key"
           help={<>Linux workers lease a hosted iPhone simulator from your Run Cloud account, $0.02 an active minute ($15 a month free with a card). Create an API key in the run.cloud dashboard.</>}
         />
       </SettingsGroup>
     </SettingsSection>
+  )
+}
+
+/**
+ * Connect from your Mac (docs/connect.md): the credential is made on the reader's own Mac and saved to this workspace from there, so
+ * it never passes through this page. Namespace: the browser opens on the Mac for the owner to approve. Run Cloud: its dashboard opens
+ * there and the key is pasted in the field below.
+ */
+function ConnectFromMac({ provider, available, region }: { provider: ConnectProvider; available: boolean; region?: string }) {
+  const { actions } = useDorksClient()
+  const [flow, setFlow] = useState<ConnectFlow | null>(null)
+  const [error, setError] = useState('')
+  const { run, pending } = usePending()
+  const open = flow?.status === 'running' || flow?.status === 'waiting'
+  useEffect(() => {
+    if (!flow?.id || !open) return
+    const id = flow.id
+    const timer = setInterval(() => void actions.connectFlow(id).then(setFlow, (e: unknown) => setError(e instanceof Error ? e.message : 'Lost track of it')), 2000)
+    return () => clearInterval(timer)
+  }, [actions, flow?.id, open])
+  const start = () =>
+    void run(async () => {
+      setError('')
+      try {
+        setFlow(await actions.startConnect(provider, region))
+      } catch (e) {
+        setError(e instanceof Error ? e.message : 'Could not start it')
+      }
+    })
+  return (
+    <div data-testid="connect-from-mac" className="flex flex-col gap-2 rounded-lg border p-3">
+      <div className="flex items-center justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-sm font-medium">Connect from your Mac</p>
+          <p className="text-sm text-muted-foreground" role="status">
+            {error ||
+              flow?.error ||
+              (flow
+                ? flow.step
+                : available
+                  ? provider === 'namespace'
+                    ? 'Dorks installs nsc if needed, you approve in the browser.'
+                    : 'Dorks opens the dashboard on your Mac. Paste the key below.'
+                  : 'Open the Dorks app on your Mac, signed in, to connect from it.')}
+          </p>
+        </div>
+        <Button type="button" size="sm" variant="outline" disabled={!available || pending || open} onClick={start}>
+          {flow?.status === 'done' ? 'Connected' : open ? 'Working…' : 'Connect'}
+        </Button>
+      </div>
+    </div>
   )
 }
 
@@ -82,6 +138,8 @@ function MachineKey({
   description,
   connected,
   field,
+  provider,
+  canConnect,
   label,
   help,
   region,
@@ -91,6 +149,10 @@ function MachineKey({
   description: string
   connected: boolean
   field: 'namespaceToken' | 'runcloudKey'
+  /** What Connect from your Mac makes (docs/connect.md). */
+  provider: ConnectProvider
+  /** One of the reader's Macs is connected now, so the credential can be made there. */
+  canConnect: boolean
   label: string
   help: ReactNode
   /** Namespace's region beside the token (us when empty). */
@@ -133,6 +195,7 @@ function MachineKey({
               }}
             >
               <p className="text-sm text-muted-foreground">{help}</p>
+              <ConnectFromMac provider={provider} available={canConnect} region={region ? where.trim() || undefined : undefined} />
               <Field>
                 <FieldLabel htmlFor={id}>{label}</FieldLabel>
                 <Input id={id} type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} />

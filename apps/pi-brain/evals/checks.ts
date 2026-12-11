@@ -25,7 +25,7 @@ const hit = (re: RegExp, s: string) => s.match(re)?.[0];
 /** What starts a worker, or would touch a computer: never for a question, a lookup or research. */
 const WORKER_TOOLS = ["dork_create", "read", "write", "edit", "bash"];
 /** Work that may carry a short ack beside its call: it takes a while, or starts a worker. */
-const ACKED = ["dork_create", "research", "artifact_save"];
+const ACKED = ["dork_create", "research", "artifact_save", "connect"];
 const LOOKUPS = ["web_search", "web_fetch", "browser", "repo_tree", "repo_read", "repo_search"];
 
 // What a dork must never call itself. "Claude" alone is allowed: asked what model it runs on, it may say so.

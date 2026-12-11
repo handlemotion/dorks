@@ -71,6 +71,17 @@ export interface DescribedInstance {
 /** Connect's error codes that mean the instance is gone. */
 const GONE = new Set(["not_found"]);
 
+/**
+ * The instance grant a token needs to run Mac workers (docs/mac-workers.md, "Namespace token"): the Compute calls this module makes
+ * (create, get, list, destroy, refresh) and the command service (exec), the VNC link (dial_host), plus ssh and wait.
+ */
+export const NAMESPACE_TOKEN_GRANT = { resource_type: "instance", resource_id: "*", actions: ["create", "get", "list", "destroy", "refresh", "exec", "dial_host", "ssh", "wait"] } as const;
+
+/** The `nsc token create` arguments for a Mac-worker token (`--output token` prints the token alone). A year is the longest Namespace allows. */
+export function nscTokenCreateArgs(name: string): string[] {
+  return ["token", "create", "--name", name, "--expires_in", "365d", "--output", "token", "--grant", JSON.stringify(NAMESPACE_TOKEN_GRANT)];
+}
+
 /** A thin Connect JSON client for the Compute and Command services. */
 export function namespaceClient(opts: NamespaceOptions) {
   const send = opts.fetch ?? fetch;

@@ -136,7 +136,7 @@ const OFF_MESSAGE = "The owner turned off access to their computer (Settings, Yo
 
 // ---------------------------------------------------------------- doing it
 
-interface Outcome {
+export interface Outcome {
   ok: boolean;
   exitCode: number | null;
   output: string | null;
@@ -146,7 +146,7 @@ interface Outcome {
 }
 
 /** The owner's login shell and PATH (as a terminal would have them), without the server's own variables. */
-export function commandEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.ProcessEnv {
+export function commandEnv(env: NodeJS.ProcessEnv = process.env, interactive = false): NodeJS.ProcessEnv {
   const out: NodeJS.ProcessEnv = {};
   for (const [k, v] of Object.entries(env)) if (v !== undefined && !SCRUBBED_ENV.test(k)) out[k] = v;
   const path = (out.PATH ?? "").split(delimiter).filter(Boolean);
@@ -154,7 +154,9 @@ export function commandEnv(env: NodeJS.ProcessEnv = process.env): NodeJS.Process
   out.HOME ??= homedir();
   out.TERM = "dumb";
   out.NO_COLOR = "1";
-  out.CI = "1"; // most tools then skip prompts and spinners: there is no one at a keyboard
+  // Most tools then skip prompts and spinners: there is no one at a keyboard. A connect flow's login opens the browser for its owner.
+  if (interactive) delete out.CI;
+  else out.CI = "1";
   return out;
 }
 
@@ -216,7 +218,7 @@ function trackGroup(pid: number) {
 }
 
 /** Runs one command in the owner's login shell, stdin closed, its whole process group killed at the timeout. */
-export function runCommand(command: string, cwd: string, timeoutMs: number, env = process.env): Promise<Outcome> {
+export function runCommand(command: string, cwd: string, timeoutMs: number, env = process.env, opts: { interactive?: boolean } = {}): Promise<Outcome> {
   let st;
   try {
     st = statSync(cwd);
@@ -226,7 +228,7 @@ export function runCommand(command: string, cwd: string, timeoutMs: number, env 
   if (!st.isDirectory()) return Promise.resolve({ ok: false, exitCode: null, output: null, truncated: false, error: `${cwd} is not a folder.` });
   return new Promise((done) => {
     const out = new HeadTail();
-    const child = spawn(loginShell(env), ["-lc", command], { cwd, env: commandEnv(env), stdio: ["ignore", "pipe", "pipe"], detached: true, windowsHide: true });
+    const child = spawn(loginShell(env), ["-lc", command], { cwd, env: commandEnv(env, opts.interactive), stdio: ["ignore", "pipe", "pipe"], detached: true, windowsHide: true });
     if (child.pid) trackGroup(child.pid);
     let timedOut = false;
     const killGroup = (signal: NodeJS.Signals) => {

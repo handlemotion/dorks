@@ -2,6 +2,7 @@ import { Effect, Schema } from "effect";
 import { fail } from "../../app";
 import { localAccessView, remoteLocal, setLocalAccess, waitRemoteLocal } from "../../services/local";
 import { actorOf, ownsComputer } from "../../services/team";
+import { connectView, startConnect } from "../../services/connect";
 import { createMacBox, deleteMacBox, pauseMacBox, resumeMacBox } from "../../services/macBoxes";
 import { body, intQuery, looseBody, ok, service, serviceAsync } from "../route";
 import { handler, Loose, type Routes } from "./shared";
@@ -67,6 +68,26 @@ export const localAccessRoutes: Routes = (api, app) => {
       owner(c).pipe(
         Effect.flatMap(() => serviceAsync((a) => deleteMacBox(a, c.req.param("boxId") as string))),
         ok(c),
+      ),
+    ),
+  );
+  // Connect flows (services/connect.ts): a provider's credential made on this computer and saved to a workspace's settings, for dorks-cloud
+  // (a dork's connect tool, the Connections page) through the relay as this computer's owner, or for this app directly.
+  api.post(
+    "/api/connect",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => looseBody(c)),
+        Effect.flatMap((b) => service((a) => c.json(startConnect(a, b)))),
+      ),
+    ),
+  );
+  api.get(
+    "/api/connect/:id",
+    on((c) =>
+      owner(c).pipe(
+        Effect.flatMap(() => service((a) => connectView(a, c.req.param("id") as string) ?? fail("not_found", "No such connect flow"))),
+        Effect.map((v) => c.json(v)),
       ),
     ),
   );

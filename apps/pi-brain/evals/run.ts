@@ -88,7 +88,16 @@ function tools(effects: Effects, github: PrLive[] = []) {
           ? prStatus(github, args)
           : tool === "build_list"
             ? { tool: "build_list", builds: [], local: true, mac: false }
-            : { workers: [] },
+            : tool === "connect"
+              ? {
+                  tool: "connect",
+                  id: "0b6c2f4e-8f43-4c5e-9d1a-2a7f3f1c9b10",
+                  provider: "namespace",
+                  status: "waiting",
+                  step: "Waiting for you to approve Namespace in your browser",
+                  message: "Namespace (Mac workers): Waiting for you to approve Namespace in your browser. Waiting on the owner.",
+                }
+              : { workers: [] },
     saveArtifact: async (a) => (effects.artifacts.push(a.title), { id: "a" + effects.artifacts.length }),
     sandbox: new CodemodeSandbox(),
   });

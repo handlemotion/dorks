@@ -28,7 +28,7 @@ nsc token create --name dorks-mac-workers --expires_in 365d --output token \
 ```
 
 `--output token` prints only the token. A token lasts 24 hours unless `--expires_in` says otherwise (365 days at most), so make a new one
-before it ends.
+before it ends. From a connected Mac, a dork or Settings › Connections › Mac Workers can do all of it: [Connect flows](connect.md).
 ## Mac workers
 
 - **Starting.** `POST /api/dorks` (and `dork_create` with `target: "mac"`) takes `location: "mac"`. With no Namespace token the start is
