@@ -134,6 +134,9 @@ export const MAX_GUIDE = 4000;
 
 export class RosterError extends Error {}
 
+/** A model named on purpose that no connected subscription can run (pickModel with `strict`). */
+export class RosterModelRefused extends RosterError {}
+
 /** A guide from untrusted JSON (the Settings page's PUT, a stored row), or a RosterError. A roster saved in the older list shape reads as text. */
 export function parseRoster(raw: unknown): Roster {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
@@ -308,7 +311,7 @@ export const preferenceUnmet = (runtime: RosterRuntime, role: RosterRole) =>
  * runs at it, else the one the guide gives it, else its usual one, never over the guide's cap. Null only when nothing can run at all
  * (the caller keeps its safe default, and the start's preflight says what to connect).
  */
-export function pickModel(roster: Roster, connected: RosterConnections, ask: { role?: RosterRole; model?: string; effort?: string; message?: string } = {}): RosterPick | null {
+export function pickModel(roster: Roster, connected: RosterConnections, ask: { role?: RosterRole; model?: string; effort?: string; message?: string; strict?: boolean } = {}): RosterPick | null {
   const models = rosterModels(connected);
   const role = ask.role ?? (ask.message ? inferRole(ask.message) : "code");
   const g = readGuide(roster.guide);
@@ -327,6 +330,18 @@ export function pickModel(roster: Roster, connected: RosterConnections, ask: { r
   const withPrefers = (p: RosterPick): RosterPick => (prefers ? { ...p, prefers } : p);
   let why: string | undefined;
   if (ask.model) {
+    const named = findRosterModel(models, ask.model);
+    // A model named on purpose that cannot run is refused, not swapped for another (the owner may have no Claude left).
+    if (ask.strict && (!named || !named.available))
+      throw new RosterModelRefused(
+        (named ? named.name + " cannot run (" + ROSTER_RUNTIME_INFO[named.runtime].via + " is not connected)" : ask.model + " is not a model dorks can run") +
+          ". Models you can run now: " +
+          models
+            .filter((m) => m.available)
+            .map((m) => m.name)
+            .join(", ") +
+          ".",
+      );
     const want = findRosterModel(models, ask.model);
     if (!want) why = ask.model + " is not a model dorks can run";
     else if (!want.available) why = want.name + " cannot run (" + ROSTER_RUNTIME_INFO[want.runtime].via + " is not connected)";
@@ -351,7 +366,7 @@ export function rosterMarkdown(roster: Roster, connected: RosterConnections): st
   const lines = [
     "# Model guide",
     "",
-    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Only the models listed below can run; one that cannot is replaced. The guide's rules are preferences among these models: follow them whenever a listed model meets them.",
+    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Only the models listed below can run; naming one that cannot is refused. The guide's rules are preferences among these models: follow them whenever a listed model meets them.",
     "",
     "## The member's guide",
     "",

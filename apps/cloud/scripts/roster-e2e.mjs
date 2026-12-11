@@ -93,9 +93,13 @@ log("owner's guide saved; only Claude can run", { canRun: canRun(v2) });
 // 4. The dork starts two workers of different task types, as its agent's dork_create does (the bridge's crew op).
 const crew = async (args) => (await ok(rpc(dork.id, "crew", { tool: "dork_create", args }), "dork_create " + JSON.stringify(args))).result;
 const code = await crew({ message: "Fix the totals rounding in the invoices page", target: "none", role: "code" });
-const review = await crew({ message: "Review the invoices change for rounding problems", target: "none", role: "review", model: "gpt-6.2-sol" });
+// A model named on purpose that the member cannot run is refused with what they can run, never swapped for another.
+const noSol = await rpc(dork.id, "crew", { tool: "dork_create", args: { message: "Review the invoices change for rounding problems", target: "none", role: "review", model: "gpt-6.2-sol" } });
+assert.match(JSON.stringify(noSol.body), /Sol 6\.2 cannot run \(Codex is not connected\).*Models you can run now: Opus 5\.5/);
+const noNeon = await rpc(dork.id, "crew", { tool: "dork_create", args: { message: "Write the spec", target: "none", model: "neon-4" } });
+assert.match(JSON.stringify(noNeon.body), /Neon 4 cannot run/);
 log("worker 1 (code)", { said: code.text ?? code, row: row(code.id ?? code.structured?.id ?? "") });
-log("worker 2 (review, asked for Sol 6.2)", { said: review.text ?? review });
+log("Sol 6.2 and Neon 4 refused while not connected", { sol: noSol.body, neon: noNeon.body });
 
 // 5. Connect Codex and a Gemini key: the same asks now get Astra 6.2 for review, and a new dork runs on Neon 4.
 await secret("CODEX_AUTH_JSON", JSON.stringify({ tokens: { access_token: "e2e" } }));
@@ -103,6 +107,9 @@ await secret("GEMINI_API_KEY", "e2e-placeholder");
 const v3 = await ok(call("GET", api("/roster"), { token }), "roster after connecting");
 log("Codex and Antigravity connected", { connected: v3.connected, canRun: canRun(v3) });
 const review2 = await crew({ message: "Review the invoices change for rounding problems", target: "none" });
+const neon = await crew({ message: "Write the spec for the invoices rounding fix", target: "none", model: "neon-4" });
+log("worker (model neon-4 starts an Antigravity worker)", { said: neon.text ?? neon, row: row(neon.id ?? "") });
+assert.match(JSON.stringify(neon), /Neon 4/);
 const code2 = await crew({ message: "Add a test for the totals rounding", target: "none", model: "sol", role: "code" });
 log("worker 3 (review, role read from the brief)", { said: review2.text ?? review2 });
 log("worker 4 (code, asked for Sol: the guide keeps code on Claude)", { said: code2.text ?? code2 });

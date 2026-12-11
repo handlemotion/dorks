@@ -83,7 +83,7 @@ export async function rosterPick(
   env: RuntimeEnv,
   orgId: string,
   userId: string | null | undefined,
-  ask: { role?: RosterRole; model?: string; effort?: string; message?: string },
+  ask: { role?: RosterRole; model?: string; effort?: string; message?: string; strict?: boolean },
 ): Promise<RosterPick | null> {
   if (!userId) return null;
   const { roster, connected } = await memberRoster(env, orgId, userId);
