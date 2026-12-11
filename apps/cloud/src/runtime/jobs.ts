@@ -32,6 +32,7 @@ import { forgetImage, runBuildMessage, type BuildMessage } from "./buildRuns";
 import { dropBranch, ensureBranch } from "../prodlike/store";
 import { dropCandidateVerificationBranches } from "../prodlike/candidateVerification";
 import { runBuild as runProdlikeBuild, type ProdlikeMessage } from "../prodlike/setup";
+import { deleteSessionMessages } from "./messageSearch";
 
 /** What the runtime's Queue carries: a box job, or a build run's next step and a deleted build's image (src/runtime/buildRuns.ts). */
 export type RuntimeMessage = BoxJob | BuildMessage | ProdlikeMessage;
@@ -344,6 +345,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     deleteSessionPreviews(env, id),
     deleteSessionShips(env, id),
     env.DB.prepare("delete from runtime_queued_messages where session_id = ?").bind(id),
+    deleteSessionMessages(env, id),
     env.DB.prepare("delete from runtime_debug_ids where session_id = ?").bind(id),
     env.DB.prepare("delete from runtime_sessions where id = ?").bind(id),
   ]);

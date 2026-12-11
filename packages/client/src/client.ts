@@ -874,6 +874,8 @@ export class DorksClient {
       }
     },
     searchFiles: async (id: string, q: string) => (await this.api.searchFiles(id, q)).files,
+    /** Messages across the workspace's chats that match `q`, newest first (cloud workspaces; a server without search answers 404). */
+    searchMessages: async (q: string, limit?: number) => (await this.api.searchMessages(q, limit)).messages,
     /** Where a shared screenshot (`dorks-image:<id>` in a message) loads from. The id is the capability: no token in the URL. */
     /** `width`: a smaller copy for showing it small (the server snaps it to a size it keeps; an older server sends the original). */
     imageUrl: (imageId: string, width?: number) => `${(this.cfg.imageBaseUrl ?? this.cfg.baseUrl).replace(/\/+$/, "")}/images/${encodeURIComponent(imageId)}${width ? `?w=${width}` : ""}`,

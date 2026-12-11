@@ -28,6 +28,7 @@ import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges,
 import { getArtifact, listArtifacts } from "./brainArtifacts";
 import { claimImages, ImageError, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
 import { linkCard, LinkError } from "./linkCards";
+import { searchMessages } from "./messageSearch";
 import { previewsOf, type Preview } from "./previews";
 import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
 import { mintDebugId } from "./debugging";
@@ -178,6 +179,16 @@ api.get("/links", async (c) => {
     if (e instanceof LinkError) return fail(e.status, e.code, e.message);
     throw e;
   }
+});
+
+/**
+ * {q, limit?} -> {messages: MessageHit[]}: what was said in the workspace's live chats that matches `q` (each word a prefix), newest
+ * first (src/runtime/messageSearch.ts). The phone's search lists them under the dorks, workers and pull requests it finds itself.
+ */
+api.get("/search", async (c) => {
+  const q = (c.req.query("q") ?? "").slice(0, 200);
+  const messages = await searchMessages(renv(c), c.req.param("orgId")!, q, Number(c.req.query("limit")) || undefined);
+  return c.json({ messages }, 200, { "cache-control": "private, no-store" });
 });
 
 api.get("/dorks", async (c) => {

@@ -94,6 +94,17 @@ export interface Attention {
 }
 
 /** The client-visible dork row. Box ids, session ids and secrets are never returned by the server. */
+/** One message that matched a workspace search (GET /api/search, cloud only): an excerpt around the match and the spans that matched. */
+export interface MessageHit {
+  dorkId: string;
+  /** "user": a person (or an automation) wrote it; "agent": the reply a turn ended on. */
+  role: "user" | "agent";
+  text: string;
+  /** [start, end) offsets into `text` of the matched words. */
+  highlights: [number, number][];
+  at: number;
+}
+
 export interface Dork {
   id: string;
   title: string;

@@ -126,10 +126,18 @@ background for `splash.png` and `splash-dark.png`.
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
-  left, with no glass. It opens a native menu: the workspace picker, Automations for a team, Plugins, Settings and Sign out. The
+  left, with no glass. It opens your account drawer from the right (`AccountDrawer`), dressed and sprung like a dork's Details
+  sheet: your picture, name and email, your workspaces (the current one ticked), Automations for a team, Plugins, Invitations,
+  Settings and Sign out. A tap on the dimmed page or a drag to the right closes it; it only drags from inside, so iOS's back swipe
+  keeps the screen's left edge. Search (`SearchOverlay`) lives to the left of your dorks: pull the first dork to the right past a
+  magnifying glass and let go (the pager's own overscroll, not an edge swipe), or tap More › Search. The page blurs behind a focused
+  field (SwiftUI's TextField, as the composer's), your dorks' faces and recent searches show before you type, and each key matches
+  dorks, workers and pull requests from the list the app holds, with matching messages from the workspace's search a moment later
+  (`GET /api/search`: what people wrote and the reply each turn ended on, in a D1 full-text index, `apps/cloud/src/runtime/messageSearch.ts`).
+  Return opens the top hit. The
   centre is the dork switcher (`DorkSwitcher`): the dorks as tabs in one glass capsule. The current one shows its face and name;
   tapping it opens a native menu of every dork plus New dork. The others are small faces, with a dot while one has something unread.
-  Tapping a face goes to that dork. More at the right holds Details, New dork and Mark done (not for the primary). A worker's thread
+  Tapping a face goes to that dork. More at the right holds Search, Details, New dork and Mark done (not for the primary). A worker's thread
   has Back at the left, its title in a glass pill and New tab at the right, so it stays in reach while the tab strip scrolls below.
   The composer floats at the bottom: a round + (Photos) beside a one-line glass pill that holds the field and Send, with no
   model picker (the dork picks its model, or is told in the chat). Picked photos wait in a row right above the field, lined up
