@@ -853,7 +853,7 @@ function EffortSlider({ choice, disabled }: { choice: EffortChoice; disabled: bo
             e.stopPropagation()
             go(next)
           }}
-          className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full bg-white shadow-[0_1px_3px_oklch(0_0_0/0.3)] ring-1 ring-black/10 outline-none transition-[left] duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
+          className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/15 bg-white outline-none transition-[left] duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
           style={{ left: `${at(index)}%` }}
         />
       </div>
@@ -865,7 +865,7 @@ function EffortSlider({ choice, disabled }: { choice: EffortChoice; disabled: bo
             tabIndex={-1}
             disabled={disabled}
             onClick={() => go(i)}
-            className={`absolute top-0 whitespace-nowrap ${i === index ? 'font-semibold text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
+            className={`absolute top-0 whitespace-nowrap ${i === index ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
             style={{ left: `${at(i)}%`, transform: i === 0 && last > 0 ? 'translateX(-0.5rem)' : i === last && last > 0 ? 'translateX(calc(-100% + 0.5rem))' : 'translateX(-50%)' }}
           >
             {effortName(e)}
