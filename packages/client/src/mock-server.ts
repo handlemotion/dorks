@@ -2715,6 +2715,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return json(res, 200, { id });
   };
   /** The health check, `GET /images/:id` and Dorks Cloud's (no token), `POST /api/images` (with it); undefined for any other route. */
+  const bearerOf = (req: IncomingMessage, url: URL) => /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? url.searchParams.get("access_token");
+
+  const connectFlow = (method: string, path: string) => (method === "GET" ? connects.get(/^\/api\/connect\/([^/]+)$/.exec(path)?.[1] ?? "") : undefined);
+
   const routeImages = (req: IncomingMessage, res: ServerResponse, route: string, authorized: boolean, url: URL) => {
     // Dorks Cloud (mock-cloud.ts): another place's shared images need no token (outside /api like ours, the id is the capability).
     if (url.pathname.startsWith("/cloud/servers/") || url.pathname.startsWith("/cloud/orgs/") || (authorized && url.pathname.startsWith("/api/cloud")))
@@ -2744,7 +2748,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     res.setHeader("access-control-allow-headers", "authorization, content-type, accept");
     res.setHeader("access-control-allow-methods", "GET, POST, PUT, PATCH, DELETE, OPTIONS");
     if (method === "OPTIONS") return void res.writeHead(204).end();
-    const bearer = /^Bearer (.+)$/.exec(req.headers.authorization ?? "")?.[1] ?? url.searchParams.get("access_token");
+    const bearer = bearerOf(req, url);
     const image = routeImages(req, res, `${method} ${path}`, bearer === token, url);
     if (image) return image;
     if (bearer !== token) return fail(res, "forbidden", "The owner token was rejected.");
@@ -2756,7 +2760,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
     const handle = routes.get(`${method} ${path}`);
     if (handle) return handle(c);
-    const flow = method === "GET" ? connects.get(/^\/api\/connect\/([^/]+)$/.exec(path)?.[1] ?? "") : undefined;
+    const flow = connectFlow(method, path);
     if (flow) return json(res, 200, flow);
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
