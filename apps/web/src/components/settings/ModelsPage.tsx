@@ -34,7 +34,7 @@ import {
   SettingsRow,
   SettingsSection,
   SettingsSections,
-  SettingsSelectRow,
+  SettingsMenuRow,
   SettingsValueRow,
   StatusDot,
   useSettingsForm,
@@ -187,8 +187,9 @@ function RosterEditor({ view }: { view: RosterView }) {
               }
             />
           ))}
-          <SettingsSelectRow
+          <SettingsMenuRow
             label="Highest Effort"
+            disabled={pending}
             value={roster.maxEffort ?? 'max'}
             options={ROSTER_EFFORTS.map((e) => ({ value: e, label: e === 'max' ? 'Max (No Limit)' : effortLabel(e) }))}
             onValueChange={(e) => void save({ ...plain(roster), maxEffort: e === 'max' ? undefined : e })}

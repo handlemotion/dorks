@@ -294,3 +294,40 @@ export function tellReason(message: string): string | null {
 export function voiceReason(message: string): string | null {
   return [brevityReason(message), tellReason(message), askReason(message)].filter(Boolean).join("\n\n") || null;
 }
+
+/** Short names a dork gets when it is started without one (an automation, the API): a name, never its first message. */
+export const DORK_NAMES = [
+  "Dove",
+  "Juno",
+  "Pip",
+  "Wren",
+  "Milo",
+  "Nova",
+  "Fig",
+  "Otis",
+  "Luna",
+  "Bean",
+  "Moss",
+  "Kit",
+  "Olive",
+  "Rook",
+  "Sage",
+  "Remy",
+  "Iris",
+  "Poppy",
+  "Bo",
+  "Echo",
+  "Maple",
+  "Ziggy",
+  "Clover",
+  "Hazel",
+] as const;
+
+/** A short name the owner's other dorks do not wear yet (picked at random among those), else one with a number after it. */
+export function freshDorkName(taken: Iterable<string>, random: () => number = Math.random): string {
+  const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
+  const free = DORK_NAMES.filter((n) => !used.has(n.toLowerCase()));
+  if (free.length) return free[Math.floor(random() * free.length)]!;
+  const base = DORK_NAMES[Math.floor(random() * DORK_NAMES.length)]!;
+  for (let i = 2; ; i++) if (!used.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}

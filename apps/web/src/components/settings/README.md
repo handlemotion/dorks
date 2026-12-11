@@ -4,7 +4,7 @@ Settings, Builds and every page like them are built from this kit and nothing el
 look lives in `kit.tsx` and `kit/`, the only files allowed to style a `@dorks/ui` control. When a page needs something the kit lacks,
 add it to the kit (and to this file), then use it. Never style it in place.
 
-The shared [kit](kit.tsx) exports the rows, sections and groups. [Fields](kit/fields.tsx) has the in-place editors: a script (mono) and notes (`SettingsTextEditor`). [Specialized controls](kit/) cover use cases such as
+The shared [kit](kit.tsx) exports the rows, sections and groups. A choice among a few values is a `SettingsSelectRow` (a select) or, inside a group of read-only values, a quiet `SettingsMenuRow` (the value and a chevron, opening a menu). [Fields](kit/fields.tsx) has the in-place editors: a script (mono) and notes (`SettingsTextEditor`). [Specialized controls](kit/) cover use cases such as
 plan cards, pictures and dialogs.
 
 ## Rules

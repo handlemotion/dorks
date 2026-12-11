@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { askReason, DORK_ACT, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, voiceReason } from "./dorkVoice.ts";
+import { askReason, DORK_ACT, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, DORK_NAMES, freshDorkName, voiceReason } from "./dorkVoice.ts";
 
 describe("voiceReason: the Stop checks every runtime runs", () => {
   it("lets a short plain reply and (pass) stand", () => {
@@ -162,5 +162,16 @@ describe("DORK_ACT: act on the obvious, ask only for the user's call", () => {
   it("is no longer contradicted by the texting rules: they do not invite an offer", () => {
     expect(DORK_TEXTING).not.toMatch(/concrete offer|Want me to/);
     expect(DORK_TEXTING).toMatch(/never on an offer for a step you could take/);
+  });
+});
+
+describe("freshDorkName", () => {
+  it("picks a short name the owner's dorks do not wear", () => {
+    expect(DORK_NAMES).toContain(freshDorkName([]));
+    expect(freshDorkName(DORK_NAMES.filter((n) => n !== "Pip"))).toBe("Pip");
+    expect(freshDorkName(["dove"], () => 0)).toBe("Juno");
+  });
+  it("numbers a name once every one is taken", () => {
+    expect(freshDorkName(DORK_NAMES, () => 0)).toBe("Dove 2");
   });
 });

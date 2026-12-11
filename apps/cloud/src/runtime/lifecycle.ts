@@ -9,6 +9,7 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import type { RuntimeEnv } from "./env";
 import { claimImages } from "./chatImages";
 import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
+import { freshDorkName } from "@dorks/shared/dorkVoice";
 import type { MessageContext } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { brainOf } from "./brainRef";
@@ -363,6 +364,15 @@ export async function claudeCodeMode(env: RuntimeEnv, orgId: string): Promise<bo
  * (a create job). For the session API (phase 5) and automations (src/runtime/engine.ts). The caller has checked the user's role;
  * what the org itself lacks is a SessionRefused from engine.ts.
  */
+/** The names of a member's dorks in an org, for a new one's name. */
+async function dorkTitles(env: RuntimeEnv, orgId: string, userId: string | null | undefined): Promise<string[]> {
+  if (!userId) return [];
+  const { results } = await env.DB.prepare("select title from runtime_sessions where org_id = ? and mode = 'nerd' and coalesce(account_user_id, created_by) = ? and deleting = 0")
+    .bind(orgId, userId)
+    .all<{ title: string }>();
+  return results.map((r) => r.title);
+}
+
 export async function startSession(env: RuntimeEnv, orgId: string, input: StartInput): Promise<{ id: string }> {
   const instructions = input.instructions.trim();
   if (!instructions) throw new RangeError("instructions are empty");
@@ -376,9 +386,12 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   const by = typeof input.by === "string" ? { id: input.by, name: "" } : (input.by ?? null);
   const id = crypto.randomUUID();
   const now = Date.now();
-  const title = (input.title?.trim() || instructions.split("\n")[0]).slice(0, 120);
-  // No typed title: the bridge names the session after its first message (configure's nameFrom, the `title` frame).
-  const nameFrom = input.title?.trim() ? null : instructions.slice(0, 4000);
+  const typed = input.title?.trim();
+  // A dork is named, never titled by its first message: one started without a name gets a short one its owner's dorks do not wear.
+  const dorkName = !typed && mode === "nerd" ? freshDorkName(await dorkTitles(env, orgId, input.accountUser ?? by?.id)) : null;
+  const title = (typed || dorkName || instructions.split("\n")[0]).slice(0, 120);
+  // No typed title on a worker: the bridge names the session after its first message (configure's nameFrom, the `title` frame).
+  const nameFrom = typed || dorkName ? null : instructions.slice(0, 4000);
   const branch = input.repo ? (input.branch ?? `agent/${id.slice(0, 8)}`) : null;
   // The attachments the first message names are the session's before its command exists, so the bridge finds them (get_image).
   await claimImages(env, orgId, id, instructions);
