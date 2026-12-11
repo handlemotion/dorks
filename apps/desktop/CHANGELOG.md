@@ -1,5 +1,21 @@
 # @dorks/desktop
 
+## 0.48.0
+
+### Minor Changes
+
+- [#901](https://github.com/handlemotion/dorks/pull/901) [`9009a1c`](https://github.com/handlemotion/dorks/commit/9009a1caa72447f758bdd5029aa47e5ffe9a5a4c) Thanks [@handlemotion](https://github.com/handlemotion)! - Sidebar: build groups are back. A scope's workers are grouped by the build they run on, then by repository, each group folding shut, with + to start a worker there and Customize sidebar to choose which builds and repositories show. A dork's worker now opens as a full chat in the main area instead of a card stacked on the dork or a tab in its details.
+
+- [#900](https://github.com/handlemotion/dorks/pull/900) [`191d8eb`](https://github.com/handlemotion/dorks/commit/191d8eb937dd6064a3ee62391718c38789cff1c9) Thanks [@handlemotion](https://github.com/handlemotion)! - Sidebar: the dork balls are back at the top, as tabs. No dork lists the workers you started yourself with New session; a dork's ball lists its thread and the workers it started, each opening as a full chat. Workers, Builds (with changes to review) and Plugins sit under the balls again.
+
+### Patch Changes
+
+- [#902](https://github.com/handlemotion/dorks/pull/902) [`01daf76`](https://github.com/handlemotion/dorks/commit/01daf761ec448b9fb2545ed6212e3aa42d198f11) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks are framed as bots you message that run workers for large pieces of development: New dork says so, a dork's ball names the workers it runs, and an empty dork's sidebar says to message it a goal.
+
+- [#888](https://github.com/handlemotion/dorks/pull/888) [`6f96487`](https://github.com/handlemotion/dorks/commit/6f96487a2550a4610b9de910a25faf6d5297ed68) Thanks [@handlemotion](https://github.com/handlemotion)! - Coordinators see the screenshots in their workers' reports, and can forward them to you, instead of reading "attached, but it could not be loaded".
+
+- [#886](https://github.com/handlemotion/dorks/pull/886) [`0800701`](https://github.com/handlemotion/dorks/commit/08007016825ca7f1a3ee7df25066ff93e59b2962) Thanks [@handlemotion](https://github.com/handlemotion)! - Thread: a message on its way shows as its own bubble, muted with a light sheen, and settles to its colour once sent, instead of a "Sending…" label. iPhone: pull down at the top of a chat to refresh it; the dork's face fills with its colours as you pull, taps once when letting go will refresh, and bounces while the chat reloads.
+
 ## 0.47.1
 
 ### Patch Changes

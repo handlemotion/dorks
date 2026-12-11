@@ -1,5 +1,13 @@
 # @dorks/bridge
 
+## 0.1.15
+
+### Patch Changes
+
+- [#882](https://github.com/handlemotion/dorks/pull/882) [`d22a9cb`](https://github.com/handlemotion/dorks/commit/d22a9cb78ccb39e9fa15b55421f42e60cb29be6e) Thanks [@handlemotion](https://github.com/handlemotion)! - The PR gate judges a new branch made from main beside another branch on its own diff from main, instead of as undoing the other branch's change.
+
+- [#881](https://github.com/handlemotion/dorks/pull/881) [`b314c11`](https://github.com/handlemotion/dorks/commit/b314c11a4ac175c330c172ca51fb6f7b7b4af059) Thanks [@handlemotion](https://github.com/handlemotion)! - The PR-conflict check no longer counts a PR that already merged (for example with `gh stack merge`) as open, and only names conflicts in files the new branch itself changes.
+
 ## 0.1.14
 
 ### Patch Changes
