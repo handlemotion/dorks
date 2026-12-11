@@ -15,6 +15,7 @@ const asks = [
   "What's left before Friday?",
   "Ok, let's get the release notes written up and send them to me before lunch.",
   "Ship it when it's green.",
+  "One more thing before you go. Sam asked whether the billing launch still lands this week, and I said probably, but I'd like to be sure before I promise anything to finance. Can you walk me through the plan, what's left, and what could still slip? Keep it short if you can, I'll read it on my phone.",
 ]
 
 const call = async (method, path, body) => {
