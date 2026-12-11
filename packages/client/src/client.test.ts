@@ -335,6 +335,25 @@ describe("events feed", () => {
     expect(sent()).toEqual(["one", "two", "three"]);
   });
 
+  it("queues a message written right after a send behind it, never ahead of it", async () => {
+    const dork = await createIdleDork();
+    // The send is slow to reach the server: a queue request racing it would find the session idle and go first.
+    const c = connect({
+      fetch: async (url, init) => {
+        if (String(url).endsWith("/messages")) await new Promise((r) => setTimeout(r, 150));
+        return fetch(url, init);
+      },
+    });
+    const feed = watch(c.events(dork));
+    await waitFor(() => !feed.getSnapshot().loading, "first page");
+    const sending = c.actions.sendMessage(dork, "run the tests");
+    expect(await c.actions.queueMessage(dork, "then update the changelog")).toBe(true);
+    await sending;
+    const said = server.dorks.get(dork)!.events.flatMap((e) => (e.type === "user_message" && e.text !== "start" ? [e.text] : []));
+    expect(said).toEqual(["run the tests"]);
+    expect(server.dorks.get(dork)!.queue?.map((q) => q.text)).toEqual(["then update the changelog"]);
+  });
+
   it("keeps a refused message in the thread, failed, to retry or delete", async () => {
     const dork = await createIdleDork();
     await connectAndArchive(dork);

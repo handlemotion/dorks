@@ -887,6 +887,9 @@ export class DorksClient {
     sendMessage: (id: string, text: string) => this.events(id).send(text),
     /** Queues a message for when the agent's current turn ends (sent at once when none is running). Resolves whether it was queued. */
     queueMessage: async (id: string, text: string) => {
+      // After the messages this client is still sending: one that reached the server first would find the session idle and go now,
+      // ahead of them.
+      await this.feeds.get(id)?.flushed();
       const r = await this.api.queueMessage(id, text);
       this.invalidate(`dork:${id}`);
       if (!r.queued) this.events(id).requestTail();

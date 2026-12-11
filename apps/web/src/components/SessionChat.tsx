@@ -45,16 +45,23 @@ const buildName = (dork: DorkView, builds: { id: string; name: string }[] | unde
 type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: AttachedImage[]) => Promise<boolean>
 
 /**
+ * A turn is running or about to: the server says so, or a message just went out from here and the thread already shows the agent
+ * starting (`shownState`) while the server's state is still on its way. Instant send frees the composer at once, so ⌘ Enter in that
+ * moment queues like it does a second later, instead of steering because the session still reads idle.
+ */
+export const turnUnderway = (state: DorkView['state'], awaitingReply: boolean) => awaitingReply || state === 'working' || state === 'creating' || state === 'waking'
+
+/**
  * Steering and the queue. While a turn is running (or about to), Enter sends now and steers it; ⌘ Enter (Ctrl Enter) queues the
  * message for when the turn ends. Queued messages show at the top of the composer, each with a grip to reorder it, Send now (which
  * stops the running turn so the message goes next), and Remove, which takes it back into the composer (`restore`) instead of
  * dropping it.
  */
-function useQueueControls(dork: DorkView, canReply: boolean, sendWith: SendWith, restore: (text: string) => void) {
+function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: boolean, sendWith: SendWith, restore: (text: string) => void) {
   const { actions } = useDorksClient()
   const action = usePending()
   const phone = usePhoneThread()
-  const busy = canReply && (dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking')
+  const busy = canReply && turnUnderway(dork.state, awaitingReply)
   const queue = dork.queue ?? []
   return {
     placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to steer, ${SEND_KEY} Enter to queue`) : undefined,
@@ -560,7 +567,7 @@ export function SessionChat({
     if (words) setText((current) => [current.trimEnd(), words].filter(Boolean).join('\n\n'))
   }
   const { sendNow, sendControls } = useInstantSend(dork, canReply, reply, setReply, setText, sendWith)
-  const queueing = useQueueControls(dork, canReply, sendWith, restoreQueued)
+  const queueing = useQueueControls(dork, canReply, awaitingReply, sendWith, restoreQueued)
   const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])

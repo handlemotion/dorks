@@ -334,7 +334,7 @@ function AttachmentTile({ file, index, onRemove }: { file: Pending; index: numbe
 
 /** The main button: Stop while the agent works, else send (or create the session). */
 /** Enter sends (steering a running turn); ⌘ Enter (Ctrl Enter) queues for after the turn when `queue` is given; Shift Enter is a new line. */
-function onEnter(e: KeyboardEvent<HTMLTextAreaElement>, send: () => void, onQueue: unknown, queue: () => void) {
+export function onEnter(e: KeyboardEvent<HTMLTextAreaElement>, send: () => void, onQueue: unknown, queue: () => void) {
   if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
   e.preventDefault()
   if ((e.metaKey || e.ctrlKey) && onQueue) queue()
