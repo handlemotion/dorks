@@ -4,19 +4,20 @@ import { useRouter } from "expo-router";
 import * as Updates from "expo-updates";
 import { Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { authClient } from "@/lib/auth";
+import { signOut as signOutEverywhere } from "@/lib/push";
 import { useWorkspace } from "@/lib/workspaces";
 import { radius, type as size, useColors } from "@/lib/theme";
 
 /** Settings: on iOS SwiftUI's own grouped form (the workspace and Invitations, the account and Sign out, the build under it). */
 export default function SettingsScreen() {
   const router = useRouter();
-  const { name, error } = useWorkspace();
+  const { name, error, token } = useWorkspace();
   const { data } = authClient.useSession();
   const version = `Dorks ${Application.nativeApplicationVersion} (${Application.nativeBuildVersion})${Updates.channel ? ` · ${Updates.channel}` : ""}${
     Updates.updateId ? ` · update ${Updates.updateId.slice(0, 8)}` : ""
   }`;
   const invitations = () => router.push("/invite");
-  const signOut = () => void authClient.signOut();
+  const signOut = () => void signOutEverywhere(token);
   if (Platform.OS !== "ios") return <Fallback name={name} error={error} email={data?.user.email} version={version} onInvitations={invitations} onSignOut={signOut} />;
   return (
     <Host style={s.fill}>

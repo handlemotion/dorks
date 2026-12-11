@@ -6,7 +6,7 @@ import { useLocalSearchParams, useRouter } from "expo-router";
 import Ellipsis from "lucide-react-native/icons/ellipsis";
 import Search from "lucide-react-native/icons/search";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, FlatList, Platform, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
+import { Alert, AppState, FlatList, Platform, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { AccountPage } from "@/components/AccountPage";
@@ -20,7 +20,9 @@ import { OrgSwitcher } from "@/components/OrgSwitcher";
 import type { AppPageId } from "@/lib/search";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import { ThreadPage } from "@/components/ThreadPage";
+import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { dorkPagesOf, faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
+import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors } from "@/lib/theme";
 
 /** How many threads stay loaded: the current one, its neighbours once it has settled, and the last ones visited. */
@@ -85,9 +87,12 @@ export default function Home() {
   // The current dork by id, so a page added or done elsewhere does not move it; a dork asked for (a link, New dork) that the list does
   // not have yet becomes current when it arrives.
   const { dork: asked } = useLocalSearchParams<{ dork?: string }>();
+  const { org, token } = useWorkspace();
   const [currentId, setCurrentId] = useState<string>();
-  const [wanted, setWanted] = useState<string | undefined>(asked);
+  // A tapped notification's dork (src/lib/push.ts) counts as asked for too.
+  const [wanted, setWanted] = useState<string | undefined>(() => asked ?? takePendingDork(org?.id));
   useEffect(() => setWanted(asked), [asked]);
+  useEffect(() => onPendingDork(() => setWanted((w) => takePendingDork(org?.id) ?? w)), [org?.id]);
   // On your account page (the pager's last page) rather than a dork's; the current dork stays the one to go back to.
   const [onAccount, setOnAccount] = useState(false);
   useEffect(() => {
@@ -99,6 +104,21 @@ export default function Home() {
   const found = pages.findIndex((d) => d.id === currentId);
   const index = Math.max(found, 0);
   const current = pages[index] as Dork | undefined;
+
+  // Notifications: permission is asked once a dork has replied while you watch (a turn that ends with the app in front), never at
+  // launch; iOS asks only the first time.
+  const states = useRef(new Map<string, string>());
+  const askedPush = useRef(false);
+  useEffect(() => {
+    let replied = false;
+    for (const d of pages) {
+      if (states.current.get(d.id) === "working" && d.state === "idle") replied = true;
+      states.current.set(d.id, d.state);
+    }
+    if (!replied || askedPush.current || AppState.currentState !== "active") return;
+    askedPush.current = true;
+    setTimeout(() => void askForPush(token), 1200); // after the reply has shown
+  }, [pages, token]);
 
   const [warm, setWarm] = useState<string[]>([]);
   const near = [pages[index - 1]?.id, pages[index + 1]?.id].filter((id): id is string => !!id).join(" ");
@@ -194,6 +214,9 @@ export default function Home() {
     }
     settled(e);
   };
+
+  // The dork on screen holds its pushes (Dorks Cloud skips a turn you are watching); your account page or search shows none.
+  useViewingDork(!onAccount && !searching ? current?.id : undefined, actions.viewing);
 
   const markDone = (dork: Dork) => {
     // The page goes; the one before it takes its place.

@@ -40,6 +40,11 @@ GitHub repository secrets, synced from Doppler `dorks/ci` (the source of truth; 
 | `IOS_PROVISIONING_PROFILE_BASE64` | The App Store provisioning profile for `build.dorks.ios`, matching that certificate. |
 | `ASC_API_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID` | The App Store Connect API key that uploads to TestFlight. |
 
+The profile in Doppler is "Dorks iOS CI push" (made 11 December 2026 for the same certificate): it carries the Push Notifications
+capability (`aps-environment`), which `expo-notifications` adds to the app. A profile without it fails to sign the app. Push itself
+also needs an APNs key (Apple Developer › Keys, Apple Push Notifications service) uploaded to the Expo project with
+`eas credentials -p ios` (Push Notifications); Expo's push service sends with it ([mobile](mobile.md), "Notifications").
+
 All seven are in Doppler `dorks/ci` and in use: the TestFlight uploads tagged `ios-runtime-0.2.0-…` through `ios-runtime-0.4.0-…` ran
 with them. Nothing is missing. When the distribution certificate rotates (yearly), replace the p12 and the profile together in
 Doppler. When the profile expires, make a new one in the Apple Developer portal for the same certificate.

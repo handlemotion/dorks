@@ -43,6 +43,7 @@ import { actorToken, can, workspaceRole } from "./teams";
 import { teams } from "./teams-routes";
 import { appHandoff } from "./app-handoff";
 import { profile } from "./profile";
+import { pushRoutes } from "./pushRoutes";
 import { bearer, displayCode, fail, newPairCode, newToken, normalizeCode, rateLimit, sha256 } from "./util";
 import { captureException } from "@sentry/cloudflare";
 import { withSentryLocal } from "./sentryLocal";
@@ -104,6 +105,8 @@ app.on(["GET", "POST"], "/api/auth/*", async (c) => {
 app.route("/", appHandoff);
 // The account's picture and sessions, org logos, and the images themselves (src/profile.ts). Before /v1 teams and the session API.
 app.route("/", profile);
+// Push notifications: a member's devices and settings (/v1/push/*, src/pushRoutes.ts).
+app.route("/", pushRoutes);
 app.route("/v1", teams);
 // Billing: /v1/billing/* (checkout, portal, overage, usage, plans). Stripe's webhook is Better Auth's /api/auth/stripe/webhook.
 app.route("/v1/billing", billingRoutes);

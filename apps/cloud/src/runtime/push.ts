@@ -1,0 +1,276 @@
+// Push notifications (docs/mobile.md, "Notifications"): when a dork ends a turn that says something to its owner (its final answer, a
+// question, a card such as Ready to merge), the owner's phones get one notification for that turn, through Expo's push service
+// (https://docs.expo.dev/push-notifications/sending-notifications/), which holds the app's APNs key.
+//
+// Who gets one: only the owner (created_by) of a dork, meaning a coordinator (mode `nerd`) with no parent. A worker's turns, its
+// reports to its dork and tool activity never push. Nothing goes out while the owner has notifications off or the dork muted
+// (push_prefs, push_mutes), or while any of their clients shows that dork's chat (push_viewing, a heartbeat from the apps).
+// One push per turn: push_seq keeps the turn_complete it went out for, so a retried turn_idle sends nothing again.
+import { waitUntil } from "cloudflare:workers";
+import { ATTACHED, CARD_TOOL, parseCard, QUESTION_TOOL, SILENT_REPLY, type ClientEvent } from "@dorks/shared";
+import type { RuntimeEnv } from "./env";
+import { listEvents } from "./events";
+
+export const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+/** A client's "I show this chat" lasts this long; the apps send it every VIEWING_HEARTBEAT_MS while the chat is on screen. */
+export const VIEWING_MS = 45_000;
+export const VIEWING_HEARTBEAT_MS = 20_000;
+/** A notification's body is cut to this many characters (iOS shows about four lines of it). */
+export const PUSH_BODY_MAX = 180;
+/** The newest events read to find the turn: enough for a long turn's tool calls. */
+const TURN_EVENTS = 300;
+
+/** An Expo push token, as expo-notifications' getExpoPushTokenAsync gives it. */
+export const EXPO_TOKEN = /^(ExponentPushToken|ExpoPushToken)\[[A-Za-z0-9_-]{8,200}\]$/;
+/** The app's own id for its install (a UUID it keeps in the keychain). */
+export const DEVICE_ID = /^[A-Za-z0-9-]{8,64}$/;
+
+export type PushMessage = {
+  to: string;
+  title: string;
+  subtitle?: string;
+  body: string;
+  sound: "default";
+  /** iOS groups a dork's notifications by it (APNs thread-id). */
+  threadId: string;
+  data: { url: string; orgId: string; dorkId: string };
+};
+type Ticket = { status: "ok"; id: string } | { status: "error"; message?: string; details?: { error?: string } };
+export type PushDeps = {
+  /** The session's newest events, newest first (listEvents). */
+  events?: (env: RuntimeEnv, orgId: string, dorkId: string) => Promise<ClientEvent[]>;
+  /** Sends the messages to Expo and answers one ticket per message. */
+  send?: (env: RuntimeEnv, messages: PushMessage[]) => Promise<Ticket[]>;
+  now?: number;
+};
+export type PushResult = { sent: number; message?: Omit<PushMessage, "to"> } | { skipped: string };
+
+type DorkRow = { id: string; org_id: string; title: string; name_from: string | null; mode: string; parent_id: string | null; archived: number; deleting: number; created_by: string | null };
+
+/** Who a session's turns are pushed to: its owner when it is a dork (a coordinator with no parent), else nobody. */
+export const pushRecipient = (s: Pick<DorkRow, "mode" | "parent_id" | "archived" | "deleting" | "created_by">) =>
+  s.mode === "nerd" && !s.parent_id && !s.archived && !s.deleting ? s.created_by : null;
+
+const clip = (text: string, max: number) => {
+  if (text.length <= max) return text;
+  const cut = text.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s.,;:!?-]+$/, "")}…`;
+};
+
+/**
+ * A message's text as a notification's: markdown taken out (links keep their words, code fences and emphasis go, a `---` between a
+ * dork's bubbles becomes a space), on one line, cut to `max`. A message that is only pictures says so, with the first caption.
+ */
+export function pushText(raw: string, max = PUSH_BODY_MAX): string {
+  const pictures: string[] = [];
+  const picture = (_: string, caption: string) => (pictures.push(caption.trim()), " ");
+  let t = raw
+    .replace(new RegExp(ATTACHED.source, "g"), picture)
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, picture)
+    .replace(/```[^\n]*\n?/g, " ")
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, "$1")
+    .replace(/^\s{0,3}(-{3,}|\*{3,}|_{3,})\s*$/gm, " ")
+    .replace(/^\s{0,3}(#{1,6}|>|[-*+]|\d+[.)])\s+/gm, "")
+    .replace(/(\*\*|__|~~|`)/g, "")
+    .replace(/\s+/g, " ")
+    .trim();
+  if (!t && pictures.length) t = pictures.length > 1 ? `Sent ${pictures.length} pictures` : pictures[0] ? `Sent a picture: ${pictures[0]}` : "Sent a picture";
+  return clip(t, max);
+}
+
+/** A card the dork showed in the turn, as one line: what it asks of its owner. Undefined for anything that asks nothing. */
+export function cardLine(e: ClientEvent): string | undefined {
+  switch (e.type) {
+    case "merge_request":
+      return `Ready to merge: ${e.title} (${e.repo.split("/").pop()}#${e.number})`;
+    case "approval_request":
+      return `Asks to approve: ${e.title}`;
+    case "input_request":
+      return `Asks for ${e.title}`;
+    case "vault_request":
+      return "Asks to use your vault";
+    case "local_request":
+      return "Asks to use your computer";
+    case "build_draft":
+      return `A build to approve: ${e.buildName}`;
+    case "routine_suggested":
+      return `Suggests a routine: ${e.name}`;
+    case "tool_use": {
+      if (e.name === QUESTION_TOOL || /(^|__)ask_user$/.test(e.name)) {
+        const qs = (e.input as { questions?: { question?: unknown }[] } | undefined)?.questions ?? [];
+        const first = typeof qs[0]?.question === "string" ? qs[0].question.trim() : "";
+        return first ? `${first}${qs.length > 1 ? ` (+${qs.length - 1} more)` : ""}` : "Has a question for you";
+      }
+      if (e.name === CARD_TOOL) {
+        const card = parseCard(e.input);
+        return card ? `${card.title}: ${card.text}` : undefined;
+      }
+      return undefined;
+    }
+    default:
+      return undefined;
+  }
+}
+
+/**
+ * The newest finished turn in `events` (newest first): its turn_complete seq, its final answer (the condensed one when there is
+ * one) and the last card it showed. Null when no turn has finished.
+ */
+export function lastTurn(events: ClientEvent[]): { seq: number; text: string; card?: string; outcome?: string } | null {
+  const end = events.find((e) => e.type === "turn_complete");
+  if (!end || end.type !== "turn_complete") return null;
+  const prev = events.find((e) => e.type === "turn_complete" && e.seq < end.seq);
+  const inTurn = events.filter((e) => e.seq < end.seq && (!prev || e.seq > prev.seq));
+  const id = end.finalMessageId;
+  const condensed = id ? inTurn.find((e) => e.type === "answer_condensed" && e.messageId === id) : undefined;
+  const final = id ? inTurn.find((e) => e.type === "assistant_message" && e.messageId === id) : undefined;
+  const raw = condensed?.type === "answer_condensed" ? condensed.text : final?.type === "assistant_message" ? final.text : "";
+  const text = SILENT_REPLY.test(raw) ? "" : raw;
+  const card = inTurn.map(cardLine).find((line) => !!line); // newest first: the last card shown
+  return { seq: end.seq, text, ...(card ? { card } : {}), ...(end.outcome ? { outcome: end.outcome } : {}) };
+}
+
+/** The dork's name for the title: its title, unless that is still its first message standing in for a name (name_from). */
+const dorkName = (s: DorkRow) => (s.name_from ? "Your dork" : s.title.trim() || "Your dork");
+
+async function readEvents(env: RuntimeEnv, orgId: string, dorkId: string) {
+  return (await listEvents(env, orgId, dorkId, { limit: TURN_EVENTS })).events;
+}
+
+/** POSTs the messages to Expo (EXPO_ACCESS_TOKEN when the project requires one); one ticket per message, in order. */
+async function expoSend(env: RuntimeEnv, messages: PushMessage[]): Promise<Ticket[]> {
+  const res = await fetch(env.PUSH_URL || EXPO_PUSH_URL, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      ...(env.EXPO_ACCESS_TOKEN ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
+    },
+    body: JSON.stringify(messages),
+  });
+  const json = (await res.json().catch(() => null)) as { data?: Ticket[]; errors?: { code?: string; message?: string }[] } | null;
+  if (!res.ok || !Array.isArray(json?.data)) throw new Error(`Expo push answered ${res.status}: ${json?.errors?.map((e) => e.code ?? e.message).join(", ") ?? "no tickets"}`);
+  return json.data;
+}
+
+/**
+ * A dork's turn ended (turn_idle): push it to its owner's devices, once, unless they turned notifications off, muted the dork, or
+ * show its chat somewhere right now. `quiet`: the turn said nothing (`(pass)`), which pushes only when it showed a card.
+ */
+export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet?: boolean } = {}, deps: PushDeps = {}): Promise<PushResult> {
+  const now = deps.now ?? Date.now();
+  const s = await env.DB.prepare("select id, org_id, title, name_from, mode, parent_id, archived, deleting, created_by from runtime_sessions where id = ?").bind(sessionId).first<DorkRow>();
+  if (!s) return { skipped: "gone" };
+  const userId = pushRecipient(s);
+  if (!userId) return { skipped: "not a dork" };
+  const prefs = await env.DB.prepare("select enabled from push_prefs where user_id = ?").bind(userId).first<{ enabled: number }>();
+  if (prefs && !prefs.enabled) return { skipped: "off" };
+  if (await env.DB.prepare("select 1 from push_mutes where user_id = ? and dork_id = ?").bind(userId, s.id).first()) return { skipped: "muted" };
+  const devices = (await env.DB.prepare("select token from push_devices where user_id = ?").bind(userId).all<{ token: string }>()).results;
+  if (!devices.length) return { skipped: "no devices" };
+  if (
+    await env.DB.prepare("select 1 from push_viewing where user_id = ? and dork_id = ? and at > ?")
+      .bind(userId, s.id, now - VIEWING_MS)
+      .first()
+  )
+    return { skipped: "viewing" };
+
+  const turn = lastTurn(await (deps.events ?? readEvents)(env, s.org_id, s.id));
+  if (!turn) return { skipped: "no turn" };
+  const text = opts.quiet ? "" : pushText(turn.text);
+  const card = turn.card && clip(turn.card, PUSH_BODY_MAX);
+  if (!text && !card) return { skipped: "nothing said" };
+  // One push per turn: the first pass to move push_seq past this turn sends it.
+  const claimed = await env.DB.prepare("update runtime_sessions set push_seq = ? where id = ? and (push_seq is null or push_seq < ?)").bind(turn.seq, s.id, turn.seq).run();
+  if (!claimed.meta.changes) return { skipped: "already pushed" };
+
+  const message: Omit<PushMessage, "to"> = {
+    title: dorkName(s),
+    ...(text && card ? { subtitle: card } : {}),
+    body: text || card!,
+    sound: "default",
+    threadId: `dork-${s.id}`,
+    data: { url: `dorks://chat/${s.id}`, orgId: s.org_id, dorkId: s.id },
+  };
+  const messages = devices.map((d) => ({ to: d.token, ...message }));
+  if (env.DEV === "1") console.log("push: payload", JSON.stringify(messages.map(({ to, ...m }) => ({ to: to.replace(/\[.*\]/, "[…]"), ...m }))));
+  const tickets = await (deps.send ?? expoSend)(env, messages);
+  let sent = 0;
+  for (const [i, t] of tickets.entries()) {
+    if (t.status === "ok") sent++;
+    else if (t.details?.error === "DeviceNotRegistered") await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
+    else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
+  }
+  return { sent, message };
+}
+
+/** pushTurn after the response, kept alive with waitUntil; a push that fails is logged, never the turn's failure. */
+export function pushTurnLater(env: RuntimeEnv, sessionId: string, quiet?: boolean) {
+  const run = pushTurn(env, sessionId, { quiet })
+    .then((r) => env.DEV === "1" && console.log(`push: ${sessionId} ${JSON.stringify("skipped" in r ? r : { sent: r.sent })}`))
+    .catch((e) => console.error("push: failed", e instanceof Error ? e.message : e));
+  try {
+    waitUntil(run);
+  } catch {
+    // outside a Worker invocation (tests): the promise still runs
+  }
+}
+
+// --- What the apps call (src/pushRoutes.ts and the session API's /dorks/:id/viewing).
+
+/** Registers (or moves) a device's token for this member. A token another device or account held is theirs no longer. */
+export async function registerDevice(env: RuntimeEnv, userId: string, deviceId: string, token: string, platform = "ios", now = Date.now()) {
+  await env.DB.batch([
+    env.DB.prepare("delete from push_devices where token = ? and device_id != ?").bind(token, deviceId),
+    env.DB.prepare(
+      "insert into push_devices (device_id, user_id, token, platform, created_at, updated_at) values (?, ?, ?, ?, ?, ?) " +
+        "on conflict (device_id) do update set user_id = excluded.user_id, token = excluded.token, platform = excluded.platform, updated_at = excluded.updated_at",
+    ).bind(deviceId, userId, token, platform, now, now),
+  ]);
+}
+
+export async function unregisterDevice(env: RuntimeEnv, userId: string, deviceId: string) {
+  await env.DB.batch([
+    env.DB.prepare("delete from push_devices where device_id = ? and user_id = ?").bind(deviceId, userId),
+    env.DB.prepare("delete from push_viewing where client_id = ? and user_id = ?").bind(deviceId, userId),
+  ]);
+}
+
+export async function pushSettings(env: RuntimeEnv, userId: string) {
+  const prefs = await env.DB.prepare("select enabled from push_prefs where user_id = ?").bind(userId).first<{ enabled: number }>();
+  const muted = (await env.DB.prepare("select dork_id from push_mutes where user_id = ? order by created_at").bind(userId).all<{ dork_id: string }>()).results;
+  return { enabled: prefs ? !!prefs.enabled : true, muted: muted.map((m) => m.dork_id) };
+}
+
+/** `enabled`: the member's switch for every device; `muted`: dork id -> muted. */
+export async function setPushSettings(env: RuntimeEnv, userId: string, set: { enabled?: boolean; muted?: Record<string, boolean> }, now = Date.now()) {
+  const stmts = [];
+  if (set.enabled !== undefined)
+    stmts.push(
+      env.DB.prepare("insert into push_prefs (user_id, enabled, updated_at) values (?, ?, ?) on conflict (user_id) do update set enabled = excluded.enabled, updated_at = excluded.updated_at").bind(
+        userId,
+        set.enabled ? 1 : 0,
+        now,
+      ),
+    );
+  for (const [dorkId, muted] of Object.entries(set.muted ?? {}))
+    stmts.push(
+      muted
+        ? env.DB.prepare("insert or ignore into push_mutes (user_id, dork_id, created_at) values (?, ?, ?)").bind(userId, dorkId, now)
+        : env.DB.prepare("delete from push_mutes where user_id = ? and dork_id = ?").bind(userId, dorkId),
+    );
+  if (stmts.length) await env.DB.batch(stmts);
+}
+
+/** A client shows (`dorkId`) or left (null) a dork's chat. Rows older than a minute are cleared as they pass. */
+export async function setViewing(env: RuntimeEnv, userId: string, clientId: string, dorkId: string | null, now = Date.now()) {
+  await env.DB.batch([
+    dorkId
+      ? env.DB.prepare(
+          "insert into push_viewing (user_id, client_id, dork_id, at) values (?, ?, ?, ?) on conflict (user_id, client_id) do update set dork_id = excluded.dork_id, at = excluded.at",
+        ).bind(userId, clientId, dorkId, now)
+      : env.DB.prepare("delete from push_viewing where user_id = ? and client_id = ?").bind(userId, clientId),
+    env.DB.prepare("delete from push_viewing where user_id = ? and at < ?").bind(userId, now - 60_000),
+  ]);
+}

@@ -28,4 +28,8 @@ export type RuntimeEnv = Env &
     SENTRY_DSN?: string;
     /** The Sentry environment of those reports (default "production"). */
     SENTRY_ENVIRONMENT?: string;
+    /** Secret, optional: Expo's access token, when the Expo project requires one to send pushes (src/runtime/push.ts). */
+    EXPO_ACCESS_TOKEN?: string;
+    /** Where pushes are sent instead of Expo's push service (a local fake in development). */
+    PUSH_URL?: string;
   };

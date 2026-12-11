@@ -2,6 +2,7 @@ import type { CloudOrg } from "@dorks/client";
 import { useOptionalDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
+import Bell from "lucide-react-native/icons/bell";
 import Clock from "lucide-react-native/icons/clock";
 import Cpu from "lucide-react-native/icons/cpu";
 import CreditCard from "lucide-react-native/icons/credit-card";
@@ -15,7 +16,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Group, Row } from "@/components/Grouped";
 import { GithubLogo } from "@/components/Icon";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
-import { authClient } from "@/lib/auth";
+import { signOut } from "@/lib/push";
 import { type as size, useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
@@ -54,9 +55,9 @@ function Rows({ login, automations }: { login: string | null; automations: boole
   const c = useColors();
   const router = useRouter();
   const client = useOptionalDorksClient();
-  const { org, orgs, user, select } = useWorkspace();
+  const { org, orgs, user, select, token } = useWorkspace();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const go = (path: "/automations" | "/customize" | "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/settings") => router.push(path);
+  const go = (path: "/automations" | "/customize" | "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
   const pick = (o: CloudOrg) => {
     void Haptics.selectionAsync();
     if (o.id !== org?.id) select(o.id);
@@ -96,6 +97,7 @@ function Rows({ login, automations }: { login: string | null; automations: boole
       <Group>
         {org && <Row label="Plan" value={planLabel(org)} symbol="creditcard" icon={CreditCard} onPress={() => go("/plan")} chevron />}
         <Row label="Invitations" symbol="envelope" icon={Mail} onPress={() => go("/invite")} chevron />
+        <Row label="Notifications" symbol="bell" icon={Bell} onPress={() => go("/notifications")} chevron />
         <Row label="Settings" symbol="gearshape" icon={Settings} onPress={() => go("/settings")} chevron />
       </Group>
 
@@ -107,7 +109,7 @@ function Rows({ login, automations }: { login: string | null; automations: boole
           danger
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            void authClient.signOut();
+            void signOut(token);
           }}
         />
       </Group>

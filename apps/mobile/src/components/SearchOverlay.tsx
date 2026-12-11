@@ -4,6 +4,7 @@ import { Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swi
 import { accessibilityLabel, autocorrectionDisabled, keyboardType, onSubmit, submitLabel, textInputAutocapitalization } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
+import Bell from "lucide-react-native/icons/bell";
 import Clock from "lucide-react-native/icons/clock";
 import CreditCard from "lucide-react-native/icons/credit-card";
 import KeyRound from "lucide-react-native/icons/key-round";
@@ -46,6 +47,7 @@ const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: LucideIcon }> = {
   vault: { symbol: "key", icon: KeyRound },
   plan: { symbol: "creditcard", icon: CreditCard },
   invite: { symbol: "envelope", icon: Mail },
+  notifications: { symbol: "bell", icon: Bell },
 };
 const ENTER = FadeIn.duration(180).easing(Easing.out(Easing.quad));
 const EXIT = FadeOut.duration(140).easing(Easing.out(Easing.quad));

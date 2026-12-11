@@ -4,6 +4,7 @@ import { View } from "react-native";
 import { PortalProvider } from "react-native-teleport";
 import { ThreadPool } from "@/components/ThreadPool";
 import { authClient } from "@/lib/auth";
+import { usePushOpen, usePushRegistration } from "@/lib/push";
 import { WorkspaceClientProvider, WorkspacesProvider, useWorkspace } from "@/lib/workspaces";
 import { useSplashDone } from "@/lib/splash";
 import { useColors } from "@/lib/theme";
@@ -22,8 +23,11 @@ const page = { headerShown: true, headerTransparent: true, headerShadowVisible: 
 
 function AppStack() {
   const c = useColors();
-  const { orgs, target, error } = useWorkspace();
+  const { orgs, org, target, error, token, select } = useWorkspace();
   useSplashDone(orgs !== undefined || !!error);
+  // Notifications (docs/mobile.md): this phone's token with Dorks Cloud, and a tapped one opens its dork.
+  usePushRegistration(token);
+  usePushOpen(org?.id, select);
   if (orgs === undefined && !error) return <View style={{ flex: 1, backgroundColor: c.background }} />;
   return (
     <Stack screenOptions={{ headerShown: false, headerBackButtonDisplayMode: "minimal" }}>
@@ -51,6 +55,7 @@ function AppStack() {
         <Stack.Screen name="welcome" />
       </Stack.Protected>
       <Stack.Screen name="settings" options={{ ...page, title: "Settings" }} />
+      <Stack.Screen name="notifications" options={{ ...page, title: "Notifications" }} />
       <Stack.Screen name="account" options={{ ...page, title: "Account" }} />
       <Stack.Screen name="plan" options={{ ...page, title: "Plan" }} />
       <Stack.Screen name="invite/index" options={{ ...page, title: "Invitations" }} />
