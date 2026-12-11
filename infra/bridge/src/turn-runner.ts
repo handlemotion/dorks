@@ -2,6 +2,7 @@ import { AgentBase, type AgentCapabilities, type AgentContext } from "./agent";
 import { ATTACHED } from "./claude";
 import { errTag } from "./redact";
 import { Transcript } from "./transcript";
+import { TurnUsageMeter, type TurnTotals } from "./usage";
 
 /** The autonomy briefing as the agent reads it: a system reminder ahead of the turn's text. */
 export const systemReminder = (context: string) => `<system-reminder>\n${context}\n</system-reminder>`;
@@ -27,6 +28,8 @@ export abstract class TurnRunner extends AgentBase {
   private finishing = false;
   /** The turn running now was started by the done gate (Claude Code's `stop_hook_active`): it is not sent back again. */
   private continuing = false;
+  /** The running turn's tokens so far, for agents that report them (`spent`): sent as it grows, and on the turn's result. */
+  private readonly meter: TurnUsageMeter;
 
   constructor(
     ctx: AgentContext,
@@ -36,6 +39,12 @@ export abstract class TurnRunner extends AgentBase {
   ) {
     super(ctx);
     this.out = new Transcript((e) => ctx.host.onRaw(e), ctx.redactor);
+    this.meter = new TurnUsageMeter((e) => ctx.host.onRaw(e));
+  }
+
+  /** What the running turn has spent so far, as its agent reports it. Outside a turn it is nobody's. */
+  protected spent(total: TurnTotals) {
+    if (this.current !== null && !this.finishing) this.meter.set(total);
   }
 
   /** Hands a turn to the agent: the messages as one text, and the briefing for a session's first turn. */
@@ -110,7 +119,7 @@ export abstract class TurnRunner extends AgentBase {
   protected async endTurn(o: { failed: boolean; text: string; durationMs?: number }) {
     if (this.finishing) return;
     this.finishing = true;
-    this.out.result({ failed: o.failed, text: o.text, durationMs: o.durationMs ?? Date.now() - this.startedAt, sessionId: this.sessionId });
+    this.out.result({ failed: o.failed, text: o.text, durationMs: o.durationMs ?? Date.now() - this.startedAt, sessionId: this.sessionId, usage: this.meter.end() });
     const turn = { stop_hook_active: this.continuing, last_assistant_message: this.out.lastText };
     this.current = null;
     this.steered = [];
@@ -132,7 +141,7 @@ export abstract class TurnRunner extends AgentBase {
   /** The turn was cut short without a result of its own (the process it ran in was restarted): it ends as interrupted, ungated. */
   protected abortTurn() {
     if (this.current !== null) {
-      this.out.result({ failed: true, text: "interrupted", durationMs: Date.now() - this.startedAt, sessionId: this.sessionId });
+      this.out.result({ failed: true, text: "interrupted", durationMs: Date.now() - this.startedAt, sessionId: this.sessionId, usage: this.meter.end() });
       this.current = null;
       this.steered = [];
       this.continuing = false;

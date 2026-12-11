@@ -10,7 +10,7 @@ import type { RuntimeEnv } from "./env";
 import { claimImages } from "./chatImages";
 import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
-import type { MessageContext } from "@dorks/shared";
+import { TITLE_MAX, titleFromMessage, type MessageContext } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
 import { brainOf } from "./brainRef";
 import { indexMessage, userMessageText } from "./messageSearch";
@@ -393,7 +393,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   const typed = input.title?.trim();
   // A dork is named, never titled by its first message: one started without a name gets a short one its owner's dorks do not wear.
   const dorkName = !typed && mode === "nerd" ? freshDorkName(await dorkTitles(env, orgId, input.accountUser ?? by?.id)) : null;
-  const title = (typed || dorkName || instructions.split("\n")[0]).slice(0, 120);
+  const title = (typed || dorkName)?.slice(0, TITLE_MAX) ?? titleFromMessage(instructions);
   // No typed title on a worker: the bridge names the session after its first message (configure's nameFrom, the `title` frame).
   const nameFrom = typed || dorkName ? null : instructions.slice(0, 4000);
   const branch = input.repo ? (input.branch ?? `agent/${id.slice(0, 8)}`) : null;

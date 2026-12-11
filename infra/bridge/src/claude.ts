@@ -6,6 +6,7 @@ import { execFile, spawn } from "node:child_process";
 import { attachedImages, effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel, type LoadedImage } from "@dorks/shared";
 import { AgentBase, AgentProcess, type AgentContext, type AgentProvider } from "./agent";
 import { usageSince, usageTotals, type UsageTotals } from "./events";
+import { ClaudeTurnUsage, TurnUsageMeter } from "./usage";
 import { CHILD_ENV_DENY } from "./config";
 import { settingsPath, writeClaudeMcpConfig } from "./hooks";
 import type { Log } from "./redact";
@@ -219,6 +220,11 @@ export class ClaudeAgent extends AgentBase {
   private initRequest = randomUUID();
   /** The CLI's running usage totals at the last turn's end (`usageTotals`): each result carries the turn's share as `turn_usage`. */
   private usageMark: UsageTotals | null = null;
+  /** The running turn's tokens so far, from the usage on the CLI's stream (usage.ts): sent as it grows, until the result says what it spent. */
+  private turnUsage = new ClaudeTurnUsage();
+  private meter = new TurnUsageMeter((raw) => {
+    if (!this.holding) this.ctx.host.onRaw(raw);
+  });
 
   constructor(ctx: AgentContext, args: string[]) {
     super(ctx);
@@ -241,6 +247,7 @@ export class ClaudeAgent extends AgentBase {
   }
 
   private finish(code: number | null) {
+    this.meter.end();
     // `claude --resume <unknown id>` prints "No conversation found..." (as an error result and/or on stderr) and exits 1.
     const resumeMissing = !!this.ctx.resumeSessionId && !this.sawInit && /No conversation found/i.test((this.proc?.stderrTail ?? "") + JSON.stringify(this.held));
     if (resumeMissing) this.held = [];
@@ -267,6 +274,8 @@ export class ClaudeAgent extends AgentBase {
     }
     if (m.type === "system" && m.subtype === "background_tasks_changed") this.tasks = taskIds(msg);
     if (m.type === "result") {
+      this.meter.end();
+      this.turnUsage.reset();
       const now = usageTotals((msg as { modelUsage?: unknown }).modelUsage);
       if (now) {
         (msg as { turn_usage?: UsageTotals }).turn_usage = usageSince(now, this.usageMark);
@@ -283,6 +292,7 @@ export class ClaudeAgent extends AgentBase {
       return;
     } else this.releaseHeld(); // far more output than a failed start would produce: stop holding, keep order
     this.ctx.host.onRaw(msg);
+    if (this.turnUsage.note(msg)) this.meter.set(this.turnUsage.total());
   }
 
   private onControlResponse(msg: unknown) {

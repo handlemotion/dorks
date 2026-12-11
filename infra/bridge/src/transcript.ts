@@ -1,4 +1,5 @@
 import type { Redactor } from "./redact";
+import type { TurnTotals } from "./usage";
 
 // The transcript every agent sends: the part of Claude Code's stream-json (`claude -p --output-format stream-json`) that events.ts,
 // @dorks/core's normalize and verify.ts read. Claude Code writes it itself; the other adapters build it with `Transcript`, and name
@@ -19,7 +20,7 @@ export type TranscriptEvent =
   | { type: "stream_event"; event: { type: "content_block_delta"; index: 0; delta: { type: "text_delta"; text: string } } }
   | { type: "assistant"; message: { id: string; content: (TextBlock | ToolUseBlock)[] } }
   | { type: "user"; message: { content: ToolResultBlock[] } }
-  | { type: "result"; is_error: boolean; result: string; duration_ms: number; session_id?: string | null };
+  | { type: "result"; is_error: boolean; result: string; duration_ms: number; session_id?: string | null; turn_usage?: TurnTotals };
 
 /** The agent is between turns (Claude Code says so when CLAUDE_CODE_EMIT_SESSION_STATE_EVENTS is set). */
 export function isIdle(raw: unknown): boolean {
@@ -92,8 +93,9 @@ export class Transcript {
     this.emit({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: id, is_error: failed, content: clip(this.redactor.scrub(output)) }] } });
   }
 
-  result(o: { failed: boolean; text: string; durationMs: number; sessionId: string | null }) {
-    this.emit({ type: "result", is_error: o.failed, result: clip(this.redactor.scrub(o.text)), duration_ms: o.durationMs, session_id: o.sessionId });
+  /** `usage`: what the turn spent, when the agent said (events.ts keeps it on the result as `turn_usage`). */
+  result(o: { failed: boolean; text: string; durationMs: number; sessionId: string | null; usage?: TurnTotals | null }) {
+    this.emit({ type: "result", is_error: o.failed, result: clip(this.redactor.scrub(o.text)), duration_ms: o.durationMs, session_id: o.sessionId, ...(o.usage ? { turn_usage: o.usage } : {}) });
   }
 
   idle() {

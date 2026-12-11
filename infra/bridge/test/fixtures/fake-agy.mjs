@@ -104,7 +104,7 @@ function prompt(m, p) {
     return;
   }
   runTurn(p.prompt);
-  send({ id: m.id, result: { stopReason: "end_turn" } });
+  send({ id: m.id, result: { stopReason: "end_turn", usage: { totalTokens: 660, inputTokens: 120, outputTokens: 30, thoughtTokens: 10, cachedReadTokens: 500 } } });
   turn = null;
 }
 

@@ -27,5 +27,11 @@ describe('ChatSummary', () => {
     expect(html).toContain('0 tokens')
     expect(html).toContain('$0.00')
     expect(html).toContain('progressbar')
+    // The bridge has reported the turn's total so far: the line counts it before the turn ends.
+    const live = { input: 2_800, output: 3_900, cacheRead: 720_000, cacheWrite: 24_000, costUsd: 0.36 }
+    const counting = renderToStaticMarkup(<ChatSummary heading="New session prompt spacing" stats={chatStats(blocks, live)} used={0.26} since={runStart(blocks, began - 30_000)} />)
+    expect(counting).toContain('751k tokens')
+    expect(counting).toContain('$0.36')
+    expect(counting).not.toContain('0 tokens')
   })
 })

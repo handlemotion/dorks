@@ -12,6 +12,7 @@ import { errTag, type Log } from "./redact";
 import { asIdentity, type Identity } from "./runas";
 import { tool, type Tool, type ToolCall } from "./transcript";
 import { systemReminder, TurnRunner } from "./turn-runner";
+import { acpUsage, addUsage, type TurnTotals } from "./usage";
 
 /** A model slug as `agy models` lists it (`gemini-4-neon-high`, `gemini-3.8-flash-medium`). */
 const SLUG = /^[a-zA-Z0-9._:-]{1,64}$/;
@@ -150,6 +151,8 @@ export class AntigravityAgent extends TurnRunner {
   private turnNumber = 0;
   private interrupted = false;
   private result: { reason: string; error?: unknown } | null = null;
+  /** What the turn's prompts that have ended spent (each reply's `usage`, when agy sends one). */
+  private promptUsage: TurnTotals | null = null;
   private settleTimer: ReturnType<typeof setTimeout> | undefined;
   /** Streamed answer text until a tool call or the turn's end shows it as one assistant message. */
   private message: { id: string; text: string } | null = null;
@@ -403,6 +406,7 @@ export class AntigravityAgent extends TurnRunner {
 
   protected async startTurn(message: string, briefing: string | null) {
     this.interrupted = false;
+    this.promptUsage = null;
     this.turnNumber++;
     const prompt = await this.input(message, briefing);
     if (!this.alive) return;
@@ -426,7 +430,7 @@ export class AntigravityAgent extends TurnRunner {
     this.prompts++;
     const { written, response } = this.connection!.begin("session/prompt", { sessionId: this.sessionId, prompt });
     void response.then(
-      (r) => this.promptEnded(turn, text(r.stopReason)),
+      (r) => this.promptEnded(turn, text(r.stopReason), undefined, r.usage),
       (e: unknown) => this.promptEnded(turn, "", e),
     );
     // The reply waits for the whole turn: await only the write, so steers and an interrupt can follow.
@@ -434,8 +438,10 @@ export class AntigravityAgent extends TurnRunner {
     else await written.catch(() => {}); // the reply's handler ends the turn
   }
 
-  private promptEnded(turn: number, reason: string, error?: unknown) {
+  private promptEnded(turn: number, reason: string, error?: unknown, usage?: unknown) {
     if (turn !== this.turnNumber || !this.sent) return; // a reply for a turn already ended
+    const spent = acpUsage(usage);
+    if (spent) this.spent((this.promptUsage = addUsage(this.promptUsage, spent)));
     if (!this.result || error !== undefined) this.result = { reason, error };
     if (--this.prompts > 0) {
       this.settleTimer ??= setTimeout(() => this.endPrompts(turn), STEER_SETTLE_MS);

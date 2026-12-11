@@ -11,6 +11,7 @@ import { HOOK_EVENTS } from "./hook-cli";
 import { errTag } from "./redact";
 import { clip, tool, type ToolCall } from "./transcript";
 import { systemReminder, TurnRunner } from "./turn-runner";
+import { CodexTurnUsage } from "./usage";
 
 const MODEL_ID = /^[a-zA-Z0-9._-]{1,64}$/;
 const DEFAULT_MODEL = { model: "gpt-6-sol", effort: "high" };
@@ -215,6 +216,8 @@ export class CodexAgent extends TurnRunner {
   private requestId = 0;
   private requests = new Map<number, { resolve: (v: Json) => void; reject: (e: Error) => void; timer: ReturnType<typeof setTimeout> }>();
   private turnId: string | null = null;
+  /** The thread's token totals, for the running turn's share (`thread/tokenUsage/updated`). */
+  private usage = new CodexTurnUsage();
   private readonly model: { model: string; effort: string };
   /** Every model the account listed, with its efforts (filled when the thread opens). */
   private models = new Map<string, string[]>();
@@ -471,6 +474,11 @@ export class CodexAgent extends TurnRunner {
       case "thread/compacted":
         this.briefed = false; // the briefing went with the compacted history: the next turn gets it again
         return;
+      case "thread/tokenUsage/updated": {
+        const total = this.usage.note(p.tokenUsage);
+        if (total) this.spent(total);
+        return;
+      }
       case "turn/started":
         this.turnId = text(obj(p.turn).id) || this.turnId;
         if (!this.startedAt) this.startedAt = Date.now();
@@ -478,11 +486,13 @@ export class CodexAgent extends TurnRunner {
       case "turn/completed": {
         const turn = obj(p.turn);
         this.turnId = null;
-        return void this.endTurn({
+        void this.endTurn({
           failed: turn.status !== "completed",
           text: text(obj(turn.error).message) || text(turn.status),
           durationMs: typeof turn.durationMs === "number" ? turn.durationMs : undefined,
         });
+        this.usage.endTurn();
+        return;
       }
     }
   }
