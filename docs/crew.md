@@ -55,6 +55,7 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 | `dork_send {id, text}` | a user message to a worker | a note to its coordinator or a sibling |
 | `dork_wait {ids, mode: any\|all, timeoutSeconds}`, `dork_stop {id}`, `dork_archive {id, archived?}` | its workers | no |
 | `build_list` (the builds, and whether the owner's desktop is connected for `local`), `repo_list {query?}` | yes | no |
+| `repo_create {name, owner?, private?, description?, template?, confirmed?}` | a new GitHub repository as its member, only with `confirmed: true` after the user said yes to a card ([github](github.md#creating-repositories)) | no |
 | `pr_status {prs, repo?}` | yes | yes |
 | `status_set {note, needsYou?}` | no | yes: its row's second line in the owner's Workers list (cleared when its turn ends), and whether it waits on the owner (cleared when it takes a message) |
 

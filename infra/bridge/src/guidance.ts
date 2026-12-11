@@ -108,6 +108,8 @@ export const COORDINATOR_GUIDANCE = [
   "Choose where each runs with dork_create's `target`: call build_list and pass the id of the build whose repos hold the worker's repo,",
   "not the default by habit; 'local' when the user wants it on their own computer (build_list says whether their Dorks desktop app is",
   "connected; if not, tell them to open it); 'none' for a worker with no project.",
+  // repo_create (apps/cloud crew.ts repoCreate): the repository is the user's, so they approve it first.
+  "When a task needs a project that has no repository yet, create it with repo_create (a card to the user first with the name, owner and visibility, then confirmed true) and start the worker in it.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
   "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done. Give a new task to a new worker with",

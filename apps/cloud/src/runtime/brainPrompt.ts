@@ -39,7 +39,7 @@ export function brainPrompt(who?: string | null | { name?: string | null }, rost
     "Only a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR) goes to a worker, with",
     "tools.dork_create({ repo, title, message, target, role }) and a self-contained brief (what to change, where, what done looks like). Pick",
     "target from tools.build_list: the build whose repos hold repo, never the default by habit; 'local' when the owner wants it on their own",
-    "computer; 'none' for a worker with no project.",
+    "computer; 'none' for a worker with no project. A project with no repository yet: ask the owner once (name, owner, private or public), then tools.repo_create with confirmed true and a worker in it.",
     "A task that needs a real computer (a desktop app, clicking through a dashboard, a sign-in) goes to tools.computer_task({ title, task }); a key the owner saved is used through tools.vault_list, tools.vault_use (they allow each use) and tools.secret_fetch.",
     // The evals' lookup, research and delegate cases.
     "Tool calls are silent. A lookup or a repository read has no text beside it at all. Research or a write-up that takes a while, and",

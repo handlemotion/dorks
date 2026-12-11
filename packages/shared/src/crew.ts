@@ -267,6 +267,29 @@ export const CREW_TOOLS: CrewToolDef[] = [
     audience: ["owner", "coordinator"],
   },
   {
+    name: "repo_create",
+    title: "Create a GitHub repository",
+    description:
+      "Create a new GitHub repository as the user, for a project that has none yet; then start workers in it with dork_create repo. It is outward-facing, so ask first: call it without `confirmed` to check the arguments (it creates nothing and returns the text for the card), put ONE card to the user with the name, owner and visibility, and call it again with the same arguments and `confirmed: true` only after they said yes. " +
+      "`owner` is the user's own login (default) or an organization they can create repositories in and the Dorks GitHub App is installed on. Private unless the user asked for public. It seeds a README and a .gitignore (a `template` repository, owner/name, is copied instead) and makes sure the Dorks App reaches the repository. " +
+      "If GitHub refuses because the App lacks the Administration permission, the result says exactly what the owner approves in GitHub: pass that on in one short line.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        name: { type: "string", description: "Repository name (letters, digits, dots, dashes, underscores)." },
+        owner: { type: "string", description: "The user's GitHub login or an organization's. Default: the user's own login." },
+        private: { type: "boolean", description: "Default true. Public only when the user asked for it." },
+        description: { type: "string", description: "One line, shown on GitHub." },
+        template: { type: "string", description: "owner/name of a template repository to copy instead of an empty one." },
+        confirmed: { type: "boolean", description: "true only after the user said yes to the card. Without it nothing is created." },
+      },
+      required: ["name"],
+      additionalProperties: false,
+    },
+    annotations: WRITE,
+    audience: ["coordinator"],
+  },
+  {
     name: "pr_status",
     title: "Live PR state",
     description:
@@ -388,6 +411,20 @@ export type CrewResult =
   | { tool: "build_list"; builds: CrewBuild[]; local?: boolean; mac?: boolean }
   | { tool: "build_run"; buildId: string; runId: string; kind: string }
   | { tool: "repo_list"; repos: string[]; login: string | null }
+  | {
+      tool: "repo_create";
+      status: "needs_confirmation" | "created" | "permission_missing" | "exists" | "no_installation" | "refused";
+      repo: string;
+      owner: string;
+      private: boolean;
+      description?: string;
+      template?: string;
+      url?: string;
+      app?: "yes" | "no";
+      seeded?: string[];
+      manage?: string;
+      message: string;
+    }
   | { tool: "status_set"; note: string; needsYou: boolean }
   | { tool: "worker_share"; id: string; title: string; markdown: string }
   | { tool: "pr_status"; prs: PrLive[]; errors: PrLiveError[]; open?: { repos: string[] } };
@@ -474,6 +511,7 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
       ...(r.prs.length || r.errors.length ? [] : [r.open ? "No open PRs, and your crew follows none." : "No PRs named."]),
     ].join("\n"),
   worker_share: (r) => `The user sees "${r.title}" as a card once you put this line in your message:\n\n${r.markdown}`,
+  repo_create: (r) => r.message,
   repo_list: (r) => (r.repos.length ? r.repos.join("\n") : r.login ? "No matching repositories." : "GitHub is not connected."),
 };
 

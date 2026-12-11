@@ -39,6 +39,9 @@ import { findRosterModel, isRosterRole, preferenceUnmet, ROSTER_CATALOG, RosterM
 import { rosterPick, startChoice } from "./roster";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
+import { CONNECT_GITHUB, ownGrant } from "../github/member";
+import { createRepository, OWNER_NAME, REPO_NAME, TEMPLATE_NAME } from "../github/repoCreate";
+import type { GithubAppEnv } from "../github/app";
 import { defaultBuildId } from "./builds";
 import { sessionCard } from "./chatCards";
 import { runtimeEngine, SessionRefused } from "./engine";
@@ -784,6 +787,39 @@ async function prStatus(env: RuntimeEnv, scope: Scope, a: Record<string, unknown
   return { tool: "pr_status", prs, errors: [...errors, ...unread], ...(open ? { open } : {}) };
 }
 
+/**
+ * repo_create: a new GitHub repository as the member the coordinator runs for, with their own GitHub App token. Outward-facing, so a
+ * call without `confirmed: true` creates nothing: it checks the arguments and returns the card text (name, owner, visibility) for the
+ * agent to put to the user (ask_user in a box, a reply from the brain); `confirmed: true` is passed only after they said yes.
+ */
+async function repoCreate(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {
+  only(scope, "coordinator");
+  const user = scope.me.created_by ?? scope.me.account_user_id;
+  const grant = user ? await ownGrant(env as GithubAppEnv, user) : null;
+  if (!grant) throw new CrewError(412, "needs_github", CONNECT_GITHUB);
+  const name = typeof a.name === "string" ? a.name.trim() : "";
+  if (!REPO_NAME.test(name)) throw new CrewError(400, "invalid", "name must be 1 to 100 letters, digits, dots, dashes or underscores");
+  const owner = typeof a.owner === "string" && a.owner.trim() ? a.owner.trim() : grant.profile.login;
+  if (!OWNER_NAME.test(owner)) throw new CrewError(400, "invalid", "owner must be a GitHub user or organization login");
+  const template = typeof a.template === "string" && a.template.trim() ? a.template.trim() : undefined;
+  if (template && !TEMPLATE_NAME.test(template)) throw new CrewError(400, "invalid", "template must be owner/name of a template repository");
+  const description = typeof a.description === "string" && a.description.trim() ? a.description.trim().slice(0, 350) : undefined;
+  if (a.private !== undefined && typeof a.private !== "boolean") throw new CrewError(400, "invalid", "private must be true or false");
+  const isPrivate = a.private !== false;
+  const plan = { repo: `${owner}/${name}`, owner, private: isPrivate, ...(description ? { description } : {}), ...(template ? { template } : {}) };
+  if (a.confirmed !== true) {
+    return {
+      tool: "repo_create",
+      status: "needs_confirmation",
+      ...plan,
+      message: `Nothing created yet. Ask the user first, in one card: create ${plan.repo} (${isPrivate ? "private" : "public"})${template ? ` from the template ${template}` : ""}? Only after they say yes, call repo_create again with the same arguments and confirmed true.`,
+    };
+  }
+  const r = await createRepository(env as GithubAppEnv, scope.me.org_id, grant.token, grant.profile.login, { name, owner, private: isPrivate, description, template });
+  if (r.status === "created") await githubRepos(env, scope.me.org_id, true).catch(() => undefined); // the new repository shows in repo_list at once
+  return { tool: "repo_create", ...plan, ...r };
+}
+
 /** The bridge's `crew` op: {tool, args} from a session's dorks MCP server. */
 export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string, unknown>): Promise<CrewResult> {
   const scope = await scopeOf(env, s);
@@ -810,6 +846,8 @@ export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string
       return builds(env, scope);
     case "repo_list":
       return repos(env, scope, a);
+    case "repo_create":
+      return repoCreate(env, scope, a);
     case "status_set":
       return status(env, scope, a);
     case "pr_status":

@@ -27,6 +27,24 @@ A local worker ([local workers](local-dorks.md)) gets the same token as a cloud 
 The token reaches everything the authorization or installation can, and it lives inside the box while it runs. Read
 [what a sandbox can read](../SECURITY.md#what-a-sandbox-can-read).
 
+## Creating repositories
+
+`repo_create` (a coordinator's dorks MCP tool and the Pi brain's `tools.repo_create`; `repoCreate` in dorks-cloud `src/runtime/crew.ts`, `src/github/repoCreate.ts`) creates a repository when the owner asks for a project that has none, so a worker can start in it.
+
+- **It uses the member's own App user token** (`ghu_…`, as above), so the repository is theirs: under their login, or an organization they may create repositories in. The App must be installed on that owner, else the result says to install it.
+- **It asks first.** A call without `confirmed: true` creates nothing and returns the card text; the agent puts one card to the user (name, owner, visibility) and calls again with `confirmed: true` after a yes. Private is the default.
+- **Then:** `POST /user/repos` or `/orgs/:org/repos` with `auto_init` (a README), a default `.gitignore` when missing, or `/repos/:template/generate` for a `template`; the repository is added to the installation with `PUT /user/installations/:id/repositories/:repo` when the installation lists repositories by hand (when the member may not, the result links the installation's settings page for the owner to add it); the result is `owner/name`, ready for `dork_create`.
+
+### One-time: approve the Administration permission
+
+Creating a repository needs the App's **Administration: Read and write** repository permission, which the App does not have yet. The App's permissions live in GitHub, not in this repository (there is no manifest to edit), so the Dorks owner changes them there once:
+
+1. Open https://github.com/settings/apps/dorks-agents › **Permissions & events** › **Repository permissions** and set **Administration** to **Read and write**. Save changes.
+2. GitHub now asks every installation to accept the new permission. On each account or organization where the App is installed, the account owner opens **Settings › Applications › Installed GitHub Apps** (an organization: **Settings › GitHub Apps**) › **Dorks Agents**, or the email GitHub sent, and clicks **Review request** then **Accept new permissions**.
+3. Members need no new sign-in: their user tokens pick the permission up at the next refresh (within 8 hours), or at once after they authorize again in Settings › Organization.
+
+Until it is approved, `repo_create` returns `permission_missing` with these steps and creates nothing. Administration also lets the App's tokens change repository settings and delete repositories, so approve it only where you want agents to create repositories; the tool never deletes or edits one.
+
 ## The installation's hourly budget
 
 GitHub gives each App installation one hourly budget for REST calls (5,000, plus a little per repository), shared by everything
