@@ -1,8 +1,9 @@
 import { Children, useEffect, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
+import { useRef } from 'react'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, PlusIcon, UsersRoundIcon } from 'lucide-react'
-import { primaryDork, type DorkState } from '@dorks/shared'
-import type { Usage } from '@dorks/client'
+import { primaryDork, type DorkLocation, type DorkState } from '@dorks/shared'
+import type { BuildView, Usage } from '@dorks/client'
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useUsage } from '@dorks/client/react'
 import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
@@ -25,6 +26,9 @@ import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
 import { SidebarShell } from './SidebarShell'
+import { HERE, LOCATION_ICONS } from './LocationMenu'
+import { openContextMenu } from '../lib/contextMenu'
+import { groupIsVisible, SessionGroupsDialog, useSessionGroupVisibility, type SessionGroupOption } from './SessionGroupsDialog'
 
 /** A dork's last words as a messages list shows them: the last of the messages its reply split into (a line of `---` splits them). */
 const lastMessage = (text?: string) =>
@@ -82,6 +86,9 @@ export function AppSidebar() {
         login={github?.login}
         sectionsKey={`dorks.sidebar-sections.${place?.org?.id ?? 'home'}`}
         scopeKey={scopeKey(place?.org?.id)}
+        builds={builds}
+        repositories={github?.repos}
+        sessionGroupsKey={`dorks.session-groups.${place?.org?.id ?? 'home'}`}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
         limits={limits}
@@ -180,6 +187,9 @@ export function AppSidebarView({
   orderKey = 'dorks.chat-order',
   sectionsKey = `${orderKey}.sections`,
   scopeKey: scopeStorageKey = `${orderKey}.scope`,
+  builds = [],
+  repositories,
+  sessionGroupsKey = `${orderKey}.session-groups`,
   chatTo = '/dorks' as ChatRoute,
   usage,
   limits,
@@ -198,6 +208,12 @@ export function AppSidebarView({
   sectionsKey?: string
   /** Where the picked ball is kept: per org in the app (lib/sidebarScope.ts). */
   scopeKey?: string
+  /** The org's builds: the first groups of a scope's workers. */
+  builds?: BuildView[]
+  /** What the GitHub login can see: repositories Customize sidebar can show as empty groups. */
+  repositories?: string[]
+  /** Where Customize sidebar keeps which builds and repositories show. */
+  sessionGroupsKey?: string
   chatTo?: ChatRoute
   usage?: ReactNode
   /** The agents' and Boat's usage, for the version menu's Usage. */
@@ -264,7 +280,16 @@ export function AppSidebarView({
             <NewSessionRow active={newWorker} />
           )}
         </div>
-        <ScopeWorkers key={shown} label={head ? 'Workers' : 'Your workers'} workers={scoped} loaded={chatsLoaded} listProps={listProps} scope={shown} />
+        <BuildGroups
+          key={`${sessionGroupsKey}:${shown}`}
+          storageKey={sessionGroupsKey}
+          scope={shown}
+          builds={builds}
+          repositories={repositories}
+          workers={scoped}
+          loaded={chatsLoaded}
+          listProps={listProps}
+        />
       </SidebarShell>
       <SectionDialogHost api={layout} />
     </SidebarLayoutContext.Provider>
@@ -272,11 +297,11 @@ export function AppSidebarView({
 }
 
 /** New session, No dork's first row: the full form for a worker of the owner's own (repository, build, model). */
-function NewSessionRow({ active, secondary }: { active?: boolean; secondary?: boolean }) {
+function NewSessionRow({ active, secondary, search }: { active?: boolean; secondary?: boolean; search?: SessionSearch }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const link = useLinkProps({
     to: '/dorks',
-    search: { mode: 'code' },
+    search: { ...search, mode: 'code' },
     onClick: () => {
       if (isMobile) setOpenMobile(false)
     },
@@ -327,46 +352,239 @@ function Count({ n, label }: { n: number; label: string }) {
   )
 }
 
-/** The picked scope's workers: chat rows that open full width, newest first unless dragged. */
-function ScopeWorkers({
-  label,
+/** Where the workers of a group start: a build (and a repository in it), or a repository on the base machine or this computer. */
+type SessionSearch = { repo?: string; buildId?: string | null; location?: DorkLocation }
+type SessionAction = { search: SessionSearch; label: string }
+
+/** The name of an `owner/name` repository. */
+const nameOf = (repo: string) => repo.slice(repo.indexOf('/') + 1)
+
+/**
+ * Workers without a listed build, grouped by repository and place (docs/local-dorks.md): alphabetical by repository name, a
+ * repository's cloud group before its local one, Other last. Once any worker runs locally (`placed`), every group says where its
+ * workers run. A group is named by the repository alone (`dorks`), with its owner only when two owners share the name.
+ */
+function repoSections(sessions: Chat[], emptyRepos: string[]) {
+  const sections = new Map<string, { repo: string; location: DorkLocation; list: Chat[] }>()
+  for (const repo of emptyRepos) sections.set(repo, { repo, location: 'cloud', list: [] })
+  for (const chat of sessions) {
+    const repo = chat.repo ?? ''
+    const location = chat.location ?? 'cloud'
+    const key = location === 'local' ? `local:${repo || 'other'}` : repo || 'other'
+    const section = sections.get(key) ?? { repo, location, list: [] }
+    section.list.push(chat)
+    sections.set(key, section)
+  }
+  const groups = [...sections].sort(
+    ([, a], [, b]) =>
+      (a.repo === '' ? 1 : 0) - (b.repo === '' ? 1 : 0) ||
+      nameOf(a.repo).localeCompare(nameOf(b.repo)) ||
+      a.repo.localeCompare(b.repo) ||
+      (a.location === 'local' ? 1 : 0) - (b.location === 'local' ? 1 : 0),
+  )
+  const placed = groups.some(([, g]) => g.location === 'local')
+  const names = [...new Set(groups.map(([, g]) => g.repo))].map(nameOf)
+  const label = (repo: string) => (!repo ? 'Other' : names.filter((n) => n === nameOf(repo)).length > 1 ? repo : nameOf(repo))
+  return { groups, placed, label }
+}
+
+const repoOptionId = (repo: string) => `repo:${repo.toLowerCase()}`
+
+/** Customize sidebar's repositories: every one a worker, a build or the GitHub login names; those with workers show by default. */
+function repoOptions(repos: string[], builds: BuildView[], workers: Chat[], unbuilt: Chat[]): SessionGroupOption[] {
+  const automatic = new Set(unbuilt.map((chat) => repoOptionId(chat.repo ?? '')))
+  const labels = new Map<string, string>()
+  for (const repo of [...workers.map((chat) => chat.repo), ...builds.flatMap((build) => build.repos.map((r) => r.repo)), ...repos]) {
+    if (repo) labels.set(repoOptionId(repo), repo)
+  }
+  return [...labels].map(([id, label]) => ({ id, label, visibleByDefault: automatic.has(id) })).sort((a, b) => a.label.localeCompare(b.label))
+}
+
+/**
+ * The **build groups** (docs/modes.md, "App"), the ADE's way of listing coding work: the picked scope's workers grouped by the build
+ * they run on, then the rest by repository and place, each group folding shut (remembered) and keeping its own row order. In No dork
+ * every build shows, an empty one with New session (or Set up build while it has no image) and each group's header has a + that starts
+ * a worker there; a dork's scope shows only the groups its workers are in, since the dork starts them. A header's right click holds its
+ * New session, Workers, Archived and Customize sidebar, which picks the builds and repositories that show.
+ */
+function BuildGroups({
+  storageKey,
+  scope,
+  builds,
+  repositories = [],
   workers,
   loaded,
-  scope,
   listProps,
 }: {
-  label: string
+  storageKey: string
+  scope: SidebarScope
+  builds: BuildView[]
+  repositories?: string[]
   workers: Chat[]
   loaded: boolean
-  scope: SidebarScope
   listProps: Omit<React.ComponentProps<typeof ChatList>, 'chats'>
 }) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const navigate = useNavigate()
   const [collapsed, toggle] = useCollapsed()
-  const id = `scope:${scope}`
-  if (loaded && workers.length === 0) return scope === 'none' ? null : <p className="px-2 text-xs leading-5 text-muted-foreground">Workers this dork starts show here.</p>
+  const [customizing, setCustomizing] = useState(false)
+  const noFocus = useRef<HTMLButtonElement>(null)
+  const [visibility, saveVisibility] = useSessionGroupVisibility(storageKey)
+  const own = scope === 'none'
+  const sortedBuilds = builds
+    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .map((build) => ({ build, option: { id: `build:${build.id}`, label: build.name, visibleByDefault: true } }))
+  const ids = new Set(builds.map((b) => b.id))
+  const unbuilt = workers.filter((c) => c.location === 'local' || !c.buildId || !ids.has(c.buildId))
+  const options = repoOptions(repositories, builds, workers, unbuilt)
+  const visibleRepos = new Set(options.filter((option) => groupIsVisible(visibility, option)).map((option) => option.id))
+  const emptyRepos = own ? options.filter((option) => !option.visibleByDefault && visibleRepos.has(option.id)).map((option) => option.label) : []
+  const { groups, placed, label } = repoSections(
+    unbuilt.filter((c) => !c.repo || visibleRepos.has(repoOptionId(c.repo))),
+    emptyRepos,
+  )
+  const buildGroups = sortedBuilds
+    .filter(({ option }) => groupIsVisible(visibility, option))
+    .map(({ build, option }) => ({ build, key: option.id, list: workers.filter((c) => c.buildId === build.id && c.location !== 'local') }))
+    .filter(({ list }) => own || list.length > 0)
+  const go = (to: '/dorks' | '/sessions', opts: { search?: SessionSearch; hash?: string }) => {
+    if (isMobile) setOpenMobile(false)
+    void navigate({ to, ...opts, state: (prev) => ({ ...prev, visit: Date.now(), sessionsVisit: Date.now() }) })
+  }
+  const groupMenu = (add?: SessionAction) => (event: React.MouseEvent) =>
+    openContextMenu(event, [
+      ...(add ? [{ label: add.label, onSelect: () => go('/dorks', { search: { ...add.search, mode: 'code' } as SessionSearch }) }, 'separator' as const] : []),
+      { label: 'All workers', onSelect: () => go('/sessions', { hash: '' }) },
+      { label: 'Archived workers', onSelect: () => go('/sessions', { hash: 'archived' }) },
+      'separator',
+      { label: 'Customize sidebar', onSelect: () => setCustomizing(true) },
+    ])
+  const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
+  const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${scope}.${id}`} />
+  if (loaded && !own && workers.length === 0) return <p className="px-2 text-xs leading-5 text-muted-foreground">Workers this dork starts show here, grouped by build.</p>
   return (
-    <Group id={id} label={label} open={!collapsed.has(id)} onOpenChange={(open) => toggle(id, open)}>
-      <ChatList {...listProps} chats={workers} orderKey={`${listProps.orderKey}.${id}`} />
-    </Group>
+    <div className="flex shrink-0 flex-col gap-4">
+      {customizing && (
+        <SessionGroupsDialog
+          builds={sortedBuilds.map(({ option }) => option)}
+          repos={options}
+          visibility={visibility}
+          onSave={saveVisibility}
+          onClose={() => setCustomizing(false)}
+          menuRef={noFocus}
+        />
+      )}
+      {buildGroups.map(({ build, key, list }) => {
+        const search: SessionSearch = { buildId: build.id, repo: list[0]?.repo || build.repos[0]?.repo, location: 'cloud' }
+        const add = own && build.image && build.repos.length > 0 ? { search, label: `New session in ${build.name}` } : undefined
+        return (
+          <Group key={key} {...groupState(key)} label={build.name} icon={BoxIcon} title={`Build: ${build.name}`} add={add} onContextMenu={groupMenu(add)}>
+            {list.length > 0 || !loaded ? (
+              listFor(key, list)
+            ) : add ? (
+              <NewSessionRow search={search} secondary />
+            ) : (
+              <Link to="/settings/builds" search={{ build: build.id }} className={`${SIDEBAR_ROW} text-muted-foreground`} onClick={() => isMobile && setOpenMobile(false)}>
+                <BoxIcon aria-hidden />
+                Set up build
+              </Link>
+            )}
+          </Group>
+        )
+      })}
+      {groups.map(([key, { repo, location, list }]) => {
+        const where = location === 'local' ? ` on ${HERE}` : placed ? ' in the cloud' : ''
+        const search: SessionSearch = { repo, buildId: null, location }
+        const add = own && repo ? { search, label: `New session in ${repo}${where}` } : undefined
+        return (
+          <Group
+            key={key}
+            {...groupState(`repo:${key}`)}
+            label={label(repo)}
+            icon={placed ? LOCATION_ICONS[location] : undefined}
+            title={repo ? `${repo}${where}` : undefined}
+            navLabel={`${repo || 'Other workers'}${where}`}
+            add={add}
+            onContextMenu={groupMenu(add)}
+          >
+            {list.length === 0 ? <NewSessionRow search={search} secondary /> : listFor(key, list)}
+          </Group>
+        )
+      })}
+    </div>
   )
 }
 
-/** A section of rows under a label that folds it shut (remembered). */
-function Group({ id, label, open, onOpenChange, children }: { id: string; label: string; open: boolean; onOpenChange: (open: boolean) => void; children: ReactNode }) {
+/**
+ * A group of rows under a label that folds it shut (remembered), with a + on hover that starts a worker in the group (No dork's
+ * groups) and the group's right-click menu.
+ */
+function Group({
+  id,
+  label,
+  icon: Icon,
+  title,
+  navLabel,
+  add,
+  open,
+  onOpenChange,
+  onContextMenu,
+  children,
+}: {
+  id: string
+  label: string
+  /** A build's box, or where a repository's workers run once some run locally. */
+  icon?: React.ComponentType<{ className?: string; 'aria-hidden'?: boolean }>
+  title?: string
+  navLabel?: string
+  add?: SessionAction
+  open: boolean
+  onOpenChange: (open: boolean) => void
+  onContextMenu?: (event: React.MouseEvent) => void
+  children: ReactNode
+}) {
   const hasContent = Children.count(children) > 0
   return (
-    <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={label} className="flex shrink-0 flex-col gap-0.5" />}>
-      <div className={cn(SIDEBAR_SECTION, 'group/section pr-0.5 pl-0')}>
+    <Collapsible data-group={id} open={open} onOpenChange={onOpenChange} render={<nav aria-label={navLabel ?? label} className="flex shrink-0 flex-col gap-0.5" />}>
+      <div className={cn(SIDEBAR_SECTION, 'group/section pr-0.5 pl-0')} title={title} onContextMenu={onContextMenu}>
         {hasContent ? (
           <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
+            {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
             <span className="min-w-0 truncate">{label}</span>
             <ChevronRightIcon aria-hidden className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />
           </CollapsibleTrigger>
         ) : (
           <span className="flex-1 pl-2">{label}</span>
         )}
+        {add && <NewSessionIcon {...add} />}
       </div>
       <CollapsibleContent className="flex flex-col gap-0.5">{children}</CollapsibleContent>
     </Collapsible>
+  )
+}
+
+/** A group header's +: a new worker in the group's build or repository, shown on hover. */
+function NewSessionIcon({ search, label }: SessionAction) {
+  const { isMobile, setOpenMobile } = useSidebar()
+  const link = useLinkProps({
+    to: '/dorks',
+    search: { ...search, mode: 'code' },
+    onClick: () => {
+      if (isMobile) setOpenMobile(false)
+    },
+    state: (prev) => ({ ...prev, visit: Date.now() }),
+  })
+  return (
+    <Button
+      variant="ghost"
+      size="icon-sm"
+      nativeButton={false}
+      render={<a {...link} />}
+      className={cn(SIDEBAR_ICON_BUTTON, 'shrink-0 opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100')}
+      aria-label={label}
+      title={label}
+    >
+      <PlusIcon aria-hidden />
+    </Button>
   )
 }

@@ -36,7 +36,7 @@ import { ChatDetails } from '../../../components/ChatDetails'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
 import { requestAgent } from '../../../components/chat-details/AgentThread'
-import { StackedCard, ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../components/chat-details/layout'
+import { ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../components/chat-details/layout'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
@@ -171,6 +171,19 @@ function Dorks() {
       )}
     </div>
   )
+}
+
+/**
+ * A worker card in a dork's thread opens the worker as a full chat in the main area, as its sidebar row does (docs/modes.md, "App");
+ * the phone, which has no sidebar, keeps it in the dork's details.
+ */
+function workerOpener(dorkId: string, at: { hasDetails: boolean; phone: boolean }, setDetailsOpen: (open: boolean) => void, open: (id: string) => void) {
+  if (!at.phone) return open
+  if (!at.hasDetails) return undefined
+  return (id: string) => {
+    requestWorker(dorkId, id)
+    setDetailsOpen(true)
+  }
 }
 
 /** A document the dork's brain wrote opens in its details; a phone, which has none beside the thread, opens it under its card. */
@@ -617,6 +630,7 @@ function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null 
 
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
+  const navigate = Route.useNavigate()
   const { actions } = client
   const { data: dork, seeded, error: dorkError } = useDorkState(dorkId)
   const { view, loading } = useDorkEvents(dorkId)
@@ -698,14 +712,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
       onOpenAgent={inDetails(requestAgent)}
       onOpenPreview={inDetails(requestPreview)}
-      onOpenSession={
-        hasDetails && crew
-          ? (id: string) => {
-              requestWorker(dorkId, id)
-              setDetailsOpen(true)
-            }
-          : undefined
-      }
+      onOpenSession={crew ? workerOpener(dorkId, { hasDetails, phone }, setDetailsOpen, (id) => void navigate({ search: { dork: id } })) : undefined}
     />
   )
   // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button. Chat details is the whole page
@@ -748,11 +755,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   return (
     <ImageCommentsProvider session={previewSession}>
       <OpenFile.Provider value={hasDetails && !crew ? showFile : undefined}>
-        <OpenArtifact.Provider value={openArtifact}>
-          <WorkerCard dork={dork} phone={phone}>
-            {layout}
-          </WorkerCard>
-        </OpenArtifact.Provider>
+        <OpenArtifact.Provider value={openArtifact}>{layout}</OpenArtifact.Provider>
       </OpenFile.Provider>
     </ImageCommentsProvider>
   )
@@ -825,16 +828,6 @@ function ThreadHeader({
       }
     />
   )
-}
-
-/** A worker open full width: a card on its dork's card, whose strip on the left goes back to the dork (docs/crew.md). */
-function WorkerCard({ dork, phone, children }: { dork: DorkView; phone: boolean; children: React.ReactNode }) {
-  return phone || !dork.parentId ? <>{children}</> : <OnDorkCard parentId={dork.parentId}>{children}</OnDorkCard>
-}
-
-function OnDorkCard({ parentId, children }: { parentId: string; children: React.ReactNode }) {
-  const parent = useDork(parentId)
-  return <StackedCard under={[{ id: parentId, title: parent?.title ?? 'Dork' }]}>{children}</StackedCard>
 }
 
 /** A worker open full screen: its dork, one click away in the header (docs/crew.md). */

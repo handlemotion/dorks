@@ -82,6 +82,12 @@ one orchestrates large pieces of development by running workers. The phone app s
 - **The scope's chats**: a dork's own thread row (its face, name, when it last did something and its last words), or No dork's **New
   session** (the full worker form: repository, build, model; `/dorks?mode=code`, a worker with no dork). Then the scope's workers,
   each a chat row with its face alone (`fill="none"`) that opens the worker full width in the main area.
+- **Build groups** (`BuildGroups` in `AppSidebar.tsx`): the scope's workers grouped by the build they run on, then the rest by
+  repository and place (a repository's cloud group before its local one, Other last; once any worker runs locally every group says
+  where). Each group folds shut (remembered) and keeps its own row order. In No dork every build shows, an empty one with New session
+  (or Set up build while it has no image), and a group header's `+` starts a worker there; a dork's scope shows only the groups its
+  workers are in. A header's right click holds its New session, All workers, Archived workers and **Customize sidebar**
+  (`SessionGroupsDialog.tsx`), which picks the builds and repositories that show (per browser and per org).
 - **New dork** is the title bar's `+` (and the balls' dashed `+`, File › New Dork on the Mac): a dialog that asks only a name, with
   the face the dork will have (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask
   what it is for. The face is the dork's `faceSeed` (`NewDorkDialog.tsx`); a dork without one is drawn from its id. A Claude dork's
@@ -115,13 +121,15 @@ so the work done stays in view.
   the thread, the name truncating. It floats: the messages scroll under it, and under the composer, with no fill band behind either
   (`FloatingComposer.tsx` pads the thread by the composer's height, `--composer-h`). It is there with its details open or closed,
   and it moves the window. The button that brings the details back is at its right end while they are closed. A worker keeps its
-  page header with the crumb back to its dork, and it opens as a card stacked on the dork's card (`StackedCard`, `chat-details/layout.tsx`): the same height, inset 14px on the left so a strip of the dork's card shows and goes back to it, sliding in from the right (not under reduced motion). Card n of a deeper stack is inset n steps.
+  page header with the crumb back to its dork, and opens full width in the main area like any chat, its row selected in the sidebar
+  under its dork's ball.
 - **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
 - **Workers are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
-  start of its report). The card opens that worker in the dork's details as a tab of its own, with its full coding transcript and
-  composer, the same chat a code worker has (`CrewDetails.tsx`, `requestWorker`). A worker opened on its own page keeps its transcript.
+  start of its report). On desktop the card, like the worker's row in Details › Workers, opens the worker as a full chat in the main
+  area, with its full coding transcript and composer; on the phone, which has no sidebar, it opens in the dork's details as a tab
+  (`CrewDetails.tsx`, `requestWorker`).
 - **Details**, the narrow panel beside the thread (420px by default, remembered apart from Chat details' split), on the sidebar's
   grey with its contents as white cards: its tabs are the top row, with the panel's hide button at the right end:
   Details first (its workers, its routines, its model with the provider's logo and its usage, as cards whose rows all share one height;
