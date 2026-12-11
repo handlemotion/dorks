@@ -7,6 +7,7 @@
 //   &attach                a pending attachment above the field
 //   &before                the chrome as it was before the soft scroll edges (the old gradient overlays, the old attachment layout)
 //   &up=<px>               the chat's transcript scrolled that far up from its end, so messages sit under the composer too
+//   &draft=<text>          a draft in the field, \n between its lines (up to six), so the field grows as it does in the app
 // The page's load event waits until the transcript has drawn (and scrolled), so a screenshot taken at load shows the thread, however
 // slowly the dev server serves it: an image in the page is held by the dev server (/__preview/hold) until this script says it is ready.
 ;(() => {
@@ -17,11 +18,13 @@
   const attach = params.has('attach')
   const before = params.has('before')
   const up = Number(params.get('up') || 0)
+  const { draft, rows } = draftLines(params.get('draft'))
   const SAFE_TOP = 47
   const BAR_ROW = 56
   const REST = 18
   const GAP = 6
-  const ROW = 44
+  // The field: one 22pt line with 11pt above and below, growing a line at a time.
+  const ROW = 44 + (rows - 1) * 22
   // The tray: before, 56pt thumbnails in the field's column (6pt gap); now 64pt thumbnails, their remove badges hanging 7pt above, 8pt gap.
   const BADGE_OUT = 7
   const tray = attach ? (before ? 56 + 6 : BADGE_OUT + 64 + 8) : 0
@@ -185,15 +188,34 @@
               '✕',
             ),
         )
+    // The old composer (`&before`): a + of its own beside the field, Send inside it.
     const field = div(
       'flex:1;min-width:0;height:44px;box-sizing:border-box;border-radius:22px;display:flex;align-items:center;padding:0 5px 0 16px;' + glassFx,
       '<span style="flex:1;opacity:.45;font-weight:400;font-size:16px">Message Dove</span>' +
         div('width:34px;height:34px;border-radius:17px;background:' + accent + ';color:#fff;display:grid;place-items:center', '↑'),
     )
     const row = (inner) => div('display:flex;align-items:flex-end;gap:8px', inner)
+    // The app's composer (Composer.tsx, NativeField): one glass pill, + at its far left and Send at its far right inside it, each a 36pt
+    // circle centred in a 44pt slot; they stay on the last line as the draft grows.
+    const knob = (fill, color, glyph) =>
+      div(
+        'flex:none;width:44px;height:44px;display:grid;place-items:center',
+        div('width:36px;height:36px;border-radius:18px;display:grid;place-items:center;font-size:18px;font-weight:600;background:' + fill + ';color:' + color, glyph),
+      )
+    const words = draft ? draft.map((line) => line.replace(/&/g, '&amp;').replace(/</g, '&lt;')).join('<br>') : 'Message Dove'
+    const pill = div(
+      'display:flex;align-items:flex-end;min-height:44px;box-sizing:border-box;border-radius:22px;' + glassFx,
+      knob(dark ? 'rgba(255,255,255,.1)' : 'rgba(0,0,0,.07)', ink, '+') +
+        '<span style="flex:1;min-width:0;padding:11px 4px;font-weight:400;font-size:16px;line-height:22px' +
+        (draft ? '' : ';opacity:.45') +
+        '">' +
+        words +
+        '</span>' +
+        knob(accent, '#fff', '↑'),
+    )
     const composer = before
       ? row(circle('+') + div('flex:1;display:flex;flex-direction:column;gap:6px', (attach ? div('display:flex;gap:6px;padding:0 6px', thumb) : '') + field))
-      : (attach ? div('display:flex;gap:12px;padding:' + BADGE_OUT + 'px 0 0 52px;margin-bottom:8px', thumb) : '') + row(circle('+') + field)
+      : (attach ? div('display:flex;gap:12px;padding:' + BADGE_OUT + 'px 0 0;margin-bottom:8px', thumb) : '') + pill
     host.innerHTML =
       oldFades +
       div(
@@ -245,3 +267,9 @@
     void ready()
   })()
 })()
+
+/** `&draft=`: its lines (a literal \n between them, at most six) and how many rows the field has. */
+function draftLines(value) {
+  const draft = value ? value.split('\\n').slice(0, 6) : null
+  return { draft, rows: draft ? draft.length : 1 }
+}
