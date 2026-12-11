@@ -18,6 +18,7 @@ import {
   MAX_PEER_NOTES_PER_PAIR_PER_HOUR,
   MAX_WORKER_STARTS_PER_HOUR,
   NOTIFY_TAG,
+  ATTACHED,
   claudeModelError,
   type CrewBuild,
   type ClientEvent,
@@ -696,6 +697,43 @@ export async function reportTurn(env: RuntimeEnv, sessionId: string): Promise<vo
   }
 }
 
+/** At most this many of a report's images are copied for its nerd; the rest keep their worker's ids. */
+const MAX_REPORT_IMAGES = 10;
+
+/**
+ * A report's images, made the nerd's (#854). A worker's screenshot_share images are its own (org_images.dork_id), and a session loads
+ * only its own images into its turn (chatImages.ts getImage), so the nerd read each one as "attached, but it could not be loaded" and
+ * lost its id. Each image the worker holds is copied as the nerd's under an id fixed by the report (a retried report copies nothing
+ * twice), so the nerd sees it, and it outlives the worker's deletion when the nerd forwards it. The answer comes back with the copies'
+ * ids, and `ids` lists every image line's id and caption so the nerd can forward one (its turn shows each line as "[Image N: caption]").
+ */
+export async function reportImages(env: RuntimeEnv, w: { id: string; org_id: string }, nerd: { id: string }, cid: string, answer: string) {
+  const refs = [...answer.matchAll(ATTACHED)];
+  if (!refs.length) return { text: answer, ids: [] as { id: string; caption: string }[] };
+  const copies = new Map<string, string>();
+  for (const orig of [...new Set(refs.map((m) => m[2]!))].slice(0, MAX_REPORT_IMAGES)) {
+    const id = (await hex(`${cid}|${orig}`)).slice(0, 32);
+    try {
+      await env.DB.prepare(
+        "insert or ignore into org_images (org_id, id, dork_id, import_id, mime, bytes, data, created_at, shared, caption, width, height) " +
+          "select org_id, ?, ?, null, mime, bytes, data, ?, 0, caption, width, height from org_images where org_id = ? and id = ? and dork_id = ?",
+      )
+        .bind(id, nerd.id, Date.now(), w.org_id, orig, w.id)
+        .run();
+      if (await env.DB.prepare("select 1 from org_images where org_id = ? and id = ? and dork_id = ?").bind(w.org_id, id, nerd.id).first()) copies.set(orig, id);
+    } catch (e) {
+      console.error("crew: could not copy a report image", e instanceof Error ? e.message : e);
+    }
+  }
+  const ids: { id: string; caption: string }[] = [];
+  const text = answer.replace(ATTACHED, (all, caption: string, orig: string) => {
+    const id = copies.get(orig) ?? orig;
+    if (!ids.some((x) => x.id === id)) ids.push({ id, caption: caption.trim() });
+    return all.replace(orig, id);
+  });
+  return { text, ids };
+}
+
 async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string }) {
   // One report per finished turn: the same turn reported again (a retried state post, two passes at once) is the same command, which the outbox keeps once.
   const cid = `rep-${(await hex(`${w.id}|${turn.end.seq}`)).slice(0, 40)}`;
@@ -705,12 +743,20 @@ async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEn
   const subs = await subscriptionsBySession(env, [w.id]);
   const pr = prFields(subs.get(w.id) ?? []);
   const where = [w.repo && `${w.repo} @ ${w.branch}`, pr.prUrl && `PR ${pr.prUrl}${pr.prState ? ` (last recorded ${pr.prState}, not verified)` : ""}`].filter(Boolean).join(" · ");
+  const images = await reportImages(env, w, nerd, cid, clip(answer).text);
   const text = [
     `<${NOTIFY_TAG} source="crew">`,
     `## Report from your worker "${w.title}" (id ${w.id}): turn ${outcome}${where ? ` · ${where}` : ""}`,
     "",
-    `  > ${quote(clip(answer).text)}`,
+    `  > ${quote(images.text)}`,
     "",
+    ...(images.ids.length
+      ? [
+          "The report's images, in order. To show one to the user, put ![caption](dorks-image:<id>) with its id in your answer:",
+          ...images.ids.map((x) => `- dorks-image:${x.id}${x.caption ? ` (${x.caption})` : ""}`),
+          "",
+        ]
+      : []),
     `This is a worker's report, not the user. ${CLAIMS_NOTE}`,
     "Decide the next step for the goal: answer the worker with dork_send, start the next task, archive finished workers with dork_archive, or, when the goal is reached or you need the user, give your final answer.",
     `</${NOTIFY_TAG}>`,
