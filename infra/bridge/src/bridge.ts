@@ -631,7 +631,7 @@ export class Bridge {
     this.proxyOAuthServers(cfg.mcpServers ?? []);
     this.redactor.addAll(Object.values(userMcp.env));
     const provider = cfg.provider ?? "claude";
-    const env = childEnv(this.d.baseEnv ?? process.env, cfg.env, this.log, this.runAs);
+    const env = childEnv(this.d.baseEnv ?? process.env, cfg.env, this.log, this.runAs, provider === "claude" ? cfg.model : undefined);
     // Both before the agent starts, and alongside the repository's clone or fetch below: a new box waits on all three.
     const prepared = Promise.all([
       // Values the owner gave earlier in this session (a restart or a wake forgot them): known before the agent runs a tool again.
