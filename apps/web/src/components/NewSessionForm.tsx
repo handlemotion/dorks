@@ -1,4 +1,4 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import { useEffect, useRef, type ReactNode } from 'react'
 import { PaperclipIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import {
@@ -24,18 +24,12 @@ import type { ModeChoice } from './ModeMenu'
 import type { AgentModelChoice } from '@dorks/shared'
 import { PROSE_INPUT } from '@/lib/proseInput'
 
-/** The draft is one message: its first line is the task's title, the rest its details, a blank line between them. */
-export function splitTask(text: string): { title: string; body: string } {
-  const at = text.indexOf('\n')
-  if (at < 0) return { title: text, body: '' }
-  return { title: text.slice(0, at), body: text.slice(at + 1).replace(/^\n/, '') }
-}
-/** The worker's title when the task has details: its first line alone, so the details never run into it. */
+/** The worker's title when the task runs past one line: its first line alone, so the rest never runs into it. */
 export function taskTitle(text: string): string | undefined {
-  const { title, body } = splitTask(text)
-  return body.trim() ? title.trim() || undefined : undefined
+  const at = text.indexOf('\n')
+  if (at < 0 || !text.slice(at + 1).trim()) return undefined
+  return text.slice(0, at).trim() || undefined
 }
-export const joinTask = (title: string, body: string) => (body ? `${title}\n\n${body}` : title)
 
 /**
  * Every property trigger in the row as a pill (Linear's issue properties): the composer's own menus (where it runs, its build and
@@ -44,19 +38,12 @@ export const joinTask = (title: string, body: string) => (body ? `${title}\n\n${
 const PILLS =
   'flex flex-wrap items-center gap-1.5 text-[13px] [&_button]:h-7 [&_button]:rounded-full [&_button]:border [&_button]:border-border [&_button]:px-2.5 [&_button]:text-foreground [&_button]:hover:bg-accent'
 
-/** A ⌘ Enter anywhere in the form starts the session; Enter in the title moves on to the details. */
-function onTitleKey(e: KeyboardEvent<HTMLTextAreaElement>, body: HTMLTextAreaElement | null, submit: () => void) {
-  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-  e.preventDefault()
-  if (e.metaKey || e.ctrlKey) submit()
-  else body?.focus()
-}
-
 /**
- * New session as a page, the way a Linear issue is written: a ball for whose session it is (`icon`), a borderless title-sized line for
- * the task and its details below, growing as they are written, with no box around them; then the session's properties as pills (the
- * dork it starts in, where it runs, its build and repository, the model with its effort, attachments) and Start, with ⌘ Enter.
- * Attaching (the pill, a paste or a drop anywhere in the window) and the details' `/` and `@` menus are the message box's.
+ * New session as a page, the way a Linear issue is written: a ball for whose session it is (`icon`), then one borderless,
+ * title-sized field for the whole task that grows as it is written, then the session's properties as pills (the dork it starts in,
+ * where it runs, its build and repository, the model with its effort) with a paperclip apart from them. Start floats at the page's top
+ * right with its ⌘ Enter in it. Attaching (the paperclip, a paste or a drop anywhere in the window) and the `/` and `@` menus are the
+ * message box's.
  */
 export function NewSessionForm({
   icon,
@@ -107,11 +94,8 @@ export function NewSessionForm({
 }) {
   const formRef = useRef<HTMLFormElement>(null)
   const fileRef = useRef<HTMLInputElement>(null)
-  const titleRef = useRef<HTMLTextAreaElement>(null)
-  const bodyRef = useRef<HTMLTextAreaElement>(null)
-  const { title, body } = splitTask(text)
-  const setBody = (next: string) => setText(joinTask(title, next))
-  const menu = useComposerMenu({ text: body, setText: setBody, textRef: bodyRef, mentions })
+  const promptRef = useRef<HTMLTextAreaElement>(null)
+  const menu = useComposerMenu({ text, setText, textRef: promptRef, mentions })
   const { files, attach, remove, clearSent, ready, uploading } = useAttachments(upload, draftKey)
   const locked = pending || !!disabled
   const canAttach = !!upload && !locked
@@ -120,9 +104,9 @@ export function NewSessionForm({
   const { hasEnvironment } = modeOf(mode, undefined, environment)
   const canSend = hasMessage(text, attached.length) && !uploading && !locked && hasEnvironment
   useEffect(() => {
-    if (focusKey !== undefined && !disabled && matchMedia('(hover: hover)').matches) titleRef.current?.focus()
+    if (focusKey !== undefined && !disabled && matchMedia('(hover: hover)').matches) promptRef.current?.focus()
   }, [focusKey, disabled])
-  useTypeToFocus(titleRef, !disabled)
+  useTypeToFocus(promptRef, !disabled)
   const submit = async () => {
     if (!canSend) return
     const sent = files
@@ -157,64 +141,13 @@ export function NewSessionForm({
           e.target.value = ''
         }}
       />
-      <div className="mb-6 flex">{icon}</div>
-      <textarea
-        ref={titleRef}
-        aria-label="Task"
-        name="title"
-        rows={1}
-        {...PROSE_INPUT}
-        placeholder="Describe the task…"
-        value={title}
-        disabled={disabled}
-        readOnly={pending}
-        onChange={(e) => setText(joinTask(e.target.value.replace(/\n/g, ' '), body))}
-        onKeyDown={(e) => onTitleKey(e, bodyRef.current, () => void submit())}
-        className="field-sizing-content w-full resize-none bg-transparent text-2xl leading-8 font-medium tracking-tight outline-none placeholder:text-muted-foreground/70"
-      />
-      {menu.menu}
-      <textarea
-        ref={bodyRef}
-        aria-label="Details"
-        name="prompt"
-        rows={3}
-        {...PROSE_INPUT}
-        placeholder="Add details, steps or links…"
-        value={body}
-        disabled={disabled}
-        readOnly={pending}
-        {...menu.inputProps}
-        onChange={(e) => {
-          setBody(e.target.value)
-          menu.track()
-        }}
-        onSelect={menu.track}
-        onBlur={menu.blur}
-        onPaste={(e) => {
-          const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
-          if (!upload || !images.length) return
-          e.preventDefault()
-          attach(images)
-        }}
-        onKeyDown={(e) => {
-          if (menu.onKeyDown(e)) return
-          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) {
-            e.preventDefault()
-            void submit()
-          }
-        }}
-        className="field-sizing-content mt-2 max-h-[50vh] min-h-24 w-full resize-none bg-transparent text-[15px] leading-6 outline-none placeholder:text-muted-foreground"
-      />
-      {files.length > 0 && (
-        <div className="mt-3 flex flex-wrap gap-2">
-          <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
-            {files.map((file, index) => (
-              <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
-            ))}
-          </ImageLightbox>
-        </div>
-      )}
-      <div className={`mt-6 ${PILLS}`} data-testid="new-session-properties">
+      {/* Start floats at the page's top right (the page is the positioned box), over the strip that drags the desktop window. */}
+      <Button type="submit" disabled={!canSend} className="absolute top-2 right-3 z-20 gap-2">
+        {pending ? 'Starting…' : 'Start'}
+        <Keys keys={['mod', '↵']} className="[&_kbd]:bg-primary-foreground/15 [&_kbd]:text-primary-foreground/80" />
+      </Button>
+      <div className="mb-5 flex">{icon}</div>
+      <div className={`mb-5 ${PILLS}`} data-testid="new-session-properties">
         {dorkPill}
         {location && <LocationMenu choice={location} disabled={locked} />}
         <RepositoryControl environment={environment} disabled={locked} needsRepo={mode.value === 'code'} />
@@ -230,17 +163,60 @@ export function NewSessionForm({
           catalog={catalog}
           disabled={pending}
         />
-        <button type="button" disabled={!canAttach} onClick={() => fileRef.current?.click()} className="flex items-center gap-1.5 disabled:opacity-50">
-          <PaperclipIcon className="size-3.5" />
-          {files.length ? `${files.length} attached` : 'Attach'}
-        </button>
       </div>
-      <div className="mt-8 flex items-center gap-3 border-t border-border pt-4">
-        <span className="mr-auto" />
-        <Keys keys={['mod', 'Enter']} className="text-muted-foreground" />
-        <Button type="submit" disabled={!canSend}>
-          {pending ? 'Starting…' : 'Start'}
+      {menu.menu}
+      <textarea
+        ref={promptRef}
+        aria-label="Task"
+        name="prompt"
+        rows={1}
+        {...PROSE_INPUT}
+        placeholder="Describe the task…"
+        value={text}
+        disabled={disabled}
+        readOnly={pending}
+        {...menu.inputProps}
+        onChange={(e) => {
+          setText(e.target.value)
+          menu.track()
+        }}
+        onSelect={menu.track}
+        onBlur={menu.blur}
+        onPaste={(e) => {
+          const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
+          if (!upload || !images.length) return
+          e.preventDefault()
+          attach(images)
+        }}
+        onKeyDown={(e) => {
+          if (menu.onKeyDown(e)) return
+          if (e.key === 'Enter' && (e.metaKey || e.ctrlKey) && !e.nativeEvent.isComposing) {
+            e.preventDefault()
+            void submit()
+          }
+        }}
+        className="field-sizing-content min-h-24 w-full resize-none bg-transparent text-2xl leading-8 font-medium tracking-tight outline-none placeholder:text-muted-foreground/70"
+      />
+      <div className="mt-3 flex flex-wrap items-center gap-2">
+        <Button
+          type="button"
+          variant="ghost"
+          size="icon-sm"
+          aria-label="Attach images"
+          title="Attach images (or paste or drop them)"
+          disabled={!canAttach}
+          onClick={() => fileRef.current?.click()}
+          className="-ml-1.5 shrink-0 text-muted-foreground hover:text-foreground"
+        >
+          <PaperclipIcon />
         </Button>
+        {files.length > 0 && (
+          <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
+            {files.map((file, index) => (
+              <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
+            ))}
+          </ImageLightbox>
+        )}
       </div>
     </form>
   )
