@@ -5,4 +5,6 @@
 "@dorks/core": patch
 ---
 
-Each turn shows the tokens it used next to "Worked for" (hover for new, cached and output tokens and the API-price equivalent), for Claude Code workers and Pi dorks. A worker's report to its coordinator says what its turn used, so a crew's heavy workers stand out.
+See how many tokens each turn used
+
+A finished turn shows its token count next to "Worked for", and hovering it splits that into new, cached and output tokens with the price at API rates. This works for Claude Code workers and Pi dorks, and a worker's report to its coordinator says what its turn used.
