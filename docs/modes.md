@@ -61,27 +61,35 @@ it to prefer the workers it started and never take over another worker's task.
 
 ## App
 
-- **Home** (`/dorks` with no chat open, `DorksHome` in `routes/_conn/_app/dorks.tsx`) opens the primary dork's thread, in place of the
-  URL so the sidebar highlights it. With no dork yet it is first run ([onboarding](onboarding.md)).
-- **New dork** is the sidebar title bar's `+` (and File › New Dork on the Mac): a dialog that asks only a name, with the face the dork
-  will have (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The
-  face is the dork's `faceSeed`, kept with it so every avatar is the one the dialog showed (`NewDorkDialog.tsx`); a dork without one
-  is drawn from its id. A Claude dork's model is set when it is created through `dork_create` or the API (a known alias or full id,
-  or the request fails) and changed under Runs on in its Details.
-- **The sidebar lists dorks only** (`AppSidebar.tsx`, `ChatList.tsx`), like a list of conversations: the Workers link, then the
-  primary dork, then pinned dorks, sections the owner names and the rest under Dorks. Each row is the dork's face, which is also its
-  status (the dork mark moving while it works, blue when a finished turn is unread, yellow when it waits on the owner, an outline while
-  it sleeps), its name, when it last did something and its last words (`preview`, or its `status_set` note). A row's right click makes
-  it the primary, pins it or moves it to a section (Move to › a section, Dorks or New section…); a section header's renames or deletes
-  it (its dorks go back under Dorks). Sections, placements and pins are per browser and per org in localStorage
-  (`lib/sidebarSections.ts`), like the rows' order. Workers have no rows.
-- **Workers** (`/sessions`, `SessionsPage.tsx`) is the one page that lists every worker: by status (Needs you, In progress, In review,
-  Failed, Done, Archived), each row with its repository and the dork that started it. Its header has the owner filter and **New
-  coding worker**, the full form (repository, build, model; `/dorks?mode=code`) with the whole setup checklist under it. The
-  sidebar's Workers link counts the workers waiting on the owner. A worker also opens from its dork's cards and Details.
-- The foot holds the org switcher, Settings and the version. Plugins and Builds are Settings pages
-  (`/settings/plugins`, `/settings/builds`); their old paths redirect there. Routines live in each dork's Details
-  ([automations](automations.md)); `/settings/automations` opens the dork.
+The desktop app is an ADE (agentic development environment): the sidebar is organised around the work, coding workers grouped the way
+the ADE always grouped sessions, with the dorks as the coordinators on top. Dorks are bots you message, in the spirit of Devin: each
+one orchestrates large pieces of development by running workers. The phone app stays chat-first (one dork per page).
+
+- **Dork balls** (`DorkBalls.tsx`): the row under the sidebar's title bar, where the Nerds strip held the coordinators before. It
+  is the sidebar's tab control: **No dork** first (a dashed ball with a person), then each dork's ball with its face (which is also its
+  status), then a dashed `+` that starts a new dork. One is always picked and it decides what the sidebar lists; the picked ball wears
+  the selected row's raised fill, like the open chat's row, and the sidebar's one hover fill springs onto the balls as onto rows. Arrow
+  keys move between them. A ball has the dork's right-click menu (Make primary, Pin, Move to, then the chat's actions); the primary
+  and pinned dorks come first, then each of the owner's sections, then the rest, with a hairline between groups. A dot marks a ball
+  whose dork or workers wait on the owner.
+- **Scope** (`lib/sidebarScope.ts`): the picked ball, per browser and per org. Picking a dork opens its thread; picking No dork opens
+  the new worker form. Opening any chat moves the balls to its scope (a dork, its worker's dork, or No dork for a worker the owner
+  started), so what is open is always listed. **Home** (`/dorks` with no chat open, `DorksHome`) opens the scope's place: the dork's
+  thread (the primary's until a ball is picked) or, once No dork was picked, the new worker form. With no dork yet it is first run
+  ([onboarding](onboarding.md)).
+- **Pages**, under the balls: **Workers** (`/sessions`, every worker, with the count waiting on the owner), **Builds**
+  (`/settings/builds`, with the machine changes to review) and **Plugins** (`/settings/plugins`).
+- **The scope's chats**: a dork's own thread row (its face, name, when it last did something and its last words), or No dork's **New
+  session** (the full worker form: repository, build, model; `/dorks?mode=code`, a worker with no dork). Then the scope's workers,
+  each a chat row with its face alone (`fill="none"`) that opens the worker full width in the main area.
+- **New dork** is the title bar's `+` (and the balls' dashed `+`, File › New Dork on the Mac): a dialog that asks only a name, with
+  the face the dork will have (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask
+  what it is for. The face is the dork's `faceSeed` (`NewDorkDialog.tsx`); a dork without one is drawn from its id. A Claude dork's
+  model is set when it is created through `dork_create` or the API and changed under Runs on in its Details.
+- **Workers** (`/sessions`, `SessionsPage.tsx`) lists every worker by status (Needs you, In progress, In review, Failed, Done,
+  Archived), each row with its repository and the dork that started it, with the owner filter and **New coding worker**.
+- The foot holds the org switcher, Settings and the version. Routines live in each dork's Details ([automations](automations.md));
+  `/settings/automations` opens the dork. Old `/builds` and `/plugins` links redirect to their Settings pages.
 - On mobile, a new session with no repository chosen is a dork.
 
 ## Dorks
