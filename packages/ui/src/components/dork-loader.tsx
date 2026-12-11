@@ -13,13 +13,16 @@ import { DorkFace } from "./dork-face"
  */
 
 /** Clockwise from the top: the brand's Sunset first, then Lagoon, Citrus, Violet and Lilac, each feeling something different. */
-const DORKS: { seed: string; traits: Partial<FaceTraits> }[] = [
+export const LOADER_DORKS: { seed: string; traits: Partial<FaceTraits> }[] = [
   { seed: "loader-1", traits: { palette: 2, glasses: "none", gap: "close", eyes: "mid", mood: "happy" satisfies FaceMood } },
   { seed: "loader-2", traits: { palette: 3, glasses: "round", gap: "mid", eyes: "mid", mood: "focused" } },
   { seed: "loader-3", traits: { palette: 5, glasses: "none", gap: "mid", eyes: "big", mood: "surprised" } },
   { seed: "loader-4", traits: { palette: 0, glasses: "none", gap: "close", eyes: "big", mood: "delighted" } },
   { seed: "loader-5", traits: { palette: 4, glasses: "big", gap: "mid", eyes: "mid", mood: "calm" } },
 ]
+
+/** Each ball's width, as a share of the loader's. */
+export const LOADER_BALL = 0.26
 
 /** One turn, and how far each ball trails the one ahead of it. */
 const TURN_MS = 1800
@@ -45,17 +48,17 @@ const CSS = `
 `
 
 export function DorkLoader({ size = 120, label = "Loading", className }: { size?: number; label?: string; className?: string }) {
-  const ball = Math.round(size * 0.26)
+  const ball = Math.round(size * LOADER_BALL)
   return (
     <span role="status" aria-label={label} className={`dork-loader ${className ?? ""}`} style={{ width: size, height: size }}>
       <style href="dork-loader" precedence="default">
         {CSS}
       </style>
-      {DORKS.map(({ seed, traits }, i) => {
-        const angle = (360 / DORKS.length) * i
+      {LOADER_DORKS.map(({ seed, traits }, i) => {
+        const angle = (360 / LOADER_DORKS.length) * i
         // Each ball is a beat behind the one behind it, so they close up as they speed and open up as they slow; the gap opens behind the
         // leader (the top ball, a whole beat per ball ahead of the last), so no two ever touch.
-        const delay = { animationDelay: `${-(DORKS.length - 1 - i) * TRAIL_MS}ms` }
+        const delay = { animationDelay: `${-(LOADER_DORKS.length - 1 - i) * TRAIL_MS}ms` }
         return (
           <span key={seed} aria-hidden className="dork-loader-arm" style={{ rotate: `${angle}deg` }}>
             <span className="dork-loader-spin" style={delay}>
