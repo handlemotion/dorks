@@ -40,7 +40,17 @@ function runStart(blocks: readonly Block[]): number {
  * The top of a worker's transcript: its short title as a large heading, then one muted line of what it has used (time worked,
  * tokens, cost, and a thin bar of the plan's fullest limit). No status word: the worker's face shows it.
  */
-export function ChatSummary({ heading, stats, used, since }: { heading: string; stats: ChatStats; /** The plan's fullest limit used, 0 to 1. */ used?: number; /** When the running turn began (ms): the time ticks up from it while it runs. */ since?: number }) {
+export function ChatSummary({
+  heading,
+  stats,
+  used,
+  since,
+}: {
+  heading: string
+  stats: ChatStats
+  /** The plan's fullest limit used, 0 to 1. */ used?: number
+  /** When the running turn began (ms): the time ticks up from it while it runs. */ since?: number
+}) {
   const now = useSeconds(since !== undefined)
   const live = since === undefined ? 0 : Math.max(0, now - since)
   // Always the full line, zeros included, so a worker that is just starting reads the same as one that has run.
@@ -49,7 +59,7 @@ export function ChatSummary({ heading, stats, used, since }: { heading: string; 
   return (
     <header data-testid="chat-summary" className="flex flex-col gap-2 pt-4 pb-2">
       <h2 className="text-2xl leading-tight font-medium tracking-tight text-balance">{heading}</h2>
-      {(
+      {
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
           {parts.map((p, i) => (
             <span key={p} className="flex items-center gap-2">
@@ -74,7 +84,7 @@ export function ChatSummary({ heading, stats, used, since }: { heading: string; 
             </span>
           )}
         </p>
-      )}
+      }
     </header>
   )
 }
