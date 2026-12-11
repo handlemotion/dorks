@@ -42,6 +42,7 @@ import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
 import { latestTasks, progressStore, progressTurns, type ProgressTask } from '../../../lib/progress'
+import { sentryIssueOf, type SentryIssue } from '../../../lib/chatSummary'
 import { ChatHeaderMeta } from '../../../components/ChatHeaderMeta'
 import { DorkHeader } from '../../../components/DorkHeader'
 import { useMarkRead } from '../../../lib/markRead'
@@ -670,6 +671,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const tasks = useMemo(() => latestTasks(view.blocks), [view.blocks])
+  const issue = useMemo(() => sentryIssueOf(view.blocks), [view.blocks])
   const showsWork = hasDetails && detailsOpen && !(dork && isDork(dork)) // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
@@ -713,6 +715,7 @@ function Thread({ dorkId }: { dorkId: string }) {
       phone={phone}
       loading={loading}
       tasks={tasks}
+      issue={issue}
       subscriptions={subscriptions}
       detailsOpen={detailsOpen}
       onShowDetails={() => setDetailsOpen(true)}
@@ -775,6 +778,7 @@ type ThreadBodyProps = {
   phone: boolean
   loading: boolean
   tasks: readonly ProgressTask[]
+  issue?: SentryIssue
   subscriptions?: readonly SubscriptionView[]
   detailsOpen: boolean
   onShowDetails: () => void
@@ -786,14 +790,14 @@ type ThreadBodyProps = {
 }
 
 /** The thread: its header (not on the phone, whose top rail is native), the model form and the conversation. */
-function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
+function ThreadBody({ dork, phone, loading, tasks, issue, subscriptions, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
   return (
     <section className="relative flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'} data-screen={screenKind(dork)}>
       {phone ? null : screenChrome(dork).header === 'pill' ? (
         // A dork's chat has a slim top bar, not a page header (docs/modes.md, "Dorks"): the dork's face, name and status centred, its details one button away.
         <DorkHeader dork={dork} actions={!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />} />
       ) : (
-        <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
+        <ThreadHeader dork={dork} tasks={tasks} issue={issue} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
       )}
       <CodexModelForm dork={dork} />
       {/* Progress lives in Chat details, which narrow windows and dorks (their details are their crew) do not show. A dork's thread is
@@ -807,12 +811,14 @@ function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, o
 function ThreadHeader({
   dork,
   tasks,
+  issue,
   subscriptions,
   detailsOpen,
   onShowDetails,
 }: {
   dork: DorkView
   tasks: readonly ProgressTask[]
+  issue?: SentryIssue
   subscriptions?: readonly SubscriptionView[]
   detailsOpen: boolean
   onShowDetails: () => void
@@ -827,7 +833,7 @@ function ThreadHeader({
       title={<ChatTitle dork={dork} />}
       actions={
         <>
-          <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} />
+          <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} issue={issue} />
           <ChatPeople chat={dork} />
           {!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />}
         </>
