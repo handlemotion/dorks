@@ -64,6 +64,7 @@ import { SelfConfigError, selfOp } from "./selfConfig";
 import { PrError } from "./pullRequest";
 import { subscriptionView } from "./prState";
 import { sessionSubscriptions } from "./prStore";
+import { pushTurnLater } from "./push";
 
 type BridgeEnv = { Bindings: Env; Variables: { session: SessionRow; body: string } };
 export const bridgeRoutes = new Hono<BridgeEnv>();
@@ -251,6 +252,8 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
       if (!r) return { deleted: true }; // dispatch publishes its own feed invalidation
       // A nerd's worker reports each finished turn to it (src/runtime/crew.ts); its transcript is durable before this frame.
       if (f.t === "turn_idle") reportTurnLater(env, s.id);
+      // A dork's turn goes to its owner's phones (src/runtime/push.ts decides: only a dork, never a worker, once per turn).
+      if (f.t === "turn_idle") pushTurnLater(env, s.id, f.quiet === true);
     }
   }
   // The latest preview with no turn_idle after it in this batch (the bridge sends a turn's frames as they come): kept as is.

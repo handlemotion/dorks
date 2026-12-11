@@ -240,6 +240,8 @@ export function createApi(config: ApiConfig) {
     desktopUrl: (id: string, opts: DesktopOptions) => request<{ url: string }>("POST", `${dork(id)}/desktop`, opts),
     /** The owner read the chat: it stops showing as unread on every device. */
     markRead: (id: string) => request<object>("POST", `${dork(id)}/read`),
+    /** This client shows the dork's chat (`viewing`) or left it: a dork's turn is not pushed to a phone while its chat is open (Dorks Cloud). */
+    viewing: (id: string, clientId: string, viewing: boolean) => request<object>("POST", `${dork(id)}/viewing`, { clientId, viewing }),
     debugId: (id: string) => request<{ debugId: string; expiresAt: number }>("POST", `${dork(id)}/debug-id`),
     /** Who this client is to the server (docs/cloud.md). */
     me: () => request<Me>("GET", "/api/me"),

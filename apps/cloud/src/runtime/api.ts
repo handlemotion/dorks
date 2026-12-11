@@ -38,6 +38,7 @@ import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
 import { connectedMac } from "./local";
 import { DesktopError, desktopUrl } from "./desktop";
 import { selfChanges } from "./selfConfig";
+import { setViewing } from "./push";
 
 type ApiEnv = AppEnv & { Variables: { role: string } };
 export const sessionApi = new Hono<ApiEnv>();
@@ -599,6 +600,19 @@ async function takeQueued(c: Context<ApiEnv>, send: boolean) {
 }
 api.delete("/dorks/:id/queue/:qid", (c) => takeQueued(c, false));
 api.post("/dorks/:id/queue/:qid/send", (c) => takeQueued(c, true));
+
+/**
+ * {clientId, viewing}: this client shows the dork's chat now (a heartbeat every VIEWING_HEARTBEAT_MS while it is on screen and the app
+ * in front), or left it. A dork's turn that ends while its owner shows its chat on any device is not pushed (src/runtime/push.ts).
+ */
+api.post("/dorks/:id/viewing", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  const { clientId, viewing } = await readJson<{ clientId: string; viewing: boolean }>(c);
+  if (typeof clientId !== "string" || !/^[A-Za-z0-9_-]{8,64}$/.test(clientId)) return fail(400, "invalid", "clientId is 8 to 64 letters, digits, dashes and underscores");
+  await setViewing(renv(c), c.get("userId"), clientId, viewing === false ? null : row.id);
+  return c.json({});
+});
 
 /** The member read the chat (on any device): it stops showing as unread. */
 api.post("/dorks/:id/read", async (c) => {

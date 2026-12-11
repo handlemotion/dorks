@@ -17,7 +17,7 @@ export type Hit =
   | { kind: "page"; key: string; dork?: undefined; page: AppPage; title: string; spans: Span[] };
 
 /** The app's own pages, so search doubles as the way around the app: each opens directly. `words` are what else people call it. */
-export type AppPageId = "account" | "settings" | "customize" | "automations" | "github" | "vault" | "plan" | "invite";
+export type AppPageId = "account" | "settings" | "customize" | "automations" | "github" | "vault" | "plan" | "invite" | "notifications";
 export type AppPage = { id: AppPageId; title: string; detail: string; words: string };
 export const APP_PAGES: readonly AppPage[] = [
   { id: "account", title: "Account", detail: "You, your workspaces and Sign out", words: "profile me workspace workspaces switch organization org team sign out log out" },
@@ -27,6 +27,7 @@ export const APP_PAGES: readonly AppPage[] = [
   { id: "plan", title: "Plan", detail: "Your workspace's plan, trial and members", words: "billing subscription teams free trial members seats invoices payment upgrade" },
   { id: "automations", title: "Automations", detail: "Routines that run on a schedule", words: "routines schedule scheduled cron jobs recurring" },
   { id: "invite", title: "Invitations", detail: "Join a workspace you were invited to", words: "invite invites join members team" },
+  { id: "notifications", title: "Notifications", detail: "Your dorks' messages on this phone, and muted dorks", words: "push alerts notify mute muted sounds badges banners" },
   { id: "settings", title: "Settings", detail: "Invitations, the app’s version and Sign out", words: "preferences options version about" },
 ];
 

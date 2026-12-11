@@ -39,6 +39,9 @@ export default ({ config }: ConfigContext): ExpoConfig => {
         { image: "./assets/splash.png", imageWidth: 96, resizeMode: "contain", backgroundColor: "#ffffff", dark: { image: "./assets/splash-dark.png", backgroundColor: "#0a0a0a" } },
       ],
       "expo-updates",
+      // Push notifications from your dorks (docs/mobile.md, "Notifications"): the APNs entitlement, "development" here; Xcode writes
+      // "production" into the App Store archive.
+      "expo-notifications",
     ],
     runtimeVersion: { policy: "fingerprint" },
     // Only the local simulator runner uses this cache. Its absolute path would make the release fingerprint vary between machines.

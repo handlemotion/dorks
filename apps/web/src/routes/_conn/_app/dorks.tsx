@@ -44,6 +44,7 @@ import { latestTasks, progressStore, progressTurns, type ProgressTask } from '..
 import { ChatHeaderMeta } from '../../../components/ChatHeaderMeta'
 import { DorkHeader } from '../../../components/DorkHeader'
 import { useMarkRead } from '../../../lib/markRead'
+import { useViewing } from '../../../lib/viewing'
 import type { Environment } from '../../../components/EnvironmentPicker'
 import { initialEnvironment, rememberEnvironment, sessionBuilds } from '../../../lib/lastEnvironment'
 import { withImages, claudeStartingEffort, CODEX_PREFERRED, preferredModel, type AgentProvider, type ModelPicker } from '../../../components/ChatComposer'
@@ -648,6 +649,8 @@ function Thread({ dorkId }: { dorkId: string }) {
   // Each chat's Progress starts on its newest step.
   useEffect(() => progressStore.reset(), [dorkId])
   useMarkRead(dorkId, dork?.unread)
+  // A dork's chat open here holds its pushes to the phone.
+  useViewing(dorkId, dork, phone)
   useChatShortcuts(dork)
   // Walks of the whole transcript: once per change of it, not on every render (a keystroke in the composer, a clock tick).
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])

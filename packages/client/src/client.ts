@@ -862,6 +862,8 @@ export class DorksClient {
     },
     /** A new debug ID for the chat (docs/debugging.md): pasted into another chat, its agent may read this one, read-only, for 24 hours. */
     debugId: (id: string) => this.api.debugId(id),
+    /** Tells Dorks Cloud this client shows the dork's chat now (send it again every 20 s) or left it, so its turns are not pushed meanwhile. */
+    viewing: (id: string, viewing: boolean) => this.api.viewing(id, this.clientId, viewing),
     /** Uploads an image for the message being written; resolves with its id. */
     uploadImage: async (image: Blob) => (await this.api.uploadImage(image)).id,
     /** The session's files matching `q`, best first (the composer's `@` menu). */

@@ -197,6 +197,32 @@ background for `splash.png` and `splash-dark.png`.
   (re-parenting the native view, so nothing reloads). One spare loads a moment after launch on the worker active last; a chat that is
   not the one a spare shows switches to it in the loaded document, behind a cover in the thread's colour.
 
+### Notifications
+
+Only a dork notifies you: when one of your dorks ends a turn that says something (its reply, a question card, a card such as Ready to
+merge), Dorks Cloud pushes one notification for that turn to each iPhone you are signed in on. A worker's turns, its reports to its dork
+and tool activity never push, and nor does a turn that only said `(pass)`. The title is the dork's name and the body its message as
+plain text, cut to 180 characters (a picture reads "Sent a picture: <caption>"; a card it showed is the subtitle, or the body when it
+said nothing else). iOS groups them per dork (`threadId`), and a tap opens that dork's page, switching workspace first when needed.
+
+- **Sending** (`apps/cloud/src/runtime/push.ts`): the bridge's `turn_idle` (a box's or a pi dork's brain) calls `pushTurn`. It goes
+  only to the dork's owner (`created_by`), never while they turned notifications off or muted that dork, and never while any of their
+  clients shows that dork's chat. `push_seq` keeps the turn it pushed, so a retried `turn_idle` sends nothing twice. Messages go
+  through Expo's push service (`exp.host/--/api/v2/push/send`, `EXPO_ACCESS_TOKEN` when the Expo project requires one); a token
+  Expo answers `DeviceNotRegistered` for is forgotten.
+- **Who is watching**: the phone's Home says which dork's page is on screen while the app is in front, and the desktop and web chat
+  say it while their window is visible and focused: `POST /v1/orgs/:orgId/api/dorks/:id/viewing {clientId, viewing}` every 20 s.
+  A heartbeat counts for 45 s.
+- **The phone** (`apps/mobile/src/lib/push.ts`) asks for permission the first time a dork finishes a reply while you watch, never at
+  launch. Allowed, it registers this install's Expo push token (`PUT /v1/push/devices/:deviceId`, the install's id kept in the
+  keychain) at sign-in, each time the app comes to the front and when the token changes, and Sign out removes it first
+  (`DELETE /v1/push/devices/:deviceId`). A token moves with its phone to the account signed in on it.
+- **Settings**: Account › Notifications has the switch for every device (`enabled`) and one per dork of the workspace (muted when
+  off): `GET` and `PATCH /v1/push/settings` `{enabled, muted}`. When iOS has notifications off for Dorks, the page opens Settings.
+- **Apple and Expo**: the app has the Push Notifications capability and the `aps-environment` entitlement (`expo-notifications`'s
+  config plugin; the App Store profile carries it, [ios-builds](ios-builds.md)). Expo sends to APNs with the team's APNs key, uploaded
+  to the Expo project (`eas credentials -p ios`, Push Notifications).
+
 ### Updates and releases
 
 - Build profiles `development`, `preview` (internal) and `production` (TestFlight). Production builds run on our GitHub macOS runner
@@ -241,5 +267,5 @@ The companion's routes for all of this (`/api/cloud/*`) are listed in [architect
 
 ## Not in v1
 
-Push notifications (turn finished, PR ready), the right-hand Chat details panel on the phone (artifacts, computer, changes),
+The right-hand Chat details panel on the phone (artifacts, computer, changes),
 end-to-end encryption of relayed traffic, Android.
