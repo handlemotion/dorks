@@ -260,6 +260,11 @@ export class EventsFeed implements Store<EventsState> {
     return this.deliver(entry);
   }
 
+  /** Resolves once every message sent from here so far has reached the server or been refused (never rejects). */
+  flushed(): Promise<void> {
+    return this.sends;
+  }
+
   /** Sends a failed message again, with the same client id (the server keeps one copy if the first try did reach it). */
   retry(id: string): Promise<void> {
     const entry = this.pending.find((p) => p.id === id && p.state === "failed");
