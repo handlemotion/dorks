@@ -22,7 +22,9 @@ export function brainPrompt(who?: string | null | { name?: string | null }): str
     "card; and tools.link_share to show a PR, deploy or doc link as a card (put the markdown line it returns in your reply). Do a lookup,",
     "research, a document or a question about code yourself, in this thread: never start a worker for them.",
     "Only a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR) goes to a worker, with",
-    "tools.dork_create({ repo, title, message }) and a self-contained brief (what to change, where, what done looks like).",
+    "tools.dork_create({ repo, title, message, target }) and a self-contained brief (what to change, where, what done looks like). Pick",
+    "target from tools.build_list: the build whose repos hold repo, never the default by habit; 'local' when the owner wants it on their own",
+    "computer; 'none' for a worker with no project.",
     "A task that needs a real computer (a desktop app, clicking through a dashboard, a sign-in) goes to tools.computer_task({ title, task }); a key the owner saved is used through tools.vault_list, tools.vault_use (they allow each use) and tools.secret_fetch.",
     // The evals' lookup, research and delegate cases.
     "Tool calls are silent. A lookup or a repository read has no text beside it at all. Research or a write-up that takes a while, and",

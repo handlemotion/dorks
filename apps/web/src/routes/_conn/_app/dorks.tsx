@@ -66,8 +66,10 @@ import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
   // The sidebar's creation links can preset the new session's environment, location or mode.
-  validateSearch: (s: Record<string, unknown>): { dork?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode } => ({
+  validateSearch: (s: Record<string, unknown>): { dork?: string; parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode } => ({
     ...(typeof s.dork === 'string' ? { dork: s.dork } : {}),
+    // A New session under one of the owner's dorks: it starts as that dork's worker.
+    ...(typeof s.parent === 'string' ? { parent: s.parent } : {}),
     ...(typeof s.repo === 'string' ? { repo: s.repo } : {}),
     ...(typeof s.buildId === 'string' || s.buildId === null ? { buildId: s.buildId } : {}),
     ...(isDorkLocation(s.location) ? { location: s.location } : {}),
@@ -101,13 +103,20 @@ function LoadingSession({ error }: { error?: string }) {
   return <SessionSkeleton />
 }
 
+/** The dork a New session starts under, when the link named one of the owner's dorks. */
+function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dorks: T[] | undefined, id: string | undefined): T | undefined {
+  return id ? dorks?.find((d) => d.id === id && isDork(d)) : undefined
+}
+
+const newSessionTitle = (parent: { title?: string } | undefined) => (parent ? `New worker for ${parent.title || 'your dork'}` : 'New session')
+
 /** A link that sets up the new session (a repository, a build, where it runs): it always opens the form. */
-const presetsSession = (search: { repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
-  search.repo !== undefined || search.buildId !== undefined || search.location !== undefined || search.mode !== undefined
+const presetsSession = (search: { parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
+  search.parent !== undefined || search.repo !== undefined || search.buildId !== undefined || search.location !== undefined || search.mode !== undefined
 
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
-  const { dork: selected, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = Route.useSearch()
+  const { dork: selected, parent: presetParent, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = Route.useSearch()
   // A fresh visit resets the presets and focuses the composer, even when the link points to the current URL.
   const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
   const navigate = Route.useNavigate()
@@ -117,12 +126,14 @@ function Dorks() {
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
   // First run, before there is any session at all, names and faces the primary dork (docs/onboarding.md); then plain /dorks is New session.
-  const firstRun = useDorks(false)?.length === 0 && !presetsSession(Route.useSearch())
+  const allDorks = useDorks(false)
+  const firstRun = allDorks?.length === 0 && !presetsSession(Route.useSearch())
+  const parent = parentDork(allDorks, presetParent)
   if (phone && !selected) return null
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>
-      {!selected && !firstRun && <PageHeader title="New session" />}
+      {!selected && !firstRun && <PageHeader title={newSessionTitle(parent)} />}
       {!phone && settings && ready && claudeOnlyMissing(settings) && (
         <Notice>
           Add a{' '}
@@ -153,6 +164,7 @@ function Dorks() {
                 initialBuildId={presetBuild}
                 initialLocation={presetLocation}
                 initialMode={presetMode}
+                parent={parent}
                 onCreated={setSelected}
                 disabled={!ready}
                 localReady={!!settings && canCreateLocal(settings)}
@@ -335,6 +347,7 @@ function NewDork({
   initialBuildId,
   initialLocation,
   initialMode,
+  parent,
   onCreated,
   disabled,
   localReady,
@@ -348,6 +361,8 @@ function NewDork({
   /** Where the session runs, preset by a sidebar link or left to the owner's default. */
   initialLocation?: DorkLocation
   initialMode?: DorkMode
+  /** One of the owner's dorks: the session starts as its worker. */
+  parent?: { id: string }
   onCreated: (id: string) => void
   /** A cloud session cannot start yet (Boat, its snapshot or GitHub is missing). */
   disabled: boolean
@@ -369,6 +384,7 @@ function NewDork({
   const env =
     picked && (picked.buildId === null || built.some((b) => b.id === picked.buildId)) ? picked : initialEnvironment(built, repositories, initialRepo, settings?.defaultBuildId, dorks, initialBuildId)
   const { buildId, repo } = env
+  const noProject = !!env.noProject
   const location = useNewSessionLocation(initialLocation)
   const local = location?.value === 'local'
   const [message, setMessage] = useDraft('new')
@@ -391,7 +407,7 @@ function NewDork({
         text={message}
         setText={setMessage}
         // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
-        environment={{ builds: local ? [] : built, repositories, value: local ? { buildId: null, repo } : env, onChange: setPicked }}
+        environment={{ builds: local ? [] : built, repositories, value: local ? { buildId: null, repo, noProject } : env, onChange: setPicked }}
         location={location}
         mode={{ value: mode }}
         provider={provider}
@@ -417,8 +433,11 @@ function NewDork({
                 // Only a code session works in a repository; the others start on the chosen build's machine with none.
                 // A chat or a dork has no repository, so the repository chooser's build does not apply: it starts on the owner's default
                 // build (the server's fallback when buildId is omitted, a build without repositories included).
-                ...(mode === 'code' ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
+                // No project: a chat with no repository, on the base machine (or this computer).
+                ...(mode === 'code' && noProject ? { mode: undefined, buildId: null } : {}),
+                ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
                 ...(local ? { location: 'local' as const } : {}),
+                ...(parent ? { parentId: parent.id } : {}),
                 message: withImages(message, images),
                 provider,
                 ...startChoice(provider, picker),
@@ -430,7 +449,7 @@ function NewDork({
               })
             if (!created) return
             onCreated(created.id)
-            if (mode === 'code') rememberEnvironment({ buildId: local ? null : buildId, repo: repo.trim() })
+            if (mode === 'code' && !noProject) rememberEnvironment({ buildId: local ? null : buildId, repo: repo.trim() })
             setMessage('')
           })
         }

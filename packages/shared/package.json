@@ -25,7 +25,8 @@
     "./s2Records": "./src/s2Records.ts",
     "./s2Writer": "./src/s2Writer.ts",
     "./modelProviders": "./src/modelProviders.ts",
-    "./inputs": "./src/inputs.ts"
+    "./inputs": "./src/inputs.ts",
+    "./crew": "./src/crew.ts"
   },
   "publishConfig": {
     "exports": {
@@ -72,6 +73,10 @@
       "./inputs": {
         "types": "./dist/inputs.d.ts",
         "default": "./dist/inputs.js"
+      },
+      "./crew": {
+        "types": "./dist/crew.d.ts",
+        "default": "./dist/crew.js"
       },
       "./package.json": "./package.json"
     },

@@ -11,7 +11,8 @@
  * - Research: `research` runs a subagent on one question, a Pi sub-run inside this Durable Object with its own turn and time budget. It
  *   has no session row and no chat; its report returns to the script. A survey runs several with `Promise.all`.
  * - Artifacts: `artifact_save` keeps a document or a table, which the thread shows as a card (brainArtifacts.ts).
- * - Workers: `dork_create`, `dork_list`, `dork_send`. A worker is for a change to a repository that ends in a PR, nothing less.
+ * - Workers: `build_list`, `dork_create`, `dork_list`, `dork_send`. A worker is for a change to a repository that ends in a PR, nothing less,
+ *   unless the owner asks for one elsewhere: `target` puts it in a build (build_list), on the owner's own computer ('local') or in no project ('none').
  * - PR facts: `pr_status`, a PR as GitHub says it is now (crew.ts, prLive.ts): the only source the dork states PR facts from.
  * - The vault (docs/vault.md): `vault_list`, `vault_use` (the owner's Allow / Deny card, as for a box worker) and `vault_wait`, and
  *   `input_request` / `input_wait` for a value the owner types in (docs/secure-inputs.md). An allowed value is used only in
@@ -36,6 +37,7 @@ import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
 import { MAX_SECRET_HOSTS, SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
 import { siteAllowed } from "./secretSites";
+import { DORK_TARGET } from "@dorks/shared/crew";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
@@ -43,7 +45,7 @@ export type RepoReader = (repo: string, path: string) => Promise<{ status: numbe
 /** The Worker's AI binding, as the web tools take it (so this module needs no Worker types: the evals load it under node). */
 type AiBinding = Extract<WebFetchToolOptions, { binding: unknown }>["binding"];
 
-export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status";
+export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list";
 
 export type BrainHost = {
   /** The dork's standing instructions (brainPrompt.ts), rendered before each request. */
@@ -189,15 +191,25 @@ function crewTools(host: BrainHost): ToolRegistration[] {
     {
       name: "dork_create",
       description:
-        "Start a worker on a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR). Not for questions, lookups, research or reading code: do those yourself. Returns at once; the worker's report arrives later as a message.",
+        "Start a worker on a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR). Not for questions, lookups, research or reading code: do those yourself. Returns at once; the worker's report arrives later as a message. " +
+        "Call build_list first and pass target: the id of the build whose repos hold repo. target 'local' runs it on the owner's own computer (when build_list says their Dorks desktop app is connected, or they asked); 'none' starts it with no project (leave out repo).",
       parameters: obj({
-        repo: str({ description: "owner/name of the repository to change" }),
+        repo: opt(str({ description: "owner/name of the repository to change (leave out with target 'none')" })),
+        target: opt(str({ description: DORK_TARGET })),
         title: str({ description: "A few words" }),
         message: str({ description: "A self-contained brief: what to change, where, and what done looks like" }),
       }),
       structuredOutputSchema: OBJECT,
       replay: "safe",
       execute: run("dork_create"),
+    },
+    {
+      name: "build_list",
+      description: "Where a worker can run: the builds (machine setups) with their id and the repos each holds, which is the default, and whether the owner's own computer ('local') is connected now.",
+      parameters: obj({}),
+      structuredOutputSchema: OBJECT,
+      replay: "safe",
+      execute: run("build_list"),
     },
     {
       name: "dork_list",

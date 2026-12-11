@@ -23,6 +23,8 @@ export interface EnvironmentBuild {
 export interface Environment {
   buildId: string | null
   repo: string
+  /** No project: a chat with no repository, on the base machine (or, local, this computer). */
+  noProject?: boolean
 }
 
 export interface EnvironmentChoice {
@@ -77,6 +79,32 @@ function BuildMark({ build, ring }: { build: EnvironmentBuild; ring?: string }) 
   return owners.length ? <OwnerStack owners={owners} ring={ring} /> : <BoxIcon className="size-3.5 shrink-0 text-muted-foreground" />
 }
 
+/** The chooser's label: No project, the build (and its repository when it holds several), or the repository. */
+function triggerLabel(value: Environment, build: EnvironmentBuild | undefined) {
+  if (value.noProject) return 'No project'
+  if (build) return [build.name, build.repos.length > 1 && value.repo && nameOf(value.repo)].filter(Boolean).join(' · ')
+  return value.repo || 'Choose repository'
+}
+
+function TriggerMark({ value, build }: { value: Environment; build: EnvironmentBuild | undefined }) {
+  if (value.noProject) return <FolderIcon />
+  if (build) return <BuildMark build={build} />
+  return value.repo ? <OwnerAvatar owner={ownerOf(value.repo)} size={16} className="size-3.5" /> : <FolderIcon />
+}
+
+/** No project: a chat with no repository (docs/crew.md), listed unless the search rules it out. */
+function NoProjectItem({ query, checked, onSelect }: { query: string; checked: boolean; onSelect: () => void }) {
+  if (query && !'no project'.includes(query)) return null
+  return (
+    <CommandGroup className="p-1">
+      <CommandItem value="no-project" data-checked={checked ? 'true' : undefined} onSelect={onSelect} className={REPO_ITEM}>
+        <FolderIcon className="size-3.5 text-muted-foreground" />
+        <span className="min-w-0 flex-1 truncate">No project</span>
+      </CommandItem>
+    </CommandGroup>
+  )
+}
+
 /** The name part of a repository. */
 const nameOf = (repo: string) => repo.slice(ownerOf(repo).length + 1)
 
@@ -102,7 +130,7 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
   const typed = query.trim()
   const known = (r: string) => inBuild.has(r.toLowerCase()) || repositories.some((x) => x.toLowerCase() === r.toLowerCase()) || r.toLowerCase() === value.repo.toLowerCase()
   const canUseTyped = REPO.test(typed) && !known(typed)
-  const label = build ? [build.name, build.repos.length > 1 && value.repo && nameOf(value.repo)].filter(Boolean).join(' · ') : value.repo || 'Choose repository'
+  const label = triggerLabel(value, build)
   // A cloud org lists what its Dorks Agents installation reaches: with nothing to list yet, how to get repositories there.
   const github = useCloudGithub()
   const listed = shownBuilds.length + base.length
@@ -128,7 +156,7 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
           />
         }
       >
-        {build ? <BuildMark build={build} /> : value.repo ? <OwnerAvatar owner={ownerOf(value.repo)} size={16} className="size-3.5" /> : <FolderIcon />}
+        <TriggerMark value={value} build={build} />
         <span className="max-w-48 truncate">{label}</span>
         <ChevronDownIcon />
       </PopoverTrigger>
@@ -164,7 +192,7 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
                     <CommandItem
                       key={b.id}
                       value={`build:${b.id}`}
-                      data-checked={b.id === value.buildId ? 'true' : undefined}
+                      data-checked={!value.noProject && b.id === value.buildId ? 'true' : undefined}
                       onSelect={() => choose({ buildId: b.id, repo: b.repos[0] ?? '' })}
                       className={REPO_ITEM}
                       title={b.repos.join(', ')}
@@ -181,12 +209,19 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
               {base.length > 0 && (
                 <CommandGroup heading={builds.length ? 'Base machine' : undefined} className="p-1 **:[[cmdk-group-heading]]:px-2 **:[[cmdk-group-heading]]:py-1.5">
                   {base.map((r) => (
-                    <CommandItem key={r} value={r} data-checked={!build && r === value.repo ? 'true' : undefined} onSelect={() => choose({ buildId: null, repo: r })} className={REPO_ITEM}>
+                    <CommandItem
+                      key={r}
+                      value={r}
+                      data-checked={!build && !value.noProject && r === value.repo ? 'true' : undefined}
+                      onSelect={() => choose({ buildId: null, repo: r })}
+                      className={REPO_ITEM}
+                    >
                       <RepoRow repo={r} />
                     </CommandItem>
                   ))}
                 </CommandGroup>
               )}
+              <NoProjectItem query={q} checked={!!value.noProject} onSelect={() => choose({ buildId: null, repo: '', noProject: true })} />
               {github && <CloudGithubFooter github={github} hidden={!!typed} separated={listed > 0} onClose={() => setOpen(false)} />}
             </CommandList>
           )}

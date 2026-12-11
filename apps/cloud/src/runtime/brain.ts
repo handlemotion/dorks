@@ -373,11 +373,11 @@ export class DorkBrain extends DurableObject<Env> {
     const r = (await crewOp(this.rt, row, { tool, args }).catch((e: unknown) => {
       console.error("brain: " + tool + " refused", e instanceof Error ? e.message : e);
       throw e;
-    })) as { dork?: { id?: string } };
+    })) as { id?: string; where?: string };
     if (tool !== "dork_create") return r;
-    const worker = r.dork?.id ?? "unknown";
+    const worker = r.id ?? "unknown";
     this.ctx.storage.sql.exec("INSERT OR IGNORE INTO workers (call, worker) VALUES (?, ?)", key, worker);
-    return { worker, started: true };
+    return { worker, started: true, ...(r.where ? { where: r.where } : {}) };
   }
 
   /** The vault (vault.ts) for this dork's session. A use asks once per call; what the dork said so far lands before its card. */

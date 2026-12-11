@@ -425,7 +425,7 @@ function modeOf(mode: ModeChoice | undefined, placeholder: string | undefined, e
   return {
     needsRepo,
     hint: placeholder ?? MODE_HINTS[mode?.value ?? 'code'],
-    hasEnvironment: !environment || !needsRepo || !!environment.value.repo.trim(),
+    hasEnvironment: !environment || !needsRepo || !!environment.value.noProject || !!environment.value.repo.trim(),
   }
 }
 
