@@ -164,6 +164,11 @@ export interface Dork {
   parentId?: string | null;
   /** A coordinator's emoji. */
   icon?: string;
+  /**
+   * A dork's auto-resolve (docs/crew.md, "Auto-resolve"): hours a settled worker with nothing open waits before it is archived for it
+   * (a worker whose PRs all merged or closed is archived at once); 0: off. On dorks only; absent on older servers.
+   */
+  autoResolveHours?: number;
   /** The seed its face is drawn from, when New dork picked one; absent: the face is drawn from `id`. Absent on older servers. */
   faceSeed?: string;
   /** What the dork set up for itself (docs/self-config.md), on an opened dork only: the owner's standing instructions for it. */

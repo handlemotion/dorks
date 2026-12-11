@@ -780,6 +780,13 @@ export class DorksClient {
         () => this.api.setDorkFace(id, faceSeed),
       );
     },
+    /** A dork's auto-resolve threshold in hours (0: off). */
+    setAutoResolve: async (id: string, hours: number) => {
+      await this.optimistic(
+        this.dorkEdits(id, (d) => ({ ...d, autoResolveHours: hours })),
+        () => this.api.setAutoResolve(id, hours),
+      );
+    },
     /** A team org: who the chat is shared with besides who started it (the whole list, as it should be now). */
     setDorkPeople: async (id: string, people: Person[]) => {
       await this.optimistic(
