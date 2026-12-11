@@ -126,13 +126,15 @@ background for `splash.png` and `splash-dark.png`.
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
-  left, with no glass. It opens your account drawer from the right (`AccountDrawer`), dressed and sprung like a dork's Details
+  left, with no glass. Your account is the pager's last page, right of your last dork (`AccountPage`), dressed like a dork's Details
   sheet: your picture, name and email, your workspaces (the current one ticked), Automations for a team, Plugins, Invitations,
-  Settings and Sign out. A tap on the dimmed page or a drag to the right closes it; it only drags from inside, so iOS's back swipe
-  keeps the screen's left edge. Search (`SearchOverlay`) lives to the left of your dorks: pull the first dork to the right past a
+  Settings and Sign out. Swipe past your last dork to reach it and back to leave it; the avatar goes straight there, a one-page slide
+  from the last dork and a cut from any other, never a pass through the dorks between. The floating bar fades out on it. Before you
+  have a dork (the welcome screen) the avatar pushes the same page as `/account`. Search (`SearchOverlay`) lives to the left of your dorks: pull the first dork to the right past a
   magnifying glass and let go (the pager's own overscroll, not an edge swipe), or tap More › Search. The page blurs behind a focused
-  field (SwiftUI's TextField, as the composer's), your dorks' faces and recent searches show before you type, and each key matches
-  dorks, workers and pull requests from the list the app holds, with matching messages from the workspace's search a moment later
+  field (SwiftUI's TextField, as the composer's), your dorks' faces, recent searches and the app's pages show before you type, and each key matches
+  dorks, workers, pull requests and pages (Account, Plugins, Automations, Invitations, Settings, found by what people call them too:
+  "skills", "mcp", "routines", "workspace") from what the app holds, the group with the best match first, with matching messages from the workspace's search a moment later
   (`GET /api/search`: what people wrote and the reply each turn ended on, in a D1 full-text index, `apps/cloud/src/runtime/messageSearch.ts`).
   Return opens the top hit. The
   centre is the dork switcher (`DorkSwitcher`): the dorks as tabs in one glass capsule. The current one shows its face and name;

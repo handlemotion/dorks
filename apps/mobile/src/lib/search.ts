@@ -13,7 +13,22 @@ export type Hit =
   | { kind: "dork"; key: string; dork: Dork; title: string; spans: Span[] }
   | { kind: "worker"; key: string; dork: Dork; title: string; spans: Span[]; detail?: string }
   | { kind: "pr"; key: string; dork: Dork; pr: PrRef; title: string; spans: Span[] }
-  | { kind: "message"; key: string; dork: Dork | undefined; message: MessageHit; title: string; spans: Span[] };
+  | { kind: "message"; key: string; dork: Dork | undefined; message: MessageHit; title: string; spans: Span[] }
+  | { kind: "page"; key: string; dork?: undefined; page: AppPage; title: string; spans: Span[] };
+
+/**
+ * The app's own pages, so search doubles as the way around the app: each opens directly. `words` are what else people call it. Billing,
+ * the GitHub connection and the vault have no phone page yet (they are the desktop's settings), so they are not here.
+ */
+export type AppPageId = "account" | "settings" | "customize" | "automations" | "invite";
+export type AppPage = { id: AppPageId; title: string; detail: string; words: string };
+export const APP_PAGES: readonly AppPage[] = [
+  { id: "account", title: "Account", detail: "You, your workspaces and Sign out", words: "profile me workspace workspaces switch organization org team sign out log out" },
+  { id: "customize", title: "Plugins", detail: "Skills, MCP servers and connected apps", words: "customize skills mcp servers connections connected apps integrations tools" },
+  { id: "automations", title: "Automations", detail: "Routines that run on a schedule", words: "routines schedule scheduled cron jobs recurring" },
+  { id: "invite", title: "Invitations", detail: "Join a workspace you were invited to", words: "invite invites join members team" },
+  { id: "settings", title: "Settings", detail: "Invitations, the app’s version and Sign out", words: "preferences options version about" },
+];
 
 /** Lower case with accents removed, one code unit per input code unit where it can be, so offsets into it are offsets into the text. */
 const fold = (s: string) =>
@@ -54,7 +69,7 @@ function matchFields(terms: string[], title: string, ...more: (string | undefine
 }
 
 /** How good a hit is: the title starting with the query first, then a match in the title, then anywhere; ties go to the most recent. */
-const rank = (spans: Span[]) => (spans.length && spans[0]![0] === 0 ? 0 : spans.length ? 1 : 2);
+export const rank = (spans: Span[]) => (spans.length && spans[0]![0] === 0 ? 0 : spans.length ? 1 : 2);
 
 const dorkName = (d: Dork) => d.title || (isDork(d) ? "New dork" : "New worker");
 const prsOf = (d: Dork): PrRef[] =>
@@ -95,6 +110,23 @@ export function searchLocal(dorks: readonly Dork[] | undefined, q: string, max =
   }
   return out;
 }
+
+/** The app's pages that match `q` (every one when it is empty), best first. */
+export function searchPages(pages: readonly AppPage[], q: string): Hit[] {
+  const terms = termsOf(q);
+  const hit = (page: AppPage, spans: Span[]): Hit => ({ kind: "page", key: `page:${page.id}`, page, title: page.title, spans });
+  if (!terms.length) return pages.map((p) => hit(p, []));
+  return pages
+    .flatMap((p) => {
+      const spans = matchFields(terms, p.title, p.detail, p.words);
+      return spans ? [{ h: hit(p, spans), score: rank(spans) }] : [];
+    })
+    .sort((a, b) => a.score - b.score)
+    .map(({ h }) => h);
+}
+
+/** The best of a group's hits (its order among the groups): a title starting with the query, then a title match, then anywhere. */
+export const bestOf = (hits: Hit[]) => Math.min(3, ...hits.map((h) => (h.kind === "message" ? 2 : rank(h.spans))));
 
 /** The workspace search's messages as hits, each with the chat it is in (a chat the list does not hold is still shown, unnamed). */
 export function messageHits(messages: MessageHit[], dorks: readonly Dork[] | undefined): Hit[] {

@@ -53,11 +53,15 @@ export function OrgSwitcher({ onPress }: { onPress: () => void }) {
 
 /** What the account needs from inside a workspace: the GitHub login (for your mark) and whether Automations belongs to it. */
 export function WorkspaceExtras({ children }: { children: (login: string | null, automations: boolean) => ReactNode }) {
+  const show = useShowsAutomations();
+  return children(useGithubRepos()?.login ?? null, show);
+}
+
+/** Whether Automations belongs to this workspace: a team's (a personal workspace has no always-on server), or one that still has some. */
+export function useShowsAutomations() {
   const { org } = useWorkspace();
   const automations = useAutomations();
-  // Automations are a team's (a personal workspace has no always-on server); a personal one keeps the page while it still has some.
-  const show = (!!org && !org.personal && org.plan === "teams") || (automations?.length ?? 0) > 0;
-  return children(useGithubRepos()?.login ?? null, show);
+  return (!!org && !org.personal && org.plan === "teams") || (automations?.length ?? 0) > 0;
 }
 
 const s = StyleSheet.create({

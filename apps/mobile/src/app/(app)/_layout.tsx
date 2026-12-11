@@ -35,6 +35,7 @@ function AppStack() {
         <Stack.Screen name="welcome" />
       </Stack.Protected>
       <Stack.Screen name="settings" options={{ ...page, title: "Settings" }} />
+      <Stack.Screen name="account" options={{ ...page, title: "Account" }} />
       <Stack.Screen name="invite/index" options={{ ...page, title: "Invitations" }} />
       <Stack.Screen name="invite/[code]" options={{ ...page, title: "Invitation" }} />
     </Stack>
