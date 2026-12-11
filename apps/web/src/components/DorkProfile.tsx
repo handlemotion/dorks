@@ -1,18 +1,17 @@
 import { useState, type ReactNode } from 'react'
-import { Trash2Icon } from 'lucide-react'
+import { ChevronDownIcon, Trash2Icon } from 'lucide-react'
 import type { AutomationView } from '@dorks/client'
 import { claudeModelChoices, modelLabel } from '@dorks/shared'
 import { toast } from 'sonner'
 import { errorMessage, useAutomations, useDorks, useDorksClient, useSettings, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { Switch } from '@dorks/ui/switch'
 import { Input } from '@dorks/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { usePending } from '../lib/pending'
 import { fullestUsed } from './UsageMenu'
-import { ProviderIcon } from './ChatComposer'
 import { AGENT_NAMES, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
 import { faceSeedOf, pickFaceSeed } from '../lib/faceSeed'
@@ -20,7 +19,7 @@ import { DorkFace, facePalette } from './DorkFace'
 import { FaceShuffle } from './NewDorkDialog'
 
 /** Every row of every card is one height, a title over one line of detail, so the cards read as one list. */
-export const PROFILE_ROW = 'flex h-14 w-full min-w-0 items-center gap-3 px-3.5'
+export const PROFILE_ROW = 'flex h-12 w-full min-w-0 items-center gap-3 px-3.5'
 
 /**
  * A dork's Details, the one panel beside its thread (docs/modes.md, "Dorks"): what it runs on (model, usage; settings live with the
@@ -29,74 +28,18 @@ export const PROFILE_ROW = 'flex h-14 w-full min-w-0 items-center gap-3 px-3.5'
  * from chat, docs/automations.md): each can be paused, resumed or deleted.
  */
 export function DorkProfile({ dork, onAsk, pullRequests }: { dork: DorkView; onAsk?: (text: string) => void; pullRequests?: ReactNode }) {
-  const usage = useUsage()
-  const used = usage ? fullestUsed(usage, dork.provider) : undefined
-  const model = dork.agentModel ?? dork.model
-  const { actions } = useDorksClient()
-  const settings = useSettings()
-  // A Claude dork's model is changed here; its next turn runs on it (the other agents pick theirs in the composer).
-  const choices = dork.provider === 'claude' ? claudeModelChoices(dork.modelChoices?.length ? dork.modelChoices : settings?.claudeModels).filter((c) => c.model !== 'default') : []
-  const choose = (next: string) => {
-    const picked = choices.find((c) => c.model === next)
-    const effort = picked?.efforts.some((e) => e === dork.effort) ? dork.effort : undefined
-    actions.chooseModel(dork.id, next || null, effort ?? null, false).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) }))
-  }
   // Its routines (docs/automations.md): what wakes this dork. A suggestion waiting for its card's Add is listed too, marked so.
   const jobs = (useAutomations() ?? []).filter((a) => a.dorkId === dork.id)
   const ask = onAsk && (
-    <Button size="sm" variant="outline" onClick={() => onAsk('Set up a routine: ')}>
+    <button type="button" className={VALUE_BUTTON} onClick={() => onAsk('Set up a routine: ')}>
       Ask
-    </Button>
+    </button>
   )
   const [deleting, setDeleting] = useState<AutomationView>()
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-4 pb-6" data-testid="dork-profile">
+    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-6 pb-6" data-testid="dork-profile">
       <DorkIdentity dork={dork} />
-      <ProfileSection title="Runs on">
-        <div className={PROFILE_ROW}>
-          <RowText label="Model" />
-          {choices.length ? (
-            <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-              <ProviderIcon provider={dork.provider} />
-              <NativeSelect
-                aria-label="Model"
-                size="sm"
-                value={choices.find((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel))?.model ?? ''}
-                onChange={(e) => choose(e.target.value)}
-                disabled={dork.archived}
-              >
-                {!choices.some((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel)) && <NativeSelectOption value="">{model ?? 'Default'}</NativeSelectOption>}
-                {choices.map((c) => (
-                  <NativeSelectOption key={c.model} value={c.model}>
-                    {modelLabel(c)}
-                  </NativeSelectOption>
-                ))}
-              </NativeSelect>
-            </span>
-          ) : (
-            <span className="flex min-w-0 items-center gap-1.5 text-sm text-muted-foreground">
-              <ProviderIcon provider={dork.provider} />
-              <span className="truncate">{model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]}</span>
-            </span>
-          )}
-        </div>
-        {used !== undefined && (
-          <div className={PROFILE_ROW}>
-            <RowText label="Usage" />
-            <span
-              role="meter"
-              aria-label="Usage"
-              aria-valuenow={Math.round(used * 100)}
-              aria-valuemin={0}
-              aria-valuemax={100}
-              className="h-1.5 w-24 shrink-0 overflow-hidden rounded-full bg-foreground/[0.08]"
-            >
-              <span className="block h-full rounded-full bg-foreground/70" style={{ width: `${Math.min(100, Math.round(used * 100))}%` }} />
-            </span>
-            <span className="w-9 shrink-0 text-right text-sm text-muted-foreground tabular-nums">{Math.round(used * 100)}%</span>
-          </div>
-        )}
-      </ProfileSection>
+      <RunsOn dork={dork} />
       <ProfileSection title="Routines">
         {jobs.map((job) => (
           <RoutineRow key={job.id} routine={job} onDelete={() => setDeleting(job)} />
@@ -113,9 +56,71 @@ export function DorkProfile({ dork, onAsk, pullRequests }: { dork: DorkView; onA
   )
 }
 
+/** A settings row's value that opens a menu (or acts): secondary text, a small chevron, a quiet hover. */
+const VALUE_BUTTON =
+  '-mr-1.5 flex min-w-0 shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-sm text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:bg-foreground/[0.05] data-popup-open:text-foreground'
+
 /**
- * The dork's face and name at the top of its Details, each changed in place: the face opens New dork's dice in a popover (a new face
- * is kept only on Use this face), the name turns into a field (Enter or leaving it saves, Escape keeps the old one).
+ * What it runs on, as settings rows (label left, value right): the model, a menu for a Claude dork (its next turn runs on the pick; the
+ * other agents pick theirs in the composer), and how much of the plan's usage is spent, with a thin bar.
+ */
+function RunsOn({ dork }: { dork: DorkView }) {
+  const usage = useUsage()
+  const used = usage ? fullestUsed(usage, dork.provider) : undefined
+  const model = dork.agentModel ?? dork.model
+  const { actions } = useDorksClient()
+  const settings = useSettings()
+  const choices = dork.provider === 'claude' ? claudeModelChoices(dork.modelChoices?.length ? dork.modelChoices : settings?.claudeModels).filter((c) => c.model !== 'default') : []
+  const current = choices.find((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel))
+  const label = current ? modelLabel(current) : model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]
+  const choose = (next: string) => {
+    const picked = choices.find((c) => c.model === next)
+    const effort = picked?.efforts.some((e) => e === dork.effort) ? dork.effort : undefined
+    actions.chooseModel(dork.id, next || null, effort ?? null, false).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) }))
+  }
+  const percent = used === undefined ? undefined : Math.min(100, Math.round(used * 100))
+  return (
+    <ProfileSection title="Runs on">
+      <div className={PROFILE_ROW}>
+        <RowText label="Model" />
+        {choices.length && !dork.archived ? (
+          <DropdownMenu>
+            <DropdownMenuTrigger render={<button type="button" aria-label={`Model: ${label}`} className={VALUE_BUTTON} />}>
+              <span className="truncate">{label}</span>
+              <ChevronDownIcon aria-hidden className="size-3.5 shrink-0" />
+            </DropdownMenuTrigger>
+            <DropdownMenuContent align="end" className="min-w-44">
+              <DropdownMenuRadioGroup value={current?.model ?? ''} onValueChange={(v: string) => choose(v)}>
+                {choices.map((c) => (
+                  <DropdownMenuRadioItem key={c.model} value={c.model}>
+                    {modelLabel(c)}
+                  </DropdownMenuRadioItem>
+                ))}
+              </DropdownMenuRadioGroup>
+            </DropdownMenuContent>
+          </DropdownMenu>
+        ) : (
+          <span className="min-w-0 truncate text-sm text-muted-foreground">{label}</span>
+        )}
+      </div>
+      {percent !== undefined && (
+        <div className={PROFILE_ROW}>
+          <RowText label="Usage" />
+          <span className="flex shrink-0 items-center gap-2.5">
+            <span role="meter" aria-label="Usage" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 w-16 overflow-hidden rounded-full bg-foreground/[0.08]">
+              <span className="block h-full rounded-full bg-foreground/60" style={{ width: `${percent}%` }} />
+            </span>
+            <span className="text-sm text-muted-foreground tabular-nums">{percent}%</span>
+          </span>
+        </div>
+      )}
+    </ProfileSection>
+  )
+}
+
+/**
+ * The dork's face and name at the top of its Details, centred, each changed in place: the face opens a small picker under it (New
+ * dork's dice; a new face is kept only on Use), the name turns into a field (Enter or leaving it saves, Escape keeps the old one).
  */
 function DorkIdentity({ dork }: { dork: DorkView }) {
   const { actions } = useDorksClient()
@@ -136,7 +141,7 @@ function DorkIdentity({ dork }: { dork: DorkView }) {
     actions.setDorkFace(dork.id, draft).catch((e: unknown) => toast.error('Could not change its face', { description: errorMessage(e) }))
   }
   return (
-    <section aria-label="Name and face" className="flex min-w-0 items-center gap-3 px-1.5" data-testid="dork-identity">
+    <section aria-label="Name and face" className="flex min-w-0 flex-col items-center gap-2 px-3" data-testid="dork-identity">
       <Popover
         open={picking}
         onOpenChange={(open) => {
@@ -147,25 +152,19 @@ function DorkIdentity({ dork }: { dork: DorkView }) {
         <PopoverTrigger
           disabled={locked}
           render={
-            <button
-              type="button"
-              aria-label="Change face"
-              className="shrink-0 rounded-full outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-            />
+            <button type="button" aria-label="Change face" className="rounded-full outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
           }
         >
-          <DorkFace state="awake" seed={face} size={40} />
+          <DorkFace state="awake" seed={face} size={64} />
         </PopoverTrigger>
-        <PopoverContent align="start" className="flex w-auto flex-col items-center gap-3 p-3">
-          <FaceShuffle faceSeed={draft} size={64} testId="dork-face-draft" onReroll={() => setDraft((cur) => pickFaceSeed(dorks ?? [], facePalette(cur)))} />
-          <div className="flex gap-2">
-            <Button size="sm" variant="outline" onClick={() => setPicking(false)}>
-              Cancel
-            </Button>
-            <Button size="sm" disabled={draft === face} onClick={useFace}>
-              Use this face
-            </Button>
-          </div>
+        <PopoverContent align="center" sideOffset={6} className="flex w-auto flex-row items-center gap-2 p-2">
+          <FaceShuffle faceSeed={draft} size={36} testId="dork-face-draft" onReroll={() => setDraft((cur) => pickFaceSeed(dorks ?? [], facePalette(cur)))} />
+          <Button size="xs" variant="ghost" onClick={() => setPicking(false)}>
+            Cancel
+          </Button>
+          <Button size="xs" disabled={draft === face} onClick={useFace}>
+            Use
+          </Button>
         </PopoverContent>
       </Popover>
       {name !== undefined ? (
@@ -180,7 +179,7 @@ function DorkIdentity({ dork }: { dork: DorkView }) {
             if (e.key === 'Enter') rename()
             if (e.key === 'Escape') setName(undefined)
           }}
-          className="h-8 min-w-0 flex-1 text-base font-medium"
+          className="h-8 w-full max-w-64 text-center text-[15px]"
         />
       ) : (
         <button
@@ -188,7 +187,7 @@ function DorkIdentity({ dork }: { dork: DorkView }) {
           disabled={locked}
           title="Rename"
           onClick={() => setName(dork.title)}
-          className="-mx-1.5 min-w-0 truncate rounded-[6px] px-1.5 py-1 text-left text-base font-medium outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05] disabled:hover:bg-transparent"
+          className="max-w-full truncate rounded-[6px] px-1.5 py-1 text-center text-[15px] outline-none hover:bg-foreground/[0.04] focus-visible:bg-foreground/[0.05] disabled:hover:bg-transparent"
         >
           {dork.title}
         </button>

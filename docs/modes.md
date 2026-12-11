@@ -133,9 +133,11 @@ so the work done stays in view.
   area, with its full coding transcript and composer; on the phone, which has no sidebar, the card asks
   for it through `requestWorker` (`CrewDetails.tsx`).
 - **Details**, the one narrow panel beside the thread (420px by default, remembered apart from Chat details' split), in the same page
-  card as the thread behind Chat details' hairline: no tabs and no `+`, a 48px bar titled Details with the hide button at its right
-  end, then the dork's face and name, each changed in place (the name turns into a field; the face opens New dork's dice, kept on
-  Use this face; `PATCH /api/dorks/:id` with `title` or `faceSeed`), then cards whose rows share one height (`DorkProfile.tsx`): Runs on (its model with the provider's logo, its usage), Routines,
+  card as the thread behind Chat details' hairline: no tabs, no `+` and no bar, only the hide button floating at the top right. First
+  the dork's ball centred with its name under it in regular weight, each changed in place (the name turns into a field; the ball opens
+  a small picker under it with New dork's dice, Cancel and Use; `PATCH /api/dorks/:id` with `title` or `faceSeed`). Then cards of
+  48px settings rows, label left and value right in secondary text (`DorkProfile.tsx`): Runs on (the model, a menu with a small
+  chevron for a Claude dork; usage as a percentage with a thin bar), Routines,
   Setup (what it set up for itself), and last **Pull requests**, every PR its workers opened (open first: its state, title, repository
   and number, and its CI while open). A PR opens in the chat of the worker that owns it, on that PR's tab (`requestPullRequest`); a
   dork's chat never opens PR tabs. Its workers are not listed here: the sidebar lists them. A document its brain wrote opens under its
