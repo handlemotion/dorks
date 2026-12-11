@@ -2,4 +2,4 @@
 "@dorks/desktop": patch
 ---
 
-The model picker is redesigned: search at the top, a Favorites tab and a tab per provider, each model's effort and a star to favourite it on hover, and an effort slider under the chosen model. A dork's Model setting in its Details uses the same picker.
+The model picker has a search field, a tab for every provider (one not connected shows its models greyed with a Connect button), quiet model rows that show their effort on hover, and the effort as segments for just the efforts the model offers, with fast mode beside it. The dork's Model setting uses the same picker.

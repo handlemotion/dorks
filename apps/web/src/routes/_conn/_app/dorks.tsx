@@ -232,6 +232,9 @@ const agentGate = (provider: AgentProvider, claudeReady: boolean, codexReady: bo
   return { missing, notice: missing && ((provider === 'claude' && (codexReady || antigravityReady || devinReady)) || provider === 'antigravity' || provider === 'devin') }
 }
 
+/** An agent's models can be picked: signed in to it, or a local session (which uses its CLI's own login on this computer). */
+const signedIn = (local: boolean, ready: boolean) => local || ready
+
 /** Claude Code can start: a token, or a cloud workspace whose worker asks for one in its thread (Settings.claudeInThread). */
 const claudeCanStart = (s: Settings | undefined) => !!s?.claudeToken || !!s?.claudeInThread
 
@@ -413,6 +416,7 @@ function NewDork({
         provider={provider}
         setProvider={setProvider}
         codexEnabled={codexReady}
+        antigravityEnabled={signedIn(local, antigravityReady)}
         codexHidden={codexHidden(local, settings)}
         devinEnabled={devinAvailable}
         pending={pending}

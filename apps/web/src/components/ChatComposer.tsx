@@ -1,9 +1,9 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, StarIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
-import { useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
+import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
@@ -622,63 +622,21 @@ function ownModels(provider: AgentProvider, choices: AgentModelChoice[], short: 
   return entries
 }
 
-/** What the agent itself reported, so the trigger is never only what was asked for. */
-function ModelConfirmation({ active }: { active?: { model?: string; effort?: string } }) {
-  return (
-    <p className="pt-2.5 text-xs text-muted-foreground" data-testid="model-confirmation">
-      {active ? (
-        <>
-          Running <span className="font-mono">{active.model}</span>
-          {active.effort ? ` at ${effortName(active.effort).toLowerCase()} effort` : ''}.
-        </>
-      ) : (
-        'Applies from your next message.'
-      )}
-    </p>
-  )
-}
-
 /** Fast mode, on the Claude models that offer it: a switch beside the chosen model's name. */
-function FastModeSetting({ models, offered, fast }: { models: ModelPicker; offered: boolean; fast: boolean }) {
+function FastModeSetting({ models, fast }: { models: ModelPicker; fast: boolean }) {
   return (
-    <label className={`flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground ${offered ? 'cursor-pointer' : ''}`} title={offered ? undefined : 'This model has no fast mode'}>
+    <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
       <ZapIcon aria-hidden className="size-3 fill-current" />
       Fast
-      <Switch size="sm" checked={fast} disabled={!offered} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
+      <Switch size="sm" checked={fast} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
     </label>
   )
 }
 
-/** The models a picker tab lists: the owner's starred ones, or one provider's. */
-type PickerTab = 'favorites' | AgentProvider
+/** The providers the picker has a tab for, connected or not, in this order. */
+const PICKER_PROVIDERS: AgentProvider[] = ['claude', 'codex', 'antigravity', 'opencode', 'devin']
 /** A tab's name: the company whose models it lists. */
 const PROVIDER_NAMES: Record<AgentProvider, string> = { claude: 'Anthropic', codex: 'OpenAI', antigravity: 'Google', opencode: 'OpenCode', devin: 'Devin', pi: 'Pi' }
-
-/** The owner's starred models, by entry key, kept on this device. */
-const FAVORITES_KEY = 'dorks.model-favorites'
-const favoriteListeners = new Set<() => void>()
-const subscribeFavorites = (listener: () => void) => {
-  favoriteListeners.add(listener)
-  return () => void favoriteListeners.delete(listener)
-}
-const readFavorites = () => (typeof localStorage === 'undefined' ? '[]' : (localStorage.getItem(FAVORITES_KEY) ?? '[]'))
-function useFavorites() {
-  const raw = useSyncExternalStore(subscribeFavorites, readFavorites, () => '[]')
-  const keys = useMemo<string[]>(() => {
-    try {
-      const parsed: unknown = JSON.parse(raw)
-      return Array.isArray(parsed) ? parsed.filter((k): k is string => typeof k === 'string') : []
-    } catch {
-      return []
-    }
-  }, [raw])
-  const toggle = (key: string) => {
-    const next = keys.includes(key) ? keys.filter((k) => k !== key) : [...keys, key]
-    localStorage.setItem(FAVORITES_KEY, JSON.stringify(next))
-    favoriteListeners.forEach((listener) => listener())
-  }
-  return { keys, toggle }
-}
 
 /** An effort as five bars, one more per level from low to max. */
 const EFFORT_LEVEL: Record<string, number> = { none: 1, minimal: 1, low: 1, medium: 2, high: 3, xhigh: 4, max: 5 }
@@ -694,15 +652,15 @@ function EffortMeter({ effort }: { effort: string }) {
 }
 
 /**
- * The picker's tabs: Favorites, then a tab per provider with its logo, and + to add a provider or a key (Settings, Connections).
- * Left and Right move between them, from the search field too while it is empty.
+ * The picker's tabs, one per provider with its logo; a provider that is not connected has its logo faded. Left and Right move between
+ * them, from the search field too while it is empty.
  */
-function PickerTabs({ tabs, tab, onTab }: { tabs: PickerTab[]; tab: PickerTab; onTab: (tab: PickerTab) => void }) {
+function PickerTabs({ tabs, tab, onTab, connected }: { tabs: AgentProvider[]; tab: AgentProvider; onTab: (tab: AgentProvider) => void; connected: (p: AgentProvider) => boolean }) {
   return (
-    <div role="tablist" aria-label="Providers" className="flex items-center gap-1 border-b border-border px-2 py-1.5">
+    <div role="tablist" aria-label="Providers" className="flex items-center gap-1 px-2 pt-1.5">
       {tabs.map((t) => {
-        const name = t === 'favorites' ? 'Favorites' : PROVIDER_NAMES[t]
         const on = t === tab
+        const name = connected(t) ? PROVIDER_NAMES[t] : `${PROVIDER_NAMES[t]} (not connected)`
         return (
           <Tip key={t} label={name}>
             <button
@@ -721,157 +679,90 @@ function PickerTabs({ tabs, tab, onTab }: { tabs: PickerTab[]; tab: PickerTab; o
                 onTab(next)
                 e.currentTarget.parentElement?.parentElement?.querySelector<HTMLElement>(`[data-picker-tab="${next}"]`)?.focus()
               }}
-              className={`flex size-8 items-center justify-center rounded-[8px] outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none ${on ? 'bg-brand/12 text-brand' : 'text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground'}`}
+              className={`flex size-8 items-center justify-center rounded-[8px] outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none ${on ? 'bg-brand/12' : 'hover:bg-foreground/[0.05]'}`}
             >
-              {t === 'favorites' ? <StarIcon className={`size-4 ${on ? 'fill-current' : ''}`} /> : <ModelMark entry={{ provider: t, model: t === 'codex' ? 'gpt' : undefined }} />}
+              <span className={connected(t) || on ? '' : 'opacity-45 grayscale'}>
+                <ModelMark entry={{ provider: t, model: t === 'codex' ? 'gpt' : undefined }} />
+              </span>
             </button>
           </Tip>
         )
       })}
-      <Tip label="Add a provider or key">
-        <Link
-          to="/settings/$page"
-          params={{ page: 'connections' }}
-          aria-label="Add a provider or key"
-          className="ms-auto flex size-8 items-center justify-center rounded-[8px] text-muted-foreground outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/50"
-        >
-          <PlusIcon className="size-4" />
-        </Link>
-      </Tip>
     </div>
   )
 }
 
-/** One model in the picker: its logo and name; hovered (or reached by the arrows), the effort it runs at and a star to keep it in Favorites. */
-function ModelRow({
-  entry,
-  current,
-  effort,
-  favorite,
-  disabled,
-  onSelect,
-  onFavorite,
-}: {
-  entry: ModelEntry
-  current: boolean
-  effort?: string
-  favorite: boolean
-  disabled: boolean
-  onSelect: () => void
-  onFavorite: () => void
-}) {
-  const reveal = 'opacity-0 transition-opacity duration-100 group-hover/command-item:opacity-100 group-data-selected/command-item:opacity-100 motion-reduce:transition-none'
+/** One model in the picker: its name (and logo in search results, where providers mix); hovered or reached by the arrows, the effort it runs at. */
+function ModelRow({ entry, current, effort, mark, disabled, onSelect }: { entry: ModelEntry; current: boolean; effort?: string; mark: boolean; disabled: boolean; onSelect: () => void }) {
   return (
     <CommandItem value={entry.key} disabled={disabled} data-checked={current ? 'true' : undefined} onSelect={onSelect} className={REPO_ITEM} title={entry.model}>
-      <ModelMark entry={entry} />
+      {mark && <ModelMark entry={entry} />}
       <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-      {effort && (
-        <span className={`flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground ${reveal}`} data-row-effort>
+      {effort && !disabled && (
+        <span
+          className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity duration-100 group-hover/command-item:opacity-100 group-data-selected/command-item:opacity-100 motion-reduce:transition-none"
+          data-row-effort
+        >
           {effortName(effort)}
           <EffortMeter effort={effort} />
         </span>
       )}
-      <button
-        type="button"
-        aria-label={favorite ? `Remove ${entry.name} from Favorites` : `Add ${entry.name} to Favorites`}
-        aria-pressed={favorite}
-        onPointerDown={(e) => e.stopPropagation()}
-        onClick={(e) => {
-          e.stopPropagation()
-          onFavorite()
-        }}
-        className={`pointer-events-auto flex size-5 shrink-0 items-center justify-center rounded-[4px] text-muted-foreground outline-none hover:text-foreground ${favorite ? '' : reveal}`}
-      >
-        <StarIcon className={`size-3.5! ${favorite ? 'fill-current text-foreground' : ''}`} />
-      </button>
     </CommandItem>
   )
 }
 
 /**
- * The chosen model's effort as a slider with a stop for each effort it offers, named under the track, the current one in bold. Left and
- * Right (or Down and Up), Home and End move it; a click or a drag picks the nearest stop.
+ * The chosen model's effort: a segment for each effort it offers, all one width so the names never move, the chosen one tinted. Left and
+ * Right (or Down and Up), Home and End move it; a click picks one.
  */
-function EffortSlider({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
+function EffortSegments({ choice, disabled }: { choice: EffortChoice; disabled: boolean }) {
   const { efforts, effort, set } = choice
-  const track = useRef<HTMLDivElement>(null)
-  const thumb = useRef<HTMLSpanElement>(null)
   const last = efforts.length - 1
   const found = efforts.indexOf(effort ?? '')
   const index = found >= 0 ? found : Math.max(0, efforts.indexOf('medium'))
-  const at = (i: number) => (last > 0 ? (i / last) * 100 : 50)
-  const go = (i: number) => {
-    const next = efforts[Math.min(last, Math.max(0, i))]
+  const go = (i: number, group?: HTMLElement) => {
+    const at = Math.min(last, Math.max(0, i))
+    const next = efforts[at]
     if (next && next !== effort) set(next)
-  }
-  const nearest = (x: number) => {
-    const r = track.current?.getBoundingClientRect()
-    return r && r.width ? Math.round(((x - r.left) / r.width) * last) : index
+    group?.querySelector<HTMLElement>(`[data-effort-index="${at}"]`)?.focus()
   }
   const keys: Record<string, number> = { ArrowLeft: index - 1, ArrowDown: index - 1, ArrowRight: index + 1, ArrowUp: index + 1, Home: 0, End: last }
   return (
-    <div className={`pt-3 ${disabled ? 'opacity-50' : ''}`} data-testid="effort-slider">
-      <div
-        ref={track}
-        className="relative mx-2 h-4 touch-none"
-        onPointerDown={(e) => {
-          if (disabled) return
-          e.currentTarget.setPointerCapture(e.pointerId)
-          thumb.current?.focus()
-          go(nearest(e.clientX))
-        }}
-        onPointerMove={(e) => {
-          if (e.currentTarget.hasPointerCapture(e.pointerId)) go(nearest(e.clientX))
-        }}
-      >
-        <span className="absolute inset-x-0 top-1/2 h-1 -translate-y-1/2 rounded-full bg-foreground/10" />
-        <span
-          className="absolute top-1/2 left-0 h-1 -translate-y-1/2 rounded-full bg-brand transition-[width] duration-150 ease-out motion-reduce:transition-none"
-          style={{ width: `${at(index)}%` }}
-        />
-        {efforts.map((e, i) => (
-          <span
-            key={e}
-            className={`absolute top-1/2 size-1 -translate-x-1/2 -translate-y-1/2 rounded-full ${i < index ? 'bg-brand-foreground/70' : 'bg-foreground/25'}`}
-            style={{ left: `${at(i)}%` }}
-          />
-        ))}
-        <span
-          ref={thumb}
-          role="slider"
-          tabIndex={disabled ? -1 : 0}
-          aria-label="Effort"
-          aria-valuemin={0}
-          aria-valuemax={last}
-          aria-valuenow={index}
-          aria-valuetext={effortName(efforts[index] ?? '')}
-          aria-disabled={disabled || undefined}
-          onKeyDown={(e) => {
-            const next = keys[e.key]
-            if (next === undefined || disabled) return
-            e.preventDefault()
-            e.stopPropagation()
-            go(next)
-          }}
-          className="absolute top-1/2 size-4 -translate-x-1/2 -translate-y-1/2 rounded-full border border-black/15 bg-white outline-none transition-[left] duration-150 ease-out focus-visible:ring-3 focus-visible:ring-ring/50 motion-reduce:transition-none"
-          style={{ left: `${at(index)}%` }}
-        />
-      </div>
-      <div className="relative mx-2 mt-1.5 h-4 text-[11px] leading-4">
-        {efforts.map((e, i) => (
-          <button
-            key={e}
-            type="button"
-            tabIndex={-1}
-            disabled={disabled}
-            onClick={() => go(i)}
-            className={`absolute top-0 whitespace-nowrap ${i === index ? 'font-medium text-foreground' : 'text-muted-foreground hover:text-foreground'}`}
-            style={{ left: `${at(i)}%`, transform: i === 0 && last > 0 ? 'translateX(-0.5rem)' : i === last && last > 0 ? 'translateX(calc(-100% + 0.5rem))' : 'translateX(-50%)' }}
-          >
-            {effortName(e)}
-          </button>
-        ))}
-      </div>
+    <div
+      role="radiogroup"
+      aria-label="Effort"
+      aria-disabled={disabled || undefined}
+      data-testid="effort-control"
+      className={`relative grid rounded-[8px] bg-foreground/[0.05] p-0.5 ${disabled ? 'opacity-50' : ''}`}
+      style={{ gridTemplateColumns: `repeat(${efforts.length}, minmax(0, 1fr))` }}
+      onKeyDown={(e) => {
+        const next = keys[e.key]
+        if (next === undefined || disabled) return
+        e.preventDefault()
+        e.stopPropagation()
+        go(next, e.currentTarget)
+      }}
+    >
+      <span
+        aria-hidden
+        className="absolute inset-y-0.5 left-0.5 rounded-[6px] bg-brand/12 transition-transform duration-150 ease-out motion-reduce:transition-none"
+        style={{ width: `calc((100% - 4px) / ${efforts.length})`, transform: `translateX(${index * 100}%)` }}
+      />
+      {efforts.map((e, i) => (
+        <button
+          key={e}
+          type="button"
+          role="radio"
+          aria-checked={i === index}
+          tabIndex={i === index ? 0 : -1}
+          disabled={disabled}
+          data-effort-index={i}
+          onClick={() => go(i)}
+          className={`relative h-7 rounded-[6px] px-1 text-xs whitespace-nowrap outline-none transition-colors duration-100 focus-visible:ring-2 focus-visible:ring-ring/50 motion-reduce:transition-none ${i === index ? 'font-medium text-brand' : 'text-muted-foreground hover:text-foreground'}`}
+        >
+          {effortName(e)}
+        </button>
+      ))}
     </div>
   )
 }
@@ -975,10 +866,43 @@ function modelSelection(provider: AgentProvider, models: ModelPicker | undefined
   return (e: ModelEntry) => e.provider === provider && (e.model === current || resolves(e))
 }
 
+/** Under a tab whose models cannot be picked: a Connect button for a provider not connected, or which provider this one runs on. */
+function TabNotice({ notice, tab, provider, onConnect }: { notice: 'connect' | 'other'; tab: AgentProvider; provider: AgentProvider; onConnect: () => void }) {
+  if (notice === 'other') return <p className="px-3 pb-2 text-xs text-muted-foreground">This one runs on {PROVIDER_NAMES[provider]}.</p>
+  return (
+    <div className="flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground" data-testid="picker-connect">
+      <span className="min-w-0 flex-1">{PROVIDER_NAMES[tab]} isn’t connected.</span>
+      <Link
+        to="/settings/$page"
+        params={{ page: 'connections' }}
+        onClick={onConnect}
+        className="inline-flex h-7 shrink-0 items-center rounded-[8px] bg-brand px-2.5 text-xs font-medium text-brand-foreground outline-none hover:bg-brand/90 focus-visible:ring-2 focus-visible:ring-ring/50"
+      >
+        Connect
+      </Link>
+    </div>
+  )
+}
+
+/** Under the list: the chosen model's effort as segments, and fast mode on a Claude model that offers it (`models` only for Claude). */
+function PickerFooter({ models, fastOffered, fast, effort, disabled }: { models?: ModelPicker; fastOffered: boolean; fast: boolean; effort?: EffortChoice; disabled: boolean }) {
+  const fastShown = !!models && fastOffered
+  if (!effort && !fastShown) return null
+  return (
+    <div className="flex flex-col gap-1.5 px-3 pt-1 pb-3" data-testid="model-footer">
+      <div className="flex h-6 items-center text-xs text-muted-foreground">
+        <span className="flex-1">{effort ? 'Effort' : ''}</span>
+        {fastShown && <FastModeSetting models={models} fast={fast} />}
+      </div>
+      {effort && <EffortSegments choice={effort} disabled={disabled} />}
+    </div>
+  )
+}
+
 /**
- * The model picker: a search field, a tab for Favorites and one per provider, the models of the chosen tab (each with the effort it runs
- * at and a star on hover), and a footer with the chosen model, fast mode and the effort slider. New sessions can switch agents by
- * choosing a model; running sessions offer models from the current agent. The dork's Details use it too (DorkProfile).
+ * The model picker: a search field, a tab per provider (one not connected shows its models greyed and a Connect button), the models of
+ * the chosen tab (each with the effort it runs at on hover), and under them the effort as segments and fast mode. New sessions can switch
+ * agents by choosing a model; running sessions offer models from the current agent. The dork's Details use it too (DorkProfile).
  */
 export function ModelControls({
   provider,
@@ -990,7 +914,6 @@ export function ModelControls({
   devinEnabled,
   picker,
   agentLabel,
-  isNewSession,
   catalog = {},
   disabled,
 }: {
@@ -1009,8 +932,7 @@ export function ModelControls({
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
-  const [tab, setTab] = useState<PickerTab>(provider)
-  const favorites = useFavorites()
+  const [tab, setTab] = useState<AgentProvider>(provider)
   const { models, choices, active, label, fastOffered, fast } = modelMenuState(provider, picker, agentLabel)
   const enabled: Record<AgentProvider, boolean> = {
     claude: true,
@@ -1024,15 +946,19 @@ export function ModelControls({
   // Only new sessions can switch agents.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
-  const short = curated(geminiKnown(provider, choices, catalog)).filter(
-    (entry) => (entry.provider !== 'devin' || devinEnabled || provider === 'devin') && (entry.provider !== 'codex' || !codexHidden || provider === 'codex'),
-  )
+  // Codex is hidden where it cannot run at all (a cloud without it); a provider that is only not connected keeps its tab, greyed.
+  const offered = (p: AgentProvider) => p !== 'codex' || !codexHidden || provider === 'codex'
+  const short = curated(geminiKnown(provider, choices, catalog)).filter((entry) => offered(entry.provider))
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
-  const { entries, pool } = menuEntries({ provider, setProvider, models, choices, short, catalog, q })
-  const tabs: PickerTab[] = ['favorites', ...new Set(pool.map((e) => e.provider))]
-  const rows = q ? entries : tab === 'favorites' ? pool.filter((e) => favorites.keys.includes(e.key)) : pool.filter((e) => e.provider === tab)
+  const { own, entries, pool } = menuEntries({ provider, setProvider, models, choices, short, catalog, q })
+  const tabs = [...new Set([...PICKER_PROVIDERS, provider])].filter(offered)
+  // Only a new session knows which providers are connected; a running one (or a dork) keeps its own and shows the others greyed.
+  const connected = (p: AgentProvider) => own || enabled[p]
+  // A running session lists every model its own agent reported; another provider's tab shows that provider's short list, greyed.
+  const rows = q ? entries : (own && tab !== provider ? short : pool).filter((e) => e.provider === tab)
+  const notice = q ? undefined : own ? (tab !== provider ? 'other' : undefined) : connected(tab) ? undefined : 'connect'
   const known = { ...catalog, [provider]: choices }
   // The effort each row runs at: the chosen one for the model in use, else the one it would start at (an Antigravity slug names its own).
   const rowEffort = (e: ModelEntry) => (isCurrent(e) ? effortNow?.effort : e.provider === 'antigravity' ? GEMINI_EFFORT.exec(e.model ?? '')?.[2] : effortFor(e, known))
@@ -1054,7 +980,7 @@ export function ModelControls({
         }}
       >
         <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} effort={effortNow?.effort} fast={fast} disabled={disabled} />
-        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-[22rem] gap-0 p-0 ring-0`} data-testid="model-picker">
+        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-[24rem] gap-0 p-0 ring-0`} data-testid="model-picker">
           <Command
             shouldFilter={false}
             loop
@@ -1067,33 +993,17 @@ export function ModelControls({
             }}
           >
             <CommandMenuInput aria-label="Search models" autoFocus value={query} onValueChange={setQuery} placeholder="Search models…" />
-            {!q && <PickerTabs tabs={tabs} tab={tab} onTab={setTab} />}
+            {!q && <PickerTabs tabs={tabs} tab={tab} onTab={setTab} connected={connected} />}
             <CommandList className="max-h-72">
-              <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">{!q && tab === 'favorites' ? 'Star a model to keep it here.' : 'No models match.'}</CommandEmpty>
+              {!notice && <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">{q ? 'No models match.' : 'No models listed yet.'}</CommandEmpty>}
               <CommandGroup className="p-1">
                 {rows.map((e) => (
-                  <ModelRow
-                    key={e.key}
-                    entry={e}
-                    current={isCurrent(e)}
-                    effort={rowEffort(e)}
-                    favorite={favorites.keys.includes(e.key)}
-                    disabled={!canPick(e)}
-                    onSelect={() => pick(e)}
-                    onFavorite={() => favorites.toggle(e.key)}
-                  />
+                  <ModelRow key={e.key} entry={e} current={isCurrent(e)} effort={rowEffort(e)} mark={!!q} disabled={!canPick(e)} onSelect={() => pick(e)} />
                 ))}
               </CommandGroup>
             </CommandList>
-            <div className="flex flex-col border-t border-border px-3 pt-2.5 pb-3" data-testid="model-footer">
-              <div className="flex min-w-0 items-center gap-2">
-                <ModelMark entry={{ provider, model: models?.model ?? active?.model }} />
-                <span className="min-w-0 flex-1 truncate text-sm text-foreground">{shownLabel}</span>
-                {models && provider === 'claude' && <FastModeSetting models={models} offered={fastOffered} fast={fast} />}
-              </div>
-              {effortNow && <EffortSlider choice={effortNow} disabled={disabled} />}
-              {models && !isNewSession && <ModelConfirmation active={active} />}
-            </div>
+            {notice && <TabNotice notice={notice} tab={tab} provider={provider} onConnect={() => setOpen(false)} />}
+            <PickerFooter models={provider === 'claude' ? models : undefined} fastOffered={fastOffered} fast={fast} effort={effortNow} disabled={disabled} />
           </Command>
         </PopoverContent>
       </Popover>
