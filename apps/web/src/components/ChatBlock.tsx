@@ -1004,7 +1004,8 @@ export function messageRows(full: string, streaming = false): MessageRow[] {
 /** A dork's text as the messages it sends (@dorks/shared toBubbles, which the cloud brain and its evals split by too). */
 export const splitMessage = toBubbles
 
-/** A table or code block a dork sends: its own row under the bubble, never inside it, in the frame markdown gives it, scrolling sideways when it is wide. */
+/** The gap between the rows of a dork's run: one token (`gap-1` on DorkSays), so cards and code blocks drop their own margins (`--card-gap`) and sit as far apart as bubbles.
+ * A table or code block a dork sends: its own row under the bubble, never inside it, in the frame markdown gives it, scrolling sideways when it is wide. */
 const DORK_ATTACHMENT = 'w-fit max-w-full min-w-0 overflow-x-auto text-foreground [&_.cn-markdown>*]:my-0'
 
 const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
@@ -1024,7 +1025,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   // A worker card takes the column's width, as the crew's own cards do; bubbles keep a messages app's 80%.
   const wide = rows.some((row) => row.kind === 'worker')
   return (
-    <div className={`relative flex ${wide ? 'max-w-full' : 'max-w-[80%]'} flex-col items-start gap-1`} data-testid="dork-says">
+    <div className={`relative flex ${wide ? 'max-w-full' : 'max-w-[80%]'} flex-col items-start gap-1 [--card-gap:0px]`} data-testid="dork-says">
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
       {ball && <ThreadAvatar of={avatar} />}
       {rows.map((row, i) => {

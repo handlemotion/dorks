@@ -64,7 +64,7 @@ export function LinkCard({ url, text }: MarkdownLinkCardProps) {
       rel="noreferrer noopener"
       data-testid="link-card"
       data-unfurled={card?.unfurled ? 'true' : 'false'}
-      className="group/link-card my-1 flex w-full max-w-[28rem] min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-background text-left no-underline outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30"
+      className="group/link-card my-(--card-gap,0.25rem) flex w-full max-w-[28rem] min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-background text-left no-underline outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30"
     >
       {picture && (
         // Open Graph pictures are 1.91:1 by convention; cover crops any other shape. On white in both themes: a transparent one is

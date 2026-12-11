@@ -78,7 +78,7 @@ export function WorkerCard({ id, title, note, crew }: { id: string; title: strin
   )
   const attrs = { 'data-testid': 'worker-card', 'data-crew': crew, 'data-attention': asks ? '' : undefined } as const
   const prefers = prefersOf(w)
-  const className = prefers ? CARD : `my-1 ${CARD}`
+  const className = prefers ? CARD : `my-(--card-gap,0.25rem) ${CARD}`
   const card = open ? (
     <button type="button" {...attrs} className={className} onClick={() => open(id)}>
       {body}
@@ -90,7 +90,7 @@ export function WorkerCard({ id, title, note, crew }: { id: string; title: strin
   )
   if (!prefers) return card
   return (
-    <div className="my-1 w-full max-w-[28rem] min-w-0">
+    <div className="my-(--card-gap,0.25rem) w-full max-w-[28rem] min-w-0">
       {card}
       <PrefersLine prefers={prefers} />
     </div>

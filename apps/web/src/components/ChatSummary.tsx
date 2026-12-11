@@ -7,6 +7,7 @@ import { usePhoneThread } from '../phone/context'
 import { screenChrome } from '../lib/screenKind'
 import type { DorkView } from './SessionChat'
 import { fullestUsed } from './UsageMenu'
+import { useSeconds } from './AgentStatus'
 
 /**
  * The summary of an open worker, from its transcript: its title (else its first line) and what its turns used. It is the top of the
@@ -18,26 +19,47 @@ export function WorkerSummary({ dork, blocks, older }: { dork: DorkView; blocks:
   const stats = useMemo(() => chatStats(blocks), [blocks])
   const heading = useMemo(() => chatHeading(dork.title, blocks), [dork.title, blocks])
   const used = usage ? fullestUsed(usage, dork.provider) : undefined
+  // A turn that is running (or starting) counts up from its first message; the finished turns' time is already in `stats`.
+  const running = dork.state === 'working' || dork.state === 'creating' || dork.state === 'waking'
+  const since = running ? runStart(blocks) : undefined
   if (phone || older || screenChrome(dork).kind !== 'worker') return null
-  return <ChatSummary heading={heading} stats={stats} used={used} />
+  return <ChatSummary heading={heading} stats={stats} used={used} since={since} />
+}
+
+/** When the running turn began: the last message from its owner after the last finished turn; else now. */
+function runStart(blocks: readonly Block[]): number {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]
+    if (b.kind === 'turn') break
+    if (b.kind === 'user' && b.at) return b.at
+  }
+  return Date.now()
 }
 
 /**
  * The top of a worker's transcript: its short title as a large heading, then one muted line of what it has used (time worked,
  * tokens, cost, and a thin bar of the plan's fullest limit). No status word: the worker's face shows it.
  */
-export function ChatSummary({ heading, stats, used }: { heading: string; stats: ChatStats; /** The plan's fullest limit used, 0 to 1. */ used?: number }) {
-  const parts = [
-    stats.workedMs > 0 ? workedFor(stats.workedMs) : undefined,
-    stats.tokens ? tokensLabel(stats.tokens) : undefined,
-    stats.costUsd !== undefined && stats.costUsd > 0 ? dollars(stats.costUsd) : undefined,
-  ].filter((p): p is string => !!p)
+export function ChatSummary({
+  heading,
+  stats,
+  used,
+  since,
+}: {
+  heading: string
+  stats: ChatStats
+  /** The plan's fullest limit used, 0 to 1. */ used?: number
+  /** When the running turn began (ms): the time ticks up from it while it runs. */ since?: number
+}) {
+  const now = useSeconds(since !== undefined)
+  const live = since === undefined ? 0 : Math.max(0, now - since)
+  // Always the full line, zeros included, so a worker that is just starting reads the same as one that has run.
+  const parts = [workedFor(stats.workedMs + live), tokensLabel(stats.tokens ?? 0), dollars(stats.costUsd ?? 0)]
   const share = used === undefined ? undefined : Math.round(Math.min(Math.max(used, 0), 1) * 100)
-  const empty = !parts.length && share === undefined
   return (
     <header data-testid="chat-summary" className="flex flex-col gap-2 pt-4 pb-2">
       <h2 className="text-2xl leading-tight font-medium tracking-tight text-balance">{heading}</h2>
-      {!empty && (
+      {
         <p className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 text-[13px] text-muted-foreground tabular-nums">
           {parts.map((p, i) => (
             <span key={p} className="flex items-center gap-2">
@@ -47,7 +69,7 @@ export function ChatSummary({ heading, stats, used }: { heading: string; stats: 
           ))}
           {share !== undefined && (
             <span className="flex items-center gap-2">
-              {parts.length > 0 && <Dot />}
+              <Dot />
               <span
                 role="progressbar"
                 aria-label={`Usage: ${share}% of the fullest limit used`}
@@ -62,7 +84,7 @@ export function ChatSummary({ heading, stats, used }: { heading: string; stats: 
             </span>
           )}
         </p>
-      )}
+      }
     </header>
   )
 }

@@ -69,7 +69,7 @@ export function MermaidBlock({ code, incomplete, fallback }: { code: string; inc
 
 function Island({ svg, code }: { svg: string; code: string }) {
   return (
-    <div className="group/mermaid relative my-4 overflow-hidden rounded-[10px] border border-border bg-surface dark:bg-background">
+    <div className="group/mermaid relative my-(--card-gap,1rem) overflow-hidden rounded-[10px] border border-border bg-surface dark:bg-background">
       <div
         role="img"
         aria-label="Diagram"
