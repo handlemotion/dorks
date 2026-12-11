@@ -335,7 +335,12 @@ export function pickModel(roster: Roster, connected: RosterConnections, ask: { r
     if (ask.strict && (!named || !named.available))
       throw new RosterModelRefused(
         (named ? named.name + " cannot run (" + ROSTER_RUNTIME_INFO[named.runtime].via + " is not connected)" : ask.model + " is not a model dorks can run") +
-          ". Models you can run now: " + models.filter((m) => m.available).map((m) => m.name).join(", ") + ".",
+          ". Models you can run now: " +
+          models
+            .filter((m) => m.available)
+            .map((m) => m.name)
+            .join(", ") +
+          ".",
       );
     const want = findRosterModel(models, ask.model);
     if (!want) why = ask.model + " is not a model dorks can run";

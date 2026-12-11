@@ -86,7 +86,11 @@ export const CREW_TOOLS: CrewToolDef[] = [
           enum: [...ROSTER_ROLES],
           description: "The kind of task (the roster's roles): code, architecture, ui, creative, review, research, computer, specs. Default: read from the message.",
         },
-        model: { type: "string", description: "Any model the user can run, by name or id (Opus 5.5, opus, Neon 4, gemini-4-neon, gpt-6.2-sol); its runtime (Claude, Codex, Antigravity) follows from it. Refused when its subscription is not connected. Default: the user's guide picks for the role." },
+        model: {
+          type: "string",
+          description:
+            "Any model the user can run, by name or id (Opus 5.5, opus, Neon 4, gemini-4-neon, gpt-6.2-sol); its runtime (Claude, Codex, Antigravity) follows from it. Refused when its subscription is not connected. Default: the user's guide picks for the role.",
+        },
         effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"], description: "Default: the roster's effort for the model." },
         coordinator: { type: "boolean", description: "Owner only, the same as mode nerd: start a coordinator, which plans and delegates to worker dorks instead of writing code." },
         icon: { type: "string", description: "One emoji shown beside its name in the app." },
