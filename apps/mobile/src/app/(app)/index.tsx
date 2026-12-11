@@ -8,7 +8,8 @@ import Search from "lucide-react-native/icons/search";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, FlatList, Platform, StyleSheet, Text, View, type LayoutChangeEvent, type NativeScrollEvent, type NativeSyntheticEvent } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
-import { AccountDrawer } from "@/components/AccountDrawer";
+import Animated from "react-native-reanimated";
+import { AccountPage } from "@/components/AccountPage";
 import { Button as ActionButton } from "@/components/Button";
 import { sentBubble } from "@/components/DorkFace";
 import { DorkSwitcher } from "@/components/DorkSwitcher";
@@ -16,6 +17,7 @@ import { FloatingBar } from "@/components/FloatingBar";
 import { Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { OrgSwitcher } from "@/components/OrgSwitcher";
+import type { AppPageId } from "@/lib/search";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import { ThreadPage } from "@/components/ThreadPage";
 import { dorkPagesOf, faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
@@ -46,6 +48,10 @@ function askName(then: (name: string) => void) {
   if (name) then(name);
 }
 
+/** The pager's last page, right of the last dork: your account (AccountPage). */
+const ACCOUNT = { id: "account" } as const;
+type Page = Dork | typeof ACCOUNT;
+
 /** Keeps `id` first, then `near`, then the rest by recency, at most KEEP. */
 const keep = (warm: string[], id: string, near: string[] = []) => [...new Set([id, ...near, ...warm])].slice(0, KEEP);
 
@@ -53,8 +59,10 @@ const keep = (warm: string[], id: string, near: string[] = []) => [...new Set([i
  * The app is the dorks' threads (docs/mobile.md, "Layout"): one page per dork, the primary first, side by side in a native paging
  * scroll view. A swipe left or right goes to the next dork; vertical scrolling stays the thread's (UIKit locks a drag to one axis), and
  * a swipe that starts puts the keyboard away. Each page is its own thread, kept loaded while it is one of the last few visited, so it
- * keeps its place and its draft. The title is the dork switcher (DorkSwitcher), your avatar at the top left opens your account drawer
- * from the right (AccountDrawer), and More at the top right holds Search, the current dork's Details and Mark done. Search (SearchOverlay)
+ * keeps its place and its draft. The title is the dork switcher (DorkSwitcher), and More at the top right holds Search, the current
+ * dork's Details and Mark done. Your account (AccountPage) is the last page, right of the last dork: a swipe past it lands there and a
+ * swipe back returns, and your avatar at the top left jumps to it at once (a cut, or one page's slide from the last dork, never a pass
+ * through every dork between). The floating bar fades away on it, since the page has its own heading. Search (SearchOverlay)
  * is also to the left of your dorks: pull the first one to the right and let go. It is the pager's own overscroll, not an edge swipe, so
  * it never competes with iOS's back swipe. Workers open from their cards, the Details sheet and search.
  */
@@ -80,9 +88,12 @@ export default function Home() {
   const [currentId, setCurrentId] = useState<string>();
   const [wanted, setWanted] = useState<string | undefined>(asked);
   useEffect(() => setWanted(asked), [asked]);
+  // On your account page (the pager's last page) rather than a dork's; the current dork stays the one to go back to.
+  const [onAccount, setOnAccount] = useState(false);
   useEffect(() => {
     if (!wanted || !pages.some((d) => d.id === wanted)) return;
     setCurrentId(wanted);
+    setOnAccount(false);
     setWanted(undefined);
   }, [wanted, pages]);
   const found = pages.findIndex((d) => d.id === currentId);
@@ -98,16 +109,20 @@ export default function Home() {
     return () => clearTimeout(timer);
   }, [current?.id, near]);
 
+  const items = useMemo<Page[]>(() => [...pages, ACCOUNT], [pages]);
+  // Where the pager should rest: the current dork's page, or the account page after the last dork.
+  const at = onAccount ? pages.length : index;
   // The page the list rests on, so a programmatic scroll and the swipe that follows it do not both count as a change.
-  const list = useRef<FlatList<Dork>>(null);
+  const list = useRef<FlatList<Page>>(null);
   const shown = useRef(0);
-  const laidOut = useRef(0);
+  const laidOut = useRef({ width: 0, count: 0 });
   useEffect(() => {
-    if ((shown.current === index && laidOut.current === width) || !pages.length || !width) return;
-    shown.current = index;
-    laidOut.current = width;
-    list.current?.scrollToOffset({ offset: index * width, animated: false });
-  }, [index, width, pages.length]);
+    const same = laidOut.current.width === width && laidOut.current.count === pages.length;
+    if ((shown.current === at && same) || !pages.length || !width) return;
+    shown.current = at;
+    laidOut.current = { width, count: pages.length };
+    list.current?.scrollToOffset({ offset: at * width, animated: false });
+  }, [at, width, pages.length]);
 
   const select = useCallback(
     (i: number) => {
@@ -117,20 +132,40 @@ export default function Home() {
       void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       void KeyboardController.dismiss();
       setCurrentId(dork.id);
+      setOnAccount(false);
       list.current?.scrollToOffset({ offset: i * width, animated: true });
     },
     [pages, width],
   );
+  // Your avatar: straight to the account page. From the last dork that is one page's slide; from further away a cut, so it never
+  // scrolls through every dork between.
+  const openAccount = () => {
+    const last = pages.length;
+    if (shown.current === last) return;
+    const slide = shown.current === last - 1;
+    shown.current = last;
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+    void KeyboardController.dismiss();
+    setOnAccount(true);
+    list.current?.scrollToOffset({ offset: last * width, animated: slide });
+  };
+  // A page from search: your account is the pager's last page, the rest are pushed over Home.
+  const openPage = (id: AppPageId) => {
+    setSearching(false);
+    if (id === "account") openAccount();
+    else router.push(`/${id}`);
+  };
   // A page is current once the pager rests on it: when a swipe's momentum ends, or when a slow drag is let go exactly on a page (it
   // never decelerates, so it sends no momentum event). Not while it moves, which would count every page a fast drag passes. The web
   // render (the preview) sends neither event, so there it reads the scroll position.
   const settled = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     const x = e.nativeEvent.contentOffset.x;
     const i = Math.round(x / width);
-    if (Math.abs(x - i * width) > 1 || i === shown.current || !pages[i]) return;
+    if (Math.abs(x - i * width) > 1 || i === shown.current || !items[i]) return;
     shown.current = i;
     void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
-    setCurrentId(pages[i].id);
+    setOnAccount(i === pages.length);
+    if (pages[i]) setCurrentId(pages[i].id);
   };
 
   const newDork = () =>
@@ -141,9 +176,7 @@ export default function Home() {
         (error: unknown) => Alert.alert("Could not start the dork", error instanceof Error ? error.message : String(error)),
       );
     });
-  const [account, setAccount] = useState(false);
   const [searching, setSearching] = useState(false);
-  const closeAccount = useCallback(() => setAccount(false), []);
   const search = () => {
     void KeyboardController.dismiss();
     setSearching(true);
@@ -183,7 +216,7 @@ export default function Home() {
           </View>
           <FlatList
             ref={list}
-            data={pages}
+            data={items}
             extraData={[warm, page]}
             keyExtractor={(d) => d.id}
             horizontal
@@ -200,34 +233,35 @@ export default function Home() {
             getItemLayout={(_, i) => ({ length: width, offset: width * i, index: i })}
             renderItem={({ item }) => (
               <View style={Platform.OS === "web" ? s.webPage : { width, height }}>
-                {warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item))} /> : null}
+                {item === ACCOUNT ? <AccountPage /> : warm.includes(item.id) ? <ThreadPage id={item.id} background={c.thread} accent={sentBubble(faceSeedOf(item as Dork))} /> : null}
               </View>
             )}
           />
         </>
       ) : null}
-      <FloatingBar
-        left={<OrgSwitcher onPress={() => setAccount(true)} />}
-        center={<DorkSwitcher dorks={pages} index={index} onSelect={select} onNew={newDork} />}
-        right={
-          current && (
-            <GlassMenu symbol="ellipsis" icon={Ellipsis} label="More">
-              <Button label="Search" systemImage="magnifyingglass" onPress={search} />
-              <Divider />
-              <Button label="Details" systemImage="info.circle" onPress={() => router.push({ pathname: "/dork/[id]", params: { id: current.id } })} />
-              <Button label="New dork" systemImage="plus" onPress={newDork} />
-              {current.id !== primary?.id && (
-                <>
-                  <Divider />
-                  <Button label="Mark done" systemImage="checkmark.circle" onPress={() => markDone(current)} />
-                </>
-              )}
-            </GlassMenu>
-          )
-        }
-      />
-      <AccountDrawer open={account} onClose={closeAccount} />
-      {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} />}
+      <Animated.View pointerEvents={onAccount ? "none" : "box-none"} style={[s.bar, { opacity: onAccount ? 0 : 1 }]}>
+        <FloatingBar
+          left={<OrgSwitcher onPress={openAccount} />}
+          center={<DorkSwitcher dorks={pages} index={index} onSelect={select} onNew={newDork} />}
+          right={
+            current && (
+              <GlassMenu symbol="ellipsis" icon={Ellipsis} label="More">
+                <Button label="Search" systemImage="magnifyingglass" onPress={search} />
+                <Divider />
+                <Button label="Details" systemImage="info.circle" onPress={() => router.push({ pathname: "/dork/[id]", params: { id: current.id } })} />
+                <Button label="New dork" systemImage="plus" onPress={newDork} />
+                {current.id !== primary?.id && (
+                  <>
+                    <Divider />
+                    <Button label="Mark done" systemImage="checkmark.circle" onPress={() => markDone(current)} />
+                  </>
+                )}
+              </GlassMenu>
+            )
+          }
+        />
+      </Animated.View>
+      {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
     </View>
   );
 }
@@ -236,6 +270,8 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   emptyText: { fontSize: size.ui, lineHeight: 21 },
+  // The floating bar's layer: it fades out on the account page, which has its own heading, and back in on a dork.
+  bar: { position: "absolute", top: 0, left: 0, right: 0, transitionProperty: "opacity", transitionDuration: 160, transitionTimingFunction: "ease-out" },
   pull: { position: "absolute", left: 18, top: "50%", marginTop: -22, width: 44, height: 44, borderRadius: 22, alignItems: "center", justifyContent: "center" },
   // The web render (the preview) sizes a page by the viewport in CSS, so a resize lays it out at once, before the measured size arrives.
   webPage: { width: "100vw" as unknown as number, height: "100vh" as unknown as number },

@@ -9,116 +9,53 @@ import Mail from "lucide-react-native/icons/mail";
 import Puzzle from "lucide-react-native/icons/puzzle";
 import Settings from "lucide-react-native/icons/settings";
 import ChevronRight from "lucide-react-native/icons/chevron-right";
-import { useEffect, useState, type ReactNode } from "react";
-import { BackHandler, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { GestureDetector, usePanGesture } from "react-native-gesture-handler";
-import Animated, { interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import type { ReactNode } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
 import type { SFSymbol } from "expo-symbols";
 import { Glyph } from "@/components/Glass";
 import type { LucideIcon } from "@/components/Icon";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
 import { authClient } from "@/lib/auth";
-import { type as size, useColors, useIsDark } from "@/lib/theme";
+import { type as size, useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
 
 /**
- * The motion of a native sheet (the Details sheet over a dork, UISheetPresentationController): a critically damped spring, about half a
- * second, no bounce. Reduce Motion makes it a cut (Reanimated's default).
+ * Your account, as a whole page: at Home it is the pager's last page, right of your last dork (a swipe past it, or your avatar, lands
+ * here; a swipe back returns to it), and on the welcome screen a pushed page under a native header (`header`). Dressed as a dork's
+ * Details sheet: the page colour, your picture and name centred at the top, then grouped rows. Your workspaces (the current one
+ * ticked), the workspace's Automations and Plugins, Invitations, Settings, and Sign out last, in red as Mark done is.
  */
-const SPRING = { duration: 480, dampingRatio: 1 } as const;
-/** How far a drag to the right, or how fast, before letting go closes it. */
-const CLOSE_FRACTION = 0.33;
-const CLOSE_VELOCITY = 600;
-
-/**
- * Your account, in a drawer from the right that your avatar opens (OrgSwitcher), dressed as a dork's Details sheet: the page colour,
- * your picture and name centred at the top, then grouped rows. Your workspaces (the current one ticked), the workspace's Automations
- * and Plugins, Invitations, Settings, and Sign out last, in red as Mark done is. A tap on the dimmed page, a drag to the right or the
- * back gesture closes it; it opens and closes with a sheet's spring. It drags only from inside, never from the screen's edge, so iOS's
- * back swipe keeps the left edge.
- */
-export function AccountDrawer({ open, onClose }: { open: boolean; onClose: () => void }) {
+export function AccountPage({ header }: { header?: boolean }) {
   const c = useColors();
-  const dark = useIsDark();
-  const { width } = useWindowDimensions();
   const { top, bottom } = useSafeAreaInsets();
-  const W = Math.min(width - 56, 360);
-  // 0: open; W: closed, off the right edge.
-  const x = useSharedValue(open ? 0 : W);
-  const [shown, setShown] = useState(open);
-  useEffect(() => {
-    if (open) setShown(true);
-    x.value = withSpring(open ? 0 : W, SPRING, (done) => {
-      if (done && !open) scheduleOnRN(setShown, false);
-    });
-  }, [open, W, x]);
-  useEffect(() => {
-    if (!open) return;
-    const sub = BackHandler.addEventListener("hardwareBackPress", () => (onClose(), true));
-    return () => sub.remove();
-  }, [open, onClose]);
-
-  const pan = usePanGesture({
-    // Only a drag to the right takes it; one up or down first is the list's.
-    activeOffsetX: 12,
-    failOffsetY: [-12, 12],
-    onUpdate: (e) => {
-      "worklet";
-      x.value = Math.max(0, e.translationX);
-    },
-    onDeactivate: (e) => {
-      "worklet";
-      if (e.translationX > W * CLOSE_FRACTION || e.velocityX > CLOSE_VELOCITY) {
-        x.value = withSpring(W, { ...SPRING, velocity: e.velocityX });
-        scheduleOnRN(onClose);
-      } else x.value = withSpring(0, { ...SPRING, velocity: e.velocityX });
-    },
-  });
-  const panel = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
-  const scrim = useAnimatedStyle(() => ({ opacity: interpolate(x.value, [0, W], [1, 0], "clamp") }));
-  if (!shown) return null;
   return (
-    <View style={StyleSheet.absoluteFill} pointerEvents={open ? "auto" : "none"}>
-      <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: dark ? "rgba(0,0,0,0.5)" : "rgba(0,0,0,0.22)" }, scrim]}>
-        <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close" onPress={onClose} />
-      </Animated.View>
-      <GestureDetector gesture={pan}>
-        <Animated.View accessibilityViewIsModal style={[s.panel, { width: W, backgroundColor: c.background, borderColor: c.border }, panel]}>
-          <View style={[s.grabber, { backgroundColor: c.subtle }]} />
-          <ScrollView contentContainerStyle={[s.body, { paddingTop: top + 28, paddingBottom: bottom + 24 }]} showsVerticalScrollIndicator={false}>
-            <AccountBody onClose={onClose} />
-          </ScrollView>
-        </Animated.View>
-      </GestureDetector>
-    </View>
+    <ScrollView
+      style={[s.fill, { backgroundColor: c.background }]}
+      contentInsetAdjustmentBehavior={header ? "automatic" : "never"}
+      contentContainerStyle={[s.body, { paddingTop: header ? 20 : top + 28, paddingBottom: bottom + 24 }]}
+      showsVerticalScrollIndicator={false}
+    >
+      <AccountBody />
+    </ScrollView>
   );
 }
 
-function AccountBody({ onClose }: { onClose: () => void }) {
+function AccountBody() {
   const client = useOptionalDorksClient();
-  return client ? (
-    <WorkspaceExtras>{(login, automations) => <Rows login={login} automations={automations} onClose={onClose} />}</WorkspaceExtras>
-  ) : (
-    <Rows login={null} automations={false} onClose={onClose} />
-  );
+  return client ? <WorkspaceExtras>{(login, automations) => <Rows login={login} automations={automations} />}</WorkspaceExtras> : <Rows login={null} automations={false} />;
 }
 
-function Rows({ login, automations, onClose }: { login: string | null; automations: boolean; onClose: () => void }) {
+function Rows({ login, automations }: { login: string | null; automations: boolean }) {
   const c = useColors();
   const router = useRouter();
   const client = useOptionalDorksClient();
   const { org, orgs, user, select } = useWorkspace();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const go = (path: "/automations" | "/customize" | "/invite" | "/settings") => {
-    onClose();
-    router.push(path);
-  };
+  const go = (path: "/automations" | "/customize" | "/invite" | "/settings") => router.push(path);
   const pick = (o: CloudOrg) => {
     void Haptics.selectionAsync();
-    onClose();
     if (o.id !== org?.id) select(o.id);
   };
   return (
@@ -163,7 +100,6 @@ function Rows({ login, automations, onClose }: { login: string | null; automatio
           danger
           onPress={() => {
             void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-            onClose();
             void authClient.signOut();
           }}
         />
@@ -228,10 +164,7 @@ function Row({
 }
 
 const s = StyleSheet.create({
-  // A sheet's 28pt corners on the edge it slides from; the screen's own edge keeps the other side.
-  panel: { position: "absolute", top: 0, right: 0, bottom: 0, borderTopLeftRadius: 28, borderBottomLeftRadius: 28, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  // The sheet's grabber, turned to the way this one is pulled.
-  grabber: { position: "absolute", left: 6, top: "50%", marginTop: -18, width: 5, height: 36, borderRadius: 2.5, opacity: 0.5, zIndex: 1 },
+  fill: { flex: 1 },
   body: { paddingHorizontal: 16, gap: 8 },
   who: { alignItems: "center", gap: 6, paddingBottom: 18 },
   name: { fontSize: 20, lineHeight: 26, fontWeight: "500", textAlign: "center", marginTop: 4 },

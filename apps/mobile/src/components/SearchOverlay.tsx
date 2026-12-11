@@ -5,9 +5,14 @@ import { accessibilityLabel, autocorrectionDisabled, keyboardType, onSubmit, sub
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import Clock from "lucide-react-native/icons/clock";
+import Mail from "lucide-react-native/icons/mail";
+import Puzzle from "lucide-react-native/icons/puzzle";
+import Settings from "lucide-react-native/icons/settings";
+import User from "lucide-react-native/icons/user";
 import MessageCircle from "lucide-react-native/icons/message-circle";
 import Search from "lucide-react-native/icons/search";
 import X from "lucide-react-native/icons/x";
+import type { SFSymbol } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, { Easing, FadeIn, FadeOut } from "react-native-reanimated";
@@ -15,11 +20,12 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { DorkIcon, dorkIconState } from "@/components/DorkIcon";
 import { Glyph } from "@/components/Glass";
-import { PrIcon } from "@/components/Icon";
+import { PrIcon, type LucideIcon } from "@/components/Icon";
+import { useShowsAutomations } from "@/components/OrgSwitcher";
 import { ago, repoName } from "@/lib/format";
 import { readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
 import { dorkPagesOf, faceSeedOf, isDork } from "@/lib/screenKind";
-import { messageHits, remember, searchLocal, type Hit, type Span } from "@/lib/search";
+import { APP_PAGES, bestOf, messageHits, remember, searchLocal, searchPages, type AppPageId, type Hit, type Span } from "@/lib/search";
 import { type as size, useColors, useIsDark } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
@@ -27,16 +33,25 @@ import { useWorkspace } from "@/lib/workspaces";
 const MESSAGE_DELAY = 140;
 const RECENT = "recent-searches";
 /** Spotlight's arrival: the blur and the field fade in quickly, ease-out; leaving is a little quicker. */
+/** Each app page's mark, as its row on the account page has it. */
+const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: LucideIcon }> = {
+  account: { symbol: "person.crop.circle", icon: User },
+  settings: { symbol: "gearshape", icon: Settings },
+  customize: { symbol: "puzzlepiece.extension", icon: Puzzle },
+  automations: { symbol: "clock.arrow.circlepath", icon: Clock },
+  invite: { symbol: "envelope", icon: Mail },
+};
 const ENTER = FadeIn.duration(180).easing(Easing.out(Easing.quad));
 const EXIT = FadeOut.duration(140).easing(Easing.out(Easing.quad));
 
 /**
  * Search, iOS Spotlight's way: the page blurs behind a field that already has the keyboard. Before you type, your dorks' faces (a tap
- * opens one) and your recent searches; as you type, dorks, workers and pull requests at once, from the list the app holds, and the
- * messages that match from the workspace's search (GET /api/search) a moment later. The first result is the top hit: Return opens it.
- * Opening a result remembers the search. Cancel closes it.
+ * opens one), your recent searches and the app's pages; as you type, dorks, workers, pull requests and pages at once (from the list the
+ * app holds; the group whose best hit matches best comes first), then the messages that match from the workspace's search
+ * (GET /api/search) a moment later. So it is also the way around the app: "skills" finds Plugins, "sign out" your account. The first
+ * result is the top hit: Return opens it. Opening a result remembers the search. Cancel closes it.
  */
-export function SearchOverlay({ onClose, onOpen }: { onClose: () => void; onOpen: (id: string, dork: Dork | undefined) => void }) {
+export function SearchOverlay({ onClose, onOpen, onOpenPage }: { onClose: () => void; onOpen: (id: string, dork: Dork | undefined) => void; onOpenPage: (id: AppPageId) => void }) {
   const c = useColors();
   const dark = useIsDark();
   const { top, bottom } = useSafeAreaInsets();
@@ -49,6 +64,9 @@ export function SearchOverlay({ onClose, onOpen }: { onClose: () => void; onOpen
     return Array.isArray(saved) ? saved.filter((q): q is string => typeof q === "string") : [];
   });
   const local = useMemo(() => searchLocal(dorks, query), [dorks, query]);
+  const automations = useShowsAutomations();
+  const appPages = useMemo(() => APP_PAGES.filter((p) => p.id !== "automations" || automations), [automations]);
+  const pageHits = useMemo(() => searchPages(appPages, query), [appPages, query]);
   const [messages, setMessages] = useState<{ q: string; hits: MessageHit[] }>();
   const [asking, setAsking] = useState(false);
   const asked = useRef(0);
@@ -71,17 +89,25 @@ export function SearchOverlay({ onClose, onOpen }: { onClose: () => void; onOpen
     return () => clearTimeout(timer);
   }, [q, actions]);
   const found = useMemo(() => (messages && messages.q === q ? messageHits(messages.hits, dorks) : []), [messages, q, dorks]);
-  const groups = [
-    { title: "Dorks", hits: local.dorks },
-    { title: "Workers", hits: local.workers },
-    { title: "Pull requests", hits: local.prs },
+  // The groups the app answers at once rank by their best hit (in this order on a tie); messages arrive later, so they stay last.
+  const all: { title: string; hits: Hit[]; busy?: boolean }[] = [
+    ...[
+      { title: "Dorks", hits: local.dorks },
+      { title: "Workers", hits: local.workers },
+      { title: "Pull requests", hits: local.prs },
+      { title: "Pages", hits: q ? pageHits : [] },
+    ]
+      .filter((g) => g.hits.length)
+      .sort((a, b) => bestOf(a.hits) - bestOf(b.hits)),
     { title: "Messages", hits: found, busy: asking },
-  ].filter((g) => g.hits.length || g.busy);
+  ];
+  const groups = all.filter((g) => g.hits.length || g.busy);
   const top1 = groups.find((g) => g.hits.length)?.hits[0];
 
   const open = (hit: Hit) => {
     writeLaunchCache(user.id, RECENT, remember(recent, query));
     void Haptics.selectionAsync();
+    if (hit.kind === "page") return onOpenPage(hit.page.id);
     onOpen(hit.dork?.id ?? (hit.kind === "message" ? hit.message.dorkId : ""), hit.dork);
   };
   const clearRecent = () => {
@@ -129,6 +155,11 @@ export function SearchOverlay({ onClose, onOpen }: { onClose: () => void; onOpen
                 ))}
               </Section>
             )}
+            <Section title="Pages">
+              {pageHits.map((hit) => (
+                <HitRow key={hit.key} hit={hit} top={false} onPress={() => open(hit)} />
+              ))}
+            </Section>
           </>
         ) : groups.length ? (
           groups.map((g) => (
@@ -263,6 +294,10 @@ function HitRow({ hit, top, onPress }: { hit: Hit; top: boolean; onPress: () => 
         {text}
       </Text>
     ) : undefined;
+  if (hit.kind === "page") {
+    const g = PAGE_GLYPH[hit.page.id];
+    return <Row top={top} onPress={onPress} lead={<Glyph symbol={g.symbol} icon={g.icon} size={18} color={c.text} />} label={hit.title} spans={hit.spans} detail={detail(hit.page.detail)} />;
+  }
   if (hit.kind === "dork") return <Row top={top} onPress={onPress} lead={face(d, 28)} label={hit.title} spans={hit.spans} />;
   if (hit.kind === "worker") return <Row top={top} onPress={onPress} lead={face(d, 22)} label={hit.title} spans={hit.spans} detail={detail(hit.detail)} />;
   if (hit.kind === "pr")
