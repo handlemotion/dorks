@@ -48,18 +48,16 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     void navigate({ to: '/dorks', search: { dork: owner.id } })
   }
   return (
-    <aside aria-label="Dork details" data-details-panel data-dork-details className="flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
-      {/* 48px like Chat details' bar, with its hide button at the same spot; one panel, so a title instead of tabs. */}
-      <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border pr-(--details-edge) pl-(--details-text)">
-        <h2 className="min-w-0 flex-1 truncate text-sm font-medium">Details</h2>
-        {onClose && (
-          <Tip label="Hide dork details">
-            <Button variant="ghost" size="icon-sm" className={`shrink-0 ${BAR_BUTTON} size-7!`} aria-label="Hide dork details" onClick={onClose}>
-              <PanelLeftIcon className="rotate-180" />
-            </Button>
-          </Tip>
-        )}
-      </div>
+    <aside aria-label="Dork details" data-details-panel data-dork-details className="relative flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
+      {/* No bar: the window drags by the panel's top strip, and its hide button floats at the top right. */}
+      <div data-tauri-drag-region className="absolute inset-x-0 top-0 h-5" />
+      {onClose && (
+        <Tip label="Hide dork details">
+          <Button variant="ghost" size="icon-sm" className={`absolute top-2.5 right-(--details-edge) z-10 ${BAR_BUTTON} size-7!`} aria-label="Hide dork details" onClick={onClose}>
+            <PanelLeftIcon className="rotate-180" />
+          </Button>
+        </Tip>
+      )}
       <DorkProfile dork={dork} onAsk={onAsk} pullRequests={<CrewPullRequests prs={prs} ownerOf={ownerOf} loading={all === undefined} onOpen={openPr} />} />
     </aside>
   )
