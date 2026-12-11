@@ -771,6 +771,27 @@ describe("live-test gate", () => {
     expect(g.prompts.at(-1)).not.toContain("0049_accounts.sql");
   });
 
+  it("judges a new branch from main beside one that passed on its own diff, not as reverting the other branch", async () => {
+    const g = await gated({ prStatus: async () => null });
+    g.c.commit("link-cards.ts");
+    await g.live.exercised({ path: "/" });
+    expect(await g.pre("gh pr create --fill")).toBeNull(); // link-cards.ts ran: it passes
+
+    // Main has not moved: the new branch shares the same base, but not the other branch's commits.
+    g.c.git("switch", "-q", "-c", "dork/flaky", "origin/main");
+    expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing of its own yet
+    g.c.commit("local.test.ts");
+    expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: this change has not run./);
+    expect(g.prompts.at(-1)).toContain("local.test.ts");
+    expect(g.prompts.at(-1)).not.toContain("link-cards.ts");
+
+    // A restarted bridge reads the same from the record.
+    const again = new LiveChecks({ workDir: g.c.work, env: process.env, runAs: null, file: g.file, judge: async (p) => (g.prompts.push(p), null), log: () => {} });
+    await again.start();
+    await again.check(await treeState({ workDir: g.c.work, env: process.env, runAs: null }), { prodLike: false });
+    expect(g.prompts.at(-1)).not.toContain("link-cards.ts");
+  });
+
   it("holds a visual change until a screenshot of those exact trees was shared, and an answer about it until it shows one", async () => {
     const g = await gated({ judge: async () => '{"tier": "local", "visual": true, "what": "Open /cart and check the total."}' });
     await g.h.svc.turnBoundary();
