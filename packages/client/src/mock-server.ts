@@ -368,10 +368,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const token = opts.token ?? "mock-owner-token";
   const tick = opts.tick ?? 150;
   const dorks = new Map<string, MockDork>();
-  /** A worker the owner starts in one of their dorks (the Worker's POST /dorks `parentId`): a code worker under a live dork. */
+  /** A worker the owner starts in one of their dorks (the Worker's POST /dorks `parentId`): any session but a dork, under a live dork. */
   function workerParent(parentId: unknown, mode: string): { parent?: MockDork; error?: string } {
     if (parentId === undefined) return {};
-    if (mode !== "code") return { error: "only a coding worker can be started in a dork" };
+    if (mode === "nerd") return { error: "parentId names a dork that a worker starts under" };
     const parent = typeof parentId === "string" ? dorks.get(parentId) : undefined;
     if (!parent || parent.mode !== "nerd" || parent.parentId || parent.archived || parent.deleting) return { error: "parentId must be one of your live dorks" };
     return { parent };

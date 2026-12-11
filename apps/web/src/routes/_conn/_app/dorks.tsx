@@ -110,7 +110,6 @@ function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dor
   return id ? dorks?.find((d) => d.id === id && isDork(d)) : undefined
 }
 
-
 /** New session's header; in a dork's workspace, its face and name lead it as the crumb before New session. */
 function NewSessionHeader({ dork }: { dork?: { title: string } & Parameters<typeof faceSeedOf>[0] }) {
   const crumb = dork && (

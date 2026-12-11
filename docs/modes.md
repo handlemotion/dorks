@@ -90,8 +90,8 @@ one orchestrates large pieces of development by running workers. The phone app s
   and the archived ones of the picked ball, across every build, newest first, with their count in the header. Active ones stay in
   their build groups.
 - **New session** (`/dorks` with no chat open) is the full worker form: repository, build, model. Under the owner's ball what it
-  starts has no dork; under a dork's (`?parent=`) it starts a code worker in that dork, as if the dork had started it
-  (`parentId` on `POST /api/dorks`, one of the owner's live dorks), and the header names the dork before New session.
+  starts has no dork; under a dork's (`?parent=`) it starts a worker in that dork (`parentId` on `POST /api/dorks`, one of
+  the owner's live dorks), and the header leads with the dork's face and name.
 - **New dork** (the strip's dashed `+`, File › New Dork on the Mac) is a dialog that asks only a name, with the face the dork will have
   (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The face is
   the dork's `faceSeed` (`NewDorkDialog.tsx`); a dork without one is drawn from its id. A Claude dork's model is set when it is created
