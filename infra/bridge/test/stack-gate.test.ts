@@ -93,6 +93,29 @@ describe("stack gate", () => {
     expect(await gate([open(5, "feature-a")]).gate.beforeOpen({ kind: "stack" }, c.dir)).toBeNull();
   });
 
+  it("does not count a PR merged since (squash or gh stack merge) against a new branch off main that touches none of its files", async () => {
+    const c = checkout();
+    c.branch("feature-a", "shared.txt", "one\n");
+    // feature-a lands on main as a new commit (not its head), then main moves on in the same file.
+    c.git("checkout", "-q", "-B", "main", "origin/main");
+    for (const text of ["one\n", "three\n"]) {
+      writeFileSync(join(c.dir, "shared.txt"), text);
+      c.git("add", ".");
+      c.git("commit", "-q", "-m", text.trim());
+    }
+    c.git("push", "-q", "origin", "main");
+    c.branch("feature-b", "other.txt", "independent\n", false);
+    // The chat's record still says #5 is open: the head merges with conflicts, but only in a file this branch does not change.
+    expect(await gate([open(5, "feature-a")]).gate.beforeOpen({ kind: "pr" }, c.dir)).toBeNull();
+
+    // A branch that does change it: GitHub says #5 merged, so it is not counted; while GitHub says open, it is.
+    c.branch("feature-c", "shared.txt", "four\n", false);
+    const merged = async () => ({ state: "merged" as const, number: 5, headSha: null });
+    expect(await gate([open(5, "feature-a")], merged).gate.beforeOpen({ kind: "pr" }, c.dir)).toBeNull();
+    const stillOpen = await gate([open(5, "feature-a")], async () => ({ state: "open" as const })).gate.beforeOpen({ kind: "pr" }, c.dir);
+    expect(stillOpen).toContain("- #5 (feature-a): shared.txt");
+  });
+
   it("says when a push makes one open PR conflict with another, and fails open without subscriptions", async () => {
     const c = checkout();
     c.branch("feature-a", "shared.txt", "one\n");

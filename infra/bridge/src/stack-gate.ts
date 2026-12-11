@@ -206,8 +206,16 @@ export class StackGate {
       if (!theirs) continue;
       const key = `${repo}#${s.number}|${theirs}|${sha}`;
       if (this.told.has(key)) continue;
-      const files = await this.conflicts(dir, theirs, sha);
-      if (files === null) continue;
+      const conflicted = await this.conflicts(dir, theirs, sha);
+      if (conflicted === null) continue;
+      // Only what this head itself changes on its base: a conflict in files only the base gained since the other PR's head (a squash
+      // or stack merge of that PR, later edits on main) is not this branch's.
+      const mine = await this.changed(dir, sha, base);
+      const files = mine ? conflicted.filter((f) => mine.has(f)) : conflicted;
+      if (mine && conflicted.length && !files.length) continue;
+      // The chat's record can lag GitHub (a PR merged with `gh stack merge`): a PR GitHub says merged or closed is not open.
+      const status = await this.d.prStatus(repo, s.headRef!, 5_000).catch(() => null);
+      if (status && status.state !== "open") continue;
       this.told.add(key);
       out.push({ pr: s, files });
     }
@@ -221,6 +229,15 @@ export class StackGate {
     if (s.headSha && (await has(s.headSha))) return s.headSha;
     const fetched = await git.run(["fetch", "-q", "--no-tags", "origin", `refs/heads/${s.headRef}`], dir, FETCH_TIMEOUT_MS);
     return fetched.code === 0 ? has("FETCH_HEAD") : null;
+  }
+
+  /** The files `sha` changes since it left `origin/<base>`; null when git cannot say. */
+  private async changed(dir: string, sha: string, base: string): Promise<Set<string> | null> {
+    const git = this.git();
+    const mb = (await git.read(["merge-base", sha, `refs/remotes/origin/${base}`], dir, GIT_TIMEOUT_MS))?.trim();
+    if (!mb) return null;
+    const out = await git.read(["diff", "--name-only", "--no-renames", mb, sha], dir, GIT_TIMEOUT_MS);
+    return out === null ? null : new Set(out.split("\n").filter(Boolean));
   }
 
   /** The files a merge of two commits conflicts in; null when it merges cleanly or git cannot tell. */
