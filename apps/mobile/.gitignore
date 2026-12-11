@@ -1,7 +1,8 @@
 .expo/
 expo-env.d.ts
-ios/
-android/
+# The generated native projects (expo prebuild); a local module's own ios/ under modules/ is source.
+/ios/
+/android/
 dist/
 *.ipa
 

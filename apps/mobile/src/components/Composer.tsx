@@ -1,6 +1,5 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import * as ImagePicker from "expo-image-picker";
 import { Button, HStack, Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
@@ -26,10 +25,12 @@ import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
+import { openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
 import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors } from "@/lib/theme";
 
-type Attachment = { key: string; uri: string; name: string; mime: string; id?: string; failed?: boolean };
+/** An attached image: `uri` once its file is ready (a photo ticked in the sheet shows at once, before it), `asset` its library id when picked there. */
+type Attachment = { key: string; uri?: string; name: string; mime: string; asset?: string; id?: string; failed?: boolean };
 
 /** An image of the message, uploaded: the id its markdown names. */
 export type SentImage = { id: string; name: string };
@@ -45,6 +46,8 @@ type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
+/** The most photos one pick attaches. */
+const PICK_LIMIT = 6;
 /** An attached image's thumbnail, square. */
 const THUMB = 64;
 /** How far an attachment's remove badge hangs past the thumbnail's top and right edges. */
@@ -107,22 +110,75 @@ export function Composer({
   const [sending, setSending] = useState(false);
   const [localError, setLocalError] = useState<string>();
   const uploads = useRef(new Map<string, Promise<string>>());
+  /** The attachment key of each photo ticked in the sheet, by its library id. */
+  const assets = useRef(new Map<string, string>());
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
   const { going, waiting } = sendable(images, uploads.current, !!sendsWhileUploading);
   const ready = (text.trim().length > 0 || going.length > 0 || canSendEmpty) && !waiting && !sending && !disabled;
   // The fallback field's height: React Native for web keeps a textarea's height, so it follows the draft's lines (one, up to INPUT_MAX).
   const fieldHeight = Math.min(INPUT_MAX, Math.max(44, text.split("\n").length * 22 + 2 * (INPUT_PAD + 2)));
 
-  async function pick() {
+  /** Starts an attached image's upload and follows it. */
+  function upload(key: string, uri: string, mime: string) {
     if (!target) return;
-    const picked = await ImagePicker.launchImageLibraryAsync({ mediaTypes: ["images"], allowsMultipleSelection: true, selectionLimit: 6, quality: 0.85 });
-    if (picked.canceled) return;
-    const added = picked.assets.map((a, n) => ({ key: `${Date.now()}-${n}`, uri: a.uri, name: a.fileName ?? "Image", mime: a.mimeType ?? "image/jpeg" }));
-    setImages((xs) => [...xs, ...added]);
-    for (const a of added) {
-      uploads.current.set(a.key, uploadImage(target.baseUrl, token, a.uri, a.mime));
-      follow(a.key);
+    uploads.current.set(key, uploadImage(target.baseUrl, token, uri, mime));
+    follow(key);
+  }
+
+  /**
+   * Photos: the system picker in a half sheet, as in Messages, with no photo-library permission. A photo joins the row the moment it is
+   * ticked, starts uploading once its file is ready (HEIC and Live Photos as JPEG), and leaves when it is unticked.
+   */
+  async function pickPhotos() {
+    if (!target) return;
+    const keys = assets.current;
+    const fail = (key: string) => setImages((xs) => xs.map((x) => (x.key === key ? { ...x, failed: true } : x)));
+    try {
+      await openPhotoSheet({
+        limit: PICK_LIMIT,
+        selected: images.flatMap((i) => (i.asset && !i.failed ? [i.asset] : [])),
+        pick: (asset, name) => {
+          const key = `${Date.now()}-${asset}`;
+          keys.set(asset, key);
+          setImages((xs) => [...xs.filter((x) => x.asset !== asset), { key, asset, name, mime: "image/jpeg" }]);
+        },
+        remove: (asset) => {
+          keys.delete(asset);
+          setImages((xs) => xs.filter((x) => x.asset !== asset));
+        },
+        load: (photo) => {
+          const key = keys.get(photo.id);
+          if (!key) return;
+          if ("error" in photo) {
+            setLocalError(photo.error);
+            return fail(key);
+          }
+          setImages((xs) => xs.map((x) => (x.key === key ? { ...x, uri: photo.uri, mime: photo.mime, name: photo.name } : x)));
+          upload(key, photo.uri, photo.mime);
+        },
+      });
+    } catch (e) {
+      setLocalError(errorText(e));
     }
+  }
+
+  /** Camera: the system camera (the one permission the composer asks for); the shot is attached as JPEG. */
+  async function takePhoto() {
+    if (!target) return;
+    try {
+      const photo = await shoot();
+      if (!photo) return;
+      const key = `${Date.now()}-camera`;
+      setImages((xs) => [...xs, { key, uri: photo.uri, name: photo.name, mime: photo.mime }]);
+      upload(key, photo.uri, photo.mime);
+    } catch (e) {
+      setLocalError(errorText(e));
+    }
+  }
+
+  function detach(key: string) {
+    setImages((xs) => xs.filter((x) => x.key !== key));
+    for (const [asset, k] of assets.current) if (k === key) assets.current.delete(asset);
   }
 
   /** Marks the image done or failed when its upload settles, if it is still attached then. */
@@ -181,10 +237,11 @@ export function Composer({
   return (
     <View style={s.root}>
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
-      <Attachments images={images} onRemove={(key) => setImages((xs) => xs.filter((x) => x.key !== key))} />
+      <Attachments images={images} onRemove={detach} />
       <View style={s.row}>
         <GlassMenu symbol="plus" icon={Plus} label="Add">
-          <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pick()} />
+          <Button label="Camera" systemImage="camera" onPress={() => void takePhoto()} />
+          <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pickPhotos()} />
         </GlassMenu>
         {Platform.OS === "ios" ? (
           <View style={s.native}>
@@ -269,16 +326,16 @@ function NativeField({ text, setText, placeholder, focusKey, send }: { text: str
 
 /**
  * What a send takes: the uploaded images, and with `whileUploading` those on their way too (never the ones that failed); `waiting`
- * while Send has to wait for uploads.
+ * while Send has to wait for uploads, or for a ticked photo's file.
  */
 function sendable(images: Attachment[], uploads: Map<string, Promise<string>>, whileUploading: boolean) {
   const going: ComposerParts["images"] = [];
   for (const { key, uri, name, mime, id, failed } of images) {
     const upload = uploads.get(key);
     if (id) going.push({ id, name });
-    else if (whileUploading && !failed && upload) going.push({ key, uri, name, mime, upload });
+    else if (whileUploading && !failed && upload && uri) going.push({ key, uri, name, mime, upload });
   }
-  return { going, waiting: !whileUploading && images.some((i) => !i.id && !i.failed) };
+  return { going, waiting: images.some((i) => !i.id && !i.failed && (!whileUploading || !i.uri)) };
 }
 
 /**
@@ -294,7 +351,7 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
       {images.map((i) => (
         <View key={i.key} style={s.item}>
           <View style={[s.thumb, { borderColor: i.failed ? c.danger : c.border }, i.failed && s.failed]}>
-            <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />
+            {i.uri && <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />}
             {!i.id && !i.failed && (
               <View style={[StyleSheet.absoluteFill, s.veil]}>
                 <ActivityIndicator color="#fff" />
