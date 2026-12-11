@@ -46,7 +46,7 @@ import {
   workerAttachmentMarkdown,
 } from "@dorks/shared";
 import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, VerificationView } from "./types.ts";
-import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, ROSTER_TEMPLATES, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
+import { defaultRoster, parseRoster, pickModel, rosterBlock, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -1386,6 +1386,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       const repo = "acme/demo";
       // Two kinds of task, so the member's roster gives them different models (docs/roster.md), as dork_create does.
       for (const task of ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"]) {
+        // The roster's hard rules bind (docs/roster.md): a task they keep off everything connected is refused, as dork_create does.
+        const block = rosterBlock(roster ?? defaultRoster(rosterConnected()), rosterConnected(), { message: task });
+        if (block) {
+          const toolId = randomUUID();
+          append(d.id, { type: "tool_use", toolId, name: "mcp__dorks__dork_create", summary: task, input: { message: task, repo } });
+          append(d.id, { type: "tool_result", toolId, ok: false, preview: block });
+          continue;
+        }
         const picked = rosterChoice({ message: task });
         const id = addDork({ repo, message: task, provider: "claude", ...picked }, d);
         later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));
@@ -2154,17 +2162,13 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return json(res, 200, body.allow ? { status: "allowed", refs } : { status: "denied" });
   };
 
-  /** `GET/PUT/DELETE /api/roster`, `POST /api/roster/template` (docs/roster.md), as the Worker answers them. */
-  const routeRoster = ({ method, body, res }: Ctx, template: boolean) => {
+  /** `GET/PUT/DELETE /api/roster` (docs/roster.md), as the Worker answers them. */
+  const routeRoster = ({ method, body, res }: Ctx) => {
     const view = () => json(res, 200, rosterView(roster ?? defaultRoster(rosterConnected()), rosterConnected()));
     try {
-      if (template && method === "POST") {
-        const t = ROSTER_TEMPLATES.find((x) => x.id === body.id);
-        if (!t) return fail(res, "invalid", "No roster template with that id");
-        roster = t.roster;
-      } else if (!template && method === "PUT") roster = parseRoster(body);
-      else if (!template && method === "DELETE") roster = null;
-      else if (template || method !== "GET") return fail(res, "not_found", "No such route.");
+      if (method === "PUT") roster = parseRoster(body);
+      else if (method === "DELETE") roster = null;
+      else if (method !== "GET") return fail(res, "not_found", "No such route.");
     } catch (e) {
       if (e instanceof RosterError) return fail(res, "invalid", e.message);
       throw e;
@@ -2610,8 +2614,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const routeCustomize = (c: Ctx, path: string) => {
     const vm = /^\/api\/vault(?:\/([^/]+))?$/.exec(path);
     if (vm) return routeVault(c, vm[1] && decodeURIComponent(vm[1]));
-    const rm = /^\/api\/roster(\/template)?$/.exec(path);
-    if (rm) return routeRoster(c, !!rm[1]);
+    if (path === "/api/roster") return routeRoster(c);
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
     if (mo) return routeMcpOAuth(c, decodeURIComponent(mo[1]!));
     const sk = /^\/api\/skills\/([^/]+)(\/update)?$/.exec(path);

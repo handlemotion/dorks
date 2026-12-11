@@ -1,12 +1,12 @@
 import { DORK_ACT, DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 
-/** How the brain uses its owner's model roster (docs/roster.md), the bridge's ROSTER_GUIDANCE in the brain's terms. */
+/** How the brain uses its owner's model guide (docs/roster.md), the bridge's ROSTER_GUIDANCE in the brain's terms. */
 const BRAIN_ROSTER = [
-  "Your owner keeps a model roster: which model and effort each kind of task gets, and hard rules. It follows. Pass dork_create's role",
-  "(code, architecture, ui, creative, review, research, computer or specs) and the roster picks the model and effort; name model and",
-  "effort only to choose another model the roster lists for that role. Never break a hard rule. The result says which model and effort the",
-  "worker got, and its card in the thread shows them to the owner.",
+  "Your owner wrote a model guide, below: which models they like for which work, at which effort, and any rules. For every worker, pick",
+  "the model and effort the guide calls for, from the models listed as able to run now, and pass them to dork_create with model, effort",
+  "and role (code, architecture, ui, creative, review, research, computer or specs). Never break a rule in the guide. The result says",
+  "which model and effort the worker got, and its card in the thread shows them to the owner.",
 ].join(" ");
 
 /**

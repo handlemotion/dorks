@@ -35,7 +35,7 @@ import {
   usageLabel,
 } from "@dorks/shared";
 import { isRosterRole, ROSTER_ROLES, rosterModelName } from "@dorks/shared/roster";
-import { rosterPick, startChoice } from "./roster";
+import { RosterBlocked, rosterPick, startChoice } from "./roster";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
 import { defaultBuildId } from "./builds";
@@ -319,8 +319,8 @@ function createMessage(a: Record<string, unknown>): string {
   if (!message) throw new CrewError(400, "invalid", "message is required");
   if (new TextEncoder().encode(message).length > MAX_MESSAGE_BYTES) throw new CrewError(400, "invalid", "message is too long");
   if (a.repo !== undefined && (typeof a.repo !== "string" || !REPO.test(a.repo))) throw new CrewError(400, "invalid", "repo must be owner/name");
-  // A model is checked against the caller's roster in create (rosterPick): one it does not list falls back to the role's pick.
-  if (a.model !== undefined && (typeof a.model !== "string" || a.model.length > 80)) throw new CrewError(400, "invalid", "model must be a model's name or id from the roster");
+  // A model is checked against the caller's guide in create (rosterPick): one that cannot run, or that its rules forbid, is replaced.
+  if (a.model !== undefined && (typeof a.model !== "string" || a.model.length > 80)) throw new CrewError(400, "invalid", "model must be a model's name or id");
   if (a.role !== undefined && !isRosterRole(a.role)) throw new CrewError(400, "invalid", `role must be one of ${ROSTER_ROLES.join(", ")}`);
   if (a.effort !== undefined && (typeof a.effort !== "string" || !EFFORTS.has(a.effort))) throw new CrewError(400, "invalid", "effort must be low, medium, high, xhigh or max");
   return message;
@@ -344,8 +344,8 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   const repo = (a.repo as string | undefined) ?? (coordinator ? undefined : (me.repo ?? undefined));
   // A thread reaches only its own build; a nerd's worker starts where it says (target), else where its repository is set up.
   const place: Placement = coordinator ? await placement(env, me, a, repo) : { buildId: me.build_id };
-  // The model, effort and agent come from the member's model roster (src/runtime/roster.ts, docs/roster.md): the role asked for (else
-  // read from the brief), the model asked for when the member can run it and the roster uses it for that role, else the role's pick.
+  // The model, effort and agent: the ones the dork asked for, checked against its member's model guide (src/runtime/roster.ts,
+  // docs/roster.md); else, or when the member cannot run it or the guide's rules forbid it, the guide's pick for the task.
   const member = me.account_user_id ?? me.created_by;
   const pick = place.local
     ? null
@@ -353,6 +353,10 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
         ...(isRosterRole(a.role) ? { role: a.role } : { message }),
         ...(typeof a.model === "string" ? { model: a.model } : {}),
         ...(typeof a.effort === "string" ? { effort: a.effort } : {}),
+      }).catch((e: unknown) => {
+        // The hard rules bind: a task they keep off every model the member can run is refused, never moved to a model they forbid.
+        if (e instanceof RosterBlocked) throw new CrewError(409, "roster", e.message);
+        throw e;
       });
   // No pick (nothing in the roster the member can run, or a local worker on the Mac's own logins): the caller's agent, and a Claude
   // model it names (checked as before), else the caller's model.

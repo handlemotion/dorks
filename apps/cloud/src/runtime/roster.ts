@@ -1,14 +1,16 @@
-// The model roster (docs/roster.md, packages/shared roster.ts) on the Worker: stored per member, read against what the member can run
+// The model guide (docs/roster.md, packages/shared roster.ts) on the Worker: one text per member, read against what the member can run
 // in this workspace now (their Claude Code, Codex and Antigravity connections, src/runtime/agentAccounts.ts), and turned into the
-// provider, model and effort a session starts with. A member with nothing stored gets the default roster built from their connections;
-// a member with nothing connected gets no pick at all, and the caller keeps its own safe default (Claude on Opus).
+// provider, model and effort a session starts with when the dork does not settle them. A member with nothing stored gets the default
+// guide written for their connections; a member with nothing connected gets no pick at all, and the caller keeps its own safe default
+// (Claude on Opus).
 import {
   defaultRoster,
   parseRoster,
   pickModel,
+  rosterBlock,
+  RosterBlocked,
   rosterMarkdown,
   rosterView,
-  ROSTER_TEMPLATES,
   RosterError,
   type Roster,
   type RosterConnections,
@@ -22,7 +24,7 @@ import { antigravityReady } from "./antigravity";
 import { codexReady, hostedCodexOn } from "./codex";
 import type { RuntimeEnv } from "./env";
 
-export { RosterError };
+export { RosterBlocked, RosterError };
 
 /** What the member can run in this workspace now, by runtime: the same checks a session's start makes (engine.ts preflight). */
 export async function rosterConnections(env: RuntimeEnv, orgId: string, userId: string | null): Promise<RosterConnections> {
@@ -46,7 +48,7 @@ export async function storedRoster(env: RuntimeEnv, userId: string): Promise<Ros
   try {
     return parseRoster(JSON.parse(row.roster));
   } catch {
-    return null; // a roster an older shape can no longer read: the default stands in until they save again
+    return null; // a row no longer readable: the default stands in until they save again
   }
 }
 
@@ -74,13 +76,10 @@ export async function resetRoster(env: RuntimeEnv, userId: string) {
   await env.DB.prepare("delete from member_rosters where user_id = ?").bind(userId).run();
 }
 
-export async function importTemplate(env: RuntimeEnv, userId: string, id: unknown): Promise<Roster> {
-  const t = ROSTER_TEMPLATES.find((x) => x.id === id);
-  if (!t) throw new RosterError("No roster template with that id");
-  return saveRoster(env, userId, t.roster);
-}
-
-/** The pick for a task, or null: no member to read a roster for, or nothing in it the member can run here. */
+/**
+ * The pick for a task, or null: no member to read a roster for, or nothing in it the member can run here. Throws RosterBlocked when
+ * the guide's rules keep this kind of task off every model the member can run ("Claude writes all code" with only Codex).
+ */
 export async function rosterPick(
   env: RuntimeEnv,
   orgId: string,
@@ -89,7 +88,10 @@ export async function rosterPick(
 ): Promise<RosterPick | null> {
   if (!userId) return null;
   const { roster, connected } = await memberRoster(env, orgId, userId);
-  return pickModel(roster, connected, ask);
+  const pick = pickModel(roster, connected, ask);
+  const block = pick ? undefined : rosterBlock(roster, connected, ask);
+  if (block) throw new RosterBlocked(block);
+  return pick;
 }
 
 /** The guide a dork reads (configure's `roster`, the Pi brain's prompt): only the models the member can run now. */

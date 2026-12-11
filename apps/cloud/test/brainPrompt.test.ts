@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { OWNER_ROSTER, rosterMarkdown } from "@dorks/shared/roster";
+import { rosterMarkdown } from "@dorks/shared/roster";
 import { brainPrompt } from "../src/runtime/brainPrompt";
 
 describe("brainPrompt", () => {
@@ -22,14 +22,14 @@ describe("brainPrompt", () => {
     expect(p).toContain("not-X-but-Y");
     expect(p).not.toContain("\u2014");
   });
-  it("binds the workers' models to the owner's roster, only when there is one", () => {
-    const md = rosterMarkdown(OWNER_ROSTER, { claude: true, codex: false, antigravity: false });
+  it("picks the workers' models from the owner's guide, only when there is one", () => {
+    const md = rosterMarkdown({ guide: "Opus for code, Astra for review. Claude writes all code.", source: "custom" }, { claude: true, codex: false, antigravity: false });
     const p = brainPrompt("Andy", md);
-    expect(p).toContain("model roster");
+    expect(p).toContain("model guide");
     expect(p).toContain("Claude writes all code");
-    expect(p).toContain("- code: Opus 5.5 at high");
-    expect(p).not.toContain("Sol 6.2");
+    expect(p).toContain('- Opus 5.5 (Anthropic, model "opus")');
+    expect(p).not.toContain("- Astra 6.2");
     expect(p).not.toContain("\u2014");
-    expect(brainPrompt("Andy")).not.toContain("model roster");
+    expect(brainPrompt("Andy")).not.toContain("model guide");
   });
 });

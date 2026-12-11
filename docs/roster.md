@@ -1,60 +1,72 @@
-# Model roster: which model a dork picks for each task
+# Model guide: which model a dork picks for each task
 
-Each member has a **model roster**: the models their dorks may use, what each is best at, the efforts to run it at, and hard rules
-("Claude writes all code", "no max reasoning"). Dorks start every worker on the roster's pick for that kind of task, and run
-themselves on its orchestration pick. Settings › Models edits it (desktop and web); the iPhone app shows it under Account › Models.
+Each member writes a **model guide**: plain text, in their own words, saying which models their dorks use for what, at which effort,
+and any rules. For example:
+
+```
+Neon 4 runs the crew: orchestration and specs, at high or medium effort.
+Opus 5.5 is the default for merge-ready code, architecture and everyday UI, at high effort.
+Fable 5.2 for creative work, UI systems and polish.
+Astra 6.2 and Sol 6.2 for review, research and computer use; Sol 6.1 when 6.2 is busy.
+Claude writes all code; OpenAI models only review, research, use the computer and do visual checks.
+No max reasoning.
+```
+
+Settings › Models shows the member's subscriptions (Claude Code, Codex, Antigravity; one line each, with Connect) and the guide as one
+text box, saved from the page's toast. **Reset to default** goes back to a guide written for what they have connected. The iPhone app
+shows both, read only, under Account › Models.
 
 ## What is stored
 
-`member_rosters` in D1 (migration `0069_member_rosters.sql`), one row per member: the roster as JSON (`Roster` in
-[shared roster](../packages/shared/src/roster.ts)).
+`member_rosters` in D1 (migration `0069_member_rosters.sql`), one row per member: `{guide, source}` as JSON (`Roster` in
+[shared roster](../packages/shared/src/roster.ts)). `source` is `default` or `custom`. A member with no row gets
+`defaultRoster(connected)`, a guide written for what they have connected. A row saved in the older list shape (models, rules,
+notes) is read as text.
 
-| Field | Meaning |
-|---|---|
-| `models[]` | `{id, runtime, model, name, strengths, roles, efforts}`, in order of preference. `runtime` is `claude`, `codex` or `antigravity` |
-| `roles` | the kinds of task the model takes: `orchestrator`, `code`, `architecture`, `ui`, `creative`, `review`, `research`, `computer`, `specs` |
-| `efforts` | the efforts to use, the first one by default |
-| `rules[]` | hard rules, said to the dork word for word |
-| `maxEffort` | the highest effort any worker gets (`xhigh` for "no max reasoning") |
-| `notes` | free markdown for the dork |
-| `source` | `default`, `template` or `custom` (any edit after an import) |
+What can run is never stored: it is worked out on every read from the member's subscriptions and keys (`rosterConnections` in
+[roster](../apps/cloud/src/runtime/roster.ts), the same checks a start makes).
 
-A member with no row gets `defaultRoster(connected)`, built from what they have connected. **Available** is never stored: it is
-worked out on every read from the member's subscriptions and keys (`rosterConnections` in
-[roster](../apps/cloud/src/runtime/roster.ts), the same checks a start makes): Claude Code, Codex (`HOSTED_CODEX` and a Codex
-login) and Antigravity (a Gemini key or an Antigravity login). Connecting or removing one changes the picks at once, with no edit.
+## How a dork picks
 
-## How a model is picked
+The dork reads the guide and the list of models it can run now (`rosterMarkdown`: its coordinator guidance through configure's
+`roster`, and the Pi brain's prompt), picks a model and effort for each worker itself, and passes them to `dork_create` with the
+task's `role`.
 
-`pickModel(roster, connected, {role?, model?, effort?, message?})`:
+`dork_create` checks that pick, and picks when the dork names none (`pickModel`):
 
-1. The role is the one asked for, else inferred from the task's words (`inferRole`), else `code`.
-2. A requested model is used when it is available and the roster lets it take that role.
-3. Otherwise the first available model listed for the role, else the first available model at all. The pick carries a note saying
-   why ("Sol 6.2 is not available (Codex is not connected), so Opus 5.5").
-4. Effort: the one asked for if the model allows it, else the model's first, capped at `maxEffort`.
+1. The role is the one given, else read from the task's words (`inferRole`), else `code`.
+2. A named model is used when the member can run it and the guide's rules allow it.
+3. Otherwise the first model the guide names for that kind of task, then any model it names, then any model that can run, skipping
+   what the rules forbid. The result carries a note saying why ("your guide keeps code on Anthropic, so Opus 5.5").
+4. Effort: the one asked for if the model runs at it, else the one the guide gives that model, else its usual one, never over the
+   guide's cap.
 
-Nothing available, no member, or a local worker: the old defaults stand (`DEFAULT_CLAUDE_MODEL`, the caller's model).
+`readGuide` reads all of this from the words, with no other structure. Each model named owns the words up to the next one ("Opus for
+code, Fable for polish"); a model with no task words of its own shares the next one's ("Astra and Sol for review"). A sentence that
+names a provider and no model is a rule: a kind of task kept on one provider ("Claude writes all code", "keep UI on Claude"), or a
+provider kept to some kinds ("OpenAI models only review, research, use the computer"). "No max reasoning" caps effort at `xhigh`;
+"never above high" caps it at `high`.
+
+The rules bind. When they keep a kind of task off everything that can run (that guide with only Codex connected, for code),
+`dork_create` refuses with the reason ("Your guide keeps code on Anthropic, and Claude Code is not connected."), and the dork's
+markdown lists it under "Not allowed now". A `POST /dorks` with no model keeps the Claude default, and its preflight says to connect
+Claude Code.
+
+Nothing can run, no member, or a local worker: the old defaults stand (`DEFAULT_CLAUDE_MODEL`, the caller's model).
 
 ## Where it is used
 
-| Place | What the roster decides |
+| Place | What the guide decides |
 |---|---|
-| `POST /dorks` with no agent or model (New dork, automations) | `withRosterPick` in [engine](../apps/cloud/src/runtime/engine.ts): a dork runs on the orchestration pick, a worker on the task's pick |
-| `dork_create` (box bridge and the Pi brain) | `create` in [crew](../apps/cloud/src/runtime/crew.ts): model and effort for the task's role; the result names them and any fallback |
-| A coordinator's configure | the roster as markdown (available models only), appended to its standing guidance (`ROSTER_GUIDANCE`) |
+| `POST /dorks` with no agent or model (New dork, automations) | `withRosterPick` in [engine](../apps/cloud/src/runtime/engine.ts): a dork runs on the guide's pick for running the crew, a worker on the task's pick |
+| `dork_create` (box bridge and the Pi brain) | `create` in [crew](../apps/cloud/src/runtime/crew.ts): checks the dork's model and effort, or picks them; the result names them and any change |
+| A coordinator's configure | the guide and the models it can run, appended to its standing guidance (`ROSTER_GUIDANCE`) |
 | The Pi brain | its own model (`brainModelId` for its provider) and the same markdown in its prompt |
-| Worker cards and rows | the model and effort each worker runs on; hovering says which role picked it |
+| Worker cards, rows and the Model row in a dork's Details | the model by name and effort (`workerModelLabel`: "Sol 6.2 · High") |
 
-`runtime_sessions.roster_role` records the role a session was picked for.
-
-## Templates
-
-`ROSTER_TEMPLATES`: **Claude builds, OpenAI checks** puts Neon 4 on orchestration and specs, Opus 5.5 on code, architecture and
-UI, Fable 5.2 on creative work, and Astra 6.2 and Sol 6.2/6.1 on review, research and computer use, with three hard rules. Import
-replaces the roster; Reset goes back to the default for the member's connections.
+`runtime_sessions.roster_role` records the kind of task a session was picked for.
 
 ## API
 
-`GET /v1/orgs/:orgId/api/roster` returns `RosterView` (the roster with `available` per model, the connections, the picks per role,
-the markdown and the templates). `PUT` saves a roster, `DELETE` resets it, `POST /roster/template {id}` imports one.
+`GET /v1/orgs/:orgId/api/roster` returns `RosterView` (the guide, the connections, every model with whether it can run, and the
+markdown the dorks read). `PUT` saves `{guide}`, `DELETE` resets it.

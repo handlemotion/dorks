@@ -2,6 +2,7 @@ import { useState, type ReactNode } from 'react'
 import { ChevronDownIcon, Trash2Icon } from 'lucide-react'
 import type { AutomationView } from '@dorks/client'
 import { claudeModelChoices, modelLabel } from '@dorks/shared'
+import { workerModelLabel } from '@dorks/shared/roster'
 import { toast } from 'sonner'
 import { errorMessage, useAutomations, useDorks, useDorksClient, useSettings, useUsage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -75,7 +76,9 @@ function RunsOn({ dork }: { dork: DorkView }) {
   const settings = useSettings()
   const choices = dork.provider === 'claude' ? claudeModelChoices(dork.modelChoices?.length ? dork.modelChoices : settings?.claudeModels).filter((c) => c.model !== 'default') : []
   const current = choices.find((c) => c.model === dork.model || c.resolved === (dork.model ?? dork.agentModel))
-  const label = current ? modelLabel(current) : model ? `${AGENT_NAMES[dork.provider]} · ${model}` : AGENT_NAMES[dork.provider]
+  // Any other model by the name people use and its effort (`Sol 6.2 · High`), as the worker cards show it, never the raw id.
+  const named = workerModelLabel(dork.provider, model, dork.agentEffort ?? dork.effort ?? dork.codexModel?.effort)
+  const label = current ? modelLabel(current) : (named ?? AGENT_NAMES[dork.provider])
   // A Claude dork's model and effort are changed here, in the composer's model picker (ModelControls); its next turn runs on them.
   const picker =
     choices.length && !dork.archived
