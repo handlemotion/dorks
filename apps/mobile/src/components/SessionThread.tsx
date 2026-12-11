@@ -1,5 +1,6 @@
 import { uuid } from "expo";
 import { Asset } from "expo-asset";
+import * as Haptics from "expo-haptics";
 import { fetch as expoFetch } from "expo/fetch";
 import { useDorksClient } from "@dorks/client/react";
 import { useFocusEffect, useRouter } from "expo-router";
@@ -10,6 +11,7 @@ import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
 import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/ThreadComposer";
+import { setMessageMenu } from "@/lib/messageMenu";
 import { threadNetwork } from "@/lib/threadNetwork";
 import { readThreadPage, writeThreadPage } from "@/lib/threadPages";
 import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
@@ -113,6 +115,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
       return () => {
         focused.current = false;
         syncActive();
+        setMessageMenu(false);
       };
     }, [syncActive]),
   );
@@ -151,6 +154,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
       case "ready":
         // A reload (after a crash, Try again) starts the composer over: a send in flight never gets its answer.
         composer?.reset();
+        setMessageMenu(false);
         loaded.current = true;
         emit({ kind: "session", id: latest.current.id });
         emit({ kind: "appearance", value: latest.current.appearance });
@@ -179,6 +183,11 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
         break;
       case "images":
         openViewer(message);
+        break;
+      case "messageMenu":
+        // UIKit's context menu lands with a firm tap as the preview lifts.
+        if (message.open) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        setMessageMenu(message.open === true);
         break;
     }
   };
@@ -241,6 +250,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
         onOpenWindow={({ nativeEvent }) => openExternal(nativeEvent.targetUrl)}
         onContentProcessDidTerminate={() => {
           loaded.current = false;
+          setMessageMenu(false);
           composer?.reset();
           net.reset();
           view.current?.reload();

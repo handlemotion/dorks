@@ -57,7 +57,12 @@ export type ThreadRequest =
   /** The transcript was dragged down: the keyboard goes, as a native list's interactive dismissal does. */
   | { kind: "dismissKeyboard" }
   /** The chat's transcript is more than about a screen from its end (`away`), or back near it: the app's scroll-to-end button shows or hides. */
-  | { kind: "scroll"; session: string; away: boolean };
+  | { kind: "scroll"; session: string; away: boolean }
+  /**
+   * A message's focus menu (a long press) opened or closed. Opening plays the haptic; while it is open the app's bar and composer fade
+   * out, so the thread's blur and dim cover the whole screen.
+   */
+  | { kind: "messageMenu"; open: boolean };
 
 export type ThreadResponse =
   | { kind: "head"; id: number; status: number; contentType?: string }

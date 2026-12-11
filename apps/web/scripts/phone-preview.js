@@ -88,6 +88,14 @@
     postMessage(data) {
       const m = JSON.parse(data)
       if (m.kind === 'fetch') void proxy(m)
+      // The app fades its bar and composer while a message's focus menu is open (ChatPage, FloatingBar).
+      if (m.kind === 'messageMenu') {
+        const drawn = document.querySelector('[data-preview-chrome]')
+        if (drawn) {
+          drawn.style.transition = 'opacity 180ms ease-out'
+          drawn.style.opacity = m.open ? '0' : '1'
+        }
+      }
     },
   }
 

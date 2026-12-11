@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { usePhoneThread } from '../../phone/context'
 import { Tip } from '../Tip'
+import { MessageFocus } from './MessageFocus'
 import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
 
 /**
@@ -177,7 +178,8 @@ export function MessageActions({
 /**
  * A message with its toolbar: hidden until the pointer is over the message or focus is in it, then at its top-right corner, just above
  * it (24px tall, 4px clear of the text), led by the message's clock time. The message's scroller item paints with
- * `content-visibility: auto`, which clips what is pulled outside it, so the items keep room above it (see ChatBlock).
+ * `content-visibility: auto`, which clips what is pulled outside it, so the items keep room above it (see ChatBlock). In the iPhone app
+ * there is no toolbar: a long press opens the message's focus menu instead (MessageFocus).
  */
 export function HoverActions({
   children,
@@ -191,6 +193,12 @@ export function HoverActions({
   sentAt?: Date
 }) {
   const phone = usePhoneThread()
+  if (phone)
+    return (
+      <MessageFocus className={className} sentAt={sentAt} {...actions}>
+        {children}
+      </MessageFocus>
+    )
   const time = sentAt && (
     <Tip label={formatAbsolute(sentAt)}>
       <time dateTime={sentAt.toISOString()} className="cursor-default text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -199,18 +207,7 @@ export function HoverActions({
     </Tip>
   )
   return (
-    <div
-      data-testid="hover-actions"
-      className={cn('group/msg relative min-w-0', className)}
-      tabIndex={phone ? 0 : undefined}
-      onClick={
-        phone
-          ? (event) => {
-              if (event.target instanceof Element && !event.target.closest('button, a, input, textarea')) event.currentTarget.focus({ preventScroll: true })
-            }
-          : undefined
-      }
-    >
+    <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)}>
       {children}
       {/* The whole rail above the message belongs to it while it shows: the pointer can go up to the toolbar on any path without
           leaving the message. `pb-1`, not a margin, so the 4px gap is part of the rail too. Pointer events only while shown, so it
