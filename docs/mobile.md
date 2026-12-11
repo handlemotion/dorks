@@ -124,7 +124,7 @@ background for `splash.png` and `splash-dark.png`.
   until the thread has drawn). Send Dove "worst case" to see every card, a wide table, a long code line and words and links with no
   spaces, each too wide for a phone: none may push the thread sideways. Glass is Liquid Glass on iOS 26 and the system's blur material
   before it (`GlassSurface`); the glyphs are SF Symbols. The round buttons and menus are SwiftUI's own (`NativeControls`: the glass
-  button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
+  button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line, with the + and Send inside its pill).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
   left, with no glass. Your account is the pager's last page, right of your last dork (`AccountPage`), dressed like a dork's Details
   sheet: your picture, name and email, your workspaces (the current one ticked), Automations for a team, Plugins, Invitations,
@@ -141,9 +141,10 @@ background for `splash.png` and `splash-dark.png`.
   tapping it opens a native menu of every dork plus New dork. The others are small faces, with a dot while one has something unread.
   Tapping a face goes to that dork. More at the right holds Search, Details, New dork and Mark done (not for the primary). A worker's thread
   has Back at the left, its title in a glass pill and New tab at the right, so it stays in reach while the tab strip scrolls below.
-  The composer floats at the bottom: a round + (Photos) beside a one-line glass pill that holds the field and Send, with no
-  model picker (the dork picks its model, or is told in the chat). Picked photos wait in a row right above the field, lined up
-  with it: 64pt rounded thumbnails cropped to fill, each with a remove button and a spinner while it uploads. The
+  The composer floats at the bottom: one glass pill, as in Messages, with + (Camera, Photos) at its far left and Send at its far
+  right, inside it. Each is a 36pt circle in a 44pt tap slot, 4pt from the pill's edge on both sides, centred on a single line and
+  on the last line as the field grows. There is no model picker (the dork picks its model, or is told in the chat). Picked photos
+  wait in a row right above the field, lined up with the pill's edge: 64pt rounded thumbnails cropped to fill, each with a remove button and a spinner while it uploads. The
   thread is told the bar's and the composer's heights (`insets` in the thread protocol) and keeps its first and last messages clear
   of them. Settings, Plugins, Automations and Invitations keep the native header, transparent.
 - **Details**: a dork's Details is a native sheet (half height, pulled up to full): its face, name and state, the workers it started

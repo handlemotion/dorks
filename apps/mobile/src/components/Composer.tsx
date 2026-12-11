@@ -1,19 +1,20 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Button, HStack, Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
+import { Button, HStack, Host, Image as SwiftImage, Menu, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   background,
-  buttonBorderShape,
   buttonStyle,
+  contentShape,
   disabled as disabledModifier,
+  font,
+  frame,
   glassEffect,
-  labelStyle,
   lineLimit,
+  menuIndicator,
   onLongPressGesture,
   padding,
   shapes,
-  tint,
 } from "@expo/ui/swift-ui/modifiers";
 import Plus from "lucide-react-native/icons/plus";
 import TriangleAlert from "lucide-react-native/icons/triangle-alert";
@@ -52,6 +53,9 @@ const PICK_LIMIT = 6;
 const THUMB = 64;
 /** How far an attachment's remove badge hangs past the thumbnail's top and right edges. */
 const BADGE_OUT = 7;
+/** The iOS field's round controls (+ and Send), as in Messages: a 36pt circle in a 44pt tap slot, so each sits 4pt from the pill's edge. */
+const KNOB = 36;
+const SLOT = 44;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
@@ -239,30 +243,32 @@ export function Composer({
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
       <Attachments images={images} onRemove={detach} />
       <View style={s.row}>
-        <GlassMenu symbol="plus" icon={Plus} label="Add">
-          <Button label="Camera" systemImage="camera" onPress={() => void takePhoto()} />
-          <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pickPhotos()} />
-        </GlassMenu>
         {Platform.OS === "ios" ? (
           <View style={s.native}>
-            <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} />
+            <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} add={{ camera: () => void takePhoto(), photos: () => void pickPhotos() }} />
           </View>
         ) : (
-          <GlassSurface style={s.composer}>
-            <View style={s.line}>
-              <TextInput
-                ref={input}
-                value={text}
-                onChangeText={setText}
-                placeholder={placeholder}
-                placeholderTextColor={c.muted}
-                accessibilityLabel="Message"
-                multiline
-                style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
-              />
-              <SendButton {...sendProps} />
-            </View>
-          </GlassSurface>
+          <>
+            <GlassMenu symbol="plus" icon={Plus} label="Add">
+              <Button label="Camera" systemImage="camera" onPress={() => void takePhoto()} />
+              <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pickPhotos()} />
+            </GlassMenu>
+            <GlassSurface style={s.composer}>
+              <View style={s.line}>
+                <TextInput
+                  ref={input}
+                  value={text}
+                  onChangeText={setText}
+                  placeholder={placeholder}
+                  placeholderTextColor={c.muted}
+                  accessibilityLabel="Message"
+                  multiline
+                  style={[s.input, s.webInput, { color: c.text }, Platform.OS === "web" && { height: fieldHeight }]}
+                />
+                <SendButton {...sendProps} />
+              </View>
+            </GlassSurface>
+          </>
         )}
       </View>
     </View>
@@ -272,11 +278,27 @@ export function Composer({
 type SendProps = { accent?: string; disabled: boolean; sending: boolean; stopping: boolean; onPress: () => void; onLongPress?: () => void };
 
 /**
- * The iOS field: SwiftUI's own TextField, one line that grows as you type (up to six, then it scrolls), in a Liquid Glass pill on
- * iOS 26 (the regular material before it), with SwiftUI's Send beside the text. The draft is the owner's: typing goes out through
+ * The iOS field, as Messages draws it: one pill, SwiftUI's own TextField in the middle, the + (Camera, Photos) at its far left and Send
+ * at its far right, both inside it. Each control is a 36pt circle centred in a 44pt slot, so on one line the text, + and Send share a
+ * centre and each circle keeps 4pt to the pill's edge on both sides; as the text grows (up to six lines, then it scrolls) they stay on its
+ * last line. The pill is Liquid Glass on iOS 26 (the regular material before it). The draft is the owner's: typing goes out through
  * `setText`, and what the owner writes in (a sent message cleared, a refused one put back) goes in through the field's ref.
  */
-function NativeField({ text, setText, placeholder, focusKey, send }: { text: string; setText: (t: string) => void; placeholder: string; focusKey?: unknown; send: SendProps }) {
+function NativeField({
+  text,
+  setText,
+  placeholder,
+  focusKey,
+  send,
+  add,
+}: {
+  text: string;
+  setText: (t: string) => void;
+  placeholder: string;
+  focusKey?: unknown;
+  send: SendProps;
+  add: { camera: () => void; photos: () => void };
+}) {
   const c = useColors();
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
@@ -292,9 +314,16 @@ function NativeField({ text, setText, placeholder, focusKey, send }: { text: str
   const pill = LIQUID
     ? glassEffect({ glass: { variant: "regular", interactive: true }, shape: "roundedRectangle", cornerRadius: 22 })
     : background({ type: "material", material: "regular" }, shapes.roundedRectangle({ cornerRadius: 22 }));
+  const off = send.disabled || send.sending;
+  // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
+  const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
   return (
     <Host matchContents={{ vertical: true }} style={s.host}>
-      <HStack alignment="bottom" spacing={6} modifiers={[padding({ leading: 16, trailing: 5, vertical: 5 }), pill]}>
+      <HStack alignment="bottom" spacing={0} modifiers={[pill]}>
+        <Menu label={<SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />} modifiers={[menuIndicator("hidden"), buttonStyle("plain"), accessibilityLabel("Add")]}>
+          <Button label="Camera" systemImage="camera" onPress={add.camera} />
+          <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
+        </Menu>
         <TextField
           ref={field}
           axis="vertical"
@@ -304,24 +333,23 @@ function NativeField({ text, setText, placeholder, focusKey, send }: { text: str
             typed.current = t;
             setText(t);
           }}
-          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 7 }), accessibilityLabel("Message")]}
+          // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls.
+          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 11, horizontal: 4 }), accessibilityLabel("Message")]}
         />
         <Button
-          label={send.stopping ? "Stop" : "Send"}
-          systemImage={send.stopping ? "stop.fill" : "arrow.up"}
           onPress={send.onPress}
-          modifiers={[
-            labelStyle("iconOnly"),
-            buttonStyle(LIQUID ? "glassProminent" : "borderedProminent"),
-            buttonBorderShape("circle"),
-            tint(send.accent ?? c.text),
-            disabledModifier(send.disabled || send.sending),
-            ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : []),
-          ]}
-        />
+          modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
+        >
+          <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(off ? c.selected : (send.accent ?? c.text), send.stopping ? 13 : 16)} />
+        </Button>
       </HStack>
     </Host>
   );
+}
+
+/** A control's glyph in its 36pt circle, centred in the 44pt slot that takes the tap. */
+function knob(fill: string, glyph: number) {
+  return [font({ size: glyph, weight: "semibold" }), frame({ width: KNOB, height: KNOB }), background(fill, shapes.circle()), frame({ width: SLOT, height: SLOT }), contentShape(shapes.rectangle())];
 }
 
 /**
@@ -380,18 +408,17 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
-  // v0's and Grok's composer: a round + on its own, then one line in a glass pill the height of the + (it grows with the text), Send
-  // inside it. No model picker: the dork chooses its model, or is told in the chat. On iOS the field is SwiftUI's (NativeField); this
-  // React Native one is the fallback elsewhere.
+  // On iOS, one glass pill with the + and Send inside it (NativeField, Messages' layout). This React Native fallback elsewhere keeps a
+  // round + on its own beside the pill. No model picker: the dork chooses its model, or is told in the chat.
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
-  // The row runs edge to edge, so thumbnails scroll off the screen's sides, and rests with the first one where the field starts (past
-  // the + and its gap).
+  // The row runs edge to edge, so thumbnails scroll off the screen's sides, and rests with the first one where the field starts: the
+  // pill's edge on iOS (its + is inside it), past the floating + elsewhere.
   tray: { marginHorizontal: -12, flexGrow: 0 },
   // Room above and between the thumbnails for the remove badges, which hang off their corners.
-  images: { gap: 12, paddingLeft: 12 + GLASS_CIRCLE + 8, paddingRight: 12 + BADGE_OUT, paddingTop: BADGE_OUT },
+  images: { gap: 12, paddingLeft: Platform.OS === "ios" ? 12 : 12 + GLASS_CIRCLE + 8, paddingRight: 12 + BADGE_OUT, paddingTop: BADGE_OUT },
   item: { width: THUMB, height: THUMB },
   thumb: { flex: 1, borderRadius: 14, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
   failed: { borderWidth: 2 },
