@@ -97,6 +97,7 @@ export function PhoneComposer({
     if (reply) postToHost({ kind: 'focusComposer' })
   }, [reply])
   useDragToDismiss(transcript)
+  useChipsFlag(!!queued || !!reply)
 
   return (
     <div ref={root} data-phone-composer className="mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-2 px-4 pb-2 empty:pb-0">
@@ -156,6 +157,26 @@ function useDraftSync(dorkId: string, handlers: { onSend: Send; onQueue?: Send; 
     events.addEventListener('composer', listener)
     return () => events.removeEventListener('composer', listener)
   }, [])
+}
+
+/** The composers showing chips (the queue, a reply) over the native box. */
+const withChips = new Set<object>()
+
+/**
+ * Marks the document while chips show, for the transcripts' bottom room (styles.css, data-phone-chips). The flag is set from here
+ * rather than read with `:has()` on the root, which would restyle the whole document whenever any node is added to it.
+ */
+function useChipsFlag(chips: boolean) {
+  useEffect(() => {
+    if (!chips) return
+    const token = {}
+    withChips.add(token)
+    document.documentElement.setAttribute('data-phone-chips', '')
+    return () => {
+      withChips.delete(token)
+      if (!withChips.size) document.documentElement.removeAttribute('data-phone-chips')
+    }
+  }, [chips])
 }
 
 /** Whether the element is drawn: Chat details' other tabs hide the chat's (and so this) with `display: none`. */

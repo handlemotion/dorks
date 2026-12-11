@@ -36,6 +36,8 @@ change to native dependencies, config plugins or `app.config.ts` changes the fin
 cache again.
 
 `pnpm prepare:thread` builds the bundled thread before Metro, exports and updates: `assets/generated/thread.html` holds what a chat's first paint needs, and `threadModules.js` the chunks it imports later, which the app hands it on demand. EAS Build runs it through the post-install hook.
+
+`pnpm bench:thread` measures that thread in headless Chrome (4x CPU), with `scripts/bench-thread.mjs` playing the app around it against the mock server: opening a long chat, flicking up through it, a streamed answer and a switch to another chat, with the bridge traffic both ways. `--assets <dir>` measures another build, `--batch 0` sends the host's messages one script each, as before `threadBridge`.
 While editing the shared thread on a Mac, run `pnpm watch:thread` alongside `pnpm ios`. The watcher rebuilds the bundled HTML when
 web or shared source changes. Reload the Expo app to see the rebuilt thread.
 

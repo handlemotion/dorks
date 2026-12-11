@@ -602,7 +602,9 @@
 [data-phone-thread] [data-phone-composer]:not(:empty) {
   margin-bottom: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));
 }
-[data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-content'] {
+/* While the reply or queue chips show (phone/composer.tsx sets data-phone-chips). An attribute, not `:has()` on the root: a `:has()` there
+   makes every node added anywhere (each streamed word, each older message drawn) restyle the whole document. */
+[data-phone-thread][data-phone-chips] [data-slot='message-scroller-content'] {
   padding-bottom: 24px;
 }
 [data-phone-thread] [data-slot='message-scroller-button'][data-direction='end'] {
@@ -612,7 +614,7 @@
 [data-phone-thread] [data-native-jump] [data-slot='message-scroller-button'][data-direction='end'] {
   display: none;
 }
-[data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-slot='message-scroller-button'][data-direction='end'] {
+[data-phone-thread][data-phone-chips] [data-slot='message-scroller-button'][data-direction='end'] {
   bottom: 1rem;
 }
 /* The Needs action pill (AttentionPill) floats over the native composer and the app's scroll-to-end button above it (a 44px circle,
@@ -624,7 +626,7 @@
   padding-inline: 14px;
   font-size: 13px;
 }
-[data-phone-thread]:has([data-phone-composer]:not(:empty)) [data-attention-pill] {
+[data-phone-thread][data-phone-chips] [data-attention-pill] {
   bottom: 62px;
 }
 [data-phone-thread] [data-attention-pill]::before {
