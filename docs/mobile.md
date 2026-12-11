@@ -192,6 +192,10 @@ background for `splash.png` and `splash-dark.png`.
   Still React Native, each for a reason: Google, GitHub and email sign-in (brand marks a SwiftUI button cannot draw), text-only
   buttons (an @expo/ui Host sized to its content can overflow, expo/expo#54680), the six-box code field, the image viewer's gestures,
   and rows that draw a dork's animated face. Open workers use the same WebView UI as desktop.
+- **Warm threads**: a worker's chat borrows an already loaded thread document instead of loading its own (`ThreadPool.tsx`). The
+  thread WebViews live offscreen at the app's root, and `react-native-teleport` moves the claimed one into the chat screen and back
+  (re-parenting the native view, so nothing reloads). One spare loads a moment after launch on the worker active last; a chat that is
+  not the one a spare shows switches to it in the loaded document, behind a cover in the thread's colour.
 
 ### Updates and releases
 

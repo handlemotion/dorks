@@ -31,6 +31,7 @@ export default function ThreadScreen() {
     <ThreadPage
       key={id}
       id={id}
+      pooled
       background={c.thread}
       bar={(thread) => (
         <FloatingBar

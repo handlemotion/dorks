@@ -106,8 +106,9 @@ const COMPONENTS: Components = {
   h5: withClass("mt-4 mb-1 font-medium text-sm"),
   h6: withClass("mt-4 mb-1 font-medium text-sm text-muted-foreground"),
   strong: withClass("font-medium"),
-  ul: withClass("list-inside list-disc whitespace-normal [li_&]:pl-6"),
-  ol: withClass("list-inside list-decimal whitespace-normal [li_&]:pl-6"),
+  // Markers outside the text, in the list's own padding: a wrapped item's next lines start under its text, not under the bullet.
+  ul: withClass("list-outside list-disc whitespace-normal pl-5"),
+  ol: withClass("list-outside list-decimal whitespace-normal pl-6"),
   li: withClass("py-1 [&>p]:inline"),
   blockquote: withClass("my-4 border-muted-foreground/30 border-l-4 pl-4 text-muted-foreground italic"),
   hr: withClass("my-6 border-border"),

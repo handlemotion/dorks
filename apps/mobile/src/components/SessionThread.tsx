@@ -3,7 +3,7 @@ import { Asset } from "expo-asset";
 import * as Haptics from "expo-haptics";
 import { fetch as expoFetch } from "expo/fetch";
 import { useDorksClient } from "@dorks/client/react";
-import { useFocusEffect, useRouter } from "expo-router";
+import { useRouter } from "expo-router";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
 import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
@@ -35,7 +35,23 @@ threadDocument().catch(() => {});
 /** What the chat screen can tell the thread from outside it, such as the top rail's New tab. */
 export type SessionThreadHandle = { send: (message: ThreadResponse) => void };
 
-export function SessionThread({ id, ref, composer, insets }: { id: string; ref?: Ref<SessionThreadHandle>; composer?: ThreadComposerLink; insets?: ThreadInsets }) {
+/**
+ * One chat's thread document. `focused`: its screen is the one on top (the thread pauses what it does for a screen nobody sees). A
+ * thread the pool lends (ThreadPool) gets another `id` when it is lent for another chat, and switches to it.
+ */
+export function SessionThread({
+  id,
+  ref,
+  composer,
+  insets,
+  focused: isFocused,
+}: {
+  id: string;
+  ref?: Ref<SessionThreadHandle>;
+  composer?: ThreadComposerLink;
+  insets?: ThreadInsets;
+  focused: boolean;
+}) {
   const { target, token, org, user } = useWorkspace();
   const client = useDorksClient();
   const c = useColors();
@@ -111,17 +127,20 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     const listener = AppState.addEventListener("change", syncActive);
     return () => listener.remove();
   }, [syncActive]);
-  useFocusEffect(
-    useCallback(() => {
-      focused.current = true;
-      syncActive();
-      return () => {
-        focused.current = false;
-        syncActive();
-        setMessageMenu(false);
-      };
-    }, [syncActive]),
-  );
+  useEffect(() => {
+    focused.current = isFocused;
+    syncActive();
+    if (!isFocused) setMessageMenu(false);
+  }, [isFocused, syncActive]);
+  // The chat the document draws, as its composer last said. A thread lent for another chat still shows that one for a moment after
+  // it is told to switch (about a quarter of a second): it is covered in the thread's colour until it draws this one.
+  const [drawn, setDrawn] = useState(id);
+  const switching = drawn !== id;
+  useEffect(() => {
+    if (!switching) return;
+    const timer = setTimeout(() => setDrawn(id), 1500);
+    return () => clearTimeout(timer);
+  }, [switching, id]);
 
   const openViewer = ({ images: list, index, origin, preview }: Extract<ThreadRequest, { kind: "images" }>) => {
     const images = viewerImages(list, config.baseUrl, token);
@@ -156,6 +175,12 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
     syncActive();
   };
 
+  /** The composer's messages go to the native composer; the chat its state is for is the one the document now draws. */
+  const toComposer = (message: ThreadComposerRequest) => {
+    if (message.kind === "composer" && message.state) setDrawn(message.state.session);
+    composer?.receive(message);
+  };
+
   const onMessage = ({ nativeEvent: { data, url } }: WebViewMessageEvent) => {
     if (url !== uri) return;
     let message: ThreadRequest & { channel: string };
@@ -165,7 +190,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
       return;
     }
     if (message?.channel !== config.channel) return;
-    if (isComposerRequest(message)) return composer?.receive(message);
+    if (isComposerRequest(message)) return toComposer(message);
     switch (message.kind) {
       case "ready":
         onReady();
@@ -268,6 +293,7 @@ export function SessionThread({ id, ref, composer, insets }: { id: string; ref?:
           view.current?.reload();
         }}
       />
+      {switching && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.thread }]} />}
     </View>
   );
 }
