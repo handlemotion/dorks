@@ -1,5 +1,25 @@
 # @dorks/mobile
 
+## 0.7.0
+
+### Minor Changes
+
+- [#913](https://github.com/handlemotion/dorks/pull/913) [`bb9530f`](https://github.com/handlemotion/dorks/commit/bb9530f980cd88f31fe52ad92575e4113d759c04) Thanks [@handlemotion](https://github.com/handlemotion)! - iPhone: a worker's chat opens on a thread that is already loaded, so it appears in about a quarter of a second instead of loading the whole chat view first. Bullet lists in messages wrap with their text, not under the bullet.
+
+### Patch Changes
+
+- [#917](https://github.com/handlemotion/dorks/pull/917) [`fd353c9`](https://github.com/handlemotion/dorks/commit/fd353c97387c7dea60be5fa0adaed8e300974c9d) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's message in a worker's thread, or in another dork's thread, now reads as it does in that dork's own chat: its grey bubble with its face beside it. A worker's note to its dork folds into one "Note from …" line with the worker's face.
+
+- [#908](https://github.com/handlemotion/dorks/pull/908) [`79c61cb`](https://github.com/handlemotion/dorks/commit/79c61cbe4b6ac1d9fb7a63e0f41e35d6eb4f5191) Thanks [@handlemotion](https://github.com/handlemotion)! - Dork and worker faces draw every line (mouth, glasses, closed eyes) at one width with round caps, and faces on the ball keep a visible line at 16px. A worker's status line, its subagents, and its rows and title on the iPhone show the worker's face instead of the old stacked mark.
+
+- [#914](https://github.com/handlemotion/dorks/pull/914) [`7d33b14`](https://github.com/handlemotion/dorks/commit/7d33b1482d886b10013fb534c7dd903600147462) Thanks [@handlemotion](https://github.com/handlemotion)! - ⌘ Enter queues again right after you send a message, while the agent is starting: the message waits above the composer and goes when the turn ends, instead of steering the turn. A queued message never reaches the agent ahead of the one you sent before it.
+
+- [#911](https://github.com/handlemotion/dorks/pull/911) [`ea28e08`](https://github.com/handlemotion/dorks/commit/ea28e084425c28ceaa7f1a8c4069ffad3c2a8e6f) Thanks [@handlemotion](https://github.com/handlemotion)! - A message on its way shows as a plain grey bubble, with no shimmer and no fading, then takes its colour once it is sent.
+
+- [#919](https://github.com/handlemotion/dorks/pull/919) [`c19168c`](https://github.com/handlemotion/dorks/commit/c19168cfb63d361a38b99d2889caf32acad2eb83) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks attach a worker to a message as a card (`worker_share`), and the worker card in a thread is redesigned: the worker's face and live status, its repo, its PR with CI, and its last activity. Tap it to open the worker's chat.
+- Updated dependencies [[`79c61cb`](https://github.com/handlemotion/dorks/commit/79c61cbe4b6ac1d9fb7a63e0f41e35d6eb4f5191), [`c19168c`](https://github.com/handlemotion/dorks/commit/c19168cfb63d361a38b99d2889caf32acad2eb83)]:
+  - @dorks/shared@0.9.2
+
 ## 0.6.1
 
 ### Patch Changes

@@ -1,5 +1,31 @@
 # @dorks/desktop
 
+## 0.50.0
+
+### Minor Changes
+
+- [#921](https://github.com/handlemotion/dorks/pull/921) [`6f17531`](https://github.com/handlemotion/dorks/commit/6f175316af4ef38170bb7872441835e06b8e18fc) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks mark their workers done when the work is over: when every PR a worker opened has merged or closed, or after it has been quiet for a day. Change the wait or turn it off in the dork's Details, under Finished Workers.
+
+- [#915](https://github.com/handlemotion/dorks/pull/915) [`7a6dbdf`](https://github.com/handlemotion/dorks/commit/7a6dbdf6df282b64b4abc7c4b613325b752b8840) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks can start a worker in the build that holds its repository, on your own computer (local) or with no project, and New session can start a worker under a dork or with No project.
+
+- [#916](https://github.com/handlemotion/dorks/pull/916) [`537b6e0`](https://github.com/handlemotion/dorks/commit/537b6e0cc75cd4f9e42a5f6a937647490c0568e1) Thanks [@handlemotion](https://github.com/handlemotion)! - Desktop: dorks are workspaces. Your own ball leads the dork strip and shows your sessions; with a dork picked, New session and each group's + start a worker in that dork, and the New session header names it. Worker rows show their faces, and resolved or archived sessions move to a Done group at the bottom, shut until opened. A dork's chat and its Details now share one card, and Details is one narrow panel with no tabs: its face and name (click either to change it), what it runs on, routines, setup, then the pull requests its workers opened, each opening in its worker's chat.
+
+### Patch Changes
+
+- [#920](https://github.com/handlemotion/dorks/pull/920) [`d973bb1`](https://github.com/handlemotion/dorks/commit/d973bb1557ea84946f933c4de3921c0ba20c141e) Thanks [@handlemotion](https://github.com/handlemotion)! - Desktop: a dork's Details has no title bar, only a floating close button. Its face sits centred with its name below, and either can be clicked to change it. The face picker is a small row under the face. Model and usage are quiet settings rows: the model opens a menu, and usage shows a percentage with a thin bar.
+
+- [#922](https://github.com/handlemotion/dorks/pull/922) [`ac9e009`](https://github.com/handlemotion/dorks/commit/ac9e0095d43601cf4858a8db1937849832ec3dc0) Thanks [@handlemotion](https://github.com/handlemotion)! - A failed dork's face is red everywhere it appears: its ball, its title pill, its Details header and its message avatars now agree. An asleep dork's face shows grey in all of them.
+
+- [#908](https://github.com/handlemotion/dorks/pull/908) [`79c61cb`](https://github.com/handlemotion/dorks/commit/79c61cbe4b6ac1d9fb7a63e0f41e35d6eb4f5191) Thanks [@handlemotion](https://github.com/handlemotion)! - Dork and worker faces draw every line (mouth, glasses, closed eyes) at one width with round caps, and faces on the ball keep a visible line at 16px. A worker's status line, its subagents, and its rows and title on the iPhone show the worker's face instead of the old stacked mark.
+
+- [#912](https://github.com/handlemotion/dorks/pull/912) [`7b3fb50`](https://github.com/handlemotion/dorks/commit/7b3fb50c01c17e70d5c1e8b3a118e112ecc8ff1a) Thanks [@handlemotion](https://github.com/handlemotion)! - Loading never shows "Loading…" text or skeletons anymore: threads, lists, settings and panels show the spinning dorks while they load (the composer stays put in a thread), after a short wait so fast loads never flash.
+
+- [#913](https://github.com/handlemotion/dorks/pull/913) [`bb9530f`](https://github.com/handlemotion/dorks/commit/bb9530f980cd88f31fe52ad92575e4113d759c04) Thanks [@handlemotion](https://github.com/handlemotion)! - Bullet and numbered lists in messages wrap with their text: a long item's next lines start under its words, not under the bullet.
+
+- [#914](https://github.com/handlemotion/dorks/pull/914) [`7d33b14`](https://github.com/handlemotion/dorks/commit/7d33b1482d886b10013fb534c7dd903600147462) Thanks [@handlemotion](https://github.com/handlemotion)! - ⌘ Enter queues again right after you send a message, while the agent is starting: the message waits above the composer and goes when the turn ends, instead of steering the turn. A queued message never reaches the agent ahead of the one you sent before it.
+
+- [#919](https://github.com/handlemotion/dorks/pull/919) [`c19168c`](https://github.com/handlemotion/dorks/commit/c19168cfb63d361a38b99d2889caf32acad2eb83) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks attach a worker to a message as a card (`worker_share`), and the worker card in a thread is redesigned: the worker's face and live status, its repo, its PR with CI, and its last activity. Tap it to open the worker's chat.
+
 ## 0.49.0
 
 ### Minor Changes
