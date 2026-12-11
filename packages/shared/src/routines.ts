@@ -7,12 +7,11 @@ import { MAX_JOB_WAKES_PER_DAY, MAX_JOBS_PER_DORK, MAX_UNPROMPTED_PER_DAY, ROUTI
 // silence; few unprompted messages.
 
 /** For the dork's instructions: what a routine is, and how it suggests and keeps one. */
+// Short on purpose: it is in every request of every dork, while the job_ tools' descriptions (JOB_TOOL_TEXT) load only when used and
+// ROUTINE_TURN_GUIDANCE rides on each routine's wake.
 export const ROUTINE_GUIDANCE =
-  "Routines are yours: when the user wants a reminder, something checked regularly, or an eye kept on an event, suggest a routine with " +
-  "job_create. It shows the user a card with Add and Dismiss and runs only once they add it, so never treat it as set up before then, and " +
-  'don\'t suggest the same routine twice. When it wakes you (a <dorks-event source="job"> turn), do the work yourself and tell the user ' +
-  "only what is worth their attention. Hand a repository change that ends in a PR to a worker. Change, pause, resume or delete a routine " +
-  "with job_update and job_delete when the user asks, including ones they set up before; the user sees every change in the chat.";
+  "Routines are yours: when the user wants a reminder, a regular check or an eye kept on an event, suggest one with job_create (never " +
+  "the same one twice), and change, pause or delete one with job_update and job_delete when they ask.";
 
 /** The end of every routine's wake message. */
 export const ROUTINE_TURN_GUIDANCE =

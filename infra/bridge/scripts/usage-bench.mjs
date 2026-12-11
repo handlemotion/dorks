@@ -5,7 +5,7 @@
 // the tokens sent (estimated at 4 characters a token), how many of them a real cache would have read, written or missed, and the
 // compactions Claude Code ran.
 //
-//   node infra/bridge/scripts/usage-bench.mjs [--pid <claude pid>] [--model m] [--effort e] [--env K=V ...] [--no-mcp] [--reads n] [--kb n]
+//   node infra/bridge/scripts/usage-bench.mjs [--pid <claude pid>] [--model m] [--effort e] [--env K=V ...] [--no-mcp] [--settings-extra '{"k":v}'] [--reads n] [--kb n]
 //
 // --pid copies the argv of a running bridge-started `claude` (its guidance, settings and MCP config; default: the first one found).
 // --reads/--kb: how many files the task reads and how big each is, which is what grows the context (default 40 x 24 KB).
@@ -211,6 +211,16 @@ async function run() {
   if (argv.includes("--no-mcp")) {
     const i = args.indexOf("--mcp-config");
     if (i >= 0) args.splice(i, 2);
+  }
+  // --settings-extra '{"k":v}': the same run with these keys merged into the bridge's --settings file (a copy; the bridge's stays).
+  const extra = opt("--settings-extra");
+  if (extra) {
+    const i = args.indexOf("--settings");
+    const merged = { ...(i >= 0 ? JSON.parse(readFileSync(args[i + 1], "utf8")) : {}), ...JSON.parse(extra) };
+    const path = join(dir, ".bench-settings.json");
+    writeFileSync(path, JSON.stringify(merged));
+    if (i >= 0) args[i + 1] = path;
+    else args.push("--settings", path);
   }
   args = ["-p", "--output-format", "json", ...args, ...(model ? ["--model", model] : []), ...(effort ? ["--effort", effort] : [])];
   const env = {

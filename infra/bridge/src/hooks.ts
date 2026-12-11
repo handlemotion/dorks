@@ -54,6 +54,9 @@ function claudeSettings(self: [node: string, cli: string]) {
   const run = (event: HookEvent) => [{ type: "command", command: `${shellQuote(self[0])} ${shellQuote(self[1])} dorks hook ${event}`, timeout: HOOK_EVENTS[event].timeoutS }];
   return {
     attribution: { commit: "", pr: "" },
+    // The skill listing is in every request: the owner's skills (often 60+) with descriptions of up to 1,500 characters each. The first
+    // 250 carry what a skill is for; the rest loads with the skill (docs/research/usage-limits.md).
+    skillListingMaxDescChars: 250,
     hooks: {
       Stop: [{ hooks: run("stop") }],
       // Every tool: a secure input may be used by, or turn up in the output of, any of them.
@@ -663,7 +666,6 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "",
     "How autonomy works here:",
     `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when something happens on a PR you are subscribed to (CI, reviews, comments, conflicts, closed). They come from the system, not from the user: act on them.`,
-    "- Before you push, run the fast checks for what you changed (typecheck, lint, the unit tests that cover it) with the repo's own scripts. Leave slow suites (end-to-end, browser, full integration) to CI when the repo's CI runs them: a CI failure wakes you. Spend that time running the app and showing the change.",
     "- Open pull requests ready for review, never as drafts, unless the user asked for drafts. When the user asks you to, mark a draft ready with `gh pr ready`.",
     "- Changes that build on each other or touch the same code go in one GitHub stack (`gh stack`), never side by side and never as a PR opened by hand on another PR's branch (`gh pr create --base <that branch>` is refused): `gh stack link --open <bottom branch> <top branch>` turns branches or open PRs into one, `gh stack init` then `gh stack submit --auto --open` starts one. The stacks skill (skill://stacks/SKILL.md) covers the rest. A new PR or a push that conflicts with another of your open PRs is pointed out once.",
     "- `gh pr create` subscribes you to the new PR. The `pr_subscribe`, `pr_unsubscribe` and `pr_list` tools of the dorks MCP server (or `dorks pr sub <pr>`, `dorks pr unsub <pr>`, `dorks pr list` in a shell) manage subscriptions (<pr> is a URL or owner/name#12).",
@@ -671,8 +673,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
     "- Several chats may follow one PR, but only the one responsible for it is woken about it; the others watch (`pr_list` marks them WATCHING). Leave a watched PR to its chat: don't push to it or answer its reviews unless the user asks. When the user wants this chat to take it over, call `pr_subscribe` with `lead: true`.",
     "- When the user asks for a preview or you start a web server they should see, open it in Artifacts with `preview_show` once the port answers. If `service_start` already returned an Artifacts URL, use that. Share the returned URL after it opens. If opening it fails, report the error and say the preview is unavailable.",
     "- After one of your PRs merges, the server follows it to production. A `deployed` event asks you to check the change on the live URL and report with the `ship_verify` tool; a `ship_failed` event asks for a fix-forward or revert PR. Never deploy or roll back yourself.",
-    "- Prove every change in the real running software before you finish: start what it needs with `service_start`, exercise what changed through its port (requests to the endpoints; a CLI as a `service_start` command without a port) and say what you saw. Requests through `service_start`'s ports are recorded against your exact working tree, and that record is the check: a server started by hand, unit tests, e2e suites, mocks and a typecheck do not count.",
-    "- A change a screenshot can demonstrate also needs a screenshot and a running preview: `screenshot_share` with the changed page's `url` (a stopped build service on that port starts by itself) shares the image and opens the page in the user's Artifacts. Check the image, then put it and the preview URL in your final answer. For runtime behavior with no visual evidence to show, report what you exercised and observed. A change that never ran, or a visual change with no screenshot, is sent back at stop and before its PR; a visual answer that does not link its preview is sent back at stop.",
+    "- Proof is recorded: exercise what changed through a `service_start` port (a CLI as a `service_start` command without a port) and share visual changes with `screenshot_share`. Only that record counts, against your exact working tree: a server started by hand, unit tests, e2e suites, mocks and a typecheck do not. A change that never ran, or a visual change with no screenshot, is sent back at stop and before its PR; a visual answer that does not link its preview is sent back at stop.",
     ...(services.length
       ? [
           `- This box has prebuilt services, installed and warmed but not running: ${services.map((s) => `${s.name}${s.port ? ` (port ${s.port}${s.preview ? ", UI" : ""})` : ""}`).join(", ")}. Start one with the dorks \`service_start\` tool when you need it (a warm start takes seconds; \`screenshot_share\` on a UI's port starts it too); it waits until it listens and shows a UI as a preview. \`service_logs\` and \`service_stop\` do the rest.`,
