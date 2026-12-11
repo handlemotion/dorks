@@ -35,8 +35,8 @@ import {
   cachedShare,
   usageLabel,
 } from "@dorks/shared";
-import { findRosterModel, isRosterRole, preferenceUnmet, ROSTER_CATALOG, ROSTER_ROLES, ROSTER_RUNTIME_INFO, rosterModelName } from "@dorks/shared/roster";
-import { RosterBlocked, rosterPick, startChoice } from "./roster";
+import { findRosterModel, isRosterRole, preferenceUnmet, ROSTER_CATALOG, RosterModelRefused, ROSTER_ROLES, ROSTER_RUNTIME_INFO, rosterModelName } from "@dorks/shared/roster";
+import { rosterPick, startChoice } from "./roster";
 import { waitUntil } from "cloudflare:workers";
 import { githubRepos } from "./appRoutes";
 import { defaultBuildId } from "./builds";
@@ -367,7 +367,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
         ...(typeof a.effort === "string" ? { effort: a.effort } : {}),
       }).catch((e: unknown) => {
         // A model named on purpose that the member cannot run is refused, never swapped for another.
-        if (e instanceof RosterBlocked) throw new CrewError(409, "roster", e.message);
+        if (e instanceof RosterModelRefused) throw new CrewError(409, "roster", e.message);
         throw e;
       });
   // No pick (nothing in the roster the member can run, or a local worker on the Mac's own logins): the caller's agent, and a Claude

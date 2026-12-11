@@ -134,6 +134,9 @@ export const MAX_GUIDE = 4000;
 
 export class RosterError extends Error {}
 
+/** A model named on purpose that no connected subscription can run (pickModel with `strict`). */
+export class RosterModelRefused extends RosterError {}
+
 /** A guide from untrusted JSON (the Settings page's PUT, a stored row), or a RosterError. A roster saved in the older list shape reads as text. */
 export function parseRoster(raw: unknown): Roster {
   const o = raw && typeof raw === "object" ? (raw as Record<string, unknown>) : null;
@@ -330,7 +333,7 @@ export function pickModel(roster: Roster, connected: RosterConnections, ask: { r
     const named = findRosterModel(models, ask.model);
     // A model named on purpose that cannot run is refused, not swapped for another (the owner may have no Claude left).
     if (ask.strict && (!named || !named.available))
-      throw new RosterBlocked(
+      throw new RosterModelRefused(
         (named ? named.name + " cannot run (" + ROSTER_RUNTIME_INFO[named.runtime].via + " is not connected)" : ask.model + " is not a model dorks can run") +
           ". Models you can run now: " + models.filter((m) => m.available).map((m) => m.name).join(", ") + ".",
       );
