@@ -1,5 +1,6 @@
 import { useErrorToast } from '../lib/errorToast'
 import { faceSeedOf } from '../lib/faceSeed'
+import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
@@ -7,7 +8,6 @@ import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
 import { ApiError, type Dork } from '@dorks/client'
 import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
 import { toast } from 'sonner'
-import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
 import type { ThreadAvatarOf } from './ThreadAvatar'
@@ -95,18 +95,22 @@ const SCROLL_KEYS = new Set(['ArrowUp', 'PageUp', 'Home'])
  * The top of a transcript with older messages: they come in on their own once the reader scrolls within a couple of screens of it, so
  * scrolling up rarely meets the end (the scroller keeps the view in place as they come in). Only the reader's own scrolling (wheel,
  * touch, keys) brings them, or a transcript too short to scroll: opening a chat renders only its newest messages, and a jump (the
- * message index) lands where it aimed instead of being pushed away by what loads above it. The button stays for the keyboard.
+ * message index) lands where it aimed instead of being pushed away by what loads above it; the scroll keys count as scrolling. While a
+ * page comes from the server, the thread's face (the dork's ball, or the worker's face alone) pulses in its place, with no words. Its
+ * slot keeps one height whether the face shows or not, so nothing moves under the reader.
  */
 function LoadOlder({
   loading,
   paused,
   shown,
   onLoad,
+  avatar,
 }: {
   loading: boolean
-  /** A read failed: no automatic loads until the feed's own retry succeeds (the button still works). */ paused: boolean
+  /** A read failed: no automatic loads until the feed's own retry succeeds. */ paused: boolean
   /** How many blocks are drawn: the sentinel is looked at again after each step up, even when it never left the margin. */ shown: number
   onLoad: () => void
+  avatar: ThreadAvatarOf
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const load = useRef(onLoad)
@@ -144,11 +148,12 @@ function LoadOlder({
     }
   }, [paused, shown])
   return (
-    <div ref={ref} className="text-center">
-      {/* A busy button keeps its label: disabled while the older page comes, its messages then appear above. */}
-      <Button variant="outline" size="sm" onClick={onLoad} disabled={loading} aria-busy={loading || undefined}>
-        Load older
-      </Button>
+    <div ref={ref} className="flex h-8 items-center justify-center" data-testid="load-older">
+      {loading && (
+        <span role="status" aria-label="Loading older messages" className="flex animate-pulse" data-testid="older-loading">
+          <DorkFace state={avatar.state ?? 'awake'} seed={avatar.seed} fill={avatar.worker ? 'none' : 'ball'} size={20} />
+        </span>
+      )}
     </div>
   )
 }
@@ -249,7 +254,8 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore:
 
 /**
  * Restores the visible message's offset in the same commit that prepends history. An agent entry can grow above the reader
- * within a turn, so prefer an individual message inside it when one is visible.
+ * within a turn, and a run of bubbles grows at its top when the message before it arrives and joins the run, so prefer the
+ * individual message or bubble (`data-transcript-anchor`) the reader sees.
  */
 function useKeepPlace(viewport: RefObject<HTMLDivElement | null>, startId: string | undefined) {
   const place = useRef<{ row: HTMLElement; id: string; top: number; text?: { id: string; top: number } }>(undefined)
@@ -618,7 +624,7 @@ export function SessionChat({
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
-                {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
+                {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>
                   <ShownPreviews.Provider value={previews}>
                     <PauseAnswerFollow.Provider value={pauseAnswerFollow}>

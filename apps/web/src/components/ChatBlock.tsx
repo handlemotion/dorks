@@ -1011,6 +1011,8 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
       {ball && <ThreadAvatar of={avatar} />}
       {rows.map((row, i) => {
+        // Each bubble is a place the thread keeps still when older messages arrive above it (SessionChat's useKeepPlace).
+        const anchor = { 'data-transcript-anchor': `${block.id}/${i}` }
         const markdown = (
           <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
             {row.text}
@@ -1018,19 +1020,21 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
         )
         const bubble =
           row.kind === 'image' ? (
-            <div className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
+            <div {...anchor} className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
               {markdown}
             </div>
           ) : row.kind === 'worker' ? (
-            <div className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid="dork-worker">
+            <div {...anchor} className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid="dork-worker">
               {markdown}
             </div>
           ) : row.kind === 'table' || row.kind === 'code' ? (
-            <div className={DORK_ATTACHMENT} data-testid={`dork-${row.kind}`}>
+            <div {...anchor} className={DORK_ATTACHMENT} data-testid={`dork-${row.kind}`}>
               {markdown}
             </div>
           ) : (
-            <div className={DORK_BUBBLE}>{markdown}</div>
+            <div {...anchor} className={DORK_BUBBLE}>
+              {markdown}
+            </div>
           )
         if (block.streaming || i < rows.length - 1) return <Fragment key={i}>{bubble}</Fragment>
         return (
@@ -1283,7 +1287,13 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
               <Bubble align="end" className="max-w-full">
                 {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: the dork's colour with light text. */}
                 {/* On its way, the bubble is a plain, still grey (a dork's bubble's); confirmed, it settles to its colour (styles.css, "sending"). */}
-                <BubbleContent data-own-bubble data-send={block.send} className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`} style={tint}>
+                <BubbleContent
+                  data-own-bubble
+                  data-transcript-anchor={block.id}
+                  data-send={block.send}
+                  className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`}
+                  style={tint}
+                >
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>
