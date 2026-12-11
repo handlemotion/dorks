@@ -30,6 +30,11 @@ export function splitTask(text: string): { title: string; body: string } {
   if (at < 0) return { title: text, body: '' }
   return { title: text.slice(0, at), body: text.slice(at + 1).replace(/^\n/, '') }
 }
+/** The worker's title when the task has details: its first line alone, so the details never run into it. */
+export function taskTitle(text: string): string | undefined {
+  const { title, body } = splitTask(text)
+  return body.trim() ? title.trim() || undefined : undefined
+}
 export const joinTask = (title: string, body: string) => (body ? `${title}\n\n${body}` : title)
 
 /**
@@ -74,7 +79,6 @@ export function NewSessionForm({
   catalog,
   upload,
   draftKey,
-  usage,
   mentions,
   focusKey,
 }: {
@@ -98,7 +102,6 @@ export function NewSessionForm({
   catalog?: Partial<Record<AgentProvider, AgentModelChoice[]>>
   upload?: (file: File) => Promise<string>
   draftKey?: string
-  usage?: ReactNode
   mentions?: Mentions
   focusKey?: string
 }) {
@@ -233,7 +236,7 @@ export function NewSessionForm({
         </button>
       </div>
       <div className="mt-8 flex items-center gap-3 border-t border-border pt-4">
-        <span className="mr-auto flex items-center">{usage}</span>
+        <span className="mr-auto" />
         <Keys keys={['mod', 'Enter']} className="text-muted-foreground" />
         <Button type="submit" disabled={!canSend}>
           {pending ? 'Starting…' : 'Start'}
