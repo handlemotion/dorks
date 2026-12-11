@@ -21,10 +21,11 @@ import { NameAndDelete } from './NameAndDelete'
 import { RunPage } from './RunPage'
 import { ReviewPage } from './ReviewPage'
 import { SetupDialog } from './SetupDialog'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 export function BuildPage({ id, run, review }: { id: string; run?: string; review?: string }) {
   const build = useBuild(id)
-  if (build === undefined) return <p className="p-6 text-sm text-muted-foreground">Loading…</p>
+  if (build === undefined) return <PanelLoader label="Loading build" className="h-full" />
   if (build === null)
     return (
       <div className="flex min-h-0 flex-1 flex-col">

@@ -682,10 +682,3 @@ html[data-phone-thread] body,
 html[data-phone-thread] #root {
   height: 100%;
 }
-
-/* skullet's skeleton bars (SessionSkeleton): the theme's muted fill and the 6px control radius, light and dark. */
-:root {
-  --skullet-base: color-mix(in oklab, var(--foreground) 7%, transparent);
-  --skullet-highlight: color-mix(in oklab, var(--background) 60%, transparent);
-  --skullet-radius: 6px;
-}

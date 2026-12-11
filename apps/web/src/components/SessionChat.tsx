@@ -1,6 +1,6 @@
 import { useErrorToast } from '../lib/errorToast'
 import { faceSeedOf } from '../lib/faceSeed'
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type RefObject } from 'react'
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
 import { ApiError, type Dork } from '@dorks/client'
@@ -29,6 +29,7 @@ import { PhoneComposer } from '../phone/composer'
 import { PhoneJump } from '../phone/jump'
 import { PhonePull } from '../phone/pull'
 import { usePending } from '../lib/pending'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 import { localImageUrl, showLocally, uploadOnce } from '../lib/localImages'
 import { parseReply, withReply, type Reply } from '../lib/reply'
 import { currentStep, subagents } from '../lib/progress'
@@ -143,8 +144,9 @@ function LoadOlder({
   }, [paused, shown])
   return (
     <div ref={ref} className="text-center">
-      <Button variant="outline" size="sm" onClick={onLoad} disabled={loading}>
-        {loading ? 'Loading older…' : 'Load older'}
+      {/* A busy button keeps its label: disabled while the older page comes, its messages then appear above. */}
+      <Button variant="outline" size="sm" onClick={onLoad} disabled={loading} aria-busy={loading || undefined}>
+        Load older
       </Button>
     </div>
   )
@@ -460,6 +462,11 @@ const contentPad = (floating: boolean) => (floating ? `${FLOAT_TOP} ${FLOAT_BOTT
 
 const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
 
+/** The transcript, or the circle of dorks centred where it goes while its messages load (the header and the composer stay). */
+function TranscriptBody({ loading, children }: { loading?: boolean; children: ReactNode }) {
+  return loading ? <PanelLoader label="Loading messages" className="min-h-[50svh]" /> : children
+}
+
 export function SessionChat({
   dork,
   compact,
@@ -468,8 +475,11 @@ export function SessionChat({
   onOpenPreview,
   onSendSideChat,
   onOpenSession,
+  loading: loadingMessages,
 }: {
   dork: DorkView
+  /** Its messages are still on their way: the circle of dorks shows where they go, under the header and over the composer. */
+  loading?: boolean
   /** Opens one of the dork's sessions (a worker) beside the chat, from a crew line in its thread. */
   onOpenSession?: (id: string) => void
   onSendSideChat?: (text: string) => Promise<void>
@@ -604,46 +614,48 @@ export function SessionChat({
           >
             {/* Match the composer: 20px outer padding, 1px border, and 14px text inset. */}
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-bleed:11px]`} data-testid="transcript">
-              {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
-              <LocalAccessProvider dorkId={dorkId} agent={agent}>
-                <ShownPreviews.Provider value={previews}>
-                  <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
-                    <OpenSession.Provider value={onOpenSession}>
-                      <SendControls.Provider value={sendControls}>
-                        <ChatMessages
-                          look={look}
-                          avatar={avatar}
-                          typing={typing}
-                          blocks={shown}
-                          all={blocks}
-                          imageUrl={localImageUrl(actions.imageUrl)}
-                          agent={agent}
-                          onOpenSteps={onOpenSteps}
-                          onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                          onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                          {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
-                        />
-                      </SendControls.Provider>
-                    </OpenSession.Provider>
-                  </PauseAnswerFollow.Provider>
-                </ShownPreviews.Provider>
-              </LocalAccessProvider>
-              <ThreadEnd
-                end={chrome.end}
-                avatar={avatar}
-                // A worker's line names its agent ("Claude is working"): it is not a dork.
-                name={agent}
-                state={state}
-                live={live}
-                outcome={view.lastOutcome}
-                attention={attention.waiting}
-                tool={current.tool}
-                since={current.since}
-                problem={problem}
-                onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
-                agents={agents}
-                onOpenAgent={agentOpener(onOpenAgent, onOpenSteps)}
-              />
+              <TranscriptBody loading={loadingMessages}>
+                {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} />}
+                <LocalAccessProvider dorkId={dorkId} agent={agent}>
+                  <ShownPreviews.Provider value={previews}>
+                    <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
+                      <OpenSession.Provider value={onOpenSession}>
+                        <SendControls.Provider value={sendControls}>
+                          <ChatMessages
+                            look={look}
+                            avatar={avatar}
+                            typing={typing}
+                            blocks={shown}
+                            all={blocks}
+                            imageUrl={localImageUrl(actions.imageUrl)}
+                            agent={agent}
+                            onOpenSteps={onOpenSteps}
+                            onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                            onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                            {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
+                          />
+                        </SendControls.Provider>
+                      </OpenSession.Provider>
+                    </PauseAnswerFollow.Provider>
+                  </ShownPreviews.Provider>
+                </LocalAccessProvider>
+                <ThreadEnd
+                  end={chrome.end}
+                  avatar={avatar}
+                  // A worker's line names its agent ("Claude is working"): it is not a dork.
+                  name={agent}
+                  state={state}
+                  live={live}
+                  outcome={view.lastOutcome}
+                  attention={attention.waiting}
+                  tool={current.tool}
+                  since={current.since}
+                  problem={problem}
+                  onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
+                  agents={agents}
+                  onOpenAgent={agentOpener(onOpenAgent, onOpenSteps)}
+                />
+              </TranscriptBody>
             </MessageScrollerContent>
           </MessageScrollerViewport>
           <ChatToc blocks={shown} hidden={!chrome.toc || compact} />

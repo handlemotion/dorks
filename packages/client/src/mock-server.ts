@@ -170,6 +170,8 @@ const SNAPSHOT_STEPS = [
 ] as const;
 
 export interface MockOptions {
+  /** Answers requests whose path matches `path` `ms` late, to see the UI's loading states (MOCK_SLOW='/events$:4000'). */
+  slow?: { path: RegExp; ms: number };
   /** A Dorks Teams org's Settings › Boat: Sign in with Boat (OAuth) offered and not yet connected. */
   boatOAuth?: boolean;
   port?: number;
@@ -2655,9 +2657,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   }
 
   const server: Server = createServer((req, res) => {
-    route(req, res).catch(() => {
-      if (!res.headersSent) fail(res, "failed", "Something went wrong");
-    });
+    const slow = opts.slow && opts.slow.path.test(new URL(req.url ?? "/", "http://mock").pathname) ? opts.slow.ms : 0;
+    (slow ? new Promise((r) => setTimeout(r, slow)) : Promise.resolve())
+      .then(() => route(req, res))
+      .catch(() => {
+        if (!res.headersSent) fail(res, "failed", "Something went wrong");
+      });
   });
   await new Promise<void>((resolve) => server.listen(opts.port ?? 0, opts.host ?? "127.0.0.1", resolve));
   const { port } = server.address() as AddressInfo;

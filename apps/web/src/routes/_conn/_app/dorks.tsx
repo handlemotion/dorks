@@ -21,7 +21,7 @@ import {
   useWorkspaceTree,
 } from '@dorks/client/react'
 import { BrandCircle } from '../../../components/BrandCircle'
-import { SessionSkeleton } from '../../../components/SessionSkeleton'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
 import { Button } from '@dorks/ui/button'
@@ -102,7 +102,7 @@ function LoadingSession({ error }: { error?: string }) {
         {error}
       </p>
     )
-  return <SessionSkeleton />
+  return <PanelLoader label="Loading worker" />
 }
 
 /** The dork a New session starts under, when the link named one of the owner's dorks. */
@@ -784,15 +784,10 @@ function ThreadBody({ dork, phone, loading, tasks, subscriptions, detailsOpen, o
         <ThreadHeader dork={dork} tasks={tasks} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
       )}
       <CodexModelForm dork={dork} />
-      {loading ? (
-        <p className="mt-4 px-6 text-sm text-muted-foreground" role="status">
-          Loading messages…
-        </p>
-      ) : (
-        // Progress lives in Chat details, which narrow windows and dorks (their details are their crew) do not show. A dork's thread is
-        // its messages on the phone too; `compact` only draws a worker narrow.
-        <SessionChat dork={dork} compact={phone} {...chat} />
-      )}
+      {/* Progress lives in Chat details, which narrow windows and dorks (their details are their crew) do not show. A dork's thread is
+          its messages on the phone too; `compact` only draws a worker narrow. While its messages load, the thread shows the circle of dorks
+          between the header and the composer, which stay put. */}
+      <SessionChat dork={dork} compact={phone} loading={loading} {...chat} />
     </section>
   )
 }

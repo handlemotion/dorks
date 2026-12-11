@@ -3,6 +3,7 @@ import { ChevronRightIcon, FileTextIcon, TableIcon } from 'lucide-react'
 import { parseArtifactCard, type Block, type BrainArtifact } from '@dorks/shared'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { AgentMarkdown } from './ChatBlock'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 // A document or table a dork's brain wrote (`artifact_save`, apps/cloud/src/runtime/brainArtifacts.ts), as a card in its thread: what it
 // is, its title and its first words. It opens in the dork's details as a tab of its own (the side panel Jasper and Productboard open a
@@ -73,7 +74,7 @@ export function ArtifactView({ dorkId, artifactId, className }: { dorkId: string
     }
   }, [client, dorkId, artifactId])
   if (state.error) return <p className="text-sm text-destructive">{state.error}</p>
-  if (!state.artifact) return <p className="text-sm text-muted-foreground">Loading…</p>
+  if (!state.artifact) return <PanelLoader label="Loading artifact" className={className} />
   return (
     <div data-selectable className={className}>
       <AgentMarkdown>{state.artifact.content}</AgentMarkdown>

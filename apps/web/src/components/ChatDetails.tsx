@@ -24,6 +24,7 @@ import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } fr
 import { useOpenTabs } from './chat-details/useOpenTabs'
 import { usePhoneThread } from '../phone/context'
 import { usePhoneNewTab } from '../phone/newTab'
+import { PanelLoader } from '@dorks/ui/dork-loader'
 
 const PANEL_ICON: Record<Panel, ReactNode> = {
   progress: <ActivityIcon />,
@@ -344,13 +345,7 @@ export function ChatDetails({
             const waitingForArtifacts = key === 'artifacts' && data.artifactsLoading && !data.artifacts?.length && !data.previews?.length && !changes.length
             return (
               <TabsContent key={key} value={key} className="flex min-h-0 flex-col">
-                {waitingForMessages || waitingForArtifacts ? (
-                  <p className="px-(--details-text) pt-5 text-sm text-muted-foreground" role="status">
-                    {waitingForMessages ? 'Loading messages…' : 'Loading artifacts…'}
-                  </p>
-                ) : (
-                  (sidePanel(key) ?? panel(key))
-                )}
+                {waitingForMessages || waitingForArtifacts ? <PanelLoader label={waitingForMessages ? 'Loading messages' : 'Loading artifacts'} /> : (sidePanel(key) ?? panel(key))}
               </TabsContent>
             )
           })}

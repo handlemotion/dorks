@@ -65,6 +65,10 @@ by accident, and `pnpm test` enforces the first one.
 6. **Nothing heavier than medium (500), and two UI text sizes.** `text-sm` (13px) for the UI, `text-xs` (12px) for secondary text; only the user's bubbles and the agent's replies use `text-message` (14px) (a focused page's one title: an onboarding step, the connect screen,
    the new-worker page, is `text-lg`). The heavier weights are mapped to 500 in `src/theme.css`, and `pnpm test` fails on `font-semibold` or
    heavier in app code.
+7. **Loading is the five dorks, never "Loading…".** No inline loading text, no spinner and no skeleton where content goes: whatever
+   loads shows the circle of dorks, `DorkLoader` full screen at app start and `PanelLoader` centred in a panel or page (smaller
+   `DorkLoader`s for a section's rows or a bar). It fades in after a short wait, so a fast load never flashes it. A busy button keeps
+   its label. `node packages/ui/scripts/check-loading.mjs` (run by `pnpm test`) fails on a "Loading…" string in app code.
 
 | Pair (from `contrast.mjs`) | Light | Dark |
 |---|---|---|

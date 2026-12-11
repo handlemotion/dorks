@@ -76,3 +76,15 @@ export function DorkLoader({ size = 120, label = "Loading", className }: { size?
     </span>
   )
 }
+
+/**
+ * A whole panel or page while it loads (a tab of Chat details, a build, an artifact): the same circle of dorks, a little smaller, centred in
+ * the room the content will fill. It is every loading state in the app: no skeletons, no "Loading…" lines.
+ */
+export function PanelLoader({ label = "Loading", size = 96, className }: { label?: string; size?: number; className?: string }) {
+  return (
+    <div data-slot="panel-loader" className={`flex min-h-32 w-full flex-1 items-center justify-center p-6 ${className ?? ""}`}>
+      <DorkLoader size={size} label={label} />
+    </div>
+  )
+}

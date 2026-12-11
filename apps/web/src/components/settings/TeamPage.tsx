@@ -30,7 +30,7 @@ import { PictureRow } from './kit/picture'
 import { GithubInstallations } from './GithubInstallations'
 import { useSettingsWhere } from './pages'
 import { PersonAvatar } from '../Teammates'
-import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsInputRow, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, useSettingsForm } from './kit'
+import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsInputRow, SettingsPageLoading, SettingsRow, SettingsSection, SettingsSections, SettingsLoadingGroup, useSettingsForm } from './kit'
 
 // Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
 // on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
@@ -61,7 +61,7 @@ export function TeamPage() {
       </SettingsEmptyState>
     )
   const org = place.org ?? place.personal
-  if (!org) return <SettingsPageSkeleton />
+  if (!org) return <SettingsPageLoading />
   return <Team key={org.id} place={place} org={org} />
 }
 
@@ -166,7 +166,7 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
   return (
     <SettingsSection title="Members" count={members.length || undefined}>
       {!detail ? (
-        <SettingsSkeletonGroup rows={3} />
+        <SettingsLoadingGroup rows={3} />
       ) : (
         <SettingsGroup label="members">
           {members.map((m) => (

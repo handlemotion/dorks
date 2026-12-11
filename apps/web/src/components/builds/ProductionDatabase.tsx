@@ -6,7 +6,7 @@ import { useDorksClient } from '@dorks/client/react'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../../lib/pending'
-import { SettingsButtonRow, SettingsFormGroup, SettingsGroup, SettingsInputRow, SettingsRow, SettingsSelectRow, SettingsSkeletonRows, SettingsValueRow } from '../settings/kit'
+import { SettingsButtonRow, SettingsFormGroup, SettingsGroup, SettingsInputRow, SettingsRow, SettingsSelectRow, SettingsLoadingRows, SettingsValueRow } from '../settings/kit'
 
 import { SettingsDialogHeader } from '../settings/kit/dialog'
 
@@ -64,7 +64,7 @@ export function ProductionDatabase({ build }: { build: BuildView }) {
   const { view, setView } = useBuildProduction(build.id)
   const [open, setOpen] = useState(false)
   if (view === null) return null
-  if (view === undefined) return <SettingsSkeletonRows rows={1} />
+  if (view === undefined) return <SettingsLoadingRows rows={1} />
   const state = STATE[view.state]
   return (
     <>
@@ -169,7 +169,7 @@ function NeonProjects({ act, pending }: { act: (projectId: string) => void; pend
       () => setProjects([]),
     )
   }, [api])
-  if (projects === null) return <SettingsSkeletonRows rows={1} />
+  if (projects === null) return <SettingsLoadingRows rows={1} />
   return (
     <>
       {projects.map((p) => (

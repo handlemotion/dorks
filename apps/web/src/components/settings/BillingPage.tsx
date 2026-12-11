@@ -9,7 +9,7 @@ import { usePending } from '../../lib/pending'
 import { orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { SettingsEmptyState } from './kit/empty'
 import { SettingsCardState, SettingsPlanCard, SettingsPlanGrid, SettingsSegmented } from './kit/plan'
-import { SettingsButtonRow, SettingsGroup, SettingsPageSkeleton, SettingsRow, SettingsSection, SettingsSections, SettingsSkeletonGroup, SettingsValueRow } from './kit'
+import { SettingsButtonRow, SettingsGroup, SettingsPageLoading, SettingsRow, SettingsSection, SettingsSections, SettingsLoadingGroup, SettingsValueRow } from './kit'
 
 // Settings › Billing: the plan of the organization you work in now, side by side with the other one, and for a paid one what the
 // subscription is (renewal, trial, members). The owner subscribes (Stripe Checkout, monthly or yearly) and manages billing (Stripe's
@@ -53,7 +53,7 @@ export function BillingPage() {
       </SettingsEmptyState>
     )
   const org = place?.org ?? place?.personal
-  if (!place || !org) return <SettingsPageSkeleton />
+  if (!place || !org) return <SettingsPageLoading />
   return <Billing key={org.id} place={place} org={org} />
 }
 
@@ -129,7 +129,7 @@ function Subscription({ place, org, owner, ent, failed }: { place: CloudPlace; o
   return (
     <SettingsSection title="Subscription">
       {!ent && !failed ? (
-        <SettingsSkeletonGroup rows={2} />
+        <SettingsLoadingGroup rows={2} />
       ) : (
         <SettingsGroup label="subscription">
           {failed && <SettingsRow label="Could not load the subscription" description="Check the connection, then open this page again." />}
