@@ -37,6 +37,9 @@ jobs:
         run: pnpm check
       - name: Check desktop version metadata
         run: node apps/desktop/scripts/sync-version.mjs --check
+      # The release plan the release workflow's `changeset version` builds: a changeset it would refuse fails here, not after the merge.
+      - name: Check changesets
+        run: node scripts/check-changesets.mjs
       - name: Typecheck
         run: pnpm -r typecheck
       - name: Unit tests
