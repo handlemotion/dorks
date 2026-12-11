@@ -7,14 +7,14 @@ Boat). Dorks caps what each member can run and shows what it cost.
 
 | | Mac worker | Simulator for a Linux worker |
 | --- | --- | --- |
-| Provider | [Namespace](https://namespace.so) macOS VM, 6 vCPU / 14 GB, `image.with=xcode-26` | [Limrun](https://limrun.com) iOS simulator |
-| Key | Settings › Connections › Mac Workers: a token from `nsc token create`, and a region (us, eu) | Settings › Connections › iOS Simulators: an API key from console.limrun.com |
-| Org secret | `NAMESPACE_TOKEN`, `NAMESPACE_REGION` | `LIMRUN_API_KEY` |
-| List price | $0.06 a minute prepaid ($0.09 overage), 1-minute minimum | $0.08 a minute on a paid plan ($0.10 overage) |
+| Provider | [Namespace](https://namespace.so) macOS VM, 6 vCPU / 14 GB, `image.with=xcode-26` | [Run Cloud](https://run.cloud) iOS simulator |
+| Key | Settings › Connections › Mac Workers: a token from `nsc token create`, and a region (us, eu) | Settings › Connections › iOS Simulators: an API key from the run.cloud dashboard |
+| Org secret | `NAMESPACE_TOKEN`, `NAMESPACE_REGION` | `RUNCLOUD_API_KEY` |
+| List price | $0.06 a minute prepaid ($0.09 overage), 1-minute minimum | $0.02 an active minute; $15 a month free once a card is on file |
 | Default caps per member | 2 at once, 1,200 minutes a month, 3 hours each | 2 at once, 1,200 minutes a month, 1 hour each |
 
 The keys are org secrets the runtime reads (`RUNTIME_SECRETS`); they never reach an agent's environment (`NOT_AGENT_ENV`). Saving one
-checks it with one list call first.
+checks it with one cheap read (`GET /run-cloud/account`) first.
 
 ## Mac workers
 
@@ -36,17 +36,24 @@ checks it with one list call first.
 
 ## Simulators on Linux workers
 
-A Linux worker's MCP server lists `simulator_lease`, `simulator_install`, `simulator_screenshot`, `simulator_use` and
+A Linux worker's MCP server lists `simulator_lease`, `simulator_install`, `simulator_screenshot`, `simulator_use`, `simulator_logs` and
 `simulator_release` (`infra/bridge/src/simulator.ts`). Mac and local workers do not get them.
 
-- **Lease.** The bridge's `simulator` op (dorks-cloud `simulators.ts`) creates one Limrun iOS instance for the worker, labelled with its org
-  and session, with a 10-minute idle timeout and the cap's hard timeout. Asking again returns the same lease. The box gets only the
-  instance's own token and URLs, never the team's key.
-- **Install.** `simulator_install` packs a `.app` directory (or takes a `.zip`, `.tar.gz` or `.ipa`), uploads it as a Limrun asset and
-  installs it with `@limrun/api`'s instance client.
-- **Drive.** Screenshots, taps, typing, scrolling and recording go to the instance's own MCP server (`ios-screenshot-and-element-tree`,
-  `ios-use`).
-- **Release.** `simulator_release`, the worker going to sleep or being deleted, Limrun's own timeouts, or at the latest the minute cron's
+- **Why the Worker does every call.** Run Cloud has no credential scoped to one session: the session link only opens its viewer, its REST
+  API and SDKs take the account's API key, and its hosted MCP server (`https://mcp.run.cloud/mcp`) signs in with OAuth and takes no key.
+  So the key never leaves the Worker, and the bridge asks the Worker's `simulator` op for each look, tap and install. (An MCP connection
+  would also act as one person's OAuth login, not the team's key, so it does not fit a shared, bring-your-own account.)
+- **Lease.** The `simulator` op (dorks-cloud `simulators.ts`, over core `runcloud.ts`) creates one Run Cloud iOS session for the worker
+  with a 10-minute idle timeout and the cap's hard timeout, and a viewer link that cannot end the session (`tokenCanEndSession: false`).
+  Asking again returns the same lease. The box gets the session id and the viewer link, never the key. Run Cloud's MCP server runs 3
+  simulators per connection; the REST API used here has no such limit, and an account with no card allows 10 running at once.
+- **Install.** `simulator_install` packs a `.app` directory (or takes a `.zip`, `.tar.gz` or `.ipa`), hashes it, and asks the Worker for a
+  signed upload URL (an asset, checked by size and MD5). The box PUTs the file straight to it, then the Worker finalizes the asset and
+  installs it on the session.
+- **Drive.** `simulator_screenshot` returns the PNG and the accessibility tree; `simulator_use` runs up to 20 actions (tap, swipe, scroll,
+  typeText, pressKey, pressButton, rotate, reload, openUrl, wait) with coordinates as 0 to 1 fractions of the screen; `simulator_logs`
+  reads the device log. Each call is one Worker request, so a batch is the cheap way to act.
+- **Release.** `simulator_release`, the worker going to sleep or being deleted, Run Cloud's own timeouts, or at the latest the minute cron's
   sweep (a lease whose worker is gone or asleep) end the lease and its minutes.
 
 ## Usage and caps
@@ -64,7 +71,16 @@ Caps are per member, counted across workspaces, and apply to both billing kinds.
 The code also runs Macs and simulators on Dorks' own accounts, metered the same way, for a future plan. Neither flag is on.
 
 - `HOSTED_MAC` (`1`, `*` or a comma list of org ids) with the secret `NAMESPACE_HOSTED_TOKEN` (and `NAMESPACE_HOSTED_REGION`).
-- `HOSTED_SIMULATORS` with the secret `LIMRUN_HOSTED_API_KEY`.
+- `HOSTED_SIMULATORS` with the secret `RUNCLOUD_HOSTED_API_KEY`.
 
 A workspace's own key always wins over Dorks'. Usage rows record `billing` (`byo` or `dorks-hosted`), so a plan can bill hosted minutes
 from them.
+
+## Why Run Cloud, not Limrun
+
+Limrun came first (#954). Run Cloud replaces it: $0.02 an active minute against Limrun's $0.08 and a $20 plan, with $15 a month free once a
+card is on file. Limrun's per-instance MCP token let the box drive the simulator itself; Run Cloud's model is the account key behind the
+Worker, so the box goes through the `simulator` op instead. A workspace that saved a Limrun key reconnects under Settings › Connections ›
+iOS Simulators with a Run Cloud key; the old secret is no longer read. The provider sits behind `simulators.ts` and `runcloud.ts`, so
+another one is a new client and a new `simulatorOp` body. Limrun is not kept selectable: its direct-to-instance design is a different
+shape, not a switch.

@@ -50,7 +50,7 @@ export interface Transport {
   comment(args: Record<string, unknown>): Promise<unknown>;
   /** The feedback_send MCP tool (docs/feedback.md): the server files the report as an issue in the Dorks repository. */
   feedback(args: Record<string, unknown>): Promise<unknown>;
-  /** A Linux worker's hosted iOS simulator (docs/mac-workers.md): `action` status, lease, release or upload. The Worker holds the Limrun key. */
+  /** A Linux worker's hosted iOS simulator (docs/mac-workers.md): `action` status, lease, release or upload. The Worker holds the Run Cloud key. */
   simulator(args: Record<string, unknown>): Promise<unknown>;
   /** The ship_verify MCP tool: the agent's check of a merged PR's live deployment (docs/shipping.md, "The agent"). */
   ship(args: Record<string, unknown>): Promise<unknown>;

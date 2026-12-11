@@ -1,9 +1,10 @@
 // iOS simulators for Linux workers (handlemotion/dorks docs/mac-workers.md, "Simulators on Linux"): a worker leases one hosted simulator at
-// a time from Limrun (core limrun.ts) with its simulator_* tools (infra/bridge/src/simulator.ts), which call the bridge's `simulator` op
-// here. The team's own Limrun key (bring your own; Dorks' behind HOSTED_SIMULATORS) never leaves this Worker: the box gets only the
-// instance's own token and URLs. A lease ends when the worker releases it, goes to sleep or is deleted (jobs.ts), when Limrun's idle or
-// hard timeout ends the instance, or at the latest when the minute cron's sweep finds it past its deadline or its worker gone.
-import { limrunClient, LimrunError, type IosModel, type LimrunClient } from "@dorks/core/limrun";
+// a time from Run Cloud (core runcloud.ts) with its simulator_* tools (infra/bridge/src/simulator.ts), which call the bridge's `simulator` op
+// here. The team's own Run Cloud key (bring your own; Dorks' behind HOSTED_SIMULATORS) never leaves this Worker: Run Cloud scopes no
+// credential to one session, so the box asks this op for every tap, screenshot and install, and gets back only results. A lease ends when the
+// worker releases it, goes to sleep or is deleted (jobs.ts), when Run Cloud's idle or hard timeout ends the session, or at the latest when the
+// minute cron's sweep finds it past its deadline or its worker gone.
+import { runcloudClient, RunCloudError, type Interaction, type IosModel, type IosSession, type RunCloudClient } from "@dorks/core/runcloud";
 import type { RuntimeEnv } from "./env";
 import type { SessionRow } from "./lifecycle";
 import { capsFor, checkCaps, endUsage, RuntimeCapError, sessionMember, simulatorCredentials, startUsage, type RuntimesEnv } from "./runtimes";
@@ -18,15 +19,18 @@ export class SimulatorError extends Error {
   }
 }
 
-/** Limrun ends an instance with no activity for this long (its own clock), whatever happens to Dorks. */
+/** Run Cloud ends a session with no activity for this long (its own clock), whatever happens to Dorks. */
 export const SIMULATOR_IDLE = "10m";
-const NO_KEY = "Simulators run on your Limrun account: connect it in Settings › Connections (Limrun's Entry plan is $20 a month).";
+/** The most actions one `use` call runs. */
+const MAX_ACTIONS = 20;
+const NO_KEY = "Simulators run on your Run Cloud account: connect it in Settings › Connections (Run Cloud bills $0.02 an active minute, with $15 a month free once a card is on file).";
 
-type Lease = { instanceId: string; model: IosModel; apiUrl: string; token: string; mcpUrl: string; streamUrl: string | null; expiresAt: number };
+/** What the box holds: no token, no URL it can drive the simulator with. `streamUrl` is the signed viewer link for the user. */
+type Lease = { instanceId: string; model: IosModel; streamUrl: string | null; expiresAt: number };
 
-async function clientFor(env: RuntimesEnv, orgId: string): Promise<{ lim: LimrunClient; billing: "byo" | "dorks-hosted" } | null> {
+async function clientFor(env: RuntimesEnv, orgId: string): Promise<{ rc: RunCloudClient; billing: "byo" | "dorks-hosted" } | null> {
   const creds = await simulatorCredentials(env, orgId);
-  return creds ? { lim: limrunClient({ apiKey: creds.apiKey, baseUrl: creds.baseUrl }), billing: creds.billing } : null;
+  return creds ? { rc: runcloudClient({ apiKey: creds.apiKey, baseUrl: creds.baseUrl }), billing: creds.billing } : null;
 }
 
 const openLease = (env: RuntimeEnv, sessionId: string) =>
@@ -35,12 +39,81 @@ const openLease = (env: RuntimeEnv, sessionId: string) =>
     .first<{ resource_id: string; expires_at: number }>();
 
 const asError = (e: unknown) => {
-  if (e instanceof LimrunError)
-    return new SimulatorError(e.status === 401 || e.status === 403 ? 412 : 502, "failed", e.status === 401 ? "Limrun refused the team's key: connect it again in Settings › Connections." : e.message);
+  if (e instanceof RunCloudError) {
+    if (e.status === 401 || e.status === 403) return new SimulatorError(412, "failed", "Run Cloud refused the team's key: connect it again in Settings › Connections.");
+    if (e.status === 429) return new SimulatorError(429, "capacity", e.message);
+    return new SimulatorError(502, "failed", e.message);
+  }
   return e;
 };
 
-/** The `simulator` op: {action: status | lease | release | upload, model?, name?}. */
+function toLease(s: IosSession, expiresAt: number, model: IosModel): Lease | null {
+  return s.status === "active" ? { instanceId: s.id, model, streamUrl: s.url ?? null, expiresAt } : null;
+}
+
+async function leaseOf(rc: RunCloudClient, id: string, expiresAt: number): Promise<Lease | null> {
+  const s = await rc.getIos(id).catch((e) => (e instanceof RunCloudError && e.status === 404 ? null : Promise.reject(e)));
+  return s ? toLease(s, expiresAt, "iphone") : null;
+}
+
+const base64 = (bytes: Uint8Array) => {
+  let s = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(s);
+};
+
+const unit = (n: unknown) => typeof n === "number" && n >= 0 && n <= 1;
+
+/** One batch action from the agent (Run Cloud's interaction shape, plus `openUrl` and `wait`), checked before it is sent. */
+function toInteraction(a: Record<string, unknown>): Interaction | { action: "openUrl"; url: string } | { action: "wait"; ms: number } {
+  const bad = (m: string) => new SimulatorError(400, "invalid", `${String(a.action)}: ${m}`);
+  switch (a.action) {
+    case "tap":
+      if (!unit(a.x) || !unit(a.y)) throw bad("x and y are fractions of the screen from 0 to 1 (0,0 is the top left)");
+      return { action: "tap", x: a.x as number, y: a.y as number };
+    case "swipe": {
+      const f = a.from as { x?: unknown; y?: unknown } | undefined;
+      const t = a.to as { x?: unknown; y?: unknown } | undefined;
+      if (!f || !t || !unit(f.x) || !unit(f.y) || !unit(t.x) || !unit(t.y)) throw bad("from and to are {x, y} fractions of the screen from 0 to 1");
+      return { action: "swipe", from: f as { x: number; y: number }, to: t as { x: number; y: number }, ...(typeof a.durationMs === "number" ? { durationMs: a.durationMs } : {}) };
+    }
+    case "scroll":
+      return {
+        action: "scroll",
+        ...(typeof a.x === "number" ? { x: a.x } : {}),
+        ...(typeof a.y === "number" ? { y: a.y } : {}),
+        ...(typeof a.dx === "number" ? { dx: a.dx } : {}),
+        ...(typeof a.dy === "number" ? { dy: a.dy } : {}),
+        ...(typeof a.deltaX === "number" ? { deltaX: a.deltaX } : {}),
+        ...(typeof a.deltaY === "number" ? { deltaY: a.deltaY } : {}),
+      };
+    case "typeText":
+      if (typeof a.text !== "string" || !a.text || a.text.length > 10_000) throw bad("text must be 1 to 10,000 characters");
+      return { action: "typeText", text: a.text };
+    case "pressKey":
+      if (typeof a.key !== "string" || !a.key) throw bad("key is required");
+      return { action: "pressKey", key: a.key, ...(Array.isArray(a.modifiers) ? { modifiers: a.modifiers.map(String) } : {}) };
+    case "pressButton":
+      if (typeof a.button !== "string" || !a.button) throw bad("button is required (home, lock, siri...)");
+      return { action: "pressButton", button: a.button };
+    case "rotate":
+      if (typeof a.orientation !== "string") throw bad("orientation is required");
+      return { action: "rotate", orientation: a.orientation };
+    case "reload":
+      return { action: "reload" };
+    case "openUrl":
+      if (typeof a.url !== "string" || !a.url) throw bad("url is required");
+      return { action: "openUrl", url: a.url };
+    case "wait":
+      return { action: "wait", ms: Math.max(0, Math.min(10_000, Number(a.ms) || 1000)) };
+  }
+  throw bad("unknown action (tap, swipe, scroll, typeText, pressKey, pressButton, rotate, reload, openUrl, wait)");
+}
+
+/**
+ * The `simulator` op: {action: status | lease | release | upload | finalize | install | screenshot | use | logs, ...}. Everything but status
+ * and lease needs a lease the worker already holds.
+ */
 export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<string, unknown>) {
   const row = await env.DB.prepare("select location, state, archived from runtime_sessions where id = ?").bind(s.id).first<{ location: string | null; state: string; archived: number }>();
   if (row?.location === "mac") throw new SimulatorError(409, "not_available", "A Mac worker has Xcode's own simulators: use xcrun simctl instead.");
@@ -50,68 +123,85 @@ export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<
   try {
     if (action === "status") {
       const open = await openLease(env, s.id);
-      return { connected: !!client, billing: client?.billing ?? null, lease: open && client ? await leaseOf(client.lim, open.resource_id, open.expires_at) : null };
+      return { connected: !!client, billing: client?.billing ?? null, lease: open && client ? await leaseOf(client.rc, open.resource_id, open.expires_at) : null };
     }
     if (!client) throw new SimulatorError(412, "onboarding_incomplete", NO_KEY);
+    const { rc } = client;
     if (action === "lease") {
       if (!row || row.archived || (row.state !== "working" && row.state !== "idle")) throw new SimulatorError(409, "sleeping", "This worker is asleep");
       const open = await openLease(env, s.id);
       if (open) {
-        const lease = await leaseOf(client.lim, open.resource_id, open.expires_at);
+        const lease = await leaseOf(rc, open.resource_id, open.expires_at);
         if (lease) return { lease, reused: true };
-        await endUsage(env, open.resource_id); // Limrun ended it on its own (idle or hard timeout)
+        await endUsage(env, open.resource_id); // Run Cloud ended it on its own (idle or hard timeout)
       }
       const member = await sessionMember(env, s.id);
       await checkCaps(env, "simulator", member?.userId ?? null, s.id).catch((e) => Promise.reject(e instanceof RuntimeCapError ? new SimulatorError(429, e.code, e.message) : e));
       const caps = capsFor(env, "simulator");
       const model: IosModel = args.model === "ipad" ? "ipad" : "iphone";
-      const inst = await client.lim.createIos({
-        labels: { "dorks-org": s.org_id, "dorks-session": s.id },
-        model,
-        inactivityTimeout: SIMULATOR_IDLE,
-        hardTimeout: `${caps.maxMinutes}m`,
-      });
+      const made = await rc.createIos({ model, displayName: `dorks ${s.id.slice(0, 8)}`, inactivityTimeout: SIMULATOR_IDLE, hardTimeout: `${caps.maxMinutes}m` });
       const expiresAt = Date.now() + caps.maxMinutes * 60_000;
-      await startUsage(env, { orgId: s.org_id, userId: member?.userId ?? null, sessionId: s.id, kind: "simulator", billing: client.billing, resourceId: inst.metadata.id, expiresAt });
-      const lease = toLease(inst, expiresAt, model);
+      await startUsage(env, { orgId: s.org_id, userId: member?.userId ?? null, sessionId: s.id, kind: "simulator", billing: client.billing, resourceId: made.id, expiresAt });
+      const lease = toLease(made, expiresAt, model);
       if (!lease) {
-        await release(env, client.lim, inst.metadata.id);
-        throw new SimulatorError(502, "failed", inst.status?.errorMessage ? `Limrun could not start the simulator: ${inst.status.errorMessage}` : "Limrun's simulator did not come up.");
+        await release(env, rc, made.id);
+        throw new SimulatorError(502, "failed", "Run Cloud's simulator did not come up.");
       }
       return { lease, reused: false };
     }
     if (action === "release") {
       const open = await openLease(env, s.id);
-      if (open) await release(env, client.lim, open.resource_id);
+      if (open) await release(env, rc, open.resource_id);
       return { released: !!open };
     }
+    const open = await openLease(env, s.id);
+    if (!open) throw new SimulatorError(409, "no_lease", "Lease a simulator first (simulator_lease).");
+    const id = open.resource_id;
     if (action === "upload") {
-      if (!(await openLease(env, s.id))) throw new SimulatorError(409, "no_lease", "Lease a simulator first (simulator_lease).");
-      const base = typeof args.name === "string" ? args.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-80) : "app.zip";
-      const asset = await client.lim.createAppAsset(`dorks-${s.id.slice(0, 8)}-${Date.now()}-${base}`);
-      if (!asset.signedUploadUrl || !asset.signedDownloadUrl) throw new SimulatorError(502, "failed", "Limrun gave no upload URL");
-      return { uploadUrl: asset.signedUploadUrl, downloadUrl: asset.signedDownloadUrl };
+      // The box hashes the file, so the upload goes box -> Run Cloud's storage and never through this Worker.
+      const byteSize = Number(args.byteSize);
+      const md5 = String(args.md5 ?? "");
+      if (!Number.isFinite(byteSize) || byteSize <= 0 || !/^[0-9a-f]{32}$/i.test(md5)) throw new SimulatorError(400, "invalid", "byteSize and md5 are required");
+      const filename = typeof args.name === "string" ? args.name.replace(/[^A-Za-z0-9._-]/g, "_").slice(-80) : "app.tar.gz";
+      const r = await rc.prepareAsset({ filename, name: `dorks-${s.id.slice(0, 8)}-${Date.now()}`, byteSize, md5: md5.toLowerCase() });
+      return { assetId: r.asset.id, reused: !!r.reused || !r.upload, upload: r.upload ? { url: r.upload.url, headers: r.upload.headers ?? {}, finalizeUrl: r.upload.finalizeUrl ?? null } : null };
     }
+    if (action === "finalize") {
+      if (typeof args.assetId !== "string") throw new SimulatorError(400, "invalid", "assetId is required");
+      const r = await rc.finalizeAsset(typeof args.finalizeUrl === "string" && args.finalizeUrl.startsWith("/run-cloud/") ? args.finalizeUrl : args.assetId, String(args.md5 ?? ""));
+      return { assetId: r.asset?.id ?? args.assetId };
+    }
+    if (action === "install") {
+      if (typeof args.assetId !== "string") throw new SimulatorError(400, "invalid", "assetId is required");
+      return { result: await rc.install(id, args.assetId) };
+    }
+    if (action === "screenshot") {
+      const [png, tree] = await Promise.all([rc.screenshot(id), rc.accessibility(id).catch(() => null)]);
+      return { png: base64(png), accessibility: tree };
+    }
+    if (action === "use") {
+      const list = Array.isArray(args.actions) ? (args.actions as Record<string, unknown>[]) : [];
+      if (!list.length || list.length > MAX_ACTIONS) throw new SimulatorError(400, "invalid", `actions must hold 1 to ${MAX_ACTIONS} actions`);
+      const steps = list.map((a) => toInteraction(a ?? {}));
+      const done: unknown[] = [];
+      for (const step of steps) {
+        if (step.action === "wait") await new Promise((r) => setTimeout(r, step.ms));
+        else if (step.action === "openUrl") await rc.openUrl(id, step.url);
+        else await rc.interact(id, step);
+        done.push({ action: step.action, ok: true });
+      }
+      return { done };
+    }
+    if (action === "logs") return { logs: await rc.logs(id, typeof args.tail === "number" ? Math.max(1, Math.min(1000, args.tail)) : 200) };
   } catch (e) {
     throw asError(e);
   }
-  throw new SimulatorError(400, "invalid", "action must be status, lease, release or upload");
+  throw new SimulatorError(400, "invalid", "action must be status, lease, release, upload, finalize, install, screenshot, use or logs");
 }
 
-function toLease(inst: Awaited<ReturnType<LimrunClient["getIos"]>>, expiresAt: number, model: IosModel): Lease | null {
-  const st = inst.status;
-  if (st?.state !== "ready" || !st.apiUrl || !st.token || !st.mcpUrl) return null;
-  return { instanceId: inst.metadata.id, model, apiUrl: st.apiUrl, token: st.token, mcpUrl: st.mcpUrl, streamUrl: st.signedStreamUrl ?? null, expiresAt };
-}
-
-async function leaseOf(lim: LimrunClient, id: string, expiresAt: number): Promise<Lease | null> {
-  const inst = await lim.getIos(id).catch((e) => (e instanceof LimrunError && e.status === 404 ? null : Promise.reject(e)));
-  return inst ? toLease(inst, expiresAt, "iphone") : null;
-}
-
-async function release(env: RuntimeEnv, lim: LimrunClient, instanceId: string) {
-  await lim.deleteIos(instanceId);
-  await endUsage(env, instanceId);
+async function release(env: RuntimeEnv, rc: RunCloudClient, id: string) {
+  await rc.deleteIos(id);
+  await endUsage(env, id);
 }
 
 /** A worker that sleeps or is deleted lets its simulator go (jobs.ts pause and destroy). Never throws: the sweep retries. */
@@ -121,7 +211,7 @@ export async function releaseSessionSimulators(env: RuntimesEnv, orgId: string, 
   const client = await clientFor(env, orgId).catch(() => null);
   for (const r of results) {
     try {
-      if (client) await client.lim.deleteIos(r.resource_id);
+      if (client) await client.rc.deleteIos(r.resource_id);
       await endUsage(env, r.resource_id);
     } catch (e) {
       console.error(`simulator ${sessionId.slice(0, 8)}: release failed, the sweep retries`, e instanceof Error ? e.message.slice(0, 200) : e);
@@ -130,7 +220,7 @@ export async function releaseSessionSimulators(env: RuntimesEnv, orgId: string, 
 }
 
 /**
- * The minute cron (index.ts): paid minutes nothing else ends. A row past its provider's own end (Namespace's deadline, Limrun's hard
+ * The minute cron (index.ts): paid minutes nothing else ends. A row past its provider's own end (Namespace's deadline, Run Cloud's hard
  * timeout) is closed there; a simulator whose worker sleeps or is gone is released; a Mac whose worker sleeps or is gone (its destroy
  * failed) is destroyed again.
  */

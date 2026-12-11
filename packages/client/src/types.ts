@@ -291,8 +291,8 @@ export interface Settings {
   boatOAuth?: { available: boolean; connected: boolean; keySaved?: boolean } | null;
   /** The workspace's own Namespace token is saved (Mac workers, docs/mac-workers.md). Absent on older servers. */
   namespaceKey?: boolean;
-  /** The workspace's own Limrun key is saved (Linux workers' iOS simulators). Absent on older servers. */
-  limrunKey?: boolean;
+  /** The workspace's own Run Cloud key is saved (Linux workers' iOS simulators). Absent on older servers. */
+  runcloudKey?: boolean;
   /** Whether new workers can run on a Mac, and on whose account. Absent on older servers and local ones. */
   mac?: RuntimeAvailability;
   /** Whether Linux workers can lease an iOS simulator, and on whose account. */
@@ -357,8 +357,8 @@ export interface SettingsPatch {
   namespaceToken?: string;
   /** Namespace's region for Mac workers (us, eu); "" is us. */
   namespaceRegion?: string;
-  /** A Limrun API key for Linux workers' simulators; "" disconnects. */
-  limrunKey?: string;
+  /** A Run Cloud API key for Linux workers' simulators; "" disconnects. */
+  runcloudKey?: string;
   boatOrg?: string;
   claudeToken?: string;
   /** "" signs Antigravity out. */

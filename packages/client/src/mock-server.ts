@@ -678,7 +678,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     localAlwaysAllow: false,
     // The mock stands in for the owner's own server: local sessions are offered (docs/local-dorks.md).
     local: { available: true },
-    // Mac workers and simulators (docs/mac-workers.md): configured, the team's own Namespace account is connected, Limrun is not.
+    // Mac workers and simulators (docs/mac-workers.md): configured, the team's own Namespace account is connected, Run Cloud is not.
     ...runtimeKeys(!!opts.configured, false),
     claudeModels: MOCK_MODELS,
     ...(opts.pi ? { piAvailable: true } : {}),
@@ -2271,10 +2271,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     set("claudeToken");
     if (typeof body.boatKey === "string") settings.boatSignIn = body.boatKey ? null : { state: "signed_out" };
     for (const k of ["boatOrg", "baseSnapshotId"] as const) if (typeof body[k] === "string") settings[k] = body[k] || null;
-    if (typeof body.namespaceToken === "string" || typeof body.limrunKey === "string")
+    if (typeof body.namespaceToken === "string" || typeof body.runcloudKey === "string")
       Object.assign(
         settings,
-        runtimeKeys(typeof body.namespaceToken === "string" ? !!body.namespaceToken : !!settings.namespaceKey, typeof body.limrunKey === "string" ? !!body.limrunKey : !!settings.limrunKey),
+        runtimeKeys(typeof body.namespaceToken === "string" ? !!body.namespaceToken : !!settings.namespaceKey, typeof body.runcloudKey === "string" ? !!body.runcloudKey : !!settings.runcloudKey),
       );
     savePreferences(body);
     syncAccounts();
@@ -2436,7 +2436,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         return json(res, 200, {
           ...(settings.claudeToken ? { claude: { session: { used: 0.07, resetsAt: now + 3 * 3600_000 }, weekly: { used: 0.26, resetsAt: now + 4 * 86400_000 } } } : {}),
           ...(settings.antigravityToken ? { google: { session: { used: 0.02, resetsAt: now + 4 * 3600_000 }, weekly: { used: 0.01, resetsAt: now + 7 * 86400_000 } } } : {}),
-          ...(settings.namespaceKey || settings.limrunKey ? { runtimes: mockRuntimeUsage(now, !!settings.namespaceKey, !!settings.limrunKey) } : {}),
+          ...(settings.namespaceKey || settings.runcloudKey ? { runtimes: mockRuntimeUsage(now, !!settings.namespaceKey, !!settings.runcloudKey) } : {}),
           ...(settings.boatKey
             ? {
                 cloud: {
@@ -2853,12 +2853,12 @@ function mockVerification(usage?: MockVerificationUsage): VerificationView {
 }
 
 /** Settings' Mac worker and simulator keys and what they make available (dorks-cloud settings.ts runtimeConnections). */
-function runtimeKeys(namespace: boolean, limrun: boolean): Pick<Settings, "namespaceKey" | "limrunKey" | "mac" | "simulators"> {
+function runtimeKeys(namespace: boolean, runcloud: boolean): Pick<Settings, "namespaceKey" | "runcloudKey" | "mac" | "simulators"> {
   return {
     namespaceKey: namespace,
-    limrunKey: limrun,
+    runcloudKey: runcloud,
     mac: namespace ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Namespace in Settings › Connections to run Mac workers." },
-    simulators: limrun ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Limrun in Settings › Connections to give Linux workers an iOS simulator." },
+    simulators: runcloud ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Run Cloud in Settings › Connections to give Linux workers an iOS simulator." },
   };
 }
 

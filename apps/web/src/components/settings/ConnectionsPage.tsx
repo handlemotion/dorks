@@ -32,7 +32,7 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
 
 /**
  * Paid machines beside Linux sandboxes (docs/mac-workers.md), on the workspace's own accounts, as with Boat: Namespace for Mac workers,
- * Limrun for the iOS simulators Linux workers lease. Each row says this month's minutes and their list price. Only cloud servers offer
+ * Run Cloud for the iOS simulators Linux workers lease. Each row says this month's minutes and their list price. Only cloud servers offer
  * them (`Settings.mac`).
  */
 function Machines({ settings }: { settings: Settings }) {
@@ -63,11 +63,11 @@ function Machines({ settings }: { settings: Settings }) {
         <MachineKey
           icon={SmartphoneIcon}
           name="iOS Simulators"
-          description={status(!!settings.limrunKey, settings.simulators?.billing === 'dorks-hosted', 'simulator')}
-          connected={!!settings.limrunKey}
-          field="limrunKey"
-          label="Limrun API Key"
-          help={<>Linux workers lease a hosted iPhone simulator from your Limrun account, about $0.08 a minute. Copy an API key from console.limrun.com.</>}
+          description={status(!!settings.runcloudKey, settings.simulators?.billing === 'dorks-hosted', 'simulator')}
+          connected={!!settings.runcloudKey}
+          field="runcloudKey"
+          label="Run Cloud API Key"
+          help={<>Linux workers lease a hosted iPhone simulator from your Run Cloud account, $0.02 an active minute ($15 a month free with a card). Create an API key in the run.cloud dashboard.</>}
         />
       </SettingsGroup>
     </SettingsSection>
@@ -90,7 +90,7 @@ function MachineKey({
   name: string
   description: string
   connected: boolean
-  field: 'namespaceToken' | 'limrunKey'
+  field: 'namespaceToken' | 'runcloudKey'
   label: string
   help: ReactNode
   /** Namespace's region beside the token (us when empty). */
