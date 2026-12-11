@@ -187,6 +187,13 @@ export class FakeTransport implements Transport {
   selfCalls: Record<string, unknown>[] = [];
   self = async (args: Record<string, unknown>) => (this.selfCalls.push(args), { applied: [] });
   comment = async (_args: Record<string, unknown>) => ({ text: "No open comments on the preview." });
+  simulatorCalls: Record<string, unknown>[] = [];
+  simulator = async (args: Record<string, unknown>) => {
+    this.simulatorCalls.push(args);
+    return args.action === "lease"
+      ? { lease: { instanceId: "ios_1", model: "iphone", apiUrl: "https://d.test", token: "t", mcpUrl: "https://d.test/mcp", streamUrl: null, expiresAt: Date.now() + 3_600_000 }, reused: false }
+      : { released: true };
+  };
   feedback = async (_args: Record<string, unknown>) => ({ url: "https://github.com/handlemotion/dorks/issues/1", number: 1 });
   ship = async (_args: Record<string, unknown>) => ({ text: "Recorded." });
   telemetryCalls: Record<string, unknown>[] = [];

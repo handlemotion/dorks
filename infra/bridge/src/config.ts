@@ -12,6 +12,11 @@ export interface Config {
   /** `DORKS_LOCAL_BOX=1`: a local dork's bridge, run by the owner's server on their own computer (docs/local-dorks.md). */
   local: boolean;
   /**
+   * The machine: a Linux sandbox (the default), a Mac worker's macOS VM (`DORKS_RUNTIME=mac`, docs/mac-workers.md), or the owner's own
+   * computer (local). Picks the guidance and which tools the agent gets (a hosted simulator only on Linux).
+   */
+  runtime: "linux" | "mac" | "local";
+  /**
    * `DORKS_SKILLS_ROOT`: a local dork's skills folder (`<root>/.claude/skills`), given to Claude with `--add-dir`, so Claude keeps the
    * owner's own config dir (and login). Unset in a sandbox: the skills go in the agent's Claude config dir.
    */
@@ -73,6 +78,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     bridgeSecret,
     workerUrl: workerUrlOf(env),
     local: env.DORKS_LOCAL_BOX === "1",
+    runtime: env.DORKS_LOCAL_BOX === "1" ? "local" : env.DORKS_RUNTIME === "mac" ? "mac" : "linux",
     skillsRoot: env.DORKS_SKILLS_ROOT || null,
     claudeBin: env.CLAUDE_BIN || "claude",
     claudeExtraArgs: (env.DORKS_CLAUDE_ARGS ?? "").split(/\s+/).filter(Boolean),

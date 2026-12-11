@@ -4,6 +4,7 @@ import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
+import type { LocationChoice } from '../../../components/LocationMenu'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import {
@@ -379,6 +380,8 @@ function NewDork({
   const noProject = !!env.noProject
   const location = useNewSessionLocation(initialLocation)
   const local = location?.value === 'local'
+  const noBuilds = buildless(location)
+  const startBuild = noBuilds ? null : buildId
   const [message, setMessage] = useDraft('new')
   const devinReady = !!settings?.devinReady
   const devinAvailable = !!settings?.devinAvailable
@@ -401,7 +404,7 @@ function NewDork({
         text={message}
         setText={setMessage}
         // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
-        environment={{ builds: local ? [] : built, repositories, value: local ? { buildId: null, repo, noProject } : env, onChange: setPicked }}
+        environment={{ ...(noBuilds ? { builds: [], value: { buildId: null, repo, noProject } } : { builds: built, value: env }), repositories, onChange: setPicked }}
         location={location}
         mode={{ value: mode }}
         provider={provider}
@@ -428,8 +431,8 @@ function NewDork({
                 // build (the server's fallback when buildId is omitted, a build without repositories included).
                 // No project: a chat with no repository, on the base machine (or this computer).
                 ...(mode === 'code' && noProject ? { mode: undefined, buildId: null } : {}),
-                ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: local ? null : buildId } : {}),
-                ...(local ? { location: 'local' as const } : {}),
+                ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: startBuild } : {}),
+                ...placement(location),
                 ...(parent ? { parentId: parent.id } : {}),
                 message: withImages(message, images),
                 ...(taskTitle(message) ? { title: taskTitle(message) } : {}),
@@ -443,7 +446,7 @@ function NewDork({
               })
             if (!created) return
             onCreated(created.id)
-            if (mode === 'code' && !noProject) rememberEnvironment({ buildId: local ? null : buildId, repo: repo.trim() })
+            if (mode === 'code' && !noProject) rememberEnvironment({ buildId: startBuild, repo: repo.trim() })
             setMessage('')
           })
         }
@@ -452,15 +455,27 @@ function NewDork({
   )
 }
 
+/** A Mac worker starts from Namespace's macOS image and a local one on this computer, not from a build: both pick only a repository. */
+const buildless = (location?: LocationChoice) => location?.value === 'local' || location?.value === 'mac'
+
+/** createDork's location: none for Linux, the default. */
+const placement = (location?: LocationChoice) => (location && location.value !== 'cloud' ? { location: location.value } : {})
+
 /**
- * The new session's Cloud / Local choice (docs/local-dorks.md), only when this client may start local sessions: the location a
- * repository group's + preset, else Cloud, until the owner picks.
+ * The new session's Linux / Mac / Local choice (docs/mac-workers.md, docs/local-dorks.md): offered by a server that runs Mac workers
+ * (`Settings.mac`, the cloud) or when this client may start local sessions. The location a repository group's + preset, else Linux,
+ * until the owner picks; one this workspace cannot use yet is shown with why.
  */
-function useNewSessionLocation(preset?: DorkLocation) {
+function useNewSessionLocation(preset?: DorkLocation): LocationChoice | undefined {
   const settings = useSettings()
   const [picked, setPicked] = useState<DorkLocation>()
-  if (!settings?.local?.available) return undefined
-  return { value: picked ?? preset ?? 'cloud', onChange: setPicked }
+  if (!settings?.local?.available && !settings?.mac) return undefined
+  const unavailable: Partial<Record<DorkLocation, string>> = {
+    ...(settings.mac?.available ? {} : { mac: settings.mac?.reason ?? 'Not offered by this server' }),
+    ...(settings.local?.available ? {} : { local: settings.local?.reason ?? 'Open Dorks on your computer to run here' }),
+  }
+  const wanted = picked ?? preset ?? 'cloud'
+  return { value: unavailable[wanted] ? 'cloud' : wanted, onChange: setPicked, unavailable }
 }
 
 /** The new session's mode (docs/modes.md), with no menu of its own: a dork from the New dork, else a code session. */

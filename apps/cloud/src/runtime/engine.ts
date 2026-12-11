@@ -8,6 +8,8 @@ import { startSession, type StartInput } from "./lifecycle";
 import { getSecret } from "./secrets";
 import { credentialOrg } from "./agentAccounts";
 import { boatConnected } from "./boatAuth";
+import { checkCaps, macCredentials, RuntimeCapError } from "./runtimes";
+import { NO_NAMESPACE } from "./macRuntime";
 import { devinCredentials } from "./devin";
 import { antigravityReady } from "./antigravity";
 import { CODEX_OFF, codexReady, hostedCodexOn } from "./codex";
@@ -54,6 +56,8 @@ export interface SessionEngine {
       by?: { id: string; name: string; email?: string };
       /** On the starter's Mac (src/runtime/macBox.ts), with their own CLI logins; default: the org's Boat. */
       local?: { macId: string } | null;
+      /** "mac": on a Namespace macOS VM (src/runtime/macRuntime.ts); default: a Linux sandbox on the org's Boat. */
+      location?: "mac" | null;
       /** The member whose own subscriptions the agent may use (src/runtime/agentAccounts.ts); absent (an automation): the team's. */
       accountUser?: string | null;
       /** The nerd that started it (src/runtime/crew.ts). */
@@ -92,7 +96,7 @@ async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null
 }
 
 /** What the org must have before a session can start; checked up front so the refusal names it. */
-async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local" | "accountUser">) {
+async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local" | "accountUser" | "location"> & { by?: { id: string } | null }) {
   // A local session's agent signs in with the starter's own CLI login on their Mac, and needs no Boat.
   if (req.local) return;
   // The agent's sign-in, from the starter's own or the team's subscription (src/runtime/agentAccounts.ts): Antigravity's Google
@@ -114,6 +118,17 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
     if (!hostedCodexOn(env)) throw new SessionRefused(CODEX_OFF);
     if (!from || !(await codexReady(env, from)))
       throw new SessionRefused(from === orgId ? "Connect Codex first: sign in with ChatGPT in Settings › Connections." : "Connect your own Codex in Settings › Connections, or use the team's.");
+  }
+  // A Mac worker needs the workspace's Namespace account (or Dorks' hosted Macs) and room under its member's caps, not Boat.
+  if (req.location === "mac") {
+    if (!(await macCredentials(env, orgId))) throw new SessionRefused(NO_NAMESPACE);
+    try {
+      await checkCaps(env, "mac", req.accountUser ?? req.by?.id ?? null, "");
+    } catch (e) {
+      if (e instanceof RuntimeCapError) throw new SessionRefused(e.message);
+      throw e;
+    }
+    return;
   }
   if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.", "boat");
   // Dorks' published base snapshot once Boat is connected (src/runtime/baseSnapshot.ts): nothing to build or wait for.
@@ -149,8 +164,8 @@ export function runtimeEngine(env: RuntimeEnv): SessionEngine {
       }
       await preflight(env, org, req);
       const { setup, ...rest } = req;
-      // A local session runs on the Mac itself: no build image.
-      const buildId = req.local || req.provider === "pi" ? null : await resolveBuild(env, org, req.buildId, !!setup);
+      // A local session runs on the Mac itself, a Mac worker on a macOS VM: no build image (builds are Linux images).
+      const buildId = req.local || req.location === "mac" || req.provider === "pi" ? null : await resolveBuild(env, org, req.buildId, !!setup);
       try {
         return await startSession(env, org, { ...rest, buildId });
       } catch (e) {

@@ -25,6 +25,9 @@ import { AntigravityError, ANTIGRAVITY_TOKEN, antigravityModels, cancelSignIn, f
 import * as codex from "./codex";
 import { authorizeUrl, BOAT_OAUTH, BoatAuthError, CALLBACK_PATH, connectWithCode, disconnectBoat, oauthConfigured, safeReturnTo, takeState, type BoatAuthEnv } from "./boatAuth";
 import { connectedMac } from "./local";
+import { hostedOn, LIMRUN_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type RuntimesEnv } from "./runtimes";
+import { limrunClient, LimrunError } from "@dorks/core/limrun";
+import { namespaceClient, NamespaceError } from "@dorks/core/namespace";
 import { isSharedAgent, namesOf, ownWorkspace, setSource, sourcesFor } from "./agentAccounts";
 
 type SEnv = AppEnv & { Variables: { role: string; target: string } };
@@ -148,6 +151,9 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     // Every cloud workspace connects its own Boat (Boat's sign-in, or a pasted key).
     boatKey: boatConnected,
     boatSignIn: boatSignInView(env, boatConnected),
+    // Mac workers (src/runtime/macRuntime.ts) and Linux workers' simulators (src/runtime/simulators.ts): the workspace's own Namespace
+    // and Limrun accounts (Settings › Connections), or Dorks' where a hosted plan turns them on.
+    ...runtimeConnections(env, orgId, has),
     // Settings › Boat: Sign in with Boat (Connect / Disconnect), with a pasted key as the fallback below it.
     boatOAuth: { available: oauthConfigured(env), connected: has.has(BOAT_OAUTH), keySaved: has.has("BOAT_API_KEY") },
     github: gh ? { configured: true, login: gh.account_login } : { configured: false, login: null },
@@ -169,6 +175,36 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
   };
 }
 
+/** Settings' view of Mac workers and simulators: whether a key is saved, and whether new workers can use them (and who pays). */
+function runtimeConnections(env: RuntimesEnv, orgId: string, has: Set<string>) {
+  const hosted = hostedOn(env, orgId);
+  const mac = has.has(NAMESPACE_TOKEN) ? ("byo" as const) : hosted.mac ? ("dorks-hosted" as const) : null;
+  const simulator = has.has(LIMRUN_API_KEY) ? ("byo" as const) : hosted.simulator ? ("dorks-hosted" as const) : null;
+  return {
+    namespaceKey: has.has(NAMESPACE_TOKEN),
+    limrunKey: has.has(LIMRUN_API_KEY),
+    mac: mac ? { available: true, billing: mac } : { available: false, billing: null, reason: "Connect Namespace in Settings › Connections to run Mac workers." },
+    simulators: simulator ? { available: true, billing: simulator } : { available: false, billing: null, reason: "Connect Limrun in Settings › Connections to give Linux workers an iOS simulator." },
+  };
+}
+
+/** Asks Namespace or Limrun whether a key works (one cheap list call). A message when it is refused; null when it works. */
+async function checkRuntimeKey(env: RuntimeEnv, k: "namespaceToken" | "limrunKey", value: string, region: unknown): Promise<string | null> {
+  // Local development and the e2e scripts save stand-in keys.
+  if (env.DEV === "1") return null;
+  try {
+    if (k === "limrunKey") await limrunClient({ apiKey: value }).listIos("dorks-check=1");
+    else await namespaceClient({ token: value, region: typeof region === "string" && region.trim() ? region.trim() : undefined }).listInstances({ "dorks-check": "1" });
+    return null;
+  } catch (e) {
+    if (e instanceof LimrunError && (e.status === 401 || e.status === 403)) return "Limrun refused this key. Copy an API key from console.limrun.com.";
+    if (e instanceof NamespaceError && (e.status === 401 || e.status === 403 || e.code === "unauthenticated" || e.code === "permission_denied"))
+      return "Namespace refused this token. Make one with `nsc token create` (it needs compute access).";
+    if (e instanceof NamespaceError && e.code === "invalid_argument") return "That is not a Namespace region (us or eu).";
+    return `Could not check the key: ${e instanceof Error ? e.message : String(e)}`;
+  }
+}
+
 /**
  * The checklist's Connect Boat row (apps/web SetupStatus): null once connected, or when this server has no Boat OAuth
  * app (the row then offers a key in Settings). Signed out until Boat's callback lands, so its Sign in button stays there for someone
@@ -187,6 +223,9 @@ const SECRET_OF: Record<string, string> = {
   antigravityToken: ANTIGRAVITY_TOKEN,
   boatKey: "BOAT_API_KEY",
   boatOrg: "BOAT_ORG",
+  namespaceToken: NAMESPACE_TOKEN,
+  namespaceRegion: NAMESPACE_REGION,
+  limrunKey: LIMRUN_API_KEY,
   baseSnapshotId: "BOAT_SNAPSHOT",
 };
 
@@ -211,6 +250,11 @@ settingsApi.put(P, session, member, async (c) => {
   const writes = Object.entries(patch).filter(([k]) => k in SECRET_OF);
   for (const [k, v] of writes) {
     if (typeof v !== "string" || new TextEncoder().encode(v).length > MAX_SECRET_BYTES) return fail(400, "invalid", `${k} must be a string`);
+  }
+  // A Namespace token or Limrun key is tried before it is saved, so a typo is caught here rather than when a worker starts.
+  for (const [k, v] of writes) {
+    const refused = (k === "namespaceToken" || k === "limrunKey") && (v as string).trim() ? await checkRuntimeKey(renv(c), k, (v as string).trim(), patch.namespaceRegion) : null;
+    if (refused) return fail(400, "invalid", refused);
   }
   try {
     for (const [k, v] of writes) {
@@ -243,6 +287,8 @@ settingsApi.put(P, session, member, async (c) => {
   if (writes.length || typeof patch.claudeCodeMode === "boolean") await publish(c);
   return c.json({});
 });
+
+// ---- The reader's Mac and simulator minutes this month, what they cost and what runs now (src/runtime/runtimes.ts).
 
 // ---- Which subscription a team member's sessions use for Codex (src/runtime/agentAccounts.ts): each member's own pick, so any
 // member may make it. {codex: "shared" | "personal"}. Claude Code is always the member's own.

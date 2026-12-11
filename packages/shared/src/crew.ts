@@ -46,9 +46,11 @@ const ID = { type: "string", description: "The dork's id (from dork_create or do
 
 /** dork_create's `target`: where a coordinator's worker runs (apps/cloud crew.ts `createTarget`). */
 export const LOCAL_TARGET = "local";
+/** A Mac worker: a Namespace macOS VM with Xcode and its simulators (apps/cloud macRuntime.ts). */
+export const MAC_TARGET = "mac";
 export const NO_PROJECT_TARGET = "none";
 export const DORK_TARGET =
-  "Where the worker runs: a build id from build_list (the build whose repos hold `repo`), 'local' (the user's own computer, through their connected Dorks desktop app), or 'none' (no project: no repository, the base machine). Default: a build that clones `repo`, else the default build.";
+  "Where the worker runs: a build id from build_list (a Linux machine whose repos hold `repo`), 'mac' (a macOS VM with Xcode and its simulators, billed per minute: only for iOS or macOS work that needs Xcode, when build_list says Mac is available), 'local' (the user's own computer, through their connected Dorks desktop app), or 'none' (no project: no repository, the base machine). Default: a build that clones `repo`, else the default build.";
 const RO = { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false };
 const WRITE = { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true };
 
@@ -61,7 +63,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
       "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
       "The model and effort come from the user's model roster (in your guidance): pass `role`, the kind of task, and the roster's pick for it is used; name `model` (a roster model's name or id) and `effort` only to pick another one the roster lists for that role. A model the user cannot run now, or one the roster does not use for that role, falls back to the roster's pick, and the result says which model and effort the worker got. " +
-      "`target` picks where it runs: call build_list first and pass the id of the build whose repos hold `repo`; 'local' runs it on the user's own computer (their Dorks desktop app, when build_list says it is connected; refused otherwise); 'none' starts a chat with no project (no repo, the base machine). " +
+      "`target` picks where it runs: call build_list first and pass the id of the build whose repos hold `repo`; 'mac' runs it on a macOS VM with Xcode (for iOS or macOS work that must build with Xcode; billed per minute, so prefer Linux, whose workers can lease a hosted iOS simulator for testing an app build); 'local' runs it on the user's own computer (their Dorks desktop app, when build_list says it is connected; refused otherwise); 'none' starts a chat with no project (no repo, the base machine). " +
       "Without one it starts on a build that clones `repo`, else the user's default build.",
     inputSchema: {
       type: "object",
@@ -378,7 +380,7 @@ export type CrewResult =
   | { tool: "dork_stop"; id: string }
   | { tool: "dork_archive"; id: string }
   | { tool: "dork_delete"; id: string }
-  | { tool: "build_list"; builds: CrewBuild[]; local?: boolean }
+  | { tool: "build_list"; builds: CrewBuild[]; local?: boolean; mac?: boolean }
   | { tool: "build_run"; buildId: string; runId: string; kind: string }
   | { tool: "repo_list"; repos: string[]; login: string | null }
   | { tool: "status_set"; note: string; needsYou: boolean }
@@ -445,6 +447,11 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
     (r.builds.length
       ? r.builds.map((b) => `- ${b.name} (id ${b.id})${b.default ? " [default]" : ""}: ${b.machineType}, image ${b.image}${b.repos.length ? `, repos ${b.repos.join(", ")}` : ""}`).join("\n")
       : "No builds: dorks start from the base machine.") +
+    (r.mac === undefined
+      ? ""
+      : r.mac
+        ? "\n- mac: a macOS VM with Xcode and simulators, billed per minute (Namespace): dork_create target 'mac', for iOS or macOS work that needs Xcode."
+        : "\n- mac: not available (the team has not connected Namespace); Linux workers can still lease an iOS simulator (simulator_lease).") +
     (r.local === undefined
       ? ""
       : r.local

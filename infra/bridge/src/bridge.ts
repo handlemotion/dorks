@@ -240,7 +240,7 @@ export class Bridge {
       grounding: () => (this.role === "coordinator" ? { turn: () => this.turnEvidence.snapshot(), ask: (prompt) => this.small(prompt, GROUNDING_TIMEOUT_MS) } : null),
       log: this.log,
     });
-    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, provider: this.provider }), this.previews, {
+    this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, provider: this.provider, runtime: this.cfg.runtime }), this.previews, {
       shared: () => void this.live.shown(),
       shown: (p) => void this.shownPreviews.add(p.url),
       crew: (r) => this.prFacts.note(r),
@@ -847,7 +847,7 @@ export class Bridge {
       sock: this.rpc.sockPath,
       userMcp: this.userMcp,
       skillsDir: join(this.skillsParent(env), "skills"),
-      guidance: standingGuidance(this.role, !!this.cfg.local, undefined, this.dorkName, this.agentConfig?.instructions ?? null, this.agentConfig?.roster ?? null),
+      guidance: standingGuidance(this.role, !!this.cfg.local, undefined, this.dorkName, this.agentConfig?.instructions ?? null, this.agentConfig?.roster ?? null, this.cfg.runtime),
       backend: { getImage: (id) => this.t.getImage(id), codexToken: () => this.t.codexToken() },
     };
   }

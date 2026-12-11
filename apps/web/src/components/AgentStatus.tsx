@@ -1,7 +1,7 @@
 import { useErrorToast } from '../lib/errorToast'
 import { useEffect, useState } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
-import type { DorkState, TurnOutcome } from '@dorks/shared'
+import { MAC_STAGE_LABELS, type DorkState, type MacStage, type TurnOutcome } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
@@ -16,8 +16,10 @@ type Live = 'connecting' | 'live' | 'offline' | 'unauthorized'
  * What the Dork is doing, said about the Dork (not its sandbox). Moving states shimmer and animate the dork icon.
  * `outcome` is how the latest turn ended: a turn the user stopped reads as Stopped, never as an error.
  */
-function describeDork(name: string, state: DorkState | undefined, live: Live | undefined, outcome?: TurnOutcome | null): { label: string; moving?: boolean; failed?: boolean } {
+function describeDork(name: string, state: DorkState | undefined, live: Live | undefined, outcome?: TurnOutcome | null, macStage?: MacStage): { label: string; moving?: boolean; failed?: boolean } {
   if (live === 'offline' || live === 'connecting') return { label: 'Reconnecting to the server…', moving: true }
+  // A Mac worker's VM takes a few minutes to come up (docs/mac-workers.md): say which step it is on.
+  if (macStage && (state === 'creating' || state === 'waking')) return { label: `${MAC_STAGE_LABELS[macStage]}…`, moving: true }
   switch (state) {
     case 'creating':
       return { label: `${name} is starting up`, moving: true }
@@ -106,6 +108,7 @@ export function AgentStatus({
   onOpenAgent,
   problem,
   seed,
+  macStage,
 }: {
   state?: DorkState
   live?: Live
@@ -122,8 +125,10 @@ export function AgentStatus({
   problem?: string
   /** The worker's face seed (its id): the line leads with its face alone, as the sidebar draws it. */
   seed?: string
+  /** A Mac worker's VM on its way up. */
+  macStage?: MacStage
 }) {
-  const described = describeDork(name, state, live, outcome)
+  const described = describeDork(name, state, live, outcome, macStage)
   useErrorToast(described.failed ? problem || described.label : undefined)
   const working = state === 'working' && !!described.moving && live !== 'offline' && live !== 'connecting'
   const running = agents.filter((agent) => agent.status === 'running')

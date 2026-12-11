@@ -66,6 +66,21 @@ export const LOCAL_GUIDANCE = [
   "install software system-wide without asking. A dev server you start is at http://localhost:<port> for the user too.",
 ].join(" ");
 
+/**
+ * A Mac worker (docs/mac-workers.md, `DORKS_RUNTIME=mac`): a macOS VM on Namespace, made for this worker and destroyed when it sleeps.
+ * Appended last, so it wins over what the guidance above says about a Linux sandbox.
+ */
+export const MAC_GUIDANCE = [
+  "Where you run, overriding anything above about a Linux sandbox: a macOS VM (Apple Silicon) made for this worker, with Xcode, its iOS simulators and",
+  "Homebrew. Build and test iOS and macOS apps here: xcodebuild, xcrun simctl (boot a simulator, install your build, `xcrun simctl io booted screenshot`),",
+  "and screenshot_share to show the result. It is billed per minute, and it is destroyed when you go to sleep: nothing outside your pushed branch survives,",
+  "so commit and push your work as you go. There is no Linux desktop or browser preview here (preview_show cannot host ports on a Mac).",
+].join(" ");
+
+/** A Linux worker can lease a hosted iOS simulator (docs/mac-workers.md, "Simulators on Linux"). */
+export const SIMULATOR_GUIDANCE =
+  "For iOS work on this Linux box you can lease a hosted iOS simulator (simulator_lease, then simulator_install, simulator_screenshot, simulator_use); it bills per minute, so release it (simulator_release) as soon as you are done.";
+
 /** Claude only (docs/skills.md): the owner's skills are shared by every session, and a session can add its own. */
 export const SKILLS_GUIDANCE = [
   "The user's skills from dorks Customize are in ~/.claude/skills, shared by every worker and kept in sync by dorks: do not edit or remove them.",
@@ -222,6 +237,7 @@ export function standingGuidance(
   name: string | null = null,
   instructions: string | null = null,
   roster: string | null = null,
+  runtime: "linux" | "mac" | "local" = local ? "local" : "linux",
 ): string[] {
   return [
     `${WORKER_NAMING} ${FINAL_ANSWER_GUIDANCE} ${SKILLS_GUIDANCE} ${MESSAGE_CONTEXT_GUIDANCE}`,
@@ -233,5 +249,9 @@ export function standingGuidance(
     role === "coordinator" && roster?.trim() ? `${ROSTER_GUIDANCE}\n\n${roster.trim()}` : "",
     driverPresent ? COMPUTER_PROMPT : "",
     local ? LOCAL_GUIDANCE : "",
+    machineGuidance(runtime, role),
   ].filter(Boolean);
 }
+
+/** A Mac worker's Xcode; a Linux worker's hosted simulator (a coordinator leaves the device work to its workers). */
+const machineGuidance = (runtime: "linux" | "mac" | "local", role: CrewRole | null) => (runtime === "mac" ? MAC_GUIDANCE : runtime === "linux" && role !== "coordinator" ? SIMULATOR_GUIDANCE : "");

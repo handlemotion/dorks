@@ -37,6 +37,8 @@ const exercised = [
   "sentry",
   "sentryWatch",
   "github",
+  "namespace",
+  "limrun",
 ];
 const unexercised = modules.filter((m) => !exercised.includes(m));
 if (unexercised.length) {
@@ -94,6 +96,12 @@ export default {
     const gh = { fetch: async () => Response.json({ login: "octocat" }, { headers: { etag: "e1" } }), token: "t", now: Date.now };
     const viewer = await Effect.runPromise(github.getCached(gh, github.GhViewer, "/user"));
     out.github = viewer.status === 200 ? viewer.json.login : "none";
+    const nsFetch = async (url) =>
+      Response.json(String(url).endsWith("/DescribeInstance") ? { metadata: { instanceId: "i1", status: "RUNNING" } } : {});
+    await namespace.namespaceMacBox({ token: "t", scope: "s", maxDurationMs: 60_000, fetch: nsFetch, bootstrap: async () => ({ bridgeUrl: "" }) }).resume("ns:i1");
+    out.namespace = namespace.nsBoxId("i1");
+    const limFetch = async () => Response.json({ metadata: { id: "ios_1" }, status: { state: "ready" } });
+    out.limrun = (await limrun.limrunClient({ apiKey: "k", fetch: limFetch }).getIos("ios_1")).status.state;
     return Response.json(out);
   },
 };`;
@@ -134,6 +142,8 @@ try {
     sentry: "https://sentry.example.com",
     sentryWatch: "https://sentry.io",
     github: "octocat",
+    namespace: "ns:i1",
+    limrun: "ready",
   };
   for (const [k, v] of Object.entries(want)) if (out[k] !== v) throw new Error(`${k}: got ${JSON.stringify(out[k])}, want ${JSON.stringify(v)}`);
   console.log(`@dorks/core runs in workerd (${(script.length / 1024).toFixed(0)} KiB bundle, nodejs_compat): ${body}`);

@@ -663,6 +663,7 @@ export function SessionChat({
                   tool={current.tool}
                   since={current.since}
                   problem={problem}
+                  macStage={dork.macStage}
                   onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
                   agents={agents}
                   onOpenAgent={agentOpener(onOpenAgent, onOpenSteps)}

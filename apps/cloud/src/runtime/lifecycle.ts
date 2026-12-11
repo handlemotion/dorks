@@ -343,6 +343,8 @@ export type StartInput = {
   by?: { id: string; name: string; email?: string } | string | null;
   /** A local session runs on its starter's Mac (src/runtime/macBox.ts); default: the org's Boat. */
   local?: { macId: string } | null;
+  /** "mac": a Mac worker, on a Namespace macOS VM (src/runtime/macRuntime.ts). */
+  location?: "mac" | null;
   /** The member whose own subscriptions the agent may sign in with (src/runtime/agentAccounts.ts); absent: the workspace's. */
   accountUser?: string | null;
   /** The nerd that started it (dork_create, src/runtime/crew.ts): the app lists it inside that nerd, not in the sidebar. */
@@ -434,7 +436,7 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
       now,
       codeMode,
       nameFrom,
-      input.local ? "local" : "cloud",
+      input.local ? "local" : input.location === "mac" ? "mac" : "cloud",
       input.local?.macId ?? null,
       input.accountUser ?? null,
       input.parentId ?? null,

@@ -27,8 +27,8 @@ const reserved = (port: number) => [22, 6080, 8090, 8911].includes(port) || (por
 export function previewMethods(
   t: Transport,
   log: Log,
-  /** The crew role, and the agent (which tools its MCP server lists: secret_run only for agents without hooks). */
-  crew: () => { role: CrewRole | null; provider?: string } = () => ({ role: null }),
+  /** The crew role, the agent and the machine (which tools its MCP server lists: secret_run only for agents without hooks, simulators only on Linux). */
+  crew: () => { role: CrewRole | null; provider?: string; runtime?: "linux" | "mac" | "local" } = () => ({ role: null }),
   proxies?: PreviewProxies,
   on: {
     /** A screenshot went to the chat: the live-test record stamps the trees as shown (verify.ts). */
@@ -92,6 +92,12 @@ export function previewMethods(
       const p = (params ?? {}) as Record<string, unknown>;
       if (!["list", "reply", "resolve"].includes(p.action as string)) throw new RpcError("invalid", "unknown comment action");
       return callBackend(t, log, () => t.comment(p), true);
+    },
+    // `simulator`: the simulator_* MCP tools (docs/mac-workers.md). The Worker holds the Limrun key, checks the worker may lease and meters it.
+    simulator: async (params) => {
+      const p = (params ?? {}) as Record<string, unknown>;
+      if (!["status", "lease", "release", "upload"].includes(p.action as string)) throw new RpcError("invalid", "action must be status, lease, release or upload");
+      return callBackend(t, log, () => t.simulator(p), true);
     },
     // `feedback`: the feedback_send MCP tool (docs/feedback.md). The server validates, scrubs and files the issue; this only forwards.
     feedback: async (params) => callBackend(t, log, () => t.feedback((params ?? {}) as Record<string, unknown>), true),

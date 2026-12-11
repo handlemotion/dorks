@@ -35,6 +35,7 @@ import { newestChange } from "./fresh-shots";
 import { describeTelemetry, verificationBuild } from "./verification";
 import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
+import { forgetSessions, installApp, packApp, removeTemp, simulatorMcp, uploadApp, type Lease, type McpContent } from "./simulator";
 
 const candidateVerification = new CandidateVerification();
 
@@ -78,7 +79,12 @@ interface Tool {
   roles?: CrewRole[];
   /** Listed only for these agents (secret_run: the ones without Claude Code's hooks); every agent when absent. */
   agents?: string[];
+  /** Listed only on these machines (the simulator tools: Linux); everywhere when absent. */
+  runtimes?: Runtime[];
 }
+
+/** Where the dork runs (config.ts `runtime`): a Linux sandbox, a Mac VM, or the owner's own computer. */
+type Runtime = "linux" | "mac" | "local";
 
 type Content = { type: "text"; text: string } | { type: "image"; data: string; mimeType: string };
 
@@ -268,6 +274,137 @@ const TOOLS: Tool[] = [
       if (args.title !== undefined && typeof args.title !== "string") throw new ToolError("`title` must be a string.");
       const shown = await rpcCall<ShownPreview>(sock, "preview.show", { port, title: args.title, localhost: args.localhost === true });
       return `Showing port ${shown.port} in the user's Artifacts at ${shown.url}. If the page is blank or errors, check that the server answers on that port.`;
+    },
+  },
+  // A hosted iOS simulator for a Linux worker (docs/mac-workers.md, "Simulators on Linux"): leased from Limrun through the Worker, which
+  // holds the team's key; driven with the instance's own MCP server and device token (simulator.ts). Not on a Mac (it has Xcode's own).
+  {
+    name: "simulator_lease",
+    title: "Lease an iOS simulator",
+    description:
+      "Lease a hosted iOS simulator (Limrun) to run and test an iOS app from this Linux box: install a simulator build (simulator_install), then look and act " +
+      "(simulator_screenshot, simulator_use). One per worker; asking again returns the one you hold. It is billed per minute to the team's Limrun account, so lease " +
+      "it when you are ready to test and release it (simulator_release) as soon as you are done; it is also released when you go to sleep, after 10 idle minutes, " +
+      "and at its time cap. Build the app for the simulator first (an Expo app: `eas build --platform ios --profile <a profile with ios.simulator: true>`, " +
+      "or `npx expo run:ios` output; a native app: an iphonesimulator .app).",
+    inputSchema: {
+      type: "object",
+      properties: { model: { type: "string", enum: ["iphone", "ipad"], description: "Default iphone." } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      const r = await rpcCall<{ lease: Lease; reused: boolean }>(sock, "simulator", { action: "lease", ...(args.model === "ipad" ? { model: "ipad" } : {}) });
+      heldLease = r.lease;
+      const until = new Date(r.lease.expiresAt).toISOString().slice(11, 16);
+      return (
+        `${r.reused ? "You already hold" : "Leased"} an ${r.lease.model === "ipad" ? "iPad" : "iPhone"} simulator (${r.lease.instanceId}), billed per minute until you release it (simulator_release), at the latest ${until} UTC.` +
+        (r.lease.streamUrl ? ` The user can watch it live: ${r.lease.streamUrl}` : "") +
+        " Next: simulator_install with your build, then simulator_screenshot and simulator_use."
+      );
+    },
+  },
+  {
+    name: "simulator_install",
+    title: "Install an app on the simulator",
+    description:
+      "Upload a simulator build from this box and install and open it on your leased simulator. `path`: an .app folder built for the iOS simulator, or a .zip, " +
+      ".tar.gz or .ipa of one (EAS simulator builds download as .tar.gz).",
+    inputSchema: {
+      type: "object",
+      properties: { path: { type: "string", description: "Absolute path of the .app folder or archive." } },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      if (typeof args.path !== "string" || !args.path.startsWith("/")) throw new ToolError("`path` must be an absolute path.");
+      const lease = await currentLease(sock);
+      let packed: Awaited<ReturnType<typeof packApp>>;
+      try {
+        packed = await packApp(args.path);
+      } catch (e) {
+        throw new ToolError(e instanceof Error ? e.message : String(e));
+      }
+      try {
+        const urls = await rpcCall<{ uploadUrl: string; downloadUrl: string }>(sock, "simulator", { action: "upload", name: packed.name });
+        await uploadApp(urls.uploadUrl, packed.file);
+        const out = await installApp(lease, urls.downloadUrl);
+        return `Installed and opened ${packed.name} on the simulator.${out.trim() ? ` Limrun said: ${out.trim().slice(0, 500)}` : ""} Look at it with simulator_screenshot.`;
+      } catch (e) {
+        throw new ToolError(`Could not install the app: ${e instanceof Error ? e.message : String(e)}`);
+      } finally {
+        removeTemp(packed.temp);
+      }
+    },
+  },
+  {
+    name: "simulator_screenshot",
+    title: "Screenshot the simulator",
+    description: "A screenshot of your leased simulator and its accessibility element tree (the labels and frames to tap), in one call.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(_args, sock) {
+      return limrunTool(await currentLease(sock), "ios-screenshot-and-element-tree", {});
+    },
+  },
+  {
+    name: "simulator_use",
+    title: "Tap, type and record on the simulator",
+    description:
+      "Run a batch of actions on your leased simulator, in order (Limrun's ios-use): tap at x,y (screen points, as the element tree gives them), tapElement by selector, " +
+      "type text into the focused field, pressKey, scroll, swipe and touch gestures, startRecording and stopRecording (a video of the screen). " +
+      "Each action is an object with `type` and its fields; call simulator_call with no `tool` to read the exact schema first. A failing action stops the batch.",
+    inputSchema: {
+      type: "object",
+      properties: { actions: { type: "array", items: { type: "object" }, description: 'e.g. [{"type":"tap","x":120,"y":640},{"type":"type","text":"hello"}]' } },
+      required: ["actions"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      if (!Array.isArray(args.actions) || !args.actions.length) throw new ToolError("`actions` must be a non-empty array.");
+      return limrunTool(await currentLease(sock), "ios-use", { actions: args.actions });
+    },
+  },
+  {
+    name: "simulator_call",
+    title: "Call a simulator tool",
+    description:
+      "Call any tool of your leased simulator's own MCP server by name: ios-open-url (a URL or deep link, exp:// included), ios-app (list, launch, terminate apps), " +
+      "ios-logs (an app's recent log lines), or the ones above. Without `tool`: lists them with their input schemas.",
+    inputSchema: {
+      type: "object",
+      properties: { tool: { type: "string" }, arguments: { type: "object" } },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      const lease = await currentLease(sock);
+      if (typeof args.tool !== "string" || !args.tool) {
+        const r = (await simulatorMcp(lease, "tools/list", {})) as { tools?: { name: string; description?: string; inputSchema?: unknown }[] };
+        return (r.tools ?? []).map((t) => `- ${t.name}: ${(t.description ?? "").slice(0, 300)}\n  input: ${JSON.stringify(t.inputSchema ?? {})}`).join("\n") || "The simulator lists no tools.";
+      }
+      return limrunTool(lease, args.tool, (args.arguments as Record<string, unknown>) ?? {});
+    },
+  },
+  {
+    name: "simulator_release",
+    title: "Release the simulator",
+    description: "Release your leased simulator now, which stops its per-minute billing. Lease another later if you need one.",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(_args, sock) {
+      const r = await rpcCall<{ released: boolean }>(sock, "simulator", { action: "release" });
+      heldLease = null;
+      forgetSessions();
+      return r.released ? "Released the simulator." : "You held no simulator.";
     },
   },
   // Services (docs/services.md): the build's dev servers and backing services, prebuilt and warmed in its image, started on demand.
@@ -1984,9 +2121,37 @@ function renderJobs(r: JobResult): string {
 }
 
 const byName = new Map(TOOLS.map((t) => [t.name, t]));
-const listedFor = (t: Tool, { role, provider }: Crew) => (!t.roles || (role !== null && t.roles.includes(role))) && (!t.agents || (provider !== null && t.agents.includes(provider)));
+const listedFor = (t: Tool, { role, provider, runtime }: Crew) =>
+  (!t.roles || (role !== null && t.roles.includes(role))) && (!t.agents || (provider !== null && t.agents.includes(provider))) && (!t.runtimes || (runtime !== null && t.runtimes.includes(runtime)));
 
-type Crew = { role: CrewRole | null; provider: string | null };
+type Crew = { role: CrewRole | null; provider: string | null; runtime: Runtime | null };
+
+/** The simulator this MCP server's agent holds (simulator_lease), kept until released; asked of the Worker again when unknown or past its cap. */
+let heldLease: Lease | null = null;
+
+async function currentLease(sock: string): Promise<Lease> {
+  if (heldLease && heldLease.expiresAt > Date.now()) return heldLease;
+  const r = await rpcCall<{ lease: Lease | null }>(sock, "simulator", { action: "status" });
+  if (!r.lease) throw new ToolError("You hold no simulator: lease one with simulator_lease first.");
+  heldLease = r.lease;
+  return r.lease;
+}
+
+/** A tool of the simulator's own MCP server, its content passed on (screenshots as images). */
+async function limrunTool(lease: Lease, name: string, args: Record<string, unknown>): Promise<Content[]> {
+  let r: { content?: McpContent[]; isError?: boolean };
+  try {
+    r = (await simulatorMcp(lease, "tools/call", { name, arguments: args })) as typeof r;
+  } catch (e) {
+    heldLease = null; // released or timed out at Limrun: the next call asks the Worker again
+    throw new ToolError(e instanceof Error ? e.message : String(e));
+  }
+  const out: Content[] = (r.content ?? []).map((c) =>
+    c.type === "image" && c.data && c.mimeType ? { type: "image" as const, data: c.data, mimeType: c.mimeType } : { type: "text" as const, text: c.text ?? JSON.stringify(c) },
+  );
+  if (r.isError) throw new ToolError(out.map((c) => (c.type === "text" ? c.text : "")).join("\n") || `${name} failed`);
+  return out.length ? out : [{ type: "text", text: "Done." }];
+}
 
 // ---------------------------------------------------------------- crew tools (docs/crew.md)
 // Listed only for a coordinator, a worker or a plain thread whose runtime offers threads (the bridge answers `crew.role` from its configure). The table and the result text are
@@ -2070,10 +2235,10 @@ export class McpServer {
    */
   private crewInfo(): Promise<Crew> {
     const sock = socketOf(this.env);
-    const none: Crew = { role: null, provider: null };
+    const none: Crew = { role: null, provider: null, runtime: null };
     this.crew ??= sock
       ? rpcCall<Partial<Crew>>(sock, "crew.role").then(
-          (r) => ({ role: r?.role ?? null, provider: r?.provider ?? null }),
+          (r) => ({ role: r?.role ?? null, provider: r?.provider ?? null, runtime: r?.runtime ?? null }),
           () => none,
         )
       : Promise.resolve(none);
@@ -2131,7 +2296,10 @@ export class McpServer {
         return { result: {} };
       case "tools/list": {
         const info = await this.crewInfo();
-        return { result: { tools: [...TOOLS.filter((t) => listedFor(t, info)).map(({ run: _run, roles: _roles, agents: _agents, ...t }) => t), ...crewTools(info.role)] }, cache: true };
+        return {
+          result: { tools: [...TOOLS.filter((t) => listedFor(t, info)).map(({ run: _run, roles: _roles, agents: _agents, runtimes: _runtimes, ...t }) => t), ...crewTools(info.role)] },
+          cache: true,
+        };
       }
       case "tools/call":
         return { result: await this.call(params.name, params.arguments) };

@@ -13,6 +13,9 @@ import type {
   DorkState,
   LocalAvailability,
   MachineType,
+  MacStage,
+  RuntimeBilling,
+  RuntimeUsageView,
   RunView,
   SelfChange,
   SessionPr,
@@ -23,6 +26,14 @@ import type {
 } from "@dorks/shared";
 
 export type { ArtifactCard, BrainArtifact } from "@dorks/shared";
+export type { MacStage, RuntimeBilling, RuntimeCaps, RuntimeKind, RuntimeUsageView } from "@dorks/shared";
+
+/** Settings' `mac` and `simulators`: whether new workers can use them, who pays, and why not when they cannot. */
+export interface RuntimeAvailability {
+  available: boolean;
+  billing: RuntimeBilling | null;
+  reason?: string;
+}
 export type { OpenedFile, WorkingChange, WorkingChanges, WorkspaceFile, WorkspaceGitStatus, WorkspaceRoot, WorkspaceTree } from "@dorks/shared";
 export type { MergeMethod, MergeableState, PullRequestSection, PullRequestView, PullRequestFile, PullRequestComment, PullRequestChecks, PullRequestCheck, PullRequestPerson } from "@dorks/shared";
 export type {
@@ -155,8 +166,10 @@ export interface Dork {
   modelChoices?: AgentModelChoice[];
   /** The build its machine starts from (docs/builds.md); null: the base snapshot. Absent on older servers. */
   buildId?: string | null;
-  /** Where it runs (docs/local-dorks.md): a cloud sandbox, or the owner's computer. Absent on older servers: cloud. */
+  /** Where it runs: a Linux sandbox (cloud), a Mac VM (docs/mac-workers.md), or the owner's computer (docs/local-dorks.md). Absent on older servers: cloud. */
   location?: DorkLocation;
+  /** A Mac worker's VM on its way up (requesting, booting, installing, starting); absent once it is up, and for other workers. */
+  macStage?: MacStage;
   /** code or nerd (docs/modes.md); a nerd plans and runs worker dorks instead of coding (docs/crew.md). Absent on older servers: code. */
   mode?: DorkMode;
   /**
@@ -208,7 +221,10 @@ export interface CreateDorkInput {
   fast?: boolean;
   /** The seed of the face New dork previewed (a short URL-safe string): the dork keeps it, so its avatar is the one shown. */
   faceSeed?: string;
-  /** cloud (default) or local: on the owner's computer, only when `Settings.local.available` (docs/local-dorks.md). */
+  /**
+   * cloud (Linux, the default), mac (a Namespace macOS VM, when `Settings.mac.available`; docs/mac-workers.md) or local (the owner's
+   * computer, when `Settings.local.available`; docs/local-dorks.md).
+   */
   location?: DorkLocation;
   /** One of the member's own dorks: the session starts as its worker (listed under it, its turns reported to it; docs/crew.md). */
   parentId?: string;
@@ -278,6 +294,14 @@ export interface Settings {
    * Absent elsewhere (a local server, Dorks Cloud, older Workers).
    */
   boatOAuth?: { available: boolean; connected: boolean; keySaved?: boolean } | null;
+  /** The workspace's own Namespace token is saved (Mac workers, docs/mac-workers.md). Absent on older servers. */
+  namespaceKey?: boolean;
+  /** The workspace's own Limrun key is saved (Linux workers' iOS simulators). Absent on older servers. */
+  limrunKey?: boolean;
+  /** Whether new workers can run on a Mac, and on whose account. Absent on older servers and local ones. */
+  mac?: RuntimeAvailability;
+  /** Whether Linux workers can lease an iOS simulator, and on whose account. */
+  simulators?: RuntimeAvailability;
   boatOrg: string | null;
   baseSnapshotId: string | null;
   sleepMinutes: number;
@@ -334,6 +358,12 @@ export interface RunLog {
 /** Any subset. Token fields are write-only; an empty string clears one. */
 export interface SettingsPatch {
   boatKey?: string;
+  /** A Namespace token (`nsc token create`) for Mac workers; "" disconnects. */
+  namespaceToken?: string;
+  /** Namespace's region for Mac workers (us, eu); "" is us. */
+  namespaceRegion?: string;
+  /** A Limrun API key for Linux workers' simulators; "" disconnects. */
+  limrunKey?: string;
   boatOrg?: string;
   claudeToken?: string;
   /** "" signs Antigravity out. */
@@ -583,6 +613,8 @@ export interface Usage {
     walletDollars?: number;
     blocked?: string;
   };
+  /** The reader's Mac worker and simulator minutes this month (cloud only), once the workspace can use either. */
+  runtimes?: RuntimeUsageView;
 }
 export interface UsageCount {
   used: number;
