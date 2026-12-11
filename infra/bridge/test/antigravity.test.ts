@@ -2,6 +2,7 @@ import { chmodSync, existsSync, readFileSync, symlinkSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { lightAgyModel } from "../src/antigravity";
 import { Bridge } from "../src/bridge";
 import { loadConfig } from "../src/config";
 import { makeLogger, Redactor } from "../src/redact";
@@ -22,7 +23,7 @@ afterEach(async () => {
 
 const TOKEN = '{"refresh_token":"agy-subscription-secret"}';
 
-async function setup(env: Record<string, string> = {}, resumeSessionId: string | null = null) {
+async function setup(env: Record<string, string> = {}, resumeSessionId: string | null = null, extra: Record<string, unknown> = {}) {
   const home = tmp("agy-home-");
   const bin = tmp("agy-bin-");
   symlinkSync(fake, join(bin, "agy"));
@@ -65,6 +66,7 @@ async function setup(env: Record<string, string> = {}, resumeSessionId: string |
     ghToken: "ghs_unitTestInstallationToken",
     repo: { fullName: "acme/demo", branch: "agent/agy" },
     resumeSessionId,
+    ...extra,
   };
   const logs: string[] = [];
   const bridge = new Bridge({ cfg: loadConfig(host), transport, log: makeLogger("test", redactor, (s) => logs.push(s)), redactor, baseEnv: host, selfCommand: [process.execPath, cli] });
@@ -93,7 +95,7 @@ const results = (t: FakeTransport) => t.events().filter((e) => (e.raw as { type?
 
 describe("Antigravity (agy) over its ACP server", () => {
   it("signs in from the token file, wires MCP and guidance, picks the model and streams a turn in the transcript shape", async () => {
-    const s = await setup();
+    const s = await setup({}, null, { nameFrom: "fix tests" });
     await waitFor(() => s.transport.of("ready")[0], "agy ready");
     await waitFor(() => s.transport.of("agent_models")[0], "agy models");
     expect(s.transport.of("agent_models")[0].models.map((m: { model: string }) => m.model)).toEqual(["gemini-4-neon-high", "gemini-3.8-flash-medium"]);
@@ -116,6 +118,9 @@ describe("Antigravity (agy) over its ACP server", () => {
         .map((r) => r.params.modelId),
     ).toEqual(["gemini-4-neon-high"]);
     expect(s.sessions()).toHaveLength(1); // the model list came with the session: no `agy models` beside it
+    // The title turn beside it runs on the lightest model listed, at its lowest level, not the dork's own (usage limits).
+    const side = await waitFor(() => s.reports().find((r) => r.args?.[0] === "-p"), "the title's agy -p");
+    expect(side.args[side.args.indexOf("--model") + 1]).toBe("gemini-3.8-flash-medium");
     // The first turn of a fresh session carries the autonomy briefing, like Claude's SessionStart hook.
     expect(s.reports().find((r) => r.prompt)?.prompt).toMatch(/<system-reminder>[\s\S]*fix tests$/);
     expect(
@@ -202,5 +207,14 @@ describe("Antigravity (agy) over its ACP server", () => {
     const s = await setup({ ANTIGRAVITY_OAUTH_TOKEN: "" });
     await waitFor(() => s.transport.of("codex_issue")[0], "sign-in issue");
     expect(s.transport.of("codex_issue")[0].message).toMatch(/not signed in/);
+  });
+});
+
+describe("lightAgyModel", () => {
+  it("picks Hydrogen at its lowest thinking level, else a Flash-class model, else none", () => {
+    expect(lightAgyModel(["gemini-4-neon-high", "gemini-4-hydrogen-medium", "gemini-4-hydrogen-low", "claude-opus-5-5-thinking"])).toBe("gemini-4-hydrogen-low");
+    expect(lightAgyModel(["gemini-4-neon-high", "gemini-3.8-flash-high", "gemini-3.8-flash-medium"])).toBe("gemini-3.8-flash-medium");
+    expect(lightAgyModel(["gemini-4-neon-high", "claude-opus-5-5-thinking"])).toBeNull();
+    expect(lightAgyModel([])).toBeNull();
   });
 });

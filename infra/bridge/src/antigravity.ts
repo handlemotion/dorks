@@ -42,6 +42,21 @@ export function antigravityMcpServers(o: { self: [string, string]; sock: string;
  */
 export const ANTIGRAVITY_ACP_ARGS = ["acp", "--dangerously-skip-permissions"];
 
+/**
+ * The slug for side turns (the title, the condensed answer): the lightest Gemini on offer at its lowest thinking level, so they do
+ * not spend the dork's own model's quota (docs/research/usage-limits.md). agy names the light model Hydrogen (older lists: Flash).
+ * Null when the list has none: the side turn then runs on the dork's own model.
+ */
+export function lightAgyModel(slugs: readonly string[]): string | null {
+  const light = slugs.filter((s) => /hydrogen/i.test(s));
+  const pool = light.length ? light : slugs.filter((s) => /(?:^|[-.])(?:flash|lite|mini|nano)(?:[-.]|$)/i.test(s)); // not the "mini" in "gemini";
+  const rank = (s: string) => {
+    const level = /-(minimal|low|medium|high|extra|xhigh|max)$/i.exec(s)?.[1]?.toLowerCase();
+    return level ? ["minimal", "low", "medium", "high", "extra", "xhigh", "max"].indexOf(level) : 2; // no suffix: agy's default (medium)
+  };
+  return [...pool].sort((a, b) => rank(a) - rank(b))[0] ?? null;
+}
+
 /** `agy models`: `<slug>\t<label>` per line when piped (1.5.14), `<slug>   <label>` in a terminal. */
 export function parseModels(out: string): { model: string; name: string }[] {
   const models: { model: string; name: string }[] = [];
@@ -553,9 +568,12 @@ export class AntigravityAgent extends TurnRunner {
     this.ctx.host.control({ t: "agent_commands", commands });
   }
 
-  /** One turn beside the session (the title), in its own short-lived headless run (`agy -p`). Resolves to the reply, or null. */
+  /**
+   * One turn beside the session (the title, the condensed answer), in its own short-lived headless run (`agy -p`), on the lightest
+   * model the account lists (`lightAgyModel`), else the dork's own. Resolves to the reply, or null.
+   */
   async oneShot(prompt: string, timeoutMs = 45_000): Promise<string | null> {
-    const model = this.ctx.configure.model;
+    const model = lightAgyModel(this.slugs) ?? this.ctx.configure.model;
     const args = ["-p", prompt, "--output-format", "json", "--disable-slash-commands", ...(model ? ["--model", model] : [])];
     const out = await this.run(args, timeoutMs).catch(() => "");
     const r = parseLine(out.trim().split("\n").pop() ?? "") ?? {};
