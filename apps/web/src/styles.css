@@ -505,40 +505,19 @@
   -webkit-touch-callout: none;
 }
 
-/* A message on its way (ChatBlock's UserEntry): its bubble muted, a light sheen passing over it, until the server has it; then it settles
-   to its colour. A send that lands fast only settles: the sheen waits 400ms. Reduced motion: the muted bubble alone, no sheen. */
+/* A message on its way (ChatBlock's UserEntry): a plain grey bubble, the grey of a dork's own bubbles with the thread's text colour, solid
+   and still, until the server has it; then it settles to its colour. The bubble's fill and ink come from these variables (a dork's thread
+   sets its colour inline, so they win with !important). */
 [data-own-bubble] {
-  position: relative;
   transition:
-    filter 240ms cubic-bezier(0.23, 1, 0.32, 1),
-    opacity 240ms cubic-bezier(0.23, 1, 0.32, 1);
+    background-color 240ms cubic-bezier(0.23, 1, 0.32, 1),
+    color 240ms cubic-bezier(0.23, 1, 0.32, 1);
 }
 [data-own-bubble][data-send='sending'] {
-  filter: saturate(0.2);
-  opacity: 0.7;
-}
-[data-own-bubble][data-send='sending']::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  pointer-events: none;
-  background: linear-gradient(105deg, transparent 30%, rgb(255 255 255 / 0.2) 50%, transparent 70%);
-  transform: translateX(-100%);
-  animation: send-sheen 1600ms linear 400ms infinite;
-}
-@keyframes send-sheen {
-  0% {
-    transform: translateX(-100%);
-  }
-  65%,
-  100% {
-    transform: translateX(100%);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  [data-own-bubble][data-send='sending']::after {
-    content: none;
-  }
+  --sent-bubble: var(--dork-bubble) !important;
+  --sent-bubble-foreground: var(--foreground) !important;
+  --user-bubble: var(--dork-bubble) !important;
+  --user-bubble-foreground: var(--foreground) !important;
 }
 
 /* Phone pull to refresh (phone/pull.tsx): while the thread refreshes the face bounces gently, up on an ease-out and down on an ease-in.
