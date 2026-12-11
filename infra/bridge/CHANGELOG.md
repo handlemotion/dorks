@@ -1,5 +1,16 @@
 # @dorks/bridge
 
+## 0.1.14
+
+### Patch Changes
+
+- [#879](https://github.com/handlemotion/dorks/pull/879) [`df68a56`](https://github.com/handlemotion/dorks/commit/df68a563bc32593311ee453dd571cff15397a386) Thanks [@handlemotion](https://github.com/handlemotion)! - Dorks just do the obvious next step (fixing a bug they found, retrying, putting a worker on an obvious fix, going with their own pick on a minor choice) and tell you, instead of asking. They still ask before spending money, anything irreversible, outward-facing actions you have not approved, or a real product choice, and a coordinator message that ends on "Want me to…?" about a step it could take itself is sent back once.
+
+- [#880](https://github.com/handlemotion/dorks/pull/880) [`b3af3ab`](https://github.com/handlemotion/dorks/commit/b3af3aba12cd066a36e20635c1e1e0628dbaaa78) Thanks [@handlemotion](https://github.com/handlemotion)! - The PR gate no longer asks for a screenshot or web preview of a screen that only renders in a native app (Swift, Kotlin, or a React Native or Expo app with no web target), which this box cannot run: it asks for the behavior behind it instead.
+- Updated dependencies [[`df68a56`](https://github.com/handlemotion/dorks/commit/df68a563bc32593311ee453dd571cff15397a386), [`81a4010`](https://github.com/handlemotion/dorks/commit/81a4010f20a7ca63532a40d26eb2b05debbd2dd6)]:
+  - @dorks/shared@0.9.1
+  - @dorks/core@0.2.12
+
 ## 0.1.13
 
 ### Patch Changes
