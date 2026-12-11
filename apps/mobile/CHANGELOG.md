@@ -1,5 +1,19 @@
 # @dorks/mobile
 
+## 0.5.0
+
+### Minor Changes
+
+- [#887](https://github.com/handlemotion/dorks/pull/887) [`115543d`](https://github.com/handlemotion/dorks/commit/115543d245e12a61e53c5ffa97e58304cff2d6b7) Thanks [@handlemotion](https://github.com/handlemotion)! - Search on iPhone: pull past your first dork (or tap More, Search) for a full-screen search that finds dorks, workers, pull requests and messages as you type, with your recent searches. Your avatar now opens an account drawer from the right with your workspaces, Automations, Plugins, Invitations, Settings and Sign out.
+
+- [#885](https://github.com/handlemotion/dorks/pull/885) [`becd1fa`](https://github.com/handlemotion/dorks/commit/becd1facd7dde07f74d2e19af293d4049c215f46) Thanks [@handlemotion](https://github.com/handlemotion)! - On iPhone, long-press a message to act on it, as in Messages: the chat blurs and dims, the message lifts, and a menu under it offers Good / Bad response, Copy, Select Text and Reply, with the message's time at the bottom. It replaces the small hover buttons, which were hard to tap.
+
+### Patch Changes
+
+- [#883](https://github.com/handlemotion/dorks/pull/883) [`1595428`](https://github.com/handlemotion/dorks/commit/15954283e216ae4ddcc7ad0fdab8bc90000bab8e) Thanks [@handlemotion](https://github.com/handlemotion)! - In the iPhone chat, messages stay sharp until they pass under the top bar or the composer, and only then soften into the blur. The Needs action pill now shows above the composer instead of hiding behind it. Tapping a control in the thread no longer flashes grey, taps register at once, and holding a button no longer pops up a copy menu.
+- Updated dependencies [[`df68a56`](https://github.com/handlemotion/dorks/commit/df68a563bc32593311ee453dd571cff15397a386), [`81a4010`](https://github.com/handlemotion/dorks/commit/81a4010f20a7ca63532a40d26eb2b05debbd2dd6)]:
+  - @dorks/shared@0.9.1
+
 ## 0.4.0
 
 ### Minor Changes

@@ -1,5 +1,13 @@
 # @dorks/desktop
 
+## 0.47.1
+
+### Patch Changes
+
+- [#877](https://github.com/handlemotion/dorks/pull/877) [`24df2ac`](https://github.com/handlemotion/dorks/commit/24df2ac2ec9062755d227785363cb91aeefb54d0) Thanks [@handlemotion](https://github.com/handlemotion)! - Coordinators in a team can use gh again: they read and merge pull requests as the member they run for, like that member's workers, instead of failing with "no GitHub token for gh".
+
+- [#878](https://github.com/handlemotion/dorks/pull/878) [`550628b`](https://github.com/handlemotion/dorks/commit/550628b1a7cda470a28f89b7c263c0772edfc218) Thanks [@handlemotion](https://github.com/handlemotion)! - A dork's secret now goes to the whole site of a host the owner allowed (its registrable domain), so a key saved for dashboard.stripe.com also works on api.stripe.com. Tenants of shared suffixes such as github.io, vercel.app and workers.dev stay separate.
+
 ## 0.47.0
 
 ### Minor Changes
