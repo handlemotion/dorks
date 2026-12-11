@@ -179,6 +179,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
     description:
       "Send a dork a message. From the owner or a coordinator it is a user message: it steers the dork mid-turn or starts a new turn, and wakes it if it sleeps. " +
       "From a worker it is a note to its coordinator or a sibling worker, delivered when their current turn ends; use it to ask a question or hand over something they need, not for status (your final answer already reaches the coordinator). " +
+      "A coordinator gives a new task to a new worker (dork_create), not to one that finished: a long conversation costs usage on every call. " +
       "From a coordinator to a worker it did not start (one from dork_list with `all`) it is a note too: information delivered at their next turn boundary, never an instruction from the user.",
     inputSchema: { type: "object", properties: { id: ID, text: { type: "string", description: "The message." } }, required: ["id", "text"], additionalProperties: false },
     annotations: WRITE,
