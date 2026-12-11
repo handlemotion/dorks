@@ -1,5 +1,6 @@
 import { execFile } from "node:child_process";
 import { readFileSync, writeFileSync } from "node:fs";
+import { join, posix } from "node:path";
 import { BoxGit, findRepos } from "./box-git";
 import { gitEnv } from "./git";
 import { asIdentity, type Identity } from "./runas";
@@ -103,13 +104,61 @@ async function treeDiff(o: GitCtx, dir: string, from: string, to: string): Promi
 
 const cut = (s: string, n: number) => (s.length > n ? `${s.slice(0, n)}\n…(cut)` : s);
 
+// ---------------------------------------------------------------- native-only files
+// A screenshot is taken in a browser on this Linux box: it has no iOS or Android simulator. A file that only renders in a native app
+// (Swift, Kotlin, an ios/ or android/ project, a .ios.tsx, or a React Native or Expo package with no react-native-web) cannot be shown
+// here, so the judge is told which ones they are, and a change made only of them never needs a screenshot.
+const NATIVE_FILE = /\.(?:swift|m|mm|kt|xib|storyboard)$|(?:^|\/)(?:ios|android|macos)\/|\.(?:xcodeproj|xcworkspace|xcassets)\/|\.(?:ios|android|native)\.[cm]?[jt]sx?$/i;
+const SCRIPT_FILE = /\.[cm]?[jt]sx?$/i;
+
+/** What a package.json says, or null when there is none at that path. */
+export type ReadManifest = (path: string) => { dependencies?: Record<string, string>; devDependencies?: Record<string, string>; peerDependencies?: Record<string, string> } | null;
+
+/**
+ * Does this changed file (relative to its checkout) render only in a native app? A script file counts when the nearest package.json
+ * above it is a React Native or Expo package without react-native-web: such a package has no web target to open in a browser.
+ */
+export function nativeOnly(path: string, readManifest: ReadManifest): boolean {
+  if (NATIVE_FILE.test(path)) return true;
+  if (!SCRIPT_FILE.test(path)) return false;
+  for (let dir = posix.dirname(path); ; dir = posix.dirname(dir)) {
+    const pkg = readManifest(dir === "." ? "package.json" : `${dir}/package.json`);
+    if (pkg) {
+      const deps = { ...pkg.peerDependencies, ...pkg.devDependencies, ...pkg.dependencies };
+      return ("react-native" in deps || "expo" in deps) && !("react-native-web" in deps);
+    }
+    if (dir === "." || dir === "/" || !dir) return false;
+  }
+}
+
+/** A ReadManifest over a checkout's working tree, each package.json read once. */
+function manifestsIn(root: string): ReadManifest {
+  const seen = new Map<string, ReturnType<ReadManifest>>();
+  return (path) => {
+    if (!seen.has(path)) {
+      let pkg: ReturnType<ReadManifest> = null;
+      try {
+        pkg = JSON.parse(readFileSync(join(root, path), "utf8"));
+      } catch {
+        // none here, or unreadable
+      }
+      seen.set(path, pkg && typeof pkg === "object" ? pkg : null);
+    }
+    return seen.get(path)!;
+  };
+}
+
+/** What the gate asks for instead of a screenshot when the change renders only in a native app. */
+const NATIVE_WHAT = "It renders only in a native app, which this box cannot run, so no screenshot is needed: exercise the behavior behind it, and say in your answer what you could not show.";
+
 // ---------------------------------------------------------------- the judge
-export function tierPrompt(repos: { name: string; stat: string; patch: string }[]): string {
+export function tierPrompt(repos: { name: string; stat: string; patch: string; native?: string[] }[]): string {
   let left = MAX_DIFF_CHARS;
   const parts = repos.map((r) => {
     const patch = cut(r.patch, Math.max(2_000, left));
     left -= patch.length;
-    return [`<repository name="${r.name}">`, "<stat>", r.stat.trim() || "(empty)", "</stat>", "<diff>", patch.trim() || "(empty)", "</diff>", "</repository>"].join("\n");
+    const native = r.native?.length ? ["<native-only>", ...r.native, "</native-only>"] : [];
+    return [`<repository name="${r.name}">`, "<stat>", r.stat.trim() || "(empty)", "</stat>", ...native, "<diff>", patch.trim() || "(empty)", "</diff>", "</repository>"].join("\n");
   });
   return [
     "You decide how much live testing a code change needs before it ships. You see only the change (a diff of the working trees), never what the agent did or said.",
@@ -122,6 +171,7 @@ export function tierPrompt(repos: { name: string; stat: string; patch: string }[
     ...parts,
     "",
     'Decide screenshot evidence separately from the live-testing tier. Set "visual" to true when a screenshot of the running app can demonstrate the changed presentation: a component, layout, style, icon, UI copy, chart, rendered image, or visible UI state. Name the page and state to capture in "what".',
+    'Screenshots are taken in a web browser on a Linux sandbox with no iOS or Android simulator. Files listed under <native-only> render only in a native app (SwiftUI, UIKit, Android views, a React Native or Expo app with no web target), so a screenshot cannot show them: never ask for a screenshot or a web preview of them. If the presentation change is only in those files, set "visual" to false and in "what" name the behavior to exercise instead (an endpoint, a worker, the data the screen shows).',
     'Set "visual" to false when the evidence is runtime behavior that a screenshot cannot establish. Examples include API responses, CLI output, background jobs, and agent bridge changes to model routing, event delivery or response processing, even when their output eventually appears in an existing UI. Exercise that behavior directly and name the endpoint, command or event to check in "what". If a diff changes both behavior and presentation, require a screenshot for the presentation. For "none", always set "visual" to false.',
     "",
     'Reply with one line of JSON and nothing else: {"tier": "...", "visual": true|false, "what": "..."}. For local and prod_like, "what" is one sentence naming what to start and exactly what to exercise for THIS change (which page, endpoint, command or event); describe a real runtime action, since running a test suite does not satisfy the live gate. For none, use an empty string.',
@@ -364,11 +414,24 @@ export class LiveChecks {
     let v = this.verdicts.get(state);
     if (!v) {
       v = (async () => {
-        const repos = await Promise.all(changed.map(async (c) => ({ name: this.rel(c.dir) || ".", ...(await treeDiff(this.d, c.dir, c.from, c.to)) })));
+        const repos = await Promise.all(
+          changed.map(async (c) => {
+            const [diff, files] = await Promise.all([treeDiff(this.d, c.dir, c.from, c.to), treeFiles(this.d, c.dir, c.from, c.to)]);
+            const read = manifestsIn(c.dir);
+            return { name: this.rel(c.dir) || ".", ...diff, files, native: files.filter((f) => nativeOnly(f, read)) };
+          }),
+        );
         const raw = await this.d.judge(tierPrompt(repos)).catch(() => null);
         const parsed = raw ? parseTier(raw) : null;
         this.d.log(parsed ? `live check: tier ${parsed.tier}` : "live check: the judge gave no tier, using local");
-        return parsed ?? { tier: "local" as const, visual: false, what: "" };
+        const v: Verdict = parsed ?? { tier: "local", visual: false, what: "" };
+        // Nothing a browser here can render changed: a screenshot is impossible, whatever the judge said.
+        const allNative = repos.every((r) => r.files.length > 0 && r.native.length === r.files.length);
+        if (v.visual && allNative) {
+          this.d.log("live check: a native-only change, no screenshot needed");
+          return { ...v, visual: false, what: NATIVE_WHAT };
+        }
+        return v;
       })();
       this.verdicts.set(state, v);
       if (this.verdicts.size > 50) this.verdicts.delete(this.verdicts.keys().next().value!);

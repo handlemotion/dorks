@@ -6,7 +6,7 @@ import { noteShared } from "../src/fresh-shots";
 import { HookService, writeClaudeSettings, type HookDeps } from "../src/hooks";
 import { prLookup } from "../src/pr-lookup";
 import { findRepos } from "../src/box-git";
-import { LiveChecks, treeState } from "../src/verify";
+import { LiveChecks, nativeOnly, type ReadManifest, treeState } from "../src/verify";
 import type { BranchPrStatus } from "../src/work-scan";
 import { fakeView, makeRemote, tmp } from "./helpers";
 
@@ -634,9 +634,12 @@ describe("push guard", () => {
 describe("live-test gate", () => {
   const web = [{ name: "web", port: 5173, preview: true, state: "stopped" }];
   /** A checkout, its record and the gate, the record's starting trees taken as at the start of a session. */
-  async function gated(o: { judge?: (p: string) => Promise<string | null>; file?: string; prStatus?: HookDeps["prStatus"]; previews?: string[] } = {}) {
+  async function gated(
+    o: { judge?: (p: string) => Promise<string | null>; file?: string; prStatus?: HookDeps["prStatus"]; previews?: string[]; setup?: (c: ReturnType<typeof checkout>) => void } = {},
+  ) {
     const c = checkout();
     c.git("checkout", "-q", "-b", "dork/x");
+    o.setup?.(c);
     const prompts: string[] = [];
     const judge = o.judge ?? (async () => '{"tier": "local", "what": "Start web and add an item on /cart."}');
     const file = o.file ?? join(tmp("live-"), "live.json");
@@ -795,6 +798,57 @@ describe("live-test gate", () => {
     // A new edit is a new tree: neither the old request nor the old screenshot covers it.
     writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Sum</p>;\n");
     expect(verifyPart(await g.h.stop({ session_id: "s4" }))).toMatch(/^Before you stop: this change has not run, and it changes what the user sees\./);
+  });
+
+  it("never asks for a screenshot of a screen that only renders in a native app with no web target, and tells the judge which files those are", async () => {
+    const iosApp = (c: ReturnType<typeof checkout>) => {
+      mkdirSync(join(c.dir, "apps/mobile/src/app"), { recursive: true });
+      writeFileSync(join(c.dir, "apps/mobile/package.json"), JSON.stringify({ dependencies: { expo: "^55.0.0", "@expo/ui": "^1.0.0", "react-native": "0.83.0" } }));
+      c.git("add", ".");
+      c.git("commit", "-q", "-m", "mobile app");
+    };
+    const g = await gated({ judge: async () => '{"tier": "local", "visual": true, "what": "Start the mobile app\'s web preview and screenshot Settings."}', setup: iosApp });
+    await g.h.svc.turnBoundary();
+    writeFileSync(join(g.c.dir, "apps/mobile/src/app/settings.tsx"), "export const Settings = () => null;\n");
+    writeFileSync(join(g.c.dir, "apps/mobile/src/Toggle.swift"), "struct Toggle {}\n");
+    g.c.git("add", ".");
+    g.c.git("commit", "-q", "-m", "settings");
+    await g.live.exercised({ path: "/api/messages" });
+    const pr = await g.pre("gh pr create --fill");
+    expect(pr ?? "").not.toMatch(/screenshot|web preview/);
+    expect(g.prompts[0]).toMatch(/<native-only>\napps\/mobile\/src\/Toggle\.swift\napps\/mobile\/src\/app\/settings\.tsx\n<\/native-only>/);
+    expect(g.prompts[0]).toContain("no iOS or Android simulator");
+    expect(g.live.isVisual(await treeState({ workDir: g.c.work, env: process.env, runAs: null }))).toBe(false);
+    expect((await g.h.stop({ last_assistant_message: "Done; the Settings screen is iOS-only, so it is not shown." }))?.reason ?? "").not.toMatch(/screenshot|has not run/);
+
+    // Not run yet: the run is still asked for, without the impossible screenshot, and with what to do instead.
+    writeFileSync(join(g.c.dir, "apps/mobile/src/app/settings.tsx"), "export const Settings = () => 1;\n");
+    const r = await g.h.stop({ session_id: "s2" });
+    expect(verifyPart(r)).toMatch(/^Before you stop: this change has not run\. .*renders only in a native app/);
+    expect(r.reason).not.toContain("Screenshot the changed page");
+
+    // A change that also touches a web page is still the judge's call: it keeps its screenshot.
+    writeFileSync(join(g.c.dir, "Cart.tsx"), "export const Cart = () => <p>Total</p>;\n");
+    expect(verifyPart(await g.h.stop({ session_id: "s3" }))).toContain("changes what the user sees");
+  });
+
+  it("tells a native-only file from one a browser can render", () => {
+    const pkgs: Record<string, ReturnType<ReadManifest>> = {
+      "apps/mobile/package.json": { dependencies: { expo: "^55.0.0" } },
+      "apps/universal/package.json": { dependencies: { expo: "^55.0.0", "react-native-web": "^0.21.0" } },
+      "apps/web/package.json": { dependencies: { react: "^19.0.0" } },
+    };
+    const read: ReadManifest = (p) => pkgs[p] ?? null;
+    for (const f of [
+      "apps/mobile/src/app/settings.tsx",
+      "ios/App/AppDelegate.swift",
+      "Sources/View.swift",
+      "android/app/src/Main.kt",
+      "apps/universal/src/Row.ios.tsx",
+      "App/Base.lproj/Main.storyboard",
+    ])
+      expect(nativeOnly(f, read), f).toBe(true);
+    for (const f of ["apps/universal/src/Row.tsx", "apps/web/src/Cart.tsx", "src/page.tsx", "apps/mobile/app.json", "apps/mobile/assets/icon.png"]) expect(nativeOnly(f, read), f).toBe(false);
   });
 
   it("sends a visual answer back until it links a running preview the session opened", async () => {
