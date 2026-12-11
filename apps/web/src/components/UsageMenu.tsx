@@ -57,8 +57,8 @@ export function UsageMenu({ provider }: { provider: AgentProvider }) {
 }
 
 /**
- * Usage beside the composer's model menu: a ring filled to the fullest limit that matters for this chat (its agent's plan, else
- * Boat's machine time), and on click a menu with the agent's model limits (Claude's session and weekly windows, Antigravity's
+ * Usage beside the composer's model menu: the share used of the fullest limit that matters for this chat (its agent's plan, else
+ * Boat's machine time) as a plain percentage, since a progress ring there read as a loading spinner; on click a menu with the agent's model limits (Claude's session and weekly windows, Antigravity's
  * Gemini ones; Codex and OpenCode have none here) and the Boat account (machine time, starts, running sandboxes, wallet). Nothing
  * when no account reports anything.
  */
@@ -75,11 +75,11 @@ export function UsageMenuView({ usage, provider }: { usage: Usage; provider: Age
             variant="ghost"
             aria-label={label}
             title={label}
-            className="-ml-2 size-7 shrink-0 text-muted-foreground hover:text-foreground data-popup-open:bg-foreground/[0.07]"
+            className={`-ml-1 h-7 w-auto shrink-0 px-1.5 text-[12px] tabular-nums hover:text-foreground data-popup-open:bg-foreground/[0.07] ${ring >= 0.9 ? 'text-destructive' : 'text-muted-foreground'}`}
           />
         }
       >
-        <Ring used={ring} />
+        {pct(ring)}
       </PopoverTrigger>
       {/* Styled as the app's dropdown menus (hairline, soft shadow), like the repository picker; `ring-0` drops the popover's own ring,
           which doubled the hairline. */}
@@ -192,29 +192,5 @@ export function Row({ label, value }: { label: string; value: string }) {
       <span className="truncate">{label}</span>
       <span className="shrink-0 text-muted-foreground tabular-nums">{value}</span>
     </div>
-  )
-}
-
-/** A 16px progress ring: a faint track and a brand-blue arc of the share used, from 12 o'clock clockwise (red from 90%). */
-export function Ring({ used, warn }: { used: number; warn?: boolean }) {
-  const r = 6
-  const c = 2 * Math.PI * r
-  const u = clamp(used)
-  return (
-    <svg viewBox="0 0 16 16" aria-hidden className="size-4 -rotate-90">
-      <circle cx={8} cy={8} r={r} fill="none" strokeWidth={2} className="stroke-foreground/15" />
-      {u > 0 && (
-        <circle
-          cx={8}
-          cy={8}
-          r={r}
-          fill="none"
-          strokeWidth={2}
-          strokeLinecap="round"
-          strokeDasharray={`${Math.max(u * c, 0.01)} ${c}`}
-          className={u >= 0.9 || warn ? 'stroke-destructive' : 'stroke-brand'}
-        />
-      )}
-    </svg>
   )
 }
