@@ -127,14 +127,20 @@ background for `splash.png` and `splash-dark.png`.
   button style on iOS 26, bordered before it), and so is the composer's field (`NativeField`: a TextField that grows from one line).
   React Native fallbacks draw the same controls where SwiftUI is not there (the web preview). At Home, your avatar sits alone at the
   left, with no glass. Your account is the pager's last page, right of your last dork (`AccountPage`), dressed like a dork's Details
-  sheet: your picture, name and email, your workspaces (the current one ticked), Automations for a team, Plugins, Invitations,
-  Settings and Sign out. Swipe past your last dork to reach it and back to leave it; the avatar goes straight there, a one-page slide
+  sheet: your picture, name and email, your workspaces (the current one ticked), Automations for a team, Plugins, GitHub, Vault,
+  Plan, Invitations, Settings and Sign out. GitHub, Vault and Plan are the desktop's settings pages on the phone, from the same
+  endpoints: GitHub lists the Dorks Agents app's installations (Manage, and Connect or Add for an owner or admin) and your own GitHub
+  account (Authorize), each opening GitHub in the in-app browser with no return address, so closing it reads the connection again;
+  Vault lists your items and the team's (kind, name, site, last use, never a value) with Add, Edit and Delete, the values typed into
+  SwiftUI's SecureField in a sheet (`vault-item`); Plan shows the plan, what it includes and a Teams workspace's trial, renewal and
+  members (`GET /v1/orgs/:id/entitlements`). Plan is read only: no price, Checkout or billing portal, as the App Store asks of an app
+  that does not sell through it. Swipe past your last dork to reach it and back to leave it; the avatar goes straight there, a one-page slide
   from the last dork and a cut from any other, never a pass through the dorks between. The floating bar fades out on it. Before you
   have a dork (the welcome screen) the avatar pushes the same page as `/account`. Search (`SearchOverlay`) lives to the left of your dorks: pull the first dork to the right past a
   magnifying glass and let go (the pager's own overscroll, not an edge swipe), or tap More › Search. The page blurs behind a focused
   field (SwiftUI's TextField, as the composer's), your dorks' faces, recent searches and the app's pages show before you type, and each key matches
-  dorks, workers, pull requests and pages (Account, Plugins, Automations, Invitations, Settings, found by what people call them too:
-  "skills", "mcp", "routines", "workspace") from what the app holds, the group with the best match first, with matching messages from the workspace's search a moment later
+  dorks, workers, pull requests and pages (Account, Plugins, Automations, GitHub, Vault, Plan, Invitations, Settings, found by what people call
+  them too: "skills", "mcp", "routines", "repos", "secrets", "billing", "workspace") from what the app holds, the group with the best match first, with matching messages from the workspace's search a moment later
   (`GET /api/search`: what people wrote and the reply each turn ended on, in a D1 full-text index, `apps/cloud/src/runtime/messageSearch.ts`).
   Return opens the top hit. The
   centre is the dork switcher (`DorkSwitcher`): the dorks as tabs in one glass capsule. The current one shows its face and name;

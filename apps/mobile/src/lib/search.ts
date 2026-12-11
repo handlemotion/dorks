@@ -16,15 +16,15 @@ export type Hit =
   | { kind: "message"; key: string; dork: Dork | undefined; message: MessageHit; title: string; spans: Span[] }
   | { kind: "page"; key: string; dork?: undefined; page: AppPage; title: string; spans: Span[] };
 
-/**
- * The app's own pages, so search doubles as the way around the app: each opens directly. `words` are what else people call it. Billing,
- * the GitHub connection and the vault have no phone page yet (they are the desktop's settings), so they are not here.
- */
-export type AppPageId = "account" | "settings" | "customize" | "automations" | "invite";
+/** The app's own pages, so search doubles as the way around the app: each opens directly. `words` are what else people call it. */
+export type AppPageId = "account" | "settings" | "customize" | "automations" | "github" | "vault" | "plan" | "invite";
 export type AppPage = { id: AppPageId; title: string; detail: string; words: string };
 export const APP_PAGES: readonly AppPage[] = [
   { id: "account", title: "Account", detail: "You, your workspaces and Sign out", words: "profile me workspace workspaces switch organization org team sign out log out" },
   { id: "customize", title: "Plugins", detail: "Skills, MCP servers and connected apps", words: "customize skills mcp servers connections connected apps integrations tools" },
+  { id: "github", title: "GitHub", detail: "The Dorks Agents app and your GitHub account", words: "git repos repositories install app connection connections integrations pull requests commits" },
+  { id: "vault", title: "Vault", detail: "Logins, keys, cards and notes agents may use", words: "secrets passwords keys api tokens credentials logins cards notes" },
+  { id: "plan", title: "Plan", detail: "Your workspace's plan, trial and members", words: "billing subscription teams free trial members seats invoices payment upgrade" },
   { id: "automations", title: "Automations", detail: "Routines that run on a schedule", words: "routines schedule scheduled cron jobs recurring" },
   { id: "invite", title: "Invitations", detail: "Join a workspace you were invited to", words: "invite invites join members team" },
   { id: "settings", title: "Settings", detail: "Invitations, the app’s version and Sign out", words: "preferences options version about" },

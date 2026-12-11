@@ -30,12 +30,20 @@ function AppStack() {
         />
         <Stack.Screen name="customize" options={{ ...page, title: "Plugins" }} />
         <Stack.Screen name="automations" options={{ ...page, title: "Automations" }} />
+        <Stack.Screen name="github" options={{ ...page, title: "GitHub" }} />
+        <Stack.Screen name="vault" options={{ ...page, title: "Vault" }} />
+        {/* Add to the vault, or edit an item: a native sheet over the vault, full height for the keyboard. */}
+        <Stack.Screen
+          name="vault-item"
+          options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.background } }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />
       </Stack.Protected>
       <Stack.Screen name="settings" options={{ ...page, title: "Settings" }} />
       <Stack.Screen name="account" options={{ ...page, title: "Account" }} />
+      <Stack.Screen name="plan" options={{ ...page, title: "Plan" }} />
       <Stack.Screen name="invite/index" options={{ ...page, title: "Invitations" }} />
       <Stack.Screen name="invite/[code]" options={{ ...page, title: "Invitation" }} />
     </Stack>
