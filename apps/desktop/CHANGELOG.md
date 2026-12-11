@@ -1,5 +1,31 @@
 # @dorks/desktop
 
+## 0.51.1
+
+Coordinators start a new worker for each new task
+
+### Fixes and polish
+
+- **Coordinators start a new worker for each new task**
+
+  A coordinator now gives new work to a fresh worker instead of piling it onto one that has already run long, and keeps follow-ups on the same task with the worker that has them. A fresh worker starts with a small conversation, so each step costs far less of your usage. ([#962](https://github.com/handlemotion/dorks/pull/962))
+
+- **Search helpers run on Haiku, editing helpers on Sonnet**
+
+  When a worker hands a search or read-only job to a helper agent, that helper now runs on Haiku, and planning helpers on Sonnet. Helpers that edit use Sonnet when the worker runs on Opus or Fable. Search work costs about a fifth of what it did on Opus. ([#961](https://github.com/handlemotion/dorks/pull/961))
+
+- **Workers default to medium effort and Sonnet helpers**
+
+  New model guides now give Opus, Sol and Neon medium effort, with high kept for hard or vague tasks, and a worker's picker lists medium first. When a worker runs on Opus or Fable, the helper agents it starts run on Sonnet. Both cut how fast Claude and Antigravity limits run out. ([#958](https://github.com/handlemotion/dorks/pull/958))
+
+- **iOS simulators for Linux workers now run on Run Cloud**
+
+  Linux workers lease their iPhone or iPad simulator from your Run Cloud account instead of Limrun. It costs $0.02 an active minute, with $15 a month free once a card is on file. Paste a Run Cloud API key under Settings, Connections, iOS Simulators. If you saved a Limrun key, connect again. ([#963](https://github.com/handlemotion/dorks/pull/963))
+
+- **Workers record every time a check sends them back**
+
+  Each time the end-of-turn checks send a worker back, the box now writes one line with the check's name. That lets us count which checks cost the most usage and make those cheaper first. ([#959](https://github.com/handlemotion/dorks/pull/959))
+
 ## 0.51.0
 
 Linux workers can try your iOS app on a simulator
