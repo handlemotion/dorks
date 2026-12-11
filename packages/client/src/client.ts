@@ -41,6 +41,7 @@ import type {
   SettingsPatch,
   AccountScope,
   AgentAccounts,
+  ConnectProvider,
   SnapshotStatus,
   Usage,
   GithubConnection,
@@ -1083,6 +1084,14 @@ export class DorksClient {
       } finally {
         this.invalidate("settings");
       }
+    },
+    /** Connects Namespace or Run Cloud from the reader's own Mac: the credential is made and saved there, never through this app. */
+    startConnect: (provider: ConnectProvider, region?: string) => this.api.startConnect(provider, region),
+    /** How a connect flow is going; the settings are refetched once it is done. */
+    connectFlow: async (id: string) => {
+      const flow = await this.api.connectFlow(id);
+      if (flow.status === "done") this.invalidate("settings");
+      return flow;
     },
     /** Drops Dorks' ChatGPT sign-in for Codex. */
     signOutCodex: async (account?: AccountScope) => {

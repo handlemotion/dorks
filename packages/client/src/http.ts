@@ -36,6 +36,8 @@ import type {
   BrainArtifact,
   AgentAccounts,
   AntigravitySignIn,
+  ConnectFlow,
+  ConnectProvider,
   CodexSignIn,
   BoatSignIn,
   BuildInput,
@@ -366,6 +368,9 @@ export function createApi(config: ApiConfig) {
     finishAntigravitySignIn: (url: string, account?: AccountScope) => request<{ antigravitySignIn: AntigravitySignIn | null }>("POST", "/api/antigravity/sign-in/finish", { url }, { account }),
     signInCodex: (opts: { device?: boolean } = {}, account?: AccountScope) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in", opts, { account }),
     finishCodexSignIn: (url: string, account?: AccountScope) => request<{ codexSignIn: CodexSignIn | null }>("POST", "/api/codex/sign-in/finish", { url }, { account }),
+    /** Makes a provider's credential on the reader's connected Mac and saves it to this workspace's settings (dorks-cloud src/runtime/connect.ts). */
+    startConnect: (provider: ConnectProvider, region?: string) => request<ConnectFlow>("POST", `/api/connect/${provider}`, region ? { region } : {}),
+    connectFlow: (id: string) => request<ConnectFlow>("GET", `/api/connect/${encodeURIComponent(id)}`),
     signOutCodex: (account?: AccountScope) => request<object>("DELETE", "/api/codex/sign-in", undefined, { account }),
     getSnapshot: () => request<SnapshotStatus>("GET", "/api/snapshot"),
     /** Starts the build (idempotent: returns the current status if one is running or the snapshot is current). */

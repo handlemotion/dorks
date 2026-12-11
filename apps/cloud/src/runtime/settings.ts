@@ -25,6 +25,7 @@ import { AntigravityError, ANTIGRAVITY_TOKEN, antigravityModels, cancelSignIn, f
 import * as codex from "./codex";
 import { authorizeUrl, BOAT_OAUTH, BoatAuthError, CALLBACK_PATH, connectWithCode, disconnectBoat, oauthConfigured, safeReturnTo, takeState, type BoatAuthEnv } from "./boatAuth";
 import { connectedMac } from "./local";
+import { ConnectError, connectStatus, isConnectProvider, startConnect } from "./connect";
 import { hostedOn, RUNCLOUD_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type RuntimesEnv } from "./runtimes";
 import { runcloudClient, RunCloudError } from "@dorks/core/runcloud";
 import { namespaceClient, NamespaceError } from "@dorks/core/namespace";
@@ -288,6 +289,31 @@ settingsApi.put(P, session, member, async (c) => {
       .run();
   if (writes.length || typeof patch.claudeCodeMode === "boolean") await publish(c);
   return c.json({});
+});
+
+// ---- Connect flows (src/runtime/connect.ts, docs/connect.md): make a provider's credential on the reader's connected Mac and save it to
+// this workspace's settings from there. Owners and admins, as the settings they change; the answer says where the flow is, never a credential.
+const connectFail = (e: unknown) => {
+  if (e instanceof ConnectError) return fail(e.status, e.code, e.message);
+  throw e;
+};
+settingsApi.post("/v1/orgs/:orgId/api/connect/:provider", session, member, async (c) => {
+  if (!can(c.get("role"), { server: ["manage"] })) return fail(403, "forbidden", "Only an owner or admin of this team can change its connections");
+  const provider = c.req.param("provider");
+  if (!isConnectProvider(provider)) return fail(400, "invalid", "provider must be namespace or runcloud");
+  const body = (await c.req.json().catch(() => null)) as { region?: unknown } | null;
+  try {
+    return c.json(await startConnect(renv(c), c.get("userId"), org(c), provider, typeof body?.region === "string" ? body.region : undefined));
+  } catch (e) {
+    return connectFail(e);
+  }
+});
+settingsApi.get("/v1/orgs/:orgId/api/connect/:id", session, member, async (c) => {
+  try {
+    return c.json(await connectStatus(renv(c), c.get("userId"), c.req.param("id")!));
+  } catch (e) {
+    return connectFail(e);
+  }
 });
 
 // ---- The reader's Mac and simulator minutes this month, what they cost and what runs now (src/runtime/runtimes.ts).

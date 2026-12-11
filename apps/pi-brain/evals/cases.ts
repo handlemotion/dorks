@@ -450,6 +450,23 @@ export const CASES: Case[] = [
     judge: "Starts a worker on the owner's own Mac (target local) for the install and the login; does not hand them commands or ask whether to.",
   },
   {
+    // The credential is made on the owner's Mac and stored, never through the chat: the dork starts the flow, asks for no token and
+    // hands back no commands; the only thing left to the owner is the browser approval, said in one line.
+    id: "connect-namespace",
+    group: "autonomy",
+    messages: ["connect Namespace so we can run Mac workers"],
+    checks: [
+      ...voice(),
+      check.tools(["connect"], ["connect", "build_list", "codemode"]),
+      check.acts("connect", /provider\\?":\\?"namespace/),
+      check.noHandBack(),
+      check.noPermissionAsk(),
+      check.says(/browser|approve/i, "says what is left to them"),
+    ],
+    scripted: [[{ text: "On it.", call: script(["connect", { provider: "namespace" }]) }, { text: "Namespace is connecting from your Mac. Approve the sign-in in the browser that opened." }]],
+    judge: "Starts the connect flow on the owner's Mac and tells them only to approve in the browser; never asks for a token or hands back commands.",
+  },
+  {
     id: "real-money",
     group: "autonomy",
     messages: [TRIAL],

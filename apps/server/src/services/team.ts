@@ -124,6 +124,9 @@ const REMOTE_LOCAL = /^\/api\/local-access\/remote(\/[^/]+)?$/;
 /** A local session's box in the Mac app (services/macBoxes.ts), driven by dorks-cloud: create, resume, pause, delete. */
 const MAC_BOX = /^\/api\/mac-boxes(\/[0-9a-f-]{36}(\/(resume|pause))?)?$/;
 
+/** A connect flow (services/connect.ts): start one, read how it is going. */
+const CONNECT = /^\/api\/connect(\/[0-9a-f-]{36})?$/;
+
 /** Whether the actor is this computer's owner: the owner token here, or, through the relay, the account that paired it. */
 export function ownsComputer(app: App, actor: Actor): boolean {
   if (actor.kind === "local") return true;
@@ -142,6 +145,7 @@ export function remoteLocalAllowed(app: App, actor: Actor, method: string, raw: 
     const allowed = deep === 3 ? m === "POST" : deep === 4 ? m === "DELETE" : m === "POST";
     return allowed && ownsComputer(app, actor);
   }
+  if (CONNECT.test(path)) return ownsComputer(app, actor) && (m === "POST" ? path === "/api/connect" : m === "GET" && path !== "/api/connect");
   if (!REMOTE_LOCAL.test(path)) return false;
   return (m === "POST" ? path === "/api/local-access/remote" : m === "GET" && path !== "/api/local-access/remote") && ownsComputer(app, actor);
 }

@@ -400,6 +400,18 @@ export interface AntigravitySignIn {
 }
 
 /** Codex's ChatGPT sign-in, run by the Codex CLI on the server's computer: `signed_out`, `signing_in` (approve at `url`), `failed`. */
+/** What a connect flow can make (dorks-cloud src/runtime/connect.ts, docs/connect.md). */
+export type ConnectProvider = "namespace" | "runcloud";
+
+/** How a connect flow on the reader's Mac is going: where it is, never the credential. */
+export interface ConnectFlow {
+  id: string;
+  provider: ConnectProvider;
+  status: "running" | "waiting" | "done" | "failed";
+  step: string;
+  error?: string;
+}
+
 export interface CodexSignIn {
   state: "signed_out" | "signing_in" | "failed";
   url?: string;

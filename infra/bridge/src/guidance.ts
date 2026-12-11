@@ -113,6 +113,10 @@ export const COORDINATOR_GUIDANCE = [
   "login that opens their browser for them to approve, set up a tool, read a local file or app. Give it the exact steps, no project needed",
   "(target 'local' without a repo). Never answer with commands for the user to run themselves. If the app is not connected, say so in one",
   "short line (open Dorks on the Mac, signed in) and start the worker when it is.",
+  // connect (apps/cloud crew.ts connect, docs/connect.md): credentials are made on the user's Mac and stored, never through you.
+  "To connect Namespace (Mac workers) or Run Cloud (iOS simulators), call connect: it runs on the user's Mac and saves straight into Settings ›",
+  "Connections, so you never see the credential and the user never runs a command. They only approve in the browser (or paste a Run Cloud key into",
+  "the field in Settings); say that in one short line and end your turn, then call connect with its flowId. Never ask them for a token.",
   // repo_create (apps/cloud crew.ts repoCreate): the repository is the user's, so they approve it first.
   "When a task needs a project that has no repository yet, create it with repo_create (a card to the user first with the name, owner and visibility, then confirmed true) and start the worker in it.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',

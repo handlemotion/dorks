@@ -49,6 +49,7 @@ import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
 import { connectedMac } from "./local";
 import { macCredentials } from "./runtimes";
+import { ConnectError, connectStatus, connectText, isConnectProvider, startConnect, type ConnectFlow } from "./connect";
 import { dispatch, publishChange, type SessionRow } from "./lifecycle";
 import { MAX_MESSAGE_BYTES } from "./api";
 import { readMany, openPrNumbers, MAX_LIVE_PRS } from "./prLive";
@@ -820,6 +821,30 @@ async function repoCreate(env: RuntimeEnv, scope: Scope, a: Record<string, unkno
   return { tool: "repo_create", ...plan, ...r };
 }
 
+/**
+ * connect: make a provider's credential on the owner's connected Mac and save it into Settings › Connections of this workspace
+ * (src/runtime/connect.ts). The credential is made and stored on the Mac and in the org's secrets: the coordinator gets the flow's
+ * status only. With `flowId` it reads that flow instead of starting one.
+ */
+async function connect(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {
+  only(scope, "coordinator");
+  const user = scope.me.created_by ?? scope.me.account_user_id;
+  if (!user) throw new CrewError(412, "refused", "This dork has no owner to connect for");
+  try {
+    let flow: ConnectFlow;
+    if (typeof a.flowId === "string" && a.flowId) flow = await connectStatus(env, user, a.flowId);
+    else {
+      if (!isConnectProvider(a.provider)) throw new CrewError(400, "invalid", "provider must be namespace or runcloud");
+      if (a.region !== undefined && (typeof a.region !== "string" || !/^[a-z0-9-]{1,32}$/.test(a.region))) throw new CrewError(400, "invalid", "region must be like us or eu");
+      flow = await startConnect(env, user, scope.me.org_id, a.provider, a.region as string | undefined);
+    }
+    return { tool: "connect", ...flow, message: connectText(flow) };
+  } catch (e) {
+    if (e instanceof ConnectError) throw new CrewError(e.status === 502 ? 412 : e.status, e.code, e.message);
+    throw e;
+  }
+}
+
 /** The bridge's `crew` op: {tool, args} from a session's dorks MCP server. */
 export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string, unknown>): Promise<CrewResult> {
   const scope = await scopeOf(env, s);
@@ -848,6 +873,8 @@ export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string
       return repos(env, scope, a);
     case "repo_create":
       return repoCreate(env, scope, a);
+    case "connect":
+      return connect(env, scope, a);
     case "status_set":
       return status(env, scope, a);
     case "pr_status":

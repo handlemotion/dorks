@@ -45,7 +45,7 @@ export type RepoReader = (repo: string, path: string) => Promise<{ status: numbe
 /** The Worker's AI binding, as the web tools take it (so this module needs no Worker types: the evals load it under node). */
 type AiBinding = Extract<WebFetchToolOptions, { binding: unknown }>["binding"];
 
-export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list" | "worker_share" | "repo_create";
+export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list" | "worker_share" | "repo_create" | "connect";
 
 export type BrainHost = {
   /** The dork's standing instructions (brainPrompt.ts), rendered before each request. */
@@ -221,6 +221,20 @@ function crewTools(host: BrainHost): ToolRegistration[] {
       structuredOutputSchema: OBJECT,
       // Creates a repository once per call id: a rerun after a crash would hit "already exists", which the result explains.
       execute: run("repo_create"),
+    },
+    {
+      name: "connect",
+      description:
+        "Connect Namespace (Mac workers) or Run Cloud (iOS simulators) for the owner without the credential reaching you: it runs on their own Mac (needs their Dorks desktop app connected, build_list says) and saves straight into Settings › Connections. namespace installs nsc if missing, runs nsc login (the browser opens for them to approve), makes a token and saves it. runcloud opens the Run Cloud dashboard; they paste the API key into Settings › Connections › iOS Simulators. Returns at once with a flow id and where it is. When it waits on them, say so in one short line and end the turn; call it again with flowId to see it finish. Never ask for the token or for commands to be run.",
+      parameters: obj({
+        provider: opt(oneOf(["namespace", "runcloud"] as const)),
+        region: opt(str({ description: "Namespace region: us (default) or eu" })),
+        flowId: opt(str({ description: "A flow id connect returned: read it instead of starting one" })),
+      }),
+      structuredOutputSchema: OBJECT,
+      // Starting a flow twice returns the running one; reading one is safe.
+      replay: "safe",
+      execute: run("connect"),
     },
     {
       name: "build_list",
