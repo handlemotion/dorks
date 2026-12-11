@@ -247,6 +247,8 @@ export class DorkBrain extends DurableObject<Env> {
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS workers (call TEXT PRIMARY KEY, worker TEXT NOT NULL)");
     // What the owner sent before they connected a model (modelCredentials.ts): run, in order, once they do (resume).
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS held (cid TEXT PRIMARY KEY, kind TEXT NOT NULL, text TEXT NOT NULL, at INTEGER NOT NULL)");
+    // Notifies that landed while a run was going (take): they run together as one follow-up when it ends (flushBatched).
+    ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS batched (cid TEXT PRIMARY KEY, text TEXT NOT NULL, at INTEGER NOT NULL)");
     this.faux.setResponses(Array.from({ length: 1000 }, () => (context) => scripted(context.messages as never)));
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS cards (call TEXT PRIMARY KEY, bseq INTEGER NOT NULL)");
     // What each turn spent (Pi's usage(), every conversation of the session, research subagents included): one row per turn.
@@ -664,6 +666,14 @@ export class DorkBrain extends DurableObject<Env> {
       // A message steers the run it lands in; a notify (a report, a PR event) waits for the next one, as a box's bridge holds it,
       // and outlives a Stop (its sender cannot send it again): the next message runs it first.
       const note = frame.t === "notify";
+      if (note && (await this.harness.pending()).length > 0) {
+        // Busy: each notify queued on its own would be its own follow-up run, each one more read of the whole context. The ones that
+        // land meanwhile wait here and run together when this run ends (flushBatched; docs/research/usage-limits.md).
+        this.ctx.storage.sql.exec("INSERT OR IGNORE INTO batched (cid, text, at) VALUES (?, ?, ?)", cmd.cid, frame.text, Date.now());
+        await w.ack(cmd);
+        await applyFrames(this.rt, s, [{ t: "ack", id: cmd.cid } as Frame]);
+        return;
+      }
       await this.harness.submit(await this.input(frame.text), { operationId: cmd.cid, whenBusy: note ? "followUp" : "steer", ...(note ? { onAbort: "keep" as const } : {}) }).catch((e) => {
         if (!/already|duplicate/i.test(String(e))) throw e; // a command read again after an eviction: Pi has it
       });
@@ -720,7 +730,28 @@ export class DorkBrain extends DurableObject<Env> {
   private async settleLater(operationId?: string) {
     const ops = operationId ? [operationId] : (await this.harness.pending()).map((p) => p.operationId);
     for (const op of ops) await this.harness.wait(op).catch(() => {});
-    if (this.sessionId) await this.serial(() => this.settle());
+    if (this.sessionId)
+      await this.serial(async () => {
+        await this.flushBatched();
+        await this.settle();
+      });
+  }
+
+  /**
+   * The notifies batched while a run was going (take), once nothing is left running or queued: one follow-up run with all of them, in
+   * order, before the turn ends. After a Stop they wait for the next message, as kept notifies do.
+   */
+  private async flushBatched() {
+    if (this.meta("stopped") !== null || (await this.harness.pending()).length > 0) return;
+    const rows = this.ctx.storage.sql.exec<{ cid: string; text: string }>("SELECT cid, text FROM batched ORDER BY at").toArray();
+    if (!rows.length) return;
+    const op = rows.length === 1 ? rows[0]!.cid : `batch-${rows[0]!.cid}`;
+    await this.harness.submit(await this.input(rows.map((r) => r.text).join("\n\n")), { operationId: op, whenBusy: "followUp", onAbort: "keep" }).catch((e) => {
+      if (!/already|duplicate/i.test(String(e))) throw e;
+    });
+    for (const r of rows) this.ctx.storage.sql.exec("DELETE FROM batched WHERE cid = ?", r.cid);
+    if (this.meta("turnStartedAt") === null) this.meta("turnStartedAt", String(Date.now()));
+    this.ctx.waitUntil(this.settleLater(op));
   }
 
   private async settle() {

@@ -38,6 +38,7 @@ bridge's `crew` op for each scope and sends each finished worker turn to its dor
 | New session can start a worker under one of the member's dorks (`POST /dorks` `parentId`, the `parent` search param) and with No project (a chat, no repository) | The sidebar groups every worker by build, repository and place (cloud or local); no project lands in Other |
 | Reports are sent from the worker's `turn_idle`, once per finished turn (the command id comes from the turn's `turn_complete`) | The bridge sends `turn_idle` after the turn's events are durable, and may send a state batch again |
 | The worker's final answer is its report | `turn_complete.finalMessageId` already names it; guidance tells workers to make it a report (outcome, PR, verification, blockers) |
+| A report that needs nothing waits | A turn that only handled PR comments, reviews, a CI failure, a conflict or a retarget (`QUIET_KINDS`) and ended done is held (`crew_held_reports`, its card shown at once) and reaches the coordinator with the next report or note that wakes it. A cloud coordinator that is busy gets the reports that land meanwhile as one follow-up run (`brain.ts` `flushBatched`) |
 
 ## Tools
 

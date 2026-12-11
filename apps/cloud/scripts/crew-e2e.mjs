@@ -11,7 +11,7 @@
 // Without a base snapshot, E2E_FAKE_BOAT=1 (in place of BOAT_SNAPSHOT) gives the sessions fake Boat boxes; wrangler must be on PATH.
 import assert from "node:assert/strict";
 import { createHash, createHmac } from "node:crypto";
-import { mkdtempSync, rmSync } from "node:fs";
+import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { StreamReader } from "@dorks/shared/s2Reader";
@@ -207,6 +207,34 @@ void runE2E("crew", async (h) => {
     assert.equal(original, null);
     nf.stop();
     check("a worker's screenshot reaches the nerd as an image it loads and an id it can forward", { shared: shot.id, copy, loads: !!asNerd, originalLoadsForNerd: !!original });
+
+    // --- Quiet reports (crew.ts quietTurn): a worker turn that only handled a PR comment does not wake the nerd; its report rides along
+    // with the next report that does (a milestone), as one held digest.
+    const reports = () => nerd.events().filter((e) => e.type === "crew" && e.kind === "report").length;
+    const nerdTurns = () => nerd.events().filter((e) => e.type === "turn_complete").length;
+    const prEvent = (kinds, ask) =>
+      ok(
+        call("POST", "/v1/dev/runtime/orgs/" + h.org + "/sessions/" + worker.id + "/notify", {
+          token: h.alice.token,
+          body: { kinds, text: '<dorks-event source="github" kinds="' + kinds.join(",") + '" prs="acme/demo#7">\n' + ask + "\n</dorks-event>" },
+        }),
+        "dev notify " + kinds.join(","),
+      );
+    await waitFor("the nerd idle", async () => (await h.row(nerd.id)).state !== "working", 240_000);
+    await sleep(10_000);
+    const [reportsBefore, turnsBefore] = [reports(), nerdTurns()];
+    await prEvent(["comment"], "A review bot commented on your PR: nothing to change. Reply with exactly the word NOTED and nothing else, using no tools.");
+    await waitFor("the worker's NOTED", async () => answers(w.events).some((t) => /NOTED/.test(t)), 240_000);
+    await waitFor("the quiet report's card in the nerd's chat", async () => reports() > reportsBefore, 120_000);
+    await sleep(20_000);
+    assert.equal(nerdTurns(), turnsBefore, "a quiet report must not wake the nerd");
+    check("a worker turn that only answered a PR comment shows its card but does not wake the nerd", { cards: reports() - reportsBefore, nerdTurns: nerdTurns() - turnsBefore });
+    await prEvent(["ready"], "CI passed and the PR is approved. Reply with exactly the word READY and nothing else, using no tools.");
+    await waitFor("the nerd woken by the milestone", async () => nerdTurns() > turnsBefore, 300_000);
+    const digest = await waitFor("the held digest in the nerd's chat", async () => /held while you were idle/.test(JSON.stringify(nerd.items)) && true, 60_000);
+    check("the milestone's report wakes the nerd and carries the held report", { digest, nerdTurns: nerdTurns() - turnsBefore });
+    // E2E_DUMP=<file>: the nerd's transcript items and events as read here, to look at the quiet phase afterwards.
+    if (process.env.E2E_DUMP) writeFileSync(process.env.E2E_DUMP, JSON.stringify({ turnsBefore, events: nerd.events(), items: nerd.items }));
 
     const builds = await crew(nerd.id, "build_list");
     const repos = await crew(nerd.id, "repo_list");

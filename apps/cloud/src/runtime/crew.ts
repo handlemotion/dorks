@@ -25,6 +25,7 @@ import {
   type CrewDork,
   type CrewLine,
   type CrewResult,
+  type NotifyKind,
   type PrLive,
   LOCAL_TARGET,
   NO_PROJECT_TARGET,
@@ -484,9 +485,52 @@ const quote = (s: string) => s.replace(new RegExp(`<(/?)${NOTIFY_TAG}`, "gi"), "
 
 /** A turn for another session, held for its turn boundary and waking it if it sleeps. False when it takes none (archived, gone). */
 async function notify(env: RuntimeEnv, to: Row, cid: string, text: string, by: string): Promise<boolean> {
+  // The reports held for it (quiet ones) ride along with whatever wakes it next.
+  const held = await heldReports(env, to.id);
+  const body = held.length ? `${text}\n\n${heldDigest(held.map((h) => h.text))}` : text;
   // Published only if the machine takes the notify (lifecycle.ts outbox).
-  const r = await dispatch(env, to.id, { t: "notify" }, { queued: true, command: { cid, body: JSON.stringify({ t: "notify", id: cid, text, kinds: [], prs: [] }), by } });
-  return !!r && !r.rejected;
+  const r = await dispatch(env, to.id, { t: "notify" }, { queued: true, command: { cid, body: JSON.stringify({ t: "notify", id: cid, text: body, kinds: [], prs: [] }), by } });
+  const sent = !!r && !r.rejected;
+  if (sent && held.length) await env.DB.batch(held.map((h) => env.DB.prepare("delete from crew_held_reports where cid = ?").bind(h.cid)));
+  return sent;
+}
+
+// ---------------------------------------------------------------- quiet reports
+
+/**
+ * The PR events a worker handles on its own: a turn that only answered these (and ended done) changes nothing its coordinator has to
+ * decide, so its report is held instead of waking the coordinator (a wake re-reads the coordinator's whole context, and after the
+ * prompt cache's hour, writes it again at twice the input price: docs/research/usage-limits.md). Milestones (ready, closed, deployed,
+ * ship_failed), a message from the coordinator or the user, a note, and a failed or stopped turn still wake it.
+ */
+export const QUIET_KINDS: readonly NotifyKind[] = ["comment", "review", "ci_failed", "conflict", "base_changed", "pushed_after_merge"];
+
+/** What started a turn: the messages and notifies sent to the session after the turn before it ended. */
+export type TurnInput = { type: "user_message" } | { type: "notify"; kinds: readonly string[] };
+
+/** Whether a finished worker turn's report can wait for the coordinator's next wake (QUIET_KINDS). */
+export function quietTurn(inputs: readonly TurnInput[] | null, outcome: string | undefined): boolean {
+  if (!inputs?.length || (outcome ?? "done") !== "done") return false;
+  return inputs.every((i) => i.type === "notify" && i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k)));
+}
+
+/** At most this many held reports ride along with one wake; older ones beyond it are dropped from the digest (their cards stay). */
+const MAX_HELD = 20;
+
+async function heldReports(env: RuntimeEnv, nerdId: string): Promise<{ cid: string; text: string }[]> {
+  const { results } = await env.DB.prepare("select cid, text from crew_held_reports where nerd_id = ? order by created_at desc limit ?").bind(nerdId, MAX_HELD).all<{ cid: string; text: string }>();
+  return (results ?? []).reverse();
+}
+
+/** The held reports, as one block after the message that wakes the coordinator. */
+export function heldDigest(texts: readonly string[]): string {
+  return [
+    `<${NOTIFY_TAG} source="crew">`,
+    `## ${texts.length === 1 ? "A report" : `${texts.length} reports`} held while you were idle: each worker handled PR events on its own, nothing for you to decide`,
+    "",
+    ...texts.map((t) => `- ${t}`),
+    `</${NOTIFY_TAG}>`,
+  ].join("\n");
 }
 
 /** A card in each chat: "Note from …" in theirs, "Note to …" in the sender's, each with the way to the other. */
@@ -758,18 +802,37 @@ const hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("
 /** How many finished turns one report pass sends at most (turns that piled up while the bridge was cut off). */
 const MAX_REPORTS_AT_ONCE = 5;
 
-/** The finished turns after `after` (a turn_complete seq; null: only the newest), oldest first, each with its final answer. */
-async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promise<{ end: TurnEnd; text: string }[]> {
+/**
+ * The finished turns after `after` (a turn_complete seq; null: only the newest), oldest first, each with its final answer and what
+ * started it (null when the turn before it is out of the page read, so it is never taken for quiet).
+ */
+async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promise<{ end: TurnEnd; text: string; inputs: TurnInput[] | null }[]> {
   const { events } = await listEvents(env, r.org_id, r.id, { limit: 300 }); // newest first
   const ends = events.filter((e): e is TurnEnd => e.type === "turn_complete" && (after === null || e.seq > after));
   const text = (end: TurnEnd) => {
     const final = end.finalMessageId ? events.find((e) => e.type === "assistant_message" && e.messageId === end.finalMessageId) : undefined;
     return final?.type === "assistant_message" ? final.text : "";
   };
-  return ends
-    .slice(0, after === null ? 1 : MAX_REPORTS_AT_ONCE)
-    .reverse()
-    .map((end) => ({ end, text: text(end) }));
+  // What started each turn: the messages and notifies sent to the session (its command outbox; the events stream does not carry them)
+  // after the turn before it ended, up to its own end.
+  const inputs = async (end: TurnEnd): Promise<TurnInput[] | null> => {
+    const prev = events.find((e) => e.type === "turn_complete" && e.seq < end.seq);
+    if (!prev) return null;
+    const { results } = await env.DB.prepare("select body from runtime_command_outbox where session_id = ? and created_at > ? and created_at <= ? order by created_at")
+      .bind(r.id, prev.ts, end.ts)
+      .all<{ body: string }>();
+    return (results ?? []).flatMap((row): TurnInput[] => {
+      let f: { t?: unknown; kinds?: unknown } = {};
+      try {
+        f = JSON.parse(row.body) as typeof f;
+      } catch {}
+      if (f.t === "user_message") return [{ type: "user_message" }];
+      if (f.t === "notify") return [{ type: "notify", kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is string => typeof k === "string") : [] }];
+      return [];
+    });
+  };
+  const picked = ends.slice(0, after === null ? 1 : MAX_REPORTS_AT_ONCE).reverse();
+  return Promise.all(picked.map(async (end) => ({ end, text: text(end), inputs: await inputs(end) })));
 }
 
 /**
@@ -827,10 +890,11 @@ export async function reportImages(env: RuntimeEnv, w: { id: string; org_id: str
   return { text, ids };
 }
 
-async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string }) {
+async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string; inputs: TurnInput[] | null }) {
   // One report per finished turn: the same turn reported again (a retried state post, two passes at once) is the same command, which the outbox keeps once.
   const cid = `rep-${(await hex(`${w.id}|${turn.end.seq}`)).slice(0, 40)}`;
   if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
+  if (await env.DB.prepare("select 1 from crew_held_reports where cid = ?").bind(cid).first()) return;
   const outcome = turn.end.outcome ?? "ended";
   const answer = turn.text || (outcome === "failed" ? "(the turn failed; dork_read shows the error)" : "(no final message)");
   const subs = await subscriptionsBySession(env, [w.id]);
@@ -854,6 +918,14 @@ async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEn
     "Decide the next step for the goal: answer the worker with dork_send, start the next task, archive finished workers with dork_archive, or, when the goal is reached or you need the user, give your final answer.",
     `</${NOTIFY_TAG}>`,
   ].join("\n");
+  if (quietTurn(turn.inputs, turn.end.outcome)) {
+    // Shown in the coordinator's chat now (its card), read by the coordinator with whatever wakes it next (notify, heldDigest).
+    const short = images.text.length > 400 ? `${images.text.slice(0, 400)}…` : images.text;
+    const line = `"${w.title}" (id ${w.id})${where ? ` · ${where}` : ""}: ${short.replace(/\s+/g, " ")}`;
+    await env.DB.prepare("insert or ignore into crew_held_reports (cid, nerd_id, text, created_at) values (?, ?, ?, ?)").bind(cid, nerd.id, line, Date.now()).run();
+    await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: clip(answer).text }], `crew-report|${cid}`);
+    return;
+  }
   try {
     if (!(await notify(env, nerd, cid, text, "crew"))) return;
   } catch (e) {
