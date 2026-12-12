@@ -45,6 +45,10 @@ const modeOf = (dork: DorkView) => dork.mode ?? 'code'
 
 /** The build a session runs on, for the composer's bar: its name, null on the base machine, undefined while the builds load. */
 const buildName = (dork: DorkView, builds: { id: string; name: string }[] | undefined) => (dork.buildId ? builds?.find((b) => b.id === dork.buildId)?.name : null)
+/** A Mac worker runs on a macOS VM, never on a build or the base machine (builds are Linux images). */
+const buildLabel = (dork: DorkView, builds: { id: string; name: string }[] | undefined) => (dork.location === 'mac' ? 'Mac' : buildName(dork, builds))
+/** A machine that never started wrote nothing in the transcript: the server says why (dork.error). */
+const problemOf = (problem: string | undefined, dork: DorkView, state: DorkView['state']) => problem ?? (state === 'error' ? dork.error : undefined)
 
 /** The size its box is on now beside the size its build starts it on; nothing while the server does not say. */
 const machineOf = (dork: DorkView, builds: { id: string; machineType: MachineType }[] | undefined): MachineNow | null =>
@@ -673,7 +677,7 @@ export function SessionChat({
                   attention={attention.waiting}
                   tool={current.tool}
                   since={current.since}
-                  problem={problem}
+                  problem={problemOf(problem, dork, state)}
                   macStage={dork.macStage}
                   resizing={dork.resizing}
                   onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
@@ -711,7 +715,7 @@ export function SessionChat({
             bare={chrome.composer === 'message'}
             tight={compact}
             repo={dork.repo}
-            build={buildName(dork, builds)}
+            build={buildLabel(dork, builds)}
             machine={machineOf(dork, builds)}
             local={dork.location === 'local'}
             mode={{ value: modeOf(dork) }}

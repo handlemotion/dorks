@@ -5,6 +5,7 @@ import { refreshDriftedBuilds, resendBuildJobs } from "./buildRuns";
 import { dispatch, getSession, sendCommands, sendJobs, sleepMs } from "./lifecycle";
 import { COMMENTS_TIMER, foldComments } from "./comments";
 import { diagnoseStall } from "./stall";
+import { macTimeout, startFailed } from "./startFailure";
 import { shipTick } from "./ships";
 import { prTick } from "./github";
 import { expireInput, INPUT_EXPIRY_TIMER } from "./inputs";
@@ -25,8 +26,19 @@ export async function fireTimer(env: RuntimeEnv, sessionId: string, name: string
     const s = await getSession(env, sessionId);
     // A timed-out wake can still have a usable disk. Pause it on failure so a retry can resume the same workspace.
     // The resume job handles replacement when Boat confirms the box is gone.
-    const why = s?.state === "creating" ? await diagnoseStall(env, s).catch(() => null) : null;
-    await dispatch(env, sessionId, { t: "watchdog" }, { error: why?.message ?? "The sandbox did not come up in time." });
+    // A Mac worker's box is a Namespace VM (macRuntime.ts): Boat cannot be asked about it, its boot stage says where it stopped.
+    const mac = (s as { location?: string | null; box_stage?: string | null } | null)?.location === "mac";
+    const starting = s?.state === "creating" || s?.state === "waking";
+    const why = mac
+      ? starting
+        ? macTimeout((s as { box_stage?: string | null }).box_stage, !!s?.box_id)
+        : null
+      : s?.state === "creating"
+        ? ((await diagnoseStall(env, s).catch(() => null))?.message ?? null)
+        : null;
+    const error = why ?? "The sandbox did not come up in time.";
+    const failed = await dispatch(env, sessionId, { t: "watchdog" }, { error });
+    if (starting && failed?.state === "error") await startFailed(env, sessionId, error, `watchdog|${dueAt}`);
   } else if (name === COMMENTS_TIMER) await foldComments(env, sessionId);
   else if (name.startsWith(INPUT_EXPIRY_TIMER)) await expireInput(env, name.slice(INPUT_EXPIRY_TIMER.length));
   else if (name.startsWith(LOCAL_EXPIRY_TIMER)) await expireLocal(env, name.slice(LOCAL_EXPIRY_TIMER.length));

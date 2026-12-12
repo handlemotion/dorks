@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { homedir } from "node:os";
-import { nscTokenCreateArgs } from "@dorks/core/namespace";
+import { nscTokenCreateArgs, parseNamespaceToken } from "@dorks/core/namespace";
 import { fail, type App } from "../app";
 import { cloudAccount } from "./cloudAccount";
 import { runCommand, type Outcome } from "./local";
@@ -116,14 +116,8 @@ async function namespaceFlow(host: ConnectHost, orgId: string, region: string, s
   set("Creating the token");
   const name = `dorks-mac-workers-${new Date().toISOString().slice(0, 16).replace(/[-:T]/g, "")}`;
   const made = await host.run(`${q} ${nscTokenCreateArgs(name).map(shq).join(" ")}`, 60_000);
-  const token = made.ok
-    ? (made.output ?? "")
-        .trim()
-        .split("\n")
-        .map((l) => l.trim())
-        .filter(Boolean)
-        .at(-1)
-    : undefined;
+  // `--output token` prints {"bearer_token": "..."} over several lines, not the bare token: its last line is "}".
+  const token = made.ok ? parseNamespaceToken(made.output ?? "") : null;
   if (!token) throw new Error(`Could not create a token: ${why(made)}`);
   set("Saving it to Settings");
   try {

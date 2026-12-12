@@ -126,6 +126,8 @@ export interface Dork {
   branch: string;
   provider: Provider;
   state: DorkState;
+  /** Why it is in `error` when the server knows: its machine did not start (a Mac Namespace refused, a sandbox that never came up). Absent on older servers. */
+  error?: string;
   archived: boolean;
   /** The Boat size the worker's box is on now, which can be above its build's size after a grow; absent on older servers and off Boat. */
   machineSize?: MachineType | null;

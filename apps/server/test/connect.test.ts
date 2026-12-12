@@ -15,7 +15,8 @@ function host(over: Partial<ConnectHost> = {}, ran: string[] = []) {
       ran.push(command);
       if (command.includes("command -v nsc")) return { ok: true, exitCode: 0, output: "/opt/homebrew/bin/nsc\n", truncated: false };
       if (command.includes("auth' 'check-login") || command.includes("check-login")) return { ok: true, exitCode: 0, output: "logged in\n", truncated: false };
-      if (command.includes("'token' 'create'")) return { ok: true, exitCode: 0, output: `${TOKEN}\n`, truncated: false };
+      // What nsc prints for --output token (its printTokenJSON): indented JSON, whose last line is "}".
+      if (command.includes("'token' 'create'")) return { ok: true, exitCode: 0, output: `{\n  "bearer_token": "${TOKEN}"\n}\n`, truncated: false };
       return { ok: true, exitCode: 0, output: "", truncated: false };
     },
     open: async () => {},
