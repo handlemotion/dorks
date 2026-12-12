@@ -6,5 +6,9 @@
        microphone (docs/dictation.md); without it the webview's getUserMedia is refused. -->
   <key>NSMicrophoneUsageDescription</key>
   <string>Dorks listens while you dictate a prompt. The audio goes to your own speech-to-text provider and is not stored.</string>
+  <!-- The webview's speech recognition (the Web Speech API) is Apple's Speech framework, which macOS refuses, and can end the
+       app over, without this line. Dictation does not use it in the Mac app unless a member turns it on (docs/dictation.md). -->
+  <key>NSSpeechRecognitionUsageDescription</key>
+  <string>Dorks can use macOS speech recognition to turn what you dictate into text.</string>
 </dict>
 </plist>

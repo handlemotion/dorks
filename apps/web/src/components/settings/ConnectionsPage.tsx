@@ -11,6 +11,7 @@ import { Input } from '@dorks/ui/input'
 import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
 import { DictationKeyDialog } from '../Dictation'
+import { browserSpeech } from '../../lib/dictation/browser'
 import { dictationEngine, ENGINE_LABELS } from '../../lib/dictation/engine'
 import { usePending } from '../../lib/pending'
 import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
@@ -323,6 +324,8 @@ function DictationAccount({ settings }: { settings: Settings }) {
         description={
           <span data-testid="dictation-status" data-state={engine}>
             {ENGINE_LABELS[engine]}
+            {/* Neither the plan nor a key: the mic still works where the browser can listen by itself. */}
+            {dictationEngine(dictation, browserSpeech()) === 'browser' && ` · Uses ${ENGINE_LABELS.browser.replace(/^T/, 't')}`}
           </span>
         }
         control={

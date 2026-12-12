@@ -1,10 +1,11 @@
 // A composer's dictation (docs/dictation.md): the mic starts a recording that writes into the composer's own text, at the caret, and
 // ends with Accept (the transcript stays, as ordinary text; nothing is sent) or Cancel (the text is as it was). While it records the
 // keyboard is its own: Enter accepts, Escape cancels. ⇧⌘D (Ctrl ⇧ D) starts it in the focused composer, or the page's main one, and
-// stops it again. It runs on the workspace's plan or the member's own key (lib/dictation/engine.ts); with neither the mic opens the
-// Connect dialog instead. One recording at a time in the whole window.
+// stops it again. It runs on the workspace's plan or the member's own key (lib/dictation/engine.ts); with neither, on the browser's
+// own speech recognition where there is one, and otherwise the mic opens the Connect dialog. One recording at a time in the window.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { usePhoneThread } from '../../phone/context'
+import { browserGrant, browserSpeech, browserTransport } from './browser'
 import { dictationEngine } from './engine'
 import { useDictationHost } from './host'
 import { browserMicrophone } from './microphone'
@@ -57,7 +58,11 @@ export function useDictation({
   const start = useCallback(() => {
     const { host, text, disabled } = latest.current
     if (!host || controls.current || recordingIn || disabled) return
-    if (dictationEngine(host.settings) === 'none') return setConnecting(true)
+    const engine = dictationEngine(host.settings, browserSpeech())
+    if (engine === 'none') return setConnecting(true)
+    // The browser's own recognition opens the microphone itself, and its grant is made here: no server is asked.
+    const browser = engine === 'browser'
+    const languages = () => (navigator.languages?.length ? navigator.languages : [navigator.language])
     setNotice(undefined)
     const el = textRef.current
     const focused = !!el && document.activeElement === el
@@ -69,9 +74,9 @@ export function useDictation({
       before: text.slice(0, from),
       after: text.slice(to),
       // The mock app's script speaks for itself: no microphone is opened, and no permission asked.
-      microphone: host.settings.provider === 'mock' ? null : browserMicrophone(),
-      grant: () => host.grant(navigator.languages?.length ? navigator.languages : [navigator.language]),
-      transport: async (grant) => (grant.provider === 'mock' ? (await import('./mock')).mockTransport : (await import('./google')).googleTransport),
+      microphone: browser || host.settings.provider === 'mock' ? null : browserMicrophone(),
+      grant: browser ? async () => browserGrant(languages()) : () => host.grant(languages()),
+      transport: async (grant) => (grant.provider === 'browser' ? browserTransport : grant.provider === 'mock' ? (await import('./mock')).mockTransport : (await import('./google')).googleTransport),
       onText: (next) => latest.current.setText(next),
       onListening: () => setPhase((p) => (p === 'starting' ? 'listening' : p)),
       // A recording on the plan (Dorks' key) tells the server how long it listened, for its one log line. One whose stream never
@@ -138,7 +143,7 @@ export function useDictation({
     /** The member's own key is saved. */
     connected: !!host?.settings.connected,
     /** What the next recording runs on. */
-    engine: host ? dictationEngine(host.settings) : 'none',
+    engine: host ? dictationEngine(host.settings, browserSpeech()) : 'none',
     phase,
     recording: phase !== 'idle',
     start,

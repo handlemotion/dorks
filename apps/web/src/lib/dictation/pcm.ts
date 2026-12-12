@@ -60,6 +60,9 @@ export function levelOf(samples: Float32Array): number {
   return Math.min(1, Math.sqrt(Math.sqrt(sum / samples.length)) * 1.8)
 }
 
+/** A voice-shaped level for a stream that hears no audio itself (the mock's script, the browser's recognition), `t` seconds in. */
+export const voiceWobble = (t: number): number => Math.min(1, 0.3 + 0.3 * Math.abs(Math.sin(t * 9.1)) + 0.3 * Math.abs(Math.sin(t * 23.7 + 1)) * Math.abs(Math.sin(t * 3.3)))
+
 /** 16-bit PCM as the base64 a JSON message carries. */
 export function pcmBase64(pcm: Int16Array): string {
   const bytes = new Uint8Array(pcm.buffer, pcm.byteOffset, pcm.byteLength)

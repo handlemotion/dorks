@@ -253,9 +253,10 @@ export interface MockOptions {
   pi?: boolean;
   /**
    * Dictation (docs/dictation.md), on the scripted provider. true or "key": the reader's own key is saved. "plan": included with the
-   * workspace's plan. Otherwise not set up: the mic opens its Connect dialog, which takes any key.
+   * workspace's plan. "browser": not set up on the real provider, so the web app falls back to the browser's own speech
+   * recognition. Otherwise not set up: the mic opens its Connect dialog, which takes any key.
    */
-  dictation?: boolean | "key" | "plan";
+  dictation?: boolean | "key" | "plan" | "browser";
 }
 
 type EventBody = Record<string, unknown> & { type: string };
@@ -3258,6 +3259,7 @@ function runtimeKeys(namespace: boolean, runcloud: boolean): Pick<Settings, "nam
 /** Settings' `dictation` for each of the mock's states (MockOptions.dictation), as the Worker answers it. */
 function mockDictation(state: MockOptions["dictation"]): DictationSettings {
   if (state === "plan") return { provider: "mock", connected: false, via: "plan" };
+  if (state === "browser") return { provider: "google", connected: false, via: "none" };
   return state ? { provider: "mock", connected: true, via: "key" } : { provider: "mock", connected: false, via: "none" };
 }
 

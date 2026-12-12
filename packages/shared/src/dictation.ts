@@ -7,8 +7,11 @@
 /** The providers a member can connect, in the order Settings lists them. Another one slots in here and in the two provider maps. */
 export const DICTATION_PROVIDERS = ["google"] as const;
 export type DictationProviderId = (typeof DICTATION_PROVIDERS)[number];
-/** What a grant can name: a real provider, or the mock app's scripted one (no key, no microphone, no network). */
-export type DictationSource = DictationProviderId | "mock";
+/**
+ * What a grant can name: a real provider, the mock app's scripted one (no key, no microphone, no network), or the browser's own
+ * speech recognition (the Web Speech API), whose grant the web app makes for itself: no server is asked.
+ */
+export type DictationSource = DictationProviderId | "mock" | "browser";
 
 export type DictationProviderInfo = {
   /** Whose account the key is. */
