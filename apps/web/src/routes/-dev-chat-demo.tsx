@@ -1,12 +1,10 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
 import { ARTIFACT_TOOL, CARD_TOOL, claudeModelChoices, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
-import type { Usage } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { FrameLayout } from '../components/AppFrame'
 import { AppSidebarView } from '../components/AppSidebar'
-import { UsageMenuView } from '../components/UsageMenu'
 import { AgentStatus, DorkTyping } from '../components/AgentStatus'
 import { ChatMessages, PeerKinds, SendControls } from '../components/ChatBlock'
 import { LocalAccessProvider } from '../components/LocalRequest'
@@ -20,7 +18,6 @@ import { chatStats } from '../lib/chatSummary'
 import { Logo, LOGOS } from '@dorks/ui/logo'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
 import type { DorkView } from '../components/SessionChat'
-import { SEND_KEY } from '../components/Reply'
 import { ChatDetails } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
@@ -39,18 +36,6 @@ import demoChatShot from '../assets/demo-chat.png'
 import demoChatNarrowShot from '../assets/demo-chat-narrow.png'
 
 /** Static usage for the composer's usage menu, so the demo needs no live client. */
-const demoUsage: Usage = {
-  claude: { session: { used: 0.42, resetsAt: Date.now() + 2 * 3_600_000 }, weekly: { used: 0.18, resetsAt: Date.now() + 4 * 86_400_000 } },
-  cloud: {
-    usedHours: 46.7,
-    includedHours: 555.56,
-    periodEnd: Date.now() + 17 * 86_400_000,
-    sandboxes: { used: 4, limit: 100 },
-    startsHour: { used: 9, limit: 60 },
-    startsDay: { used: 27, limit: 200 },
-    walletDollars: 14.79,
-  },
-}
 
 const demoBlocks: Block[] = [
   // An answer with no work before it: no "Worked for" line, so its short/full switch sits in its hover toolbar.
@@ -1056,6 +1041,9 @@ export function Demo() {
   const [showNew, setShowNew] = useState(false)
   // The model menu's choice, as a session keeps it: Claude's known models, Opus at high effort to start.
   const [demoModel, setDemoModel] = useState<{ model?: string; effort?: string; fast: boolean }>({ model: 'opus', effort: 'high', fast: false })
+  /** The demo's second send: to a new worker from the dork's chat, to the dork from a worker's. */
+  const demoSecondary = (composer: string, send: () => void) => ({ label: composer === 'message' ? 'Send to worker' : `Send to ${DEWEY.title}`, onSend: () => send() })
+
   const demoPicker: ModelPicker = {
     choices: claudeModelChoices(undefined),
     ...demoModel,
@@ -1236,9 +1224,9 @@ export function Demo() {
                       reply={reply}
                       onClearReply={() => setReply(undefined)}
                       pending={false}
-                      usage={<UsageMenuView usage={demoUsage} provider="claude" />}
+                      secondary={demoSecondary(chrome.composer, send)}
                       bare={chrome.composer === 'message'}
-                      placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : `Enter to steer, ${SEND_KEY} Enter to queue`)}
+                      placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to queue, Alt Enter to send now')}
                       onStop={stopped ? undefined : stop}
                     />
                   </ComposerSlot>

@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, ForwardIcon, LaptopIcon, LoaderCircleIcon, PaperclipIcon, PiIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
@@ -21,6 +21,7 @@ import { Tip } from './Tip'
 import { ImageLightbox, ImageTrigger } from './ImageLightbox'
 import { ReplyBanner, SEND_KEY } from './Reply'
 import { useComposerMenu, type Mentions } from './ComposerMenu'
+import { primaryLabel, sendAction, type SendAction, type SendContext } from '../lib/sendRouting'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
@@ -72,8 +73,6 @@ function ModelTriggerLabel({ provider, model, label }: { provider: AgentProvider
   )
 }
 
-/** Send and Stop use the foreground fill. A disabled Send has a quiet grey fill and a dimmed arrow. */
-const MAIN = 'rounded-full bg-foreground text-background hover:bg-foreground/85 [&_svg]:size-3.5 disabled:bg-foreground/[0.08] disabled:text-foreground/35 disabled:opacity-100'
 const EFFORT_NAMES: Record<string, string> = { none: 'None', low: 'Low', medium: 'Medium', high: 'High', xhigh: 'Extra high', max: 'Max' }
 const DEFAULT = 'default'
 /** The model a new session starts on when nothing else is chosen: Opus, the family's current version. */
@@ -344,66 +343,95 @@ function QueueFrame({ queued, children }: { queued?: ReactNode; children: ReactN
   )
 }
 
-/** The + that attaches images: round, on a constant grey fill, like the main button's pill across from it. */
+/** Apple platforms write ⌘; the rest Ctrl. */
+const MOD_GLYPH = SEND_KEY === '⌘' ? '⌘' : 'Ctrl'
+
+/**
+ * The composer's controls: small bordered buttons, all one height, radius and border (the secondary recipe), raised off the field by a
+ * hairline and a crisp 1px drop. Pressing squeezes them; hover is colour only. The primary is the dark fill.
+ */
+const BUTTON =
+  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap outline-none select-none transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.97] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg:not([class*=size-])]:size-3.5 [&_svg]:shrink-0'
+export const COMPOSER_SECONDARY = `${BUTTON} border-black/[0.09] bg-white text-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.06)] hover:bg-neutral-50 dark:border-white/[0.1] dark:bg-white/[0.05] dark:shadow-[0_1px_2px_0_rgb(0_0_0/0.5)] dark:hover:bg-white/[0.09]`
+const ICON_BUTTON = 'w-7 justify-center px-0 text-muted-foreground hover:text-foreground'
+const PRIMARY = `${BUTTON} border-foreground bg-foreground text-background hover:bg-foreground/88 disabled:border-transparent disabled:bg-foreground/[0.07] disabled:text-foreground/40 disabled:opacity-100`
+
+/** A button's key hint: ↵ or ⌘↵ (Ctrl↵) in a small chip, dropped when the composer is narrow. */
+function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
+  return (
+    <span
+      aria-hidden
+      className={`-me-1 inline-flex h-[18px] items-center gap-px rounded-[4px] px-1 text-[11px] leading-none @max-[440px]/composer:hidden ${primary ? 'bg-background/15 text-background/75 in-disabled:bg-foreground/[0.06] in-disabled:text-foreground/35' : 'bg-foreground/[0.06] text-muted-foreground'}`}
+    >
+      {mod && <span className={MOD_GLYPH === 'Ctrl' ? 'me-0.5' : ''}>{MOD_GLYPH}</span>}↵
+    </span>
+  )
+}
+
+/** Attach: a paperclip, the row's first control. */
 function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
     <Tip label="Attach images">
-      <InputGroupButton
-        size="icon-sm"
-        variant="ghost"
-        className="size-7 text-muted-foreground hover:text-foreground rounded-full bg-foreground/[0.06] hover:bg-foreground/[0.1]"
-        aria-label="Attach images"
-        disabled={disabled}
-        onClick={onClick}
-      >
-        <PlusIcon className="size-4" />
-      </InputGroupButton>
+      <button type="button" className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} aria-label="Attach images" disabled={disabled} onClick={onClick}>
+        <PaperclipIcon />
+      </button>
     </Tip>
   )
 }
 
-/** The send arrow: lucide's ArrowUp is drawn short and sits high at 14px; this one is 16px with the shaft spanning the box, centered on its middle. Lighter on the phone, beside iOS's thin glyphs. */
-function SendArrow({ phone }: { phone: boolean }) {
+/** The second way to send, beside the primary: "Send to <dork>" from a worker, "Send to worker" from a dork. */
+export type SecondarySend = { label: string; onSend: (images: AttachedImage[]) => void | Promise<unknown> }
+
+/** The secondary send: a white bordered button with its ⌘↵ hint. On a narrow composer only its arrow shows. */
+function SecondaryButton({ secondary, disabled, onClick }: { secondary: SecondarySend; disabled: boolean; onClick: () => void }) {
   return (
-    <svg viewBox="0 0 16 16" aria-hidden fill="none" stroke="currentColor" strokeWidth={phone ? 1.5 : 1.75} strokeLinecap="round" strokeLinejoin="round" className="size-4!">
-      <path d="M8 13.25V2.75M3.5 7.25 8 2.75l4.5 4.5" />
-    </svg>
+    <Tip label={<KeyHints hints={[[secondary.label, ['mod', 'Enter']]]} />}>
+      <button
+        type="button"
+        data-testid="composer-secondary"
+        className={`${COMPOSER_SECONDARY} min-w-0 @max-[400px]/composer:w-7 @max-[400px]/composer:justify-center @max-[400px]/composer:px-0`}
+        aria-label={secondary.label}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <ForwardIcon className="hidden @max-[400px]/composer:block" />
+        <span className="truncate @max-[400px]/composer:hidden">{secondary.label}</span>
+        <KeyChip mod />
+      </button>
+    </Tip>
   )
 }
 
-function MainButton({ onStop, isNewSession, pending, canSend, canQueue }: { onStop?: () => void; isNewSession: boolean; pending: boolean; canSend: boolean; canQueue: boolean }) {
-  const phone = usePhoneThread()
-  const style = `${MAIN} ${phone ? 'h-8 w-10 transition-none hover:bg-foreground' : 'h-7 w-9'}`
-  const showQueueShortcut = canQueue && !phone
-  // While the agent works the button is Stop, until there is something to send: then it sends now, steering the turn.
-  if (onStop && !canSend) {
-    return (
-      <Tip label="Stop agent">
-        <InputGroupButton size="icon-sm" variant="default" className={style} aria-label="Stop agent" onClick={onStop}>
-          <SquareIcon className="size-3! fill-current" />
-        </InputGroupButton>
-      </Tip>
-    )
-  }
-  const label = isNewSession ? 'Create worker' : onStop ? (showQueueShortcut ? `Steer now (${SEND_KEY} Enter queues it instead)` : 'Steer now') : 'Send message'
+/** Stop, while the agent works: a square in a bordered button beside the primary. */
+function StopButton({ onStop }: { onStop: () => void }) {
   return (
-    <Tip
-      label={
-        onStop && showQueueShortcut && !isNewSession ? (
-          <KeyHints
-            hints={[
-              ['Steer now', ['Enter']],
-              ['Queue', ['mod', 'Enter']],
-            ]}
-          />
-        ) : (
-          label
-        )
-      }
-    >
-      <InputGroupButton type="submit" size="icon-sm" variant="default" className={style} aria-label={label} disabled={!canSend}>
-        {pending ? <LoaderCircleIcon className="animate-spin" /> : <SendArrow phone={!!phone} />}
-      </InputGroupButton>
+    <Tip label="Stop agent">
+      <button type="button" className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} aria-label="Stop agent" onClick={onStop}>
+        <SquareIcon className="size-2.5! fill-current" />
+      </button>
+    </Tip>
+  )
+}
+
+/**
+ * The primary: Send (↵), or Queue (↵) while the agent works, its message waiting for the turn to end; ⌥↵ sends it now instead,
+ * steering the turn. New session's says Create.
+ */
+function PrimaryButton({ label, busy, pending, canSend }: { label: string; busy: boolean; pending: boolean; canSend: boolean }) {
+  const hints: [string, string[]][] =
+    busy && label === 'Queue'
+      ? [
+          ['Queue for after this turn', ['Enter']],
+          ['Send now', ['alt', 'Enter']],
+        ]
+      : [[label, ['Enter']]]
+  return (
+    <Tip label={<KeyHints hints={hints} />}>
+      <button type="submit" data-testid="composer-primary" className={PRIMARY} aria-label={label === 'Queue' ? 'Queue message' : label === 'Send' ? 'Send message' : label} disabled={!canSend}>
+        {pending ? <LoaderCircleIcon className="animate-spin" /> : null}
+        {label}
+        <KeyChip primary />
+      </button>
     </Tip>
   )
 }
@@ -843,23 +871,51 @@ function effortChoice(
 type EffortChoice = NonNullable<ReturnType<typeof effortChoice>>
 
 /** The picker's button: the model's logo and name, the effort it runs at, and a zap with fast mode on. */
-function ModelMenuTrigger({ provider, model, label, effort, fast, disabled }: { provider: AgentProvider; model?: string; label: string; effort?: string; fast: boolean; disabled: boolean }) {
+function ModelMenuTrigger({
+  provider,
+  model,
+  label,
+  effort,
+  fast,
+  disabled,
+  pill,
+}: {
+  provider: AgentProvider
+  model?: string
+  label: string
+  effort?: string
+  fast: boolean
+  disabled: boolean
+  pill?: boolean
+}) {
+  const name = `Model: ${label}${effort ? `, ${effortName(effort).toLowerCase()} effort` : ''}${fast ? ', fast mode' : ''}`
   return (
     <PopoverTrigger
       disabled={disabled}
       render={
-        <InputGroupButton
-          size="sm"
-          variant="ghost"
-          aria-label={`Model: ${label}${effort ? `, ${effortName(effort).toLowerCase()} effort` : ''}${fast ? ', fast mode' : ''}`}
-          title={label}
-          className="min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none h-7"
-          data-model-trigger
-        />
+        pill ? (
+          // The composer's pill: the provider's logo, the model, its effort in grey and a chevron that turns over while the picker is open.
+          <button
+            type="button"
+            aria-label={name}
+            title={label}
+            data-model-trigger
+            className={`${COMPOSER_SECONDARY} min-w-0 shrink gap-1.5 ps-2 pe-2 [&>svg:last-child]:text-muted-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:[&>svg:last-child]:transition-none`}
+          />
+        ) : (
+          <InputGroupButton
+            size="sm"
+            variant="ghost"
+            aria-label={name}
+            title={label}
+            className="min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none h-7"
+            data-model-trigger
+          />
+        )
       }
     >
       <ModelTriggerLabel provider={provider} model={model} label={label} />
-      {effort && <span className="shrink-0">{effortName(effort)}</span>}
+      {effort && <span className={`shrink-0 ${pill ? 'text-muted-foreground @max-[420px]/composer:hidden' : ''}`}>{effortName(effort)}</span>}
       {fast && <ZapIcon className="fill-current text-muted-foreground" />}
       <ChevronDownIcon className="size-3.5" />
     </PopoverTrigger>
@@ -924,6 +980,7 @@ export function ModelControls({
   agentLabel,
   catalog = {},
   disabled,
+  pill,
 }: {
   provider: AgentProvider
   setProvider?: (provider: AgentProvider, choice?: { model?: string; effort?: string }) => void
@@ -937,6 +994,8 @@ export function ModelControls({
   isNewSession: boolean
   catalog?: Partial<Record<AgentProvider, AgentModelChoice[]>>
   disabled: boolean
+  /** Drawn as the composer's bordered pill. */
+  pill?: boolean
 }) {
   const [open, setOpen] = useState(false)
   const [query, setQuery] = useState('')
@@ -987,8 +1046,8 @@ export function ModelControls({
           }
         }}
       >
-        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} effort={effortNow?.effort} fast={fast} disabled={disabled} />
-        <PopoverContent align="end" className={`${MENU_POPUP_CLASS} w-[24rem] gap-0 p-0 ring-0`} data-testid="model-picker">
+        <ModelMenuTrigger provider={provider} model={models?.model ?? active?.model} label={shownLabel} effort={effortNow?.effort} fast={fast} disabled={disabled} pill={pill} />
+        <PopoverContent align={pill ? 'start' : 'end'} className={`${MENU_POPUP_CLASS} w-[24rem] gap-0 p-0 ring-0`} data-testid="model-picker">
           <Command
             shouldFilter={false}
             loop
@@ -1022,27 +1081,6 @@ export function ModelControls({
 function composerLabel(discussion: boolean | undefined, first: boolean) {
   if (discussion) return 'Side chat message'
   return first ? 'first message' : 'message'
-}
-
-/** The padding that keeps the box's text and images clear of its controls: `inset` for the attached images, `textInset` for the text. */
-function composerInsets(dictation: { offered: boolean; recording: boolean }) {
-  const inset = `${dictation.offered ? 'pr-[84px]' : 'pr-[50px]'} pl-[44px]`
-  return { inset, textInset: dictation.recording ? 'px-3.5' : inset }
-}
-
-function ComposerControls({ attach, mic, action }: { attach?: () => void; mic?: ReactNode; action: ReactNode }) {
-  return (
-    <>
-      <div className="absolute bottom-2 left-2">
-        <AttachButton disabled={!attach} onClick={() => attach?.()} />
-      </div>
-      {/* The mic sits before the main button, 6px from it. */}
-      <div className="absolute right-2 bottom-2 flex items-center gap-1.5">
-        {mic}
-        {action}
-      </div>
-    </>
-  )
 }
 
 /**
@@ -1089,7 +1127,7 @@ export function Composer({
   focusKey,
   draftKey,
   typeToFocus,
-  usage,
+  secondary,
   mentions,
   bare,
   tight,
@@ -1166,8 +1204,8 @@ export function Composer({
   draftKey?: string
   /** The page's main composer: typing a character while nothing takes text (focus on the page, a button, the transcript) puts the cursor here, with the character. */
   typeToFocus?: boolean
-  /** The usage ring after the model menu (`<UsageMenu />`). */
-  usage?: ReactNode
+  /** The second send button (⌘ Enter): "Send to <dork>" in a worker, "Send to worker" in a dork. */
+  secondary?: SecondarySend
   /** What `/` (skills and commands) and `@` (the repository's files) offer in a menu above the box. */
   mentions?: Mentions
 }) {
@@ -1196,11 +1234,8 @@ export function Composer({
     clearSent(sent, sendsWhileUploading)
   }
   const dictation = useDictation({ text, setText, textRef, disabled: locked, main: typeToFocus })
-  // The box is one row: attach, the text and the main button. Where it runs, the model and usage sit in a bar under it.
-  // The text and attached images align 44px in, past the attach button, and stop short of the main button (and the mic before it).
-  // While it records the row of controls moves under the text, which then runs the box's width, 14px in like the row's icons.
-  const { inset, textInset } = composerInsets(dictation)
-  const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} />
+  const { routing, primary, send } = useSendRouting({ onQueue, onStop, secondary, isNewSession, canSend, submit })
+  // Where it runs is chosen only in a form that starts a session: a running chat's build and usage are in its header.
   const repository = <RepositoryControl repo={repo} build={build} machine={machine} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelControls = (
     <ModelControls
@@ -1216,11 +1251,14 @@ export function Composer({
       isNewSession={isNewSession}
       catalog={catalog}
       disabled={menuLocked(pending, disabled, !!setProvider)}
+      pill
     />
   )
   return (
-    // The prompt input is published with an 18px group and pill buttons; the app's 6px radius is lifted for it alone.
-    <div className={`mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : 'px-5 pb-3'} [--control-radius:18px]`}>
+    // One rounded field: the text on top, a row of controls under it. A container, so the row can drop its key hints when narrow.
+    <div
+      className={`@container/composer mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : 'px-5 pb-3'} [--control-radius:18px]`}
+    >
       {status}
       <form
         ref={formRef}
@@ -1228,7 +1266,7 @@ export function Composer({
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault()
-          if (canSend) void submit()
+          send(routing.busy && routing.canQueue ? 'queue' : 'send')
         }}
       >
         <input
@@ -1264,9 +1302,9 @@ export function Composer({
               </InputGroupAddon>
             )}
             {files.length > 0 ? (
-              // Attached images as plain thumbnails, the text's left edge, no file names: a 112px tile with the image filling it, a hairline
+              // Attached images as plain thumbnails at the text's left edge, no file names: a 112px tile with the image filling it, a hairline
               // drawn inside its edge so a white screenshot keeps its shape, and a remove button in its corner on hover or focus.
-              <InputGroupAddon align="block-start" className={`flex-wrap justify-start gap-2 pt-3 pb-0 ${inset}`}>
+              <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3 pb-0">
                 <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
                   {files.map((file, index) => (
                     <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
@@ -1306,13 +1344,7 @@ export function Composer({
                   return
                 }
                 // On a phone the return key is a new line; only the send button sends.
-                if (phone) return
-                onEnter(
-                  e,
-                  () => formRef.current?.requestSubmit(),
-                  onQueue,
-                  () => canSend && void submit(onQueue),
-                )
+                if (!phone) sendOnKey(e, routing, send)
               }}
               // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
               // Read-only while dictating too: the transcript is being written into it.
@@ -1320,37 +1352,93 @@ export function Composer({
               readOnly={pending || dictation.recording}
               ref={textRef}
               rows={1}
-              // A 44px row: 12px above and below a 20px line of 15px text, clear of attach and the main button.
-              // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
-              className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${textInset}`}
+              // 14px in, 12px from the top; the row of controls sits under it.
+              className="max-h-[40vh] min-h-0 px-3.5 pt-3 pb-1 leading-5 md:text-[15px]"
             />
-            {dictation.recording ? (
-              <InputGroupAddon align="block-end" className="px-2 pt-0 pb-2">
+            <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
+              {dictation.recording ? (
                 <DictationBar dictation={dictation} />
-              </InputGroupAddon>
-            ) : (
-              <ComposerControls attach={canAttach ? () => fileRef.current?.click() : undefined} mic={<DictationButton dictation={dictation} disabled={locked} />} action={mainButton} />
-            )}
+              ) : (
+                <ComposerRow
+                  attach={canAttach ? () => fileRef.current?.click() : undefined}
+                  model={discussion ? null : modelControls}
+                  mic={<DictationButton dictation={dictation} disabled={locked} className={`${COMPOSER_SECONDARY} ${ICON_BUTTON} rounded-[8px]!`} />}
+                  secondary={routing.secondary ? secondary : undefined}
+                  onStop={onStop}
+                  primary={primary}
+                  busy={routing.busy}
+                  pending={pending}
+                  canSend={canSend}
+                  send={send}
+                />
+              )}
+            </InputGroupAddon>
           </InputGroup>
         </QueueFrame>
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
         <DictationConnect dictation={dictation} />
-        {!bare && (
-          // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
-          // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.
-          // A running chat's bar stays one line: where it runs gives way first, the model and usage keep their width.
-          <div className={`flex ${isNewSession ? 'flex-wrap' : ''} items-center gap-2 pt-2 pr-[13px] pl-[7px] text-[13px] [--control-radius:6px]`}>
-            <div className="flex min-w-0 items-center gap-2 overflow-hidden">
-              {location && <LocationMenu choice={location} disabled={locked} />}
-              {!discussion && repository}
-            </div>
-            <div className="ml-auto flex shrink-0 items-center gap-2">
-              {!discussion && modelControls}
-              {usage}
-            </div>
+        {isNewSession && (
+          <div className="flex flex-wrap items-center gap-2 pt-2 pl-[7px] text-[13px] [--control-radius:6px]">
+            {location && <LocationMenu choice={location} disabled={locked} />}
+            {!discussion && repository}
           </div>
         )}
       </form>
+    </div>
+  )
+}
+
+/** Where Enter, ⌘ Enter and the two send buttons go (lib/sendRouting): queue while a turn runs, the secondary target with ⌘ Enter. */
+function useSendRouting(o: {
+  onQueue?: (images: AttachedImage[]) => void | Promise<unknown>
+  onStop?: () => void
+  secondary?: SecondarySend
+  isNewSession: boolean
+  canSend: boolean
+  submit: (handler?: (images: AttachedImage[]) => void | Promise<unknown>) => Promise<void>
+}) {
+  // The chat offers `onQueue` only while a turn runs; Enter and the primary button then queue.
+  const routing = { busy: !!o.onQueue || !!o.onStop, canQueue: !!o.onQueue, secondary: !!o.secondary && !o.isNewSession }
+  const send = (action: SendAction | null) => {
+    if (!action || !o.canSend) return
+    if (action === 'queue' && o.onQueue) void o.submit(o.onQueue)
+    else if (action === 'secondary' && o.secondary) void o.submit(o.secondary.onSend)
+    else void o.submit()
+  }
+  return { routing, primary: o.isNewSession ? 'Create' : primaryLabel(routing), send }
+}
+
+/** A key in the field that sends: what it does (sendAction), with the browser's own Enter kept from adding a line. */
+function sendOnKey(e: KeyboardEvent<HTMLTextAreaElement>, routing: SendContext, send: (action: SendAction) => void) {
+  const action = sendAction({ key: e.key, shiftKey: e.shiftKey, metaKey: e.metaKey, ctrlKey: e.ctrlKey, altKey: e.altKey, isComposing: e.nativeEvent.isComposing }, routing)
+  if (!action) return
+  e.preventDefault()
+  send(action)
+}
+
+/** The row under the text: attach, the model pill and the mic on the left; the secondary send, Stop and the primary on the right. */
+function ComposerRow(p: {
+  attach?: () => void
+  model: ReactNode
+  mic: ReactNode
+  secondary?: SecondarySend
+  onStop?: () => void
+  primary: string
+  busy: boolean
+  pending: boolean
+  canSend: boolean
+  send: (action: SendAction) => void
+}) {
+  return (
+    <div data-testid="composer-controls" className="flex w-full min-w-0 items-center gap-1.5">
+      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+        <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
+        {p.model}
+        {p.mic}
+      </div>
+      {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
+      {p.onStop && <StopButton onStop={p.onStop} />}
+      <PrimaryButton label={p.primary} busy={p.busy} pending={p.pending} canSend={p.canSend} />
     </div>
   )
 }
