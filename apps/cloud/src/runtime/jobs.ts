@@ -35,6 +35,7 @@ import { dropBranch, ensureBranch } from "../prodlike/store";
 import { dropCandidateVerificationBranches } from "../prodlike/candidateVerification";
 import { runBuild as runProdlikeBuild, type ProdlikeMessage } from "../prodlike/setup";
 import { deleteSessionMessages } from "./messageSearch";
+import { abandonResize, machineSpan, noteSize, performResize, shrinkOnWake } from "./resize";
 
 /** What the runtime's Queue carries: a box job, or a build run's next step and a deleted build's image (src/runtime/buildRuns.ts). */
 export type RuntimeMessage = BoxJob | BuildMessage | ProdlikeMessage;
@@ -137,6 +138,8 @@ export async function runJob(env: RuntimeEnv, { jobId }: BoxJob, lastAttempt: bo
       await (await boatForExisting(env, s.org_id, providerOfBox(job.box_id))).delete(job.box_id);
       console.log(`runtime ${job.session_id.slice(0, 8)}: replacement superseded; old box ${job.box_id} deleted`);
     }
+    // A resize the session moved on from (a Stop, an archive, a delete): what superseded it decides about the box.
+    if (job.kind === "resize") await abandonResize(env, job.session_id, job.box_id);
     return finish(env, job.id, "superseded");
   }
   try {
@@ -156,6 +159,7 @@ export async function runJob(env: RuntimeEnv, { jobId }: BoxJob, lastAttempt: bo
     if (!(e instanceof JobRefused) && !(e instanceof MacOffline) && !(e instanceof MacRefused) && !lastAttempt) throw e;
     console.error(`runtime job ${job.kind} ${job.session_id.slice(0, 8)} failed: ${message.slice(0, 200)}`);
     await finish(env, job.id, message.slice(0, 500));
+    if (job.kind === "resize") await abandonResize(env, job.session_id, job.box_id);
     await dispatch(env, job.session_id, { t: "op_failed" }, { error: message.slice(0, 500) }, job.gen);
   }
 }
@@ -168,6 +172,7 @@ async function perform(env: RuntimeEnv, job: JobRow, orgId: string) {
   if (job.kind === "destroy") return destroy(env, job, orgId, made);
   if (session?.provider === "pi") return piJob(env, job);
   if (job.kind === "pause") return pause(env, job, orgId, made);
+  if (job.kind === "resize") return performResize(env, job);
   if (job.kind === "resume") return resume(env, job, orgId, made, session?.state !== "waking");
   const target = await boxFor(env, orgId, id);
   if (job.kind === "replace" && job.box_id) {
@@ -225,6 +230,8 @@ async function createBox(env: RuntimeEnv, job: JobRow, orgId: string, { box, sna
       ...(onMac ? {} : { onAllocated }),
     });
     if (onMac) await onAllocated(boxId);
+    // The size the box came up on (the build's, or Boat's default), for the worker's header and its machine usage.
+    else if (provider === "teams") await noteSize(env, { id, org_id: orgId, box_provider: provider } as never, boxId);
   } finally {
     // On failure the database branch still finishes and is recorded, so destroy can drop it.
     await branching;
@@ -267,9 +274,13 @@ async function resume(env: RuntimeEnv, job: JobRow, orgId: string, made: Provide
     await dispatch(env, id, { t: "wake_failed" }, {}, job.gen);
     return;
   }
+  const session = await getSession(env, id);
   try {
+    // A box that grew goes back to its build's size as it wakes (src/runtime/resize.ts): the same start, on the smaller machine.
+    if (!onlyIfRunning && session) await shrinkOnWake(env, session, boxId);
     await box.resume(boxId, { onlyIfRunning });
     console.log(`runtime ${id.slice(0, 8)}: box ${boxId} resumed`);
+    if (session) await noteSize(env, session, boxId);
     await askReady(env, id, orgId);
   } catch (e) {
     if (!isBoxNotFound(e)) throw e;
@@ -310,6 +321,8 @@ async function pause(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provide
   // A sleeping worker's paid extras stop with it: its leased simulator (src/runtime/simulators.ts) and a Mac's boot stage.
   await releaseSessionSimulators(env, orgId, id);
   await clearMacStage(env, id);
+  // The box no longer runs on any size (its machine usage, src/runtime/resize.ts).
+  await machineSpan(env, { id, org_id: orgId }, null, null);
   if (await dispatch(env, id, { t: "paused" }, {}, job.gen)) {
     console.log(`runtime ${id.slice(0, 8)}: box ${job.box_id} paused`);
     return;
@@ -362,6 +375,8 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     deleteSessionPreviews(env, id),
     deleteSessionShips(env, id),
     env.DB.prepare("delete from runtime_queued_messages where session_id = ?").bind(id),
+    env.DB.prepare("delete from runtime_machine_spans where session_id = ?").bind(id),
+    ...boxes.flatMap((b) => [`sandbox:${b}`, `lease:${b}`]).map((key) => env.DB.prepare("delete from runtime_resize_state where key = ?").bind(key)),
     deleteSessionMessages(env, id),
     env.DB.prepare("delete from runtime_debug_ids where session_id = ?").bind(id),
     env.DB.prepare("delete from runtime_sessions where id = ?").bind(id),

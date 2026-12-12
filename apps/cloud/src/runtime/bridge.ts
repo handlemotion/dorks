@@ -58,6 +58,7 @@ import { DebugError, debugOp } from "./debugging";
 import { FeedbackError, feedbackOp } from "./feedback";
 import { CrewError, crewOp, crewRoleOfSession, reportTurnLater } from "./crew";
 import { jobOp } from "../automations/jobTools";
+import { requestResize, resizeConfigOf, resizeFrame } from "./resize";
 import { AutomationError } from "../automations/store";
 import { SimulatorError, simulatorOp } from "./simulators";
 import { MergeRequestError, mergeOp } from "./mergeRequests";
@@ -156,7 +157,7 @@ bridgeRoutes.post("/v1/bridge/:id/token", bridgeAuth, async (c) => {
   }
 });
 
-export type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown; quiet?: unknown };
+export type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown; quiet?: unknown; turn?: unknown };
 
 /** Frames that are machine inputs. */
 const INPUTS: Record<string, Input["t"]> = { ready: "agent_ready", turn_started: "turn_started", turn_idle: "turn_idle", agent_exited: "agent_exited" };
@@ -189,6 +190,8 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
   let consumedMessage = false;
   let preview: string | undefined;
   for (const f of frames) {
+    // A resize of the box (src/runtime/resize.ts): the bridge saved its checkpoint, or is ready on the new machine.
+    if (f.t === "checkpointed" || f.t === "ready") await resizeFrame(env, s, f);
     if (f.t === "ack" && typeof f.id === "string" && !isWorkerCommand(f.id)) consumedMessage = true;
     else if (f.t === "preview" && typeof f.text === "string") preview = f.text.slice(0, 280);
     else if (f.t === "session" && typeof f.sessionId === "string") {
@@ -277,7 +280,7 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
 
 async function renewWorkingSandbox(env: RuntimeEnv, s: SessionRow & { box_provider?: Provider }) {
   const now = Date.now();
-  if (s.state !== "working" || s.archived || !s.box_id || !BOX_ID.test(s.box_id) || now - (s.boat_renewed_at ?? 0) < 5 * 60_000) return;
+  if (s.state !== "working" || s.archived || s.resizing || !s.box_id || !BOX_ID.test(s.box_id) || now - (s.boat_renewed_at ?? 0) < 5 * 60_000) return;
   const call = makeBoatCall(await boatOptionsFor(env, s.org_id, s.box_provider));
   await Effect.runPromise(call("renew active sandbox", "PATCH", `/sandboxes/${s.box_id}`, { body: { ttlSeconds: SESSION_LIFETIME_SECONDS } }));
   await env.DB.prepare("update runtime_sessions set boat_renewed_at = ? where id = ? and box_id = ?").bind(now, s.id, s.box_id).run();
@@ -433,6 +436,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     const crew: { role?: "coordinator" | "worker"; threads?: true } = local ? {} : role ? { role } : { threads: true };
     // A coordinator picks its workers' models from its member's roster (src/runtime/roster.ts): the guide, only what they can run now.
     const roster = role === "coordinator" && row ? await rosterGuide(env, s.org_id, sessionMember(row)).catch(() => "") : "";
+    const resize = await resizeConfigOf(env, s);
     return c.json({
       result: {
         t: "configure",
@@ -473,6 +477,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         ...(verificationSetup ? { verificationSetup } : {}),
         ghToken: github.token,
         resumeSessionId: row?.agent_session_id ?? null,
+        // Grow on demand (src/runtime/resize.ts): whether this box may ask for a bigger machine, and between which sizes.
+        ...(resize ? { resize } : {}),
         // Still titled after its first message: the bridge asks a small model for a short name and sends it back as `title`.
         ...(row?.name_from ? { nameFrom: row.name_from } : {}),
         // Its crew role (src/runtime/crew.ts): a nerd is a coordinator, a nerd's child its worker; each gets that role's guidance
@@ -507,6 +513,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "codex_token") return c.json({ result: await codexTokenOp(env, s) });
     // Telemetry and verification are scoped to this session.
     if (op === "telemetry") return c.json({ result: await telemetryOp(env, s, args) });
+    if (op === "resize") return c.json({ result: await requestResize(env, s, args) });
     if (op === "candidate_verification") return c.json({ result: await candidateVerificationOp(env, s, args) });
     // Chat images (src/runtime/chatImages.ts): an attachment of this session for the agent's turn, and the agent's screenshot_share.
     if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });
