@@ -39,8 +39,7 @@ export function checkSummary(summary: string): string[] {
   if (/^\s*headline:/im.test(summary) && !headline) problems.push("empty Headline: give 1-3 words that name the change, or drop the line");
   if (headline) {
     const n = headline.split(/\s+/).length;
-    if (n > 3 || headline.length > 28 || /[.:;,&#`\/]/.test(headline))
-      problems.push(`Headline "${headline}" should be 1-3 plain words with no punctuation, like "Composer" or "Dork profiles"`);
+    if (n > 3 || headline.length > 28 || /[.:;,&#`\/]/.test(headline)) problems.push(`Headline "${headline}" should be 1-3 plain words with no punctuation, like "Composer" or "Dork profiles"`);
   }
   return problems;
 }

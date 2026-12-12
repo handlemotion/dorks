@@ -105,7 +105,11 @@ describe("releaseHeadline", () => {
 describe("headline lines", () => {
   const base = "Composer has one row of controls\n\nAttach, model, mic and Send sit in one row.";
   it("splits the label off the summary", () => {
-    expect(splitSummary(`${base}\n\nHeadline: Composer updates`)).toEqual({ title: "Composer has one row of controls", body: "Attach, model, mic and Send sit in one row.", headline: "Composer updates" });
+    expect(splitSummary(`${base}\n\nHeadline: Composer updates`)).toEqual({
+      title: "Composer has one row of controls",
+      body: "Attach, model, mic and Send sit in one row.",
+      headline: "Composer updates",
+    });
     expect(checkSummary(`${base}\n\nHeadline: Composer updates`)).toEqual([]);
     expect(checkSummary(base)).toEqual([]);
   });
