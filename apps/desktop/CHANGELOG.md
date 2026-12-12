@@ -1,5 +1,25 @@
 # @dorks/desktop
 
+## 0.54.0
+
+Workers, pull requests and links sit inside the sentence
+
+### New
+
+- **Workers, pull requests and links sit inside the sentence**
+
+  A dork now names a worker in its own words, with the worker's face and title in the line, and a worker's report is one folded line you can open instead of a card. Pull requests show the GitHub mark and their number, other links show the site's icon, and links are no longer blue and underlined. ([#989](https://github.com/handlemotion/dorks/pull/989))
+
+### Fixes and polish
+
+- **A Mac worker that cannot start says why**
+
+  When Namespace turns down a Mac worker, the chat now shows the reason and what to do about it, where it used to stay on Booting macOS. Settings, Connections, Mac Workers shows the command that makes a token with the access a Mac worker needs, and a dork hears about it when a worker it started could not start. ([#990](https://github.com/handlemotion/dorks/pull/990))
+
+- **Merge cards follow the pull request**
+
+  A merge card in the chat now changes when its pull request does: it reads "#42 merged" or "closed" once that happens anywhere, including on GitHub, on another device or by a worker, and Merge is disabled with the reason when the pull request has a conflict, failing checks or new commits. Not now folds the card away and you can reopen it, and an older card for the same pull request stops asking once a newer one appears. ([#991](https://github.com/handlemotion/dorks/pull/991))
+
 ## 0.53.0
 
 Dictate a prompt instead of typing it
