@@ -108,9 +108,20 @@ function WorkerReference({ id, text }: { id: string; text: string }) {
   return (
     <Hover label={workerHover(w)}>
       {open ? (
-        <button type="button" {...attrs} onClick={() => open(id)}>
+        // An anchor, not a button: a button is one box that cannot wrap, and a long title has to break across lines with the sentence.
+        <a
+          role="button"
+          tabIndex={0}
+          {...attrs}
+          onClick={() => open(id)}
+          onKeyDown={(e) => {
+            if (e.key !== 'Enter' && e.key !== ' ') return
+            e.preventDefault()
+            open(id)
+          }}
+        >
           {words}
-        </button>
+        </a>
       ) : (
         <Link to="/dorks" search={{ dork: id }} {...attrs}>
           {words}

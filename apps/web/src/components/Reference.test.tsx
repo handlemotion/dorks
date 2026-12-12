@@ -17,9 +17,9 @@ const render = (node: ReactNode, repos: string[] = []) =>
 const text = (html: string) => html.replace(/<[^>]*>/g, '')
 
 describe('Reference: one inline chip for a worker, a pull request and a link', () => {
-  it('draws a worker as its face and title, a button that opens its chat', () => {
+  it('draws a worker as its face and title, a button that opens its chat and wraps with the sentence', () => {
     const html = render(<Reference href="dorks-worker:w-1" text="Fix the login flow" />)
-    expect(html).toMatch(/^<button[^>]*data-testid="reference"[^>]*data-kind="worker"/)
+    expect(html).toMatch(/^<a role="button" tabindex="0"[^>]*data-testid="reference"[^>]*data-kind="worker"/)
     expect(html).toContain('dork-face')
     expect(text(html)).toBe('Fix the login flow')
   })
