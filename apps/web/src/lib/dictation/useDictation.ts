@@ -1,0 +1,146 @@
+// A composer's dictation (docs/dictation.md): the mic starts a recording that writes into the composer's own text, at the caret, and
+// ends with Accept (the transcript stays, as ordinary text; nothing is sent) or Cancel (the text is as it was). While it records the
+// keyboard is its own: Enter accepts, Escape cancels. ⇧⌘D (Ctrl ⇧ D) starts it in the focused composer, or the page's main one, and
+// stops it again. Without a key the mic opens the Connect dialog instead. One recording at a time in the whole window.
+import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import { usePhoneThread } from '../../phone/context'
+import { useDictationHost } from './host'
+import { browserMicrophone } from './microphone'
+import { startDictation, type DictationControls } from './session'
+
+/** The shortcut as `Keys` prints it: ⇧ ⌘ D on a Mac, Ctrl ⇧ D elsewhere. Chrome's "bookmark all tabs" on the web, which the page takes over. */
+export const DICTATE_KEYS = ['mod', 'shift', 'D']
+const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
+const isShortcut = (e: KeyboardEvent) => e.code === 'KeyD' && e.shiftKey && !e.altKey && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
+
+/** The one recording in this window, so a second composer never opens the microphone beside it. */
+let recordingIn: object | null = null
+
+const typesElsewhere = (el: Element | null, mine: Element | null) =>
+  !!el &&
+  el !== mine &&
+  el !== document.body &&
+  (el instanceof HTMLInputElement || el instanceof HTMLTextAreaElement || el instanceof HTMLSelectElement || (el instanceof HTMLElement && el.isContentEditable))
+
+export type DictationPhase = 'idle' | 'starting' | 'listening' | 'finishing'
+export type Dictation = ReturnType<typeof useDictation>
+
+export function useDictation({
+  text,
+  setText,
+  textRef,
+  disabled,
+  main,
+}: {
+  text: string
+  setText: (text: string) => void
+  textRef: RefObject<HTMLTextAreaElement | null>
+  /** The composer takes no text now (sending, or closed). */
+  disabled?: boolean
+  /** The page's main composer: the shortcut starts here when no other field has the cursor. */
+  main?: boolean
+}) {
+  const host = useDictationHost()
+  const phone = usePhoneThread()
+  const [phase, setPhase] = useState<DictationPhase>('idle')
+  const [notice, setNotice] = useState<string>()
+  const [connecting, setConnecting] = useState(false)
+  const controls = useRef<DictationControls | undefined>(undefined)
+  const self = useRef({})
+  const latest = useRef({ text, setText, host, disabled, main })
+  latest.current = { text, setText, host, disabled, main }
+  // The iPhone app has its own composer and keyboard dictation.
+  const offered = !!host && !phone
+
+  const start = useCallback(() => {
+    const { host, text, disabled } = latest.current
+    if (!host || controls.current || recordingIn || disabled) return
+    if (!host.settings.connected) return setConnecting(true)
+    setNotice(undefined)
+    const el = textRef.current
+    const focused = !!el && document.activeElement === el
+    const from = focused ? el.selectionStart : text.length
+    const to = focused ? el.selectionEnd : text.length
+    recordingIn = self.current
+    setPhase('starting')
+    controls.current = startDictation({
+      before: text.slice(0, from),
+      after: text.slice(to),
+      // The mock app's script speaks for itself: no microphone is opened, and no permission asked.
+      microphone: host.settings.provider === 'mock' ? null : browserMicrophone(),
+      grant: () => host.grant(navigator.languages?.length ? navigator.languages : [navigator.language]),
+      transport: async (grant) => (grant.provider === 'mock' ? (await import('./mock')).mockTransport : (await import('./google')).googleTransport),
+      onText: (next) => latest.current.setText(next),
+      onListening: () => setPhase((p) => (p === 'starting' ? 'listening' : p)),
+      onEnd: (outcome) => {
+        controls.current = undefined
+        if (recordingIn === self.current) recordingIn = null
+        setPhase('idle')
+        if (outcome.kind === 'failed') {
+          setNotice(outcome.message)
+          if (outcome.problem === 'not-connected') setConnecting(true)
+        } else if (outcome.kind === 'accepted' && outcome.notice) setNotice(outcome.notice)
+        // The cursor goes back in the box, after what was said, once the text has rendered.
+        const caret = outcome.kind === 'accepted' ? outcome.caret : from
+        requestAnimationFrame(() => {
+          const box = textRef.current
+          if (!box || latest.current.disabled) return
+          box.focus()
+          box.setSelectionRange(caret, caret)
+        })
+      },
+    })
+  }, [textRef])
+
+  const accept = useCallback(() => {
+    if (!controls.current) return
+    setPhase('finishing')
+    controls.current.accept()
+  }, [])
+  const cancel = useCallback(() => controls.current?.cancel(), [])
+  const level = useCallback(() => controls.current?.level() ?? 0, [])
+
+  useEffect(() => {
+    if (!offered) return
+    const onKey = (e: KeyboardEvent) => {
+      if (e.isComposing) return
+      if (controls.current) {
+        const act = e.key === 'Escape' ? cancel : e.key === 'Enter' || isShortcut(e) ? accept : undefined
+        if (!act) return
+        // Before the box sees it: Enter must not send, and Escape must not drop the reply.
+        e.preventDefault()
+        e.stopImmediatePropagation()
+        return act()
+      }
+      if (!isShortcut(e) || recordingIn) return
+      const active = document.activeElement
+      const mine = active === textRef.current || (!!latest.current.main && !typesElsewhere(active, textRef.current))
+      if (!mine || document.querySelector('[role=dialog][aria-modal=true], [role=alertdialog]')) return
+      e.preventDefault()
+      start()
+    }
+    window.addEventListener('keydown', onKey, true)
+    return () => window.removeEventListener('keydown', onKey, true)
+  }, [offered, accept, cancel, start, textRef])
+
+  // Leaving the page mid-recording lets go of the microphone and the stream.
+  useEffect(() => () => controls.current?.cancel(), [])
+
+  return {
+    offered,
+    connected: !!host?.settings.connected,
+    phase,
+    recording: phase !== 'idle',
+    start,
+    accept,
+    cancel,
+    level,
+    /** A line to show under the box: why the last recording failed or stopped by itself. */
+    notice,
+    dismissNotice: useCallback(() => setNotice(undefined), []),
+    /** The Connect dialog is open. */
+    connecting,
+    setConnecting,
+    saveKey: host?.saveKey,
+  }
+}

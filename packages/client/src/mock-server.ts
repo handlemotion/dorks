@@ -222,6 +222,8 @@ export interface MockOptions {
   orgRuntime?: MockOrgRuntime;
   /** Offer Pi dorks (the Worker's PI_BRAIN): Settings.piAvailable, and POST /dorks takes provider "pi". */
   pi?: boolean;
+  /** Dictation starts connected (a key is "saved"); otherwise the mic opens its Connect dialog, which takes any key. */
+  dictation?: boolean;
 }
 
 type EventBody = Record<string, unknown> & { type: string };
@@ -719,6 +721,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ...runtimeKeys(!!opts.configured, false),
     claudeModels: MOCK_MODELS,
     ...(opts.pi ? { piAvailable: true } : {}),
+    // Dictation (docs/dictation.md) on the scripted provider: no key, no microphone and no network (apps/web lib/dictation/mock.ts).
+    dictation: { provider: "mock", connected: !!opts.dictation },
   };
 
   // A teammate on a Dorks Teams org's server (mock-cloud.ts): the team's subscriptions, theirs, and which one their sessions use.
@@ -2295,6 +2299,22 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return json(res, 200, memberSettings);
   };
 
+  /** `PUT /api/dictation/key` and `POST /api/dictation/session`, as the Worker answers them, for the scripted provider. */
+  const routeDictation = ({ method, body, res }: Ctx, what: string) => {
+    if (what === "key" && method === "PUT") {
+      if (typeof body.key !== "string") return fail(res, "invalid", "key is required");
+      settings.dictation = { provider: "mock", connected: !!body.key.trim() };
+      broadcast({ t: "settings" });
+      return json(res, 200, settings.dictation);
+    }
+    if (what === "session" && method === "POST") {
+      if (!settings.dictation?.connected) return fail(res, "not_configured", "Connect a Google API key in Settings › Connections to dictate.");
+      const now = Date.now();
+      return json(res, 200, { provider: "mock", model: "mock", token: "mock", startBy: now + 60_000, expiresAt: now + 11 * 60_000, languages: [] });
+    }
+    return fail(res, "not_found", "Unknown route.");
+  };
+
   /** `GET/PUT/DELETE /api/roster` (docs/roster.md), as the Worker answers them. */
   const routeRoster = ({ method, body, res }: Ctx) => {
     const view = () => json(res, 200, rosterView(roster ?? defaultRoster(rosterConnected()), rosterConnected()));
@@ -2782,6 +2802,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (vm) return routeVault(c, vm[1] && decodeURIComponent(vm[1]));
     if (path === "/api/roster") return routeRoster(c);
     if (path === "/api/member-settings") return routeMemberSettings(c);
+    const dm = /^\/api\/dictation\/(key|session)$/.exec(path);
+    if (dm) return routeDictation(c, dm[1]!);
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
     if (mo) return routeMcpOAuth(c, decodeURIComponent(mo[1]!));
     const sk = /^\/api\/skills\/([^/]+)(\/update)?$/.exec(path);

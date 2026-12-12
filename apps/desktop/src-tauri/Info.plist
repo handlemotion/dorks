@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <!-- Merged into the bundle's Info.plist by the Tauri bundler. macOS shows this line the first time dictation asks for the
+       microphone (docs/dictation.md); without it the webview's getUserMedia is refused. -->
+  <key>NSMicrophoneUsageDescription</key>
+  <string>Dorks listens while you dictate a prompt. The audio goes to your own speech-to-text provider and is not stored.</string>
+</dict>
+</plist>

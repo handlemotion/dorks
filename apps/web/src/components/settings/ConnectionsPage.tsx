@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { AccountScope, AgentAccounts, AgentSource, ConnectFlow, ConnectProvider, Settings } from '@dorks/client'
 import { useDorksClient, useUsage } from '@dorks/client/react'
-import { SmartphoneIcon } from 'lucide-react'
+import { MicIcon, SmartphoneIcon } from 'lucide-react'
 import { AppleLogo } from '../OsLogos'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
@@ -9,6 +9,7 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
+import { DictationKeyDialog } from '../Dictation'
 import { usePending } from '../../lib/pending'
 import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
 import { SettingsDialogHeader } from './kit/dialog'
@@ -24,6 +25,7 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
     <SettingsSections>
       <SettingsGroup label="Provider connections">
         <OwnAccounts settings={settings} own={settings} />
+        <DictationAccount settings={settings} />
       </SettingsGroup>
       <Machines settings={settings} />
     </SettingsSections>
@@ -256,6 +258,7 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
       <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your workers use them.">
         <SettingsGroup>
           <OwnAccounts settings={settings} own={own} account="personal" />
+          <DictationAccount settings={settings} />
         </SettingsGroup>
       </SettingsSection>
       <Machines settings={settings} />
@@ -284,6 +287,32 @@ function OwnAccounts({ settings, own, account }: { settings: Settings; own: Agen
           <DevinSignIn connected={!!own.devinReady} account={account} />
         </Account>
       )}
+    </>
+  )
+}
+
+/**
+ * Dictation (docs/dictation.md): the reader's own Google API key for saying a prompt instead of typing it, the same in every
+ * workspace. Shown where the server offers dictation (`Settings.dictation`).
+ */
+function DictationAccount({ settings }: { settings: Settings }) {
+  const { actions } = useDorksClient()
+  const [open, setOpen] = useState(false)
+  const dictation = settings.dictation
+  if (!dictation) return null
+  return (
+    <>
+      <SettingsRow
+        icon={MicIcon}
+        label="Dictation"
+        description={dictation.connected ? 'Connected with your Google API key' : 'Not connected'}
+        control={
+          <Button size="sm" variant="outline" aria-label={dictation.connected ? 'Manage Dictation' : 'Connect Dictation'} onClick={() => setOpen(true)}>
+            {dictation.connected ? 'Manage' : 'Connect'}
+          </Button>
+        }
+      />
+      <DictationKeyDialog open={open} onOpenChange={setOpen} connected={dictation.connected} saveKey={actions.setDictationKey} />
     </>
   )
 }

@@ -25,6 +25,8 @@ import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
 import { PROSE_INPUT } from '@/lib/proseInput'
+import { useDictation } from '../lib/dictation/useDictation'
+import { DictationBar, DictationButton, DictationConnect, DictationNotice } from './Dictation'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin' | 'pi'
 
@@ -1016,13 +1018,23 @@ function composerLabel(discussion: boolean | undefined, first: boolean) {
   return first ? 'first message' : 'message'
 }
 
-function ComposerControls({ attach, action }: { attach?: () => void; action: ReactNode }) {
+/** The padding that keeps the box's text and images clear of its controls: `inset` for the attached images, `textInset` for the text. */
+function composerInsets(dictation: { offered: boolean; recording: boolean }) {
+  const inset = `${dictation.offered ? 'pr-[84px]' : 'pr-[50px]'} pl-[44px]`
+  return { inset, textInset: dictation.recording ? 'px-3.5' : inset }
+}
+
+function ComposerControls({ attach, mic, action }: { attach?: () => void; mic?: ReactNode; action: ReactNode }) {
   return (
     <>
       <div className="absolute bottom-2 left-2">
         <AttachButton disabled={!attach} onClick={() => attach?.()} />
       </div>
-      <div className="absolute right-2 bottom-2">{action}</div>
+      {/* The mic sits before the main button, 6px from it. */}
+      <div className="absolute right-2 bottom-2 flex items-center gap-1.5">
+        {mic}
+        {action}
+      </div>
     </>
   )
 }
@@ -1032,7 +1044,8 @@ function ComposerControls({ attach, action }: { attach?: () => void; action: Rea
  * `PromptInputDemo` in @dorks/ui): the box holds the text, attachments and main button on one row; the compact bar below
  * holds where it runs, the model picker (model and effort) and the usage ring, in the new session form and a running chat alike. The main button sends, or stops the agent while it is working. With `environment` it is the "new session" form (the first
  * message also picks the build or repository). Claude's models and efforts are the ones the agent reported; images are attached with the + button, by pasting or by dropping them
- * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page).
+ * anywhere in the window (from Finder too: the desktop shell leaves file drops to the page). The mic beside the main button dictates
+ * into the box (docs/dictation.md): while it records, the row under the text is Cancel, the live waveform and Accept.
  */
 export function Composer({
   discussion,
@@ -1173,9 +1186,11 @@ export function Composer({
     }
     clearSent(sent, sendsWhileUploading)
   }
+  const dictation = useDictation({ text, setText, textRef, disabled: locked, main: typeToFocus })
   // The box is one row: attach, the text and the main button. Where it runs, the model and usage sit in a bar under it.
-  // The text and attached images align 44px in, past the attach button.
-  const inset = 'pr-[50px] pl-[44px]'
+  // The text and attached images align 44px in, past the attach button, and stop short of the main button (and the mic before it).
+  // While it records the row of controls moves under the text, which then runs the box's width, 14px in like the row's icons.
+  const { inset, textInset } = composerInsets(dictation)
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} />
   const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelControls = (
@@ -1291,17 +1306,26 @@ export function Composer({
                 )
               }}
               // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
+              // Read-only while dictating too: the transcript is being written into it.
               disabled={disabled}
-              readOnly={pending}
+              readOnly={pending || dictation.recording}
               ref={textRef}
               rows={1}
               // A 44px row: 12px above and below a 20px line of 15px text, clear of attach and the main button.
               // In a running chat the controls sit in a row under it, so the text runs from attach's icon (14px in) to the edge.
-              className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${inset}`}
+              className={`max-h-[40vh] min-h-0 py-3 leading-5 md:text-[15px] ${textInset}`}
             />
-            <ComposerControls attach={canAttach ? () => fileRef.current?.click() : undefined} action={mainButton} />
+            {dictation.recording ? (
+              <InputGroupAddon align="block-end" className="px-2 pt-0 pb-2">
+                <DictationBar dictation={dictation} />
+              </InputGroupAddon>
+            ) : (
+              <ComposerControls attach={canAttach ? () => fileRef.current?.click() : undefined} mic={<DictationButton dictation={dictation} disabled={locked} />} action={mainButton} />
+            )}
           </InputGroup>
         </QueueFrame>
+        <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
+        <DictationConnect dictation={dictation} />
         {!bare && (
           // Compact, shared baseline for the repository and model controls. 7px in, so the first control's icon (where it runs,
           // then its repository) is centred under attach's, and 13px from the right, so the usage ring is centred under the main button.

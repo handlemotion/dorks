@@ -25,6 +25,7 @@
     "./s2Records": "./src/s2Records.ts",
     "./s2Writer": "./src/s2Writer.ts",
     "./modelProviders": "./src/modelProviders.ts",
+    "./dictation": "./src/dictation.ts",
     "./inputs": "./src/inputs.ts",
     "./crew": "./src/crew.ts",
     "./roster": "./src/roster.ts"

@@ -82,6 +82,8 @@ import type {
   VerificationView,
   BuildProductionView,
   MemberSettings,
+  DictationGrant,
+  DictationSettings,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -322,6 +324,10 @@ export function createApi(config: ApiConfig) {
     /** The member's own settings, for all their dorks (when finished workers are marked done). */
     getMemberSettings: () => request<MemberSettings>("GET", "/api/member-settings"),
     saveMemberSettings: (patch: Partial<MemberSettings>) => request<MemberSettings>("PUT", "/api/member-settings", patch),
+    /** Dictation (docs/dictation.md): saves the member's own speech-to-text key ("" forgets it). Write-only: it never comes back. */
+    setDictationKey: (key: string) => request<DictationSettings>("PUT", "/api/dictation/key", { key }),
+    /** A grant for one recording: the provider's short-lived token, with the member's languages as hints. */
+    startDictation: (languages: readonly string[]) => request<DictationGrant>("POST", "/api/dictation/session", { languages }),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */

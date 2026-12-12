@@ -30,6 +30,7 @@ import { hostedOn, RUNCLOUD_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type Run
 import { runcloudClient, RunCloudError } from "@dorks/core/runcloud";
 import { namespaceClient, NamespaceError } from "@dorks/core/namespace";
 import { isSharedAgent, namesOf, ownWorkspace, setSource, sourcesFor } from "./agentAccounts";
+import { dictationSettings } from "./dictation";
 
 type SEnv = AppEnv & { Variables: { role: string; target: string } };
 export const settingsApi = new Hono<SEnv>();
@@ -135,13 +136,15 @@ async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: S
 
 /** The Settings view (packages/client types.ts) of a cloud org, as `userId` reads it (a team's agents depend on the reader). */
 export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: string) {
-  const [names, gh, defaultBuild, base, codeMode, personal] = await Promise.all([
+  const [names, gh, defaultBuild, base, codeMode, personal, dictation] = await Promise.all([
     secretNames(env, orgId).catch((e) => (e instanceof SecretsUnavailable ? [] : Promise.reject(e))),
     env.DB.prepare("select account_login from github_installations where org_id = ? and suspended_at is null order by created_at limit 1").bind(orgId).first<{ account_login: string }>(),
     defaultBuildId(env, orgId),
     teamBase(env, orgId, { tolerant: true }),
     claudeCodeMode(env, orgId),
     personalOwner(env, orgId),
+    // Dictation runs on the reader's own speech-to-text key (src/runtime/dictation.ts): whether they saved one, never the key.
+    userId ? dictationSettings(env, userId) : undefined,
   ]);
   const has = new Set(names.map((n) => n.name));
   const boatConnected = has.has(BOAT_OAUTH) || has.has("BOAT_API_KEY");
@@ -168,6 +171,7 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     claudeCodeMode: codeMode,
     // Pi dorks (src/runtime/brain.ts) can start in this org: PI_BRAIN names it, or every org.
     piAvailable: piBrainOn(env, orgId),
+    ...(dictation ? { dictation } : {}),
     localAlwaysAllow: false,
     boxProvider: "boat",
     claudeModels: [],

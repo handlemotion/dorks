@@ -1,5 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { DorksProvider, errorMessage, useConnection, useDorksClient, useSettingsState } from '@dorks/client/react'
+import { ClientDictation } from '../lib/dictation/host'
 import { Button } from '@dorks/ui/button'
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import { currentConnection, type Connection } from '../lib/connection'
@@ -139,7 +140,8 @@ function Probe({ children }: { children: ReactNode }) {
     return <ConnectionError description={settings.error ? errorMessage(settings.error) : 'Open Dorks again to refresh your connection.'} onRetry={() => client.settings().invalidate()} />
   }
   if (settings.status === 'loading') return <Connecting />
-  return children
+  // The composers' dictation, where this server offers it (docs/dictation.md).
+  return <ClientDictation>{children}</ClientDictation>
 }
 
 /** Opens routes the shell receives, including the hosted sign-in callback before the workspace loads. */

@@ -1181,6 +1181,13 @@ export class DorksClient {
       this.invalidate("roster");
       return r;
     },
+    /** The member's own speech-to-text key for dictation ("" disconnects); Settings then says whether one is saved. */
+    setDictationKey: async (key: string) => {
+      await this.api.setDictationKey(key);
+      this.invalidate("settings");
+    },
+    /** What one recording runs on: the provider's short-lived token, never the key. */
+    startDictation: (languages: readonly string[]) => this.api.startDictation(languages),
     /** How long a member's dorks wait before marking a quiet worker done, in hours (0: never), for all their dorks. */
     setAutoResolve: async (hours: number) => {
       const r = await this.api.saveMemberSettings({ autoResolveHours: hours });

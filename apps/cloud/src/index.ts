@@ -19,6 +19,7 @@ import { vncRoutes } from "./runtime/vnc";
 import { sweepRuntimes } from "./runtime/simulators";
 import { customizeApi } from "./runtime/customize";
 import { modelCredentialsApi } from "./runtime/modelCredentials-api";
+import { dictationApi } from "./runtime/dictation-api";
 import { appRoutes } from "./runtime/appRoutes";
 import { settingsApi } from "./runtime/settings";
 import { buildsApi } from "./runtime/buildRoutes";
@@ -126,6 +127,8 @@ app.route("/", vaultApi);
 // The member's model roster (/v1/orgs/:orgId/api/roster*, docs/roster.md).
 app.route("/", rosterApi);
 app.route("/", memberSettingsApi);
+// Dictation on the member's own speech-to-text key (/v1/orgs/:orgId/api/dictation/*, docs/dictation.md).
+app.route("/", dictationApi);
 // Automations (src/automations): the UI API under /v1/orgs/:orgId/api/automations; the Dorks GitHub App's webhook and install links.
 app.route("/", automationRoutes);
 app.route("/", githubRoutes);
