@@ -16,6 +16,7 @@ import {
   MENU_ITEM_SELECTOR,
   MENU_HIGHLIGHT_CLASS,
 } from "#lib/menu-fluid-hover";
+import { LocalBoundary } from "../local-boundary"
 
 function ContextMenu({ ...props }: ContextMenuPrimitive.Root.Props) {
   return <ContextMenuPrimitive.Root data-slot="context-menu" {...props} />;
@@ -32,6 +33,7 @@ function ContextMenuContent({ className, children, ...props }: ContextMenuPrimit
     heldSelector: MENU_HELD_SELECTOR,
   });
   return (
+    <LocalBoundary name="context-menu">
     <ContextMenuPrimitive.Portal>
       <ContextMenuPrimitive.Positioner className="isolate z-50 outline-none">
         <ContextMenuPrimitive.Popup
@@ -45,6 +47,7 @@ function ContextMenuContent({ className, children, ...props }: ContextMenuPrimit
         </ContextMenuPrimitive.Popup>
       </ContextMenuPrimitive.Positioner>
     </ContextMenuPrimitive.Portal>
+    </LocalBoundary>
   );
 }
 

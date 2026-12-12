@@ -176,7 +176,10 @@ export function AccountMenu({
           {version && (
             <>
               <DropdownMenuSeparator />
-              <DropdownMenuLabel className="min-h-6 tabular-nums">Dorks {version}</DropdownMenuLabel>
+              {/* A label is Base UI's Menu.GroupLabel: outside a group it throws (Base UI error #31). */}
+              <DropdownMenuGroup>
+                <DropdownMenuLabel className="min-h-6 tabular-nums">Dorks {version}</DropdownMenuLabel>
+              </DropdownMenuGroup>
             </>
           )}
         </DropdownMenuContent>

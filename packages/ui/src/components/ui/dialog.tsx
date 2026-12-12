@@ -6,6 +6,7 @@ import { cn } from "cn"
 
 import { Button } from "#ui/button"
 import { XIcon } from "lucide-react"
+import { LocalBoundary } from "../local-boundary"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {
   return <DialogPrimitive.Root data-slot="dialog" {...props} />
@@ -48,6 +49,7 @@ function DialogContent({
   showCloseButton?: boolean
 }) {
   return (
+    <LocalBoundary name="dialog">
     <DialogPortal>
       <DialogOverlay />
       <DialogPrimitive.Popup
@@ -77,6 +79,7 @@ function DialogContent({
         )}
       </DialogPrimitive.Popup>
     </DialogPortal>
+    </LocalBoundary>
   )
 }
 

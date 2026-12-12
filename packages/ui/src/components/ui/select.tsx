@@ -2,6 +2,7 @@ import * as React from "react"
 import { Select as SelectPrimitive } from "@base-ui/react/select"
 import { cn } from "cn"
 import { ChevronDownIcon, CheckIcon, ChevronUpIcon } from "lucide-react"
+import { LocalBoundary } from "../local-boundary"
 
 const Select = SelectPrimitive.Root
 
@@ -68,6 +69,7 @@ function SelectContent({
     "align" | "alignOffset" | "side" | "sideOffset" | "alignItemWithTrigger"
   >) {
   return (
+    <LocalBoundary name="select">
     <SelectPrimitive.Portal>
       <SelectPrimitive.Positioner
         side={side}
@@ -89,6 +91,7 @@ function SelectContent({
         </SelectPrimitive.Popup>
       </SelectPrimitive.Positioner>
     </SelectPrimitive.Portal>
+    </LocalBoundary>
   )
 }
 

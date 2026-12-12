@@ -4,6 +4,7 @@ import { cn } from "cn"
 
 import { Button } from "#ui/button"
 import { XIcon } from "lucide-react"
+import { LocalBoundary } from "../local-boundary"
 
 function Sheet({ ...props }: SheetPrimitive.Root.Props) {
   return <SheetPrimitive.Root data-slot="sheet" {...props} />
@@ -45,6 +46,7 @@ function SheetContent({
   showCloseButton?: boolean
 }) {
   return (
+    <LocalBoundary name="sheet">
     <SheetPortal>
       <SheetOverlay />
       <SheetPrimitive.Popup
@@ -75,6 +77,7 @@ function SheetContent({
         )}
       </SheetPrimitive.Popup>
     </SheetPortal>
+    </LocalBoundary>
   )
 }
 
