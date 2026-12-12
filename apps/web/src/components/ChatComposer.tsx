@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, CornerDownLeftIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
@@ -353,6 +353,8 @@ const MOD_GLYPH = SEND_KEY === '⌘' ? '⌘' : 'Ctrl'
 const BUTTON =
   'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[8px]! border px-2.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap outline-none select-none transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.97] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg:not([class*=size-])]:size-3.5 [&_svg]:shrink-0'
 export const COMPOSER_SECONDARY = `${BUTTON} border-black/[0.09] bg-transparent text-foreground hover:bg-black/[0.03] dark:border-white/[0.1] dark:hover:bg-white/[0.05]`
+/** A button ending in a key chip: the chip sits as far from the right edge as from the top and bottom, 8px from the label. */
+const WITH_CHIP = 'gap-2 ps-2 pe-1 @max-[440px]/composer:pe-2'
 const ICON_BUTTON = 'w-7 justify-center px-0 text-muted-foreground hover:text-foreground'
 const PRIMARY = `${BUTTON} border-foreground bg-foreground text-background hover:bg-foreground/88 disabled:border-transparent disabled:bg-foreground/[0.07] disabled:text-foreground/40 disabled:opacity-100`
 
@@ -361,9 +363,10 @@ function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
   return (
     <span
       aria-hidden
-      className={`-me-1 inline-flex h-[18px] items-center gap-px rounded-[4px] px-1 text-[11px] leading-none @max-[440px]/composer:hidden ${primary ? 'bg-background/15 text-background/75 in-disabled:bg-foreground/[0.06] in-disabled:text-foreground/35' : 'bg-foreground/[0.06] text-muted-foreground'}`}
+      className={`inline-flex h-[18px] items-center gap-0.5 rounded-[4px] px-1 text-[11px] leading-none @max-[440px]/composer:hidden ${primary ? 'bg-background/15 text-background/75 in-disabled:bg-foreground/[0.06] in-disabled:text-foreground/35' : 'bg-foreground/[0.06] text-muted-foreground'}`}
     >
-      {mod && <span className={MOD_GLYPH === 'Ctrl' ? 'me-0.5' : ''}>{MOD_GLYPH}</span>}↵
+      {mod && <span>{MOD_GLYPH}</span>}
+      <CornerDownLeftIcon className="size-3!" strokeWidth={2.25} />
     </span>
   )
 }
@@ -386,7 +389,7 @@ export type SecondarySend = { label: string; onSend: (images: AttachedImage[]) =
 function SecondaryButton({ secondary, disabled, onClick }: { secondary: SecondarySend; disabled: boolean; onClick: () => void }) {
   return (
     <Tip label={<KeyHints hints={[[secondary.label, ['mod', 'Enter']]]} />}>
-      <button type="button" data-testid="composer-secondary" className={`${COMPOSER_SECONDARY} min-w-0`} aria-label={secondary.label} disabled={disabled} onClick={onClick}>
+      <button type="button" data-testid="composer-secondary" className={`${COMPOSER_SECONDARY} ${WITH_CHIP} min-w-0`} aria-label={secondary.label} disabled={disabled} onClick={onClick}>
         <span className="truncate @max-[400px]/composer:hidden">{secondary.label}</span>
         <span className="hidden truncate @max-[400px]/composer:inline">{secondary.label.replace(/^Send to/, 'To')}</span>
         <KeyChip mod />
@@ -420,7 +423,13 @@ function PrimaryButton({ label, busy, pending, canSend, onStop }: { label: strin
       : [[label, ['Enter']]]
   return (
     <Tip label={<KeyHints hints={hints} />}>
-      <button type="submit" data-testid="composer-primary" className={PRIMARY} aria-label={label === 'Queue' ? 'Queue message' : label === 'Send' ? 'Send message' : label} disabled={!canSend}>
+      <button
+        type="submit"
+        data-testid="composer-primary"
+        className={`${PRIMARY} ${WITH_CHIP}`}
+        aria-label={label === 'Queue' ? 'Queue message' : label === 'Send' ? 'Send message' : label}
+        disabled={!canSend}
+      >
         {pending ? <LoaderCircleIcon className="animate-spin" /> : null}
         {label}
         <KeyChip primary />
@@ -893,7 +902,7 @@ function ModelMenuTrigger({
             aria-label={name}
             title={label}
             data-model-trigger
-            className={`${COMPOSER_SECONDARY} min-w-0 shrink gap-1.5 ps-2 pe-2 [&>svg:last-child]:text-muted-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:[&>svg:last-child]:transition-none`}
+            className={`${COMPOSER_SECONDARY} min-w-0 shrink gap-1.5 ps-[5px] pe-1.5 [&>span:first-child]:size-4 [&>span:first-child]:translate-y-0 [&>span:first-child]:me-0 [&>svg:last-child]:text-muted-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:[&>svg:last-child]:transition-none`}
           />
         ) : (
           <InputGroupButton
@@ -1346,9 +1355,9 @@ export function Composer({
               ref={textRef}
               rows={1}
               // 14px in, 12px from the top; the row of controls sits under it.
-              className="max-h-[40vh] min-h-0 px-3.5 pt-3.5 pb-3 leading-5 md:text-[15px]"
+              className="max-h-[40vh] min-h-0 px-3.5 pt-3.5 pb-4 leading-5 md:text-[15px]"
             />
-            <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
+            <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
               {dictation.recording ? (
                 <DictationBar dictation={dictation} />
               ) : (
