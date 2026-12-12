@@ -48,7 +48,16 @@ describe("EventPipeline", () => {
 
   it("answers calls still open when the turn's result comes, so a cut-off subagent ends", async () => {
     const { t, o, p } = setup();
-    p.ingest({ type: "assistant", message: { id: "m1", content: [{ type: "tool_use", id: "a1", name: "Agent", input: {} }, { type: "tool_use", id: "r1", name: "Read", input: {} }] } });
+    p.ingest({
+      type: "assistant",
+      message: {
+        id: "m1",
+        content: [
+          { type: "tool_use", id: "a1", name: "Agent", input: {} },
+          { type: "tool_use", id: "r1", name: "Read", input: {} },
+        ],
+      },
+    });
     p.ingest({ type: "assistant", parent_tool_use_id: "a1", message: { id: "m2", content: [{ type: "tool_use", id: "c1", name: "Bash", input: {} }] } });
     p.ingest({ type: "user", message: { content: [{ type: "tool_result", tool_use_id: "r1", content: "ok" }] } });
     p.ingest({ type: "result", subtype: "error_during_execution", is_error: true, duration_ms: 1 });

@@ -4,7 +4,9 @@ export const Route = createFileRoute('/dev/chat')({
   beforeLoad: () => {
     if (!import.meta.env.DEV) throw notFound()
   },
-  validateSearch: (s: Record<string, unknown>): { dork?: string; look?: 'messages'; worker?: boolean; connect?: boolean; send?: boolean; picker?: boolean; dictate?: boolean | 'off' | 'mic'; restarted?: boolean } => ({
+  validateSearch: (
+    s: Record<string, unknown>,
+  ): { dork?: string; look?: 'messages'; worker?: boolean; connect?: boolean; send?: boolean; picker?: boolean; dictate?: boolean | 'off' | 'mic'; restarted?: boolean } => ({
     ...(typeof s.dork === 'string' ? { dork: s.dork } : {}),
     // `look=messages`: a dork's thread, bubbles and a ball in the left rail, instead of the coding transcript.
     ...(s.look === 'messages' ? { look: 'messages' as const } : {}),

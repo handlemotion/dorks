@@ -68,8 +68,7 @@ describe("calls cut off by a restart", () => {
     ev(6, { type: "task", taskId: "t1", toolId: "bg", status: "running", background: true }),
     ev(7, { type: "tool_use", toolId: "c2", name: "Read", summary: "x", parentId: "bg" }),
   ];
-  const statuses = (events: ClientEvent[]) =>
-    Object.fromEntries(events.reduce(fold, emptyView()).blocks.flatMap((b) => (b.kind === "tool" ? [[b.id, b.status]] : [])));
+  const statuses = (events: ClientEvent[]) => Object.fromEntries(events.reduce(fold, emptyView()).blocks.flatMap((b) => (b.kind === "tool" ? [[b.id, b.status]] : [])));
 
   it.each([
     ["the turn ends", { type: "turn_complete", durationMs: 1, outcome: "failed" }],

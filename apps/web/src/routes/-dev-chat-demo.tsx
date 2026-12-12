@@ -1024,7 +1024,14 @@ function restartedBlocks(): Block[] {
   for (const [i, where] of ['web', 'server', 'bridge', 'mobile'].entries()) {
     const description = `Explore local send path (${where})`
     events.push({ type: 'tool_use', toolId: `ag${i}`, name: 'Agent', summary: description, input: { description, subagent_type: 'Explore', prompt: `Trace the send path in ${where}.` } })
-    events.push({ type: 'tool_use', toolId: `ag${i}c`, name: 'Bash', summary: 'rg -n sendMessage', input: { command: 'rg -n sendMessage', description: 'Searching for sendMessage' }, parentId: `ag${i}` })
+    events.push({
+      type: 'tool_use',
+      toolId: `ag${i}c`,
+      name: 'Bash',
+      summary: 'rg -n sendMessage',
+      input: { command: 'rg -n sendMessage', description: 'Searching for sendMessage' },
+      parentId: `ag${i}`,
+    })
   }
   events.push({ type: 'status', state: 'idle' }, { type: 'user_message', text: 'Carry on where you left off (after restart).' }, { type: 'status', state: 'working' })
   events.push({ type: 'tool_use', toolId: 'r2', name: 'Read', summary: 'apps/web/src/lib/send.ts', input: { file_path: 'apps/web/src/lib/send.ts' } })
