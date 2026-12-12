@@ -20,7 +20,7 @@ const VAGUE = new Set(
 const STOCK = /\b(seamless(ly)?|robust|leverag\w*|delv\w*|streamlin\w*|elevat\w*|empower\w*|supercharg\w*|game.?changer|cutting.?edge|effortless(ly)?|unlock\w*)\b/i;
 
 export function checkSummary(summary: string): string[] {
-  const { title, body } = splitSummary(summary);
+  const { title, body, headline } = splitSummary(summary);
   const problems: string[] = [];
   const words = title.split(/\s+/).filter(Boolean);
   if (!title) return ["no title: start with a title line, then a blank line, then one or two sentences"];
@@ -36,5 +36,10 @@ export function checkSummary(summary: string): string[] {
   if (/[—–]/.test(summary)) problems.push("has a dash (— or –): use a comma, a colon or a full stop");
   const stock = STOCK.exec(summary);
   if (stock) problems.push(`"${stock[0]}" is a stock word: say what it does plainly`);
+  if (/^\s*headline:/im.test(summary) && !headline) problems.push("empty Headline: give 1-3 words that name the change, or drop the line");
+  if (headline) {
+    const n = headline.split(/\s+/).length;
+    if (n > 3 || headline.length > 28 || /[.:;,&#`\/]/.test(headline)) problems.push(`Headline "${headline}" should be 1-3 plain words with no punctuation, like "Composer" or "Dork profiles"`);
+  }
   return problems;
 }

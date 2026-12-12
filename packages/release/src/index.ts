@@ -29,11 +29,11 @@ export function parseVersion(value: string): string | null {
 }
 
 /** One entry of a release: its title, the sentences under it (markdown) and its pull request, when the changelog links one. */
-export type Change = { title: string; body: string; group: ChangeGroup; pr?: number };
+export type Change = { title: string; body: string; group: ChangeGroup; pr?: number; headline?: string };
 /** The release's groups, named for people: Changesets' minor changes are "New", its patches "Fixes and polish". */
 export type ChangeGroup = "Breaking changes" | "New" | "Fixes and polish";
 const groupOf = (heading: string): ChangeGroup => (/major|breaking/i.test(heading) ? "Breaking changes" : /minor|new/i.test(heading) ? "New" : "Fixes and polish");
-/** A release: `headline` is its title (the curated line under `## x.y.z`, else its first change's title). */
+/** A release: `headline` is its title (the curated line under `## x.y.z`, else the changes' short labels joined, else its first change's title). */
 export type Release = { version: string; headline: string; url: string; changes: Change[] };
 
 /**
@@ -52,9 +52,30 @@ export function headlineOf(text: string): string {
  * A changeset's summary as this repo writes them (docs/releasing.md): a title line, a blank line, then one or two sentences. A
  * summary with no blank line after its first line is all title.
  */
-export function splitSummary(summary: string): { title: string; body: string } {
+export function splitSummary(summary: string): { title: string; body: string; headline?: string } {
   const [first = "", ...rest] = summary.trim().split("\n");
-  return { title: first.trim(), body: rest.join("\n").trim() };
+  // An optional last line, `Headline: Composer`: the 1-3 word label that names this change in its release's title.
+  const lines = rest.filter((l) => !HEADLINE_LINE.test(l));
+  const headline = rest.map((l) => HEADLINE_LINE.exec(l)?.[1]?.trim()).find(Boolean);
+  return { title: first.trim(), body: lines.join("\n").trim(), ...(headline ? { headline } : {}) };
+}
+const HEADLINE_LINE = /^Headline:\s*(.*)$/i;
+
+/** A release title is about this long at most (after `Dorks x.y.z: `). */
+export const HEADLINE_MAX = 60;
+
+/**
+ * The release's title from its changes' short labels: the top three of what is new (breaking changes, then new features), each
+ * 1-3 words, as `A, B & C`; fixes and polish only when nothing is new. Labels that would run past `max` characters are dropped from
+ * the end. With no labels it is the first change's title.
+ */
+export function releaseHeadline(changes: Change[], max = HEADLINE_MAX): string | undefined {
+  const labels = (groups: ChangeGroup[]) => [...new Set(changes.filter((c) => groups.includes(c.group) && c.headline).map((c) => c.headline!))].slice(0, 3);
+  const fresh = changes.some((c) => c.group !== "Fixes and polish");
+  const picked = labels(fresh ? ["Breaking changes", "New"] : ["Fixes and polish"]);
+  const join = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} & ${l.at(-1)}`);
+  while (picked.length > 1 && join(picked).length > max) picked.pop();
+  return picked.length > 0 ? join(picked) : changes[0]?.title;
 }
 
 const sections = (markdown: string) =>
@@ -70,6 +91,8 @@ const sections = (markdown: string) =>
 const OLD_ENTRY = /^- (?:\[#(\d+)\]\([^)]*\) )?(?:\[`[0-9a-f]+`\]\([^)]*\) )?(?:Thanks \[@[^\]]*\]\([^)]*\)! - )?(.*)$/;
 // The entry .changeset/changelog.mjs writes: `- **The title**`, then its sentences indented, ending with `([#916](…))`.
 const NEW_ENTRY = /^- \*\*(.+)\*\*(.*)$/;
+// The short label rides on the entry's first line, hidden from readers: `- **The title** <!-- headline: Composer -->`.
+export const HEADLINE_COMMENT = /\s*<!-- headline: (.+?) -->/;
 const PR_LINK = /\s*\(\[#(\d+)\]\([^)]*\)\)\s*$/;
 
 function parseEntry(lines: string[], group: ChangeGroup): Change {
@@ -80,10 +103,11 @@ function parseEntry(lines: string[], group: ChangeGroup): Change {
     .trim();
   const fresh = NEW_ENTRY.exec(first);
   if (fresh) {
-    let body = [fresh[2]!.trim(), rest].filter(Boolean).join("\n\n");
+    const label = HEADLINE_COMMENT.exec(fresh[2]!);
+    let body = [fresh[2]!.replace(HEADLINE_COMMENT, "").trim(), rest].filter(Boolean).join("\n\n");
     const pr = PR_LINK.exec(body);
     if (pr) body = body.slice(0, pr.index).trim();
-    return { title: fresh[1]!.trim(), body, group, ...(pr ? { pr: Number(pr[1]) } : {}) };
+    return { title: fresh[1]!.trim(), body, group, ...(pr ? { pr: Number(pr[1]) } : {}), ...(label ? { headline: label[1]!.trim() } : {}) };
   }
   const old = OLD_ENTRY.exec(first);
   const text = [old?.[2] ?? first.slice(2), rest].filter(Boolean).join("\n\n");
@@ -125,7 +149,7 @@ export function parseChangelog(markdown: string): Release[] {
   for (const { version, lines } of sections(markdown)) {
     if (!/^\d+\.\d+\.\d+/.test(version)) continue;
     const { title, changes } = parseSection(lines);
-    const headline = title ?? changes[0]?.title;
+    const headline = title ?? releaseHeadline(changes);
     if (headline) releases.push({ version, headline, url: releaseUrl(version), changes });
   }
   return releases;
@@ -144,5 +168,5 @@ export function releaseNotes(markdown: string, version: string): string | null {
   const section = sections(markdown).find((s) => s.version === version);
   if (!section) return null;
   const first = section.lines.findIndex((l) => l.startsWith("#") || l.startsWith("- "));
-  return (first < 0 ? section.lines : section.lines.slice(first)).join("\n").trim();
+  return (first < 0 ? section.lines : section.lines.slice(first)).join("\n").replace(new RegExp(HEADLINE_COMMENT, "g"), "").trim();
 }
