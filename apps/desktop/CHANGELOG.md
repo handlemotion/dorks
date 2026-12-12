@@ -1,5 +1,49 @@
 # @dorks/desktop
 
+## 0.55.0
+
+Send a message to a worker or a dork from the composer
+
+### New
+
+- **Send a message to a worker or a dork from the composer**
+
+  The composer now has one row of buttons under the text: attach, the model, the mic, and Send. In a dork's chat, Send to worker (⌘↵) starts a new worker under that dork with your text. In a worker's chat, Send to <dork> passes your text to its dork. While the agent works, Enter queues your message, and ⌥↵ sends it right away. The line under the composer with the machine, model and usage is gone. ([#1004](https://github.com/handlemotion/dorks/pull/1004))
+
+- **Dictation is included with Dorks Teams**
+
+  On a Teams workspace the mic works without a key. Settings › Connections says what your recordings run on: your plan, your own Google API key, or nothing yet. Your own key still works on any plan and is used first when you have saved one. ([#997](https://github.com/handlemotion/dorks/pull/997))
+
+- **Switch between dorks like browser profiles**
+
+  The sidebar's foot now holds your account, a row of small balls for your personal profile and each dork, and a help button. Click one (or press Control and a number on a Mac, Alt elsewhere) to see that dork's workers, and the picked dork's chat sits at the top of the sidebar. ([#1003](https://github.com/handlemotion/dorks/pull/1003))
+
+### Fixes and polish
+
+- **A worker whose turn dies restarts it, or says why it stopped**
+
+  A worker that ran out of memory or lost its agent in the middle of a turn used to show as sleeping, with no message and no report to its coordinator. It now restarts the agent and carries on, up to twice. If that fails, the chat, the sidebar and the coordinator's report give the reason, such as "ran out of memory during a typecheck", and the next message starts it again. ([#1005](https://github.com/handlemotion/dorks/pull/1005))
+
+- **Dictation without a key uses your browser's speech recognition**
+
+  With no Teams plan and no Google API key, the mic now uses the speech recognition built into the browser, with the same live text, Cancel and Accept. Chrome, Edge and Safari have one. Firefox does not, and the Mac app does not use its own yet, so there the mic opens the Connect dialog as before. ([#1000](https://github.com/handlemotion/dorks/pull/1000))
+
+- **Messages reach the server about four times faster**
+
+  A sent message is confirmed in about a quarter of the time it took. Sending to a sleeping worker is just as quick: the message is accepted right away and the worker picks it up once it is awake. ([#996](https://github.com/handlemotion/dorks/pull/996))
+
+- **Worker reports have room around them in a thread**
+
+  The folded line for a worker's report or note now sits as far from the messages around it as two separate turns do, so it no longer crowds the bubble above it or the message box below. ([#1002](https://github.com/handlemotion/dorks/pull/1002))
+
+- **Cloud workers say Ubuntu and show their size in one line**
+
+  The cloud option now reads "Ubuntu" with the orange Ubuntu logo wherever it used to say Linux, since these sandboxes run Ubuntu. A worker's header no longer has a separate Machine line: its size ("Small 4 GB", or "Growing to 8 GB…" during a resize) follows the cost in the stats line, and hovering it shows the time and cost on each size and any resizes. ([#999](https://github.com/handlemotion/dorks/pull/999))
+
+- **Several worker reports in a row are one line**
+
+  When workers report one after another, a dork's thread now shows a single folded line with their faces, such as "5 reports from Fix E2E failure… and Hide Pages module", where each report used to take a row of its own. Open it to read each report by worker. It turns amber and says "1 needs you" while a worker in it waits on you. ([#994](https://github.com/handlemotion/dorks/pull/994))
+
 ## 0.54.0
 
 Workers, pull requests and links sit inside the sentence

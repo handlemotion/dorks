@@ -1,5 +1,16 @@
 # @dorks/core
 
+## 0.3.1
+
+### Patch Changes
+
+- **A worker whose turn dies restarts it, or says why it stopped**
+
+  A worker that ran out of memory or lost its agent in the middle of a turn used to show as sleeping, with no message and no report to its coordinator. It now restarts the agent and carries on, up to twice. If that fails, the chat, the sidebar and the coordinator's report give the reason, such as "ran out of memory during a typecheck", and the next message starts it again. ([#1005](https://github.com/handlemotion/dorks/pull/1005))
+
+- Updated dependencies [[`c1729b0`](https://github.com/handlemotion/dorks/commit/c1729b062e75e58995d658b0023b1daf805fefb8), [`373cca2`](https://github.com/handlemotion/dorks/commit/373cca2d8a60948a6ec2a50fa8ff042112453b98), [`106835b`](https://github.com/handlemotion/dorks/commit/106835b87e95817ad47796187cc15700c93046ee)]:
+  - @dorks/shared@0.12.0
+
 ## 0.3.0
 
 ### Minor Changes
