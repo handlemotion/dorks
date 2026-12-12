@@ -20,7 +20,7 @@ export const isDork = (view: ScreenOf) => screenKind(view) === 'dork'
 /** The chrome each kind of screen has, and never the other's. */
 export type ScreenChrome = {
   kind: ScreenKind
-  /** `messages`: bubbles, the face in the left rail and worker report cards; `transcript`: the coding transcript (Worked for, tool lines). */
+  /** `messages`: bubbles, the face in the left rail and workers' reports as folded lines; `transcript`: the coding transcript (Worked for, tool lines). */
   look: 'messages' | 'transcript'
   /** `pill`: the face and name centred (DorkHeader); `title`: the page header with the title, the crumb to its dork and the PR meta. */
   header: 'pill' | 'title'

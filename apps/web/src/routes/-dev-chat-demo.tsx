@@ -405,7 +405,7 @@ const dorkChats = [
 ]
 
 /** Who the demo's other sessions are, which a client would know (ChatBlock's PeerKinds): Dewey and api are dorks, the rest workers. */
-const DEMO_PEERS = { dewey: 'dork', 'api-dork': 'dork', 'demo-api': 'dork', 'demo-worker': 'worker' } as const
+const DEMO_PEERS = { dewey: 'dork', 'api-dork': 'dork', 'demo-api': 'dork', 'demo-worker': 'worker', 'demo-e2e': 'worker', 'demo-pages': 'worker' } as const
 
 /** The open dork as the thread's header reads it. */
 const DEWEY = { id: 'preview', title: 'Dewey', faceSeed: 'dewey', mode: 'nerd', state: 'working' } as unknown as DorkView
@@ -907,6 +907,52 @@ const messageBlocks: Block[] = [
     at: Date.now() - 69_500,
   },
   { kind: 'assistant', id: 'ma5s', text: 'I need GitHub connected to start that worker. Connect it here and tell me to go ahead.', streaming: false, at: Date.now() - 69_000 },
+  // A run of worker reports with nothing between them: one folded line (ReportRun), which opens to each report.
+  {
+    kind: 'crew',
+    id: 'mr0',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-e2e', title: 'Fix E2E failure after theme PR #205' },
+    text: 'Its turn ended: done\nFinal answer:\nReproduced it: the theme PR renamed the sidebar toggle, so the E2E selector finds nothing.',
+    at: Date.now() - 68_000,
+  },
+  {
+    kind: 'crew',
+    id: 'mr1',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-pages', title: 'Hide Pages module' },
+    text: 'Its turn ended: done\nFinal answer:\nThe Pages module is hidden behind the workspace setting. PR #207 is open.',
+    at: Date.now() - 67_000,
+  },
+  {
+    kind: 'crew',
+    id: 'mr2',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-e2e', title: 'Fix E2E failure after theme PR #205' },
+    text: 'Its turn ended: done\nFinal answer:\nFixed the selector and two snapshots. PR #206 is open and CI is running.',
+    at: Date.now() - 66_000,
+  },
+  {
+    kind: 'crew',
+    id: 'mr3',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-pages', title: 'Hide Pages module' },
+    text: 'Its turn ended: done\nFinal answer:\nCI is green on #207 and the preview shows no Pages entry in the sidebar.',
+    at: Date.now() - 65_000,
+  },
+  {
+    kind: 'crew',
+    id: 'mr4',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-e2e', title: 'Fix E2E failure after theme PR #205' },
+    text: 'Its turn ended: done\nFinal answer:\nCI is green on #206. Ready to merge.',
+    at: Date.now() - 64_000,
+  },
   // A turn still running (lib/dorkThread.ts): the ack with dork_create shows; the narration after it, and the message the dork is on
   // now, wait under the typing dots.
   { kind: 'user', id: 'm6', text: 'Can you get the docs updated for it too?', at: Date.now() - 60_000 },

@@ -6,6 +6,7 @@ import {
   Fragment,
   memo,
   useContext,
+  useCallback,
   useLayoutEffect,
   useMemo,
   useRef,
@@ -37,7 +38,7 @@ import {
 import { Bubble, BubbleContent } from '@dorks/ui/bubble'
 import { Markdown, type MarkdownImageProps } from '@dorks/ui/markdown'
 import { faceSeedOf } from '../lib/faceSeed'
-import { screenKind, type ScreenKind } from '../lib/screenKind'
+import { screenKind, type ScreenKind, type ScreenOf } from '../lib/screenKind'
 import { openContextMenu } from '../lib/contextMenu'
 import { HoverActions } from './message-actions/MessageActions'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
@@ -73,12 +74,13 @@ import { workedFor } from '../lib/duration'
 import { dayStamp } from '../lib/time'
 import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
 import { threadSaid } from '../lib/dorkThread'
+import { reportRuns, runSummary } from '../lib/reportRuns'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
 import { LinkCard } from './LinkCard'
 import { Reference } from './Reference'
 import { Tip } from './Tip'
-import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
+import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
 type UserBlock = Extract<Block, { kind: 'user' }>
@@ -313,13 +315,16 @@ export function AgentMarkdown({ children, className, streaming, fileLinks, cards
 /** A note another dork left this chat (docs/crew.md): a message in the thread, like a teammate's. */
 const isPeerNote = (block: Block): block is CrewBlock => block.kind === 'crew' && block.note && block.direction === 'in'
 
-/** User messages, other dorks' notes and the shown part of the agent's work between them. */
-function entries(blocks: Block[]): Entry[] {
+/**
+ * User messages, other dorks' notes and the shown part of the agent's work between them. `workerNote` (a dork's thread): a note from
+ * one of its workers is for the dork, a folded line like its report, so it stays in the turn and can join a run of reports (ReportRun).
+ */
+function entries(blocks: Block[], workerNote?: (peerId: string) => boolean): Entry[] {
   const result: Entry[] = []
   for (const block of blocks) {
     if (block.kind === 'user') {
       result.push({ kind: 'user', block })
-    } else if (isPeerNote(block)) {
+    } else if (isPeerNote(block) && !workerNote?.(block.peer.id)) {
       result.push({ kind: 'peer', block })
     } else {
       const last = result.at(-1)
@@ -1178,9 +1183,9 @@ function ThreadNote({ id, error, children }: { id: string; error?: boolean; chil
 function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | undefined, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
   if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} ball={block.id === ballOn} /> : undefined
   if (IN_LINE.has(block.kind)) return agentContent([block], onOpenSteps)
-  // A worker's report is one quiet folded line, as its note is (WorkerNote): never a card. The work the dork handed out draws
-  // nothing: the dork names the worker in its own words, as an inline reference that opens it.
-  if (block.kind === 'crew') return block.direction === 'in' ? <WorkerReport key={block.id} block={block} /> : undefined
+  // A worker's report is one quiet folded line, never a card, and a run of them is one line too (ReportRun, drawn by DorkTurn). The
+  // work the dork handed out draws nothing: the dork names the worker in its own words, as an inline reference that opens it.
+  if (block.kind === 'crew') return undefined
   // The dork's own machinery (PR events, CI, hooks) stays out of sight; only a problem is said.
   if (block.kind === 'notice')
     return block.level === 'error' ? (
@@ -1230,7 +1235,11 @@ const DorkTurn = memo(
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     // One ball per run: beside the last thing the dork said in this turn.
     const ballOn = faceless ? undefined : blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
-    const items = blocks.map((block) => dorkTurnItem(block, said, ballOn, onOpenSteps)).filter((item) => item !== undefined)
+    const items = reportRuns(
+      blocks,
+      (block) => (block.kind === 'crew' && block.direction === 'in' ? block : undefined),
+      (block) => dorkTurnItem(block, said, ballOn, onOpenSteps),
+    ).map((part) => (part.kind === 'run' ? <ReportRun key={part.id} reports={part.reports} /> : part.item))
     if (!items.length) return null
     return (
       <MessageScrollerItem messageId={id} className="-mt-7 pt-7 pl-(--thread-rail)">
@@ -1521,13 +1530,57 @@ function WorkerReport({ block }: { block: CrewBlock }) {
 }
 
 /**
+ * A run of worker reports and notes with nothing between them (lib/reportRuns.ts). One is its own folded line, "Report from <worker>".
+ * Two or more are a single folded line: the workers' faces stacked (three, then "+N"), "5 reports from <worker> and <worker>", amber
+ * with "1 needs you" while any of them waits on the owner. It opens in place to each report, grouped by worker, each still folded on
+ * its text. A report that arrives while it is folded only changes the count: the line keeps its height, so the thread does not move.
+ */
+function ReportRun({ reports }: { reports: CrewBlock[] }) {
+  const ids = useMemo(() => [...new Set(reports.map((r) => r.peer.id))], [reports])
+  const asking = usePeerSet(ids, (d) => !!d.needsAttention)
+  if (reports.length === 1) return <WorkerReport block={reports[0]!} />
+  const { workers, label, needs, needsLabel } = runSummary(reports, asking)
+  const amber = needs ? 'text-amber-700 dark:text-amber-300' : undefined
+  return (
+    <Trace data-crew="reports" data-testid="worker-reports" data-count={reports.length} data-attention={needs ? '' : undefined}>
+      <TraceCollapsible>
+        <TraceCollapsibleTrigger>
+          <TraceLine>
+            <span aria-hidden="true" className="flex shrink-0 items-center gap-0.5">
+              {workers.slice(0, 3).map((w) => (
+                <RunFace key={w.id} id={w.id} />
+              ))}
+              {workers.length > 3 && <span className="pl-1 text-xs tabular-nums">+{workers.length - 3}</span>}
+            </span>
+            <TraceTitle className={amber}>{label}</TraceTitle>
+            {needsLabel && <TraceDescription className={amber}>{needsLabel}</TraceDescription>}
+          </TraceLine>
+        </TraceCollapsibleTrigger>
+        <TraceCollapsibleContent className="flex flex-col gap-3 py-0.5">{workers.flatMap((w) => w.reports.map((block) => <WorkerReport key={block.id} block={block} />))}</TraceCollapsibleContent>
+      </TraceCollapsible>
+    </Trace>
+  )
+}
+
+/** One worker's face in a run's stack: a worker's face is drawn in lines with no fill, so the faces sit shoulder to shoulder. */
+function RunFace({ id }: { id: string }) {
+  const { seed } = usePeer(id)
+  const { state, asks } = useSessionState(id)
+  return (
+    <span className="flex size-4 items-center justify-center">
+      <WorkerFace id={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle', { attention: asks })} size={16} />
+    </span>
+  )
+}
+
+/**
  * A worker's note or report in its dork's thread: "Note from <worker>" or "Report from <worker>" beside its face, folded; open, the
  * text itself. Amber while the worker waits on the owner (an open question), which the open worker and its sidebar row spell out.
  */
 function WorkerNote({ id, seed, title, text, kind = 'note' }: { id: string; seed: string; title: string; text: string; kind?: 'note' | 'report' }) {
   const { state, asks } = useSessionState(id)
   return (
-    <Trace data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : undefined} data-attention={asks ? '' : undefined}>
+    <Trace data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : 'worker-note'} data-attention={asks ? '' : undefined}>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>
@@ -1577,6 +1630,39 @@ function usePeer(id: string) {
 }
 
 const noSubscribe = () => () => {}
+
+/** Which of these sessions pass `test`, from what this client knows of each; it follows them as they change. */
+function usePeerSet(ids: readonly string[], test: (dork: ScreenOf & { needsAttention?: boolean }) => boolean): ReadonlySet<string> {
+  const client = useOptionalDorksClient()
+  const list = ids.join('\n')
+  const subscribe = useCallback(
+    (notify: () => void) => {
+      const offs = client && list ? list.split('\n').map((id) => client.dork(id).subscribe(notify)) : []
+      return () => offs.forEach((off) => off())
+    },
+    [client, list],
+  )
+  const read = () => {
+    if (!client || !list) return ''
+    return list
+      .split('\n')
+      .filter((id) => {
+        const d = client.dork(id).getSnapshot().data
+        return !!d && test(d)
+      })
+      .join('\n')
+  }
+  const passing = useSyncExternalStore(subscribe, read, read)
+  return useMemo(() => new Set(passing ? passing.split('\n') : []), [passing])
+}
+
+/** Tells a worker's note from another dork's in this thread (PeerKinds, or what the client knows): `entries` keeps a worker's in the turn. */
+function useWorkerNotes(blocks: Block[]): (peerId: string) => boolean {
+  const named = useContext(PeerKinds)
+  const ids = useMemo(() => [...new Set(blocks.filter(isPeerNote).map((b) => b.peer.id))], [blocks])
+  const known = usePeerSet(ids, (d) => screenKind(d) === 'worker')
+  return useCallback((id: string) => (named?.[id] ?? (known.has(id) ? 'worker' : 'dork')) === 'worker', [named, known])
+}
 
 /** Another session's live state, for its face beside a line that names it. */
 function useSessionState(id: string) {
@@ -1687,8 +1773,9 @@ export function ChatMessages({
   const latestRun = useMemo(() => latestVerification(all), [all])
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
   const keys = useRef(new Map<string, string>())
+  const workerNote = useWorkerNotes(blocks)
   const messages = useMemo(() => {
-    const list = entries(blocks)
+    const list = entries(blocks, look === 'messages' ? workerNote : undefined)
     const keyOf = entryKeys(list, keys.current)
     // When the user messages around an agent entry were sent: a work group's time runs from the one before, and the one after, sent
     // while the agent worked, ends the group there.
@@ -1729,7 +1816,7 @@ export function ChatMessages({
         <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
       ),
     )
-  }, [blocks, imageUrl, onOpenSteps, look, typing])
+  }, [blocks, imageUrl, onOpenSteps, look, typing, workerNote])
   return (
     <MessagesLook.Provider value={look === 'messages'}>
       <ThreadAvatarContext.Provider value={avatar}>
