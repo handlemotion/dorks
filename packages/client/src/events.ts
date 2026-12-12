@@ -180,9 +180,19 @@ export class EventsFeed implements Store<EventsState> {
     this.publish();
   }
 
-  /** Events pushed by the live stream (rows as `GET /events` serves them): folded in turn with the reads, after any read in flight. */
+  /**
+   * Events pushed by a cloud session's stream (rows as `GET /events` serves them). Once the first page is in they fold in at once,
+   * also while a read is in flight: a row of that stream never changes after it is written, so the read can only bring the same
+   * rows again, and a message's echo or the agent's next words are not held back by a round trip to the server. Before the first
+   * page (or over a page kept from an earlier visit, which that read replaces) they wait their turn behind it.
+   */
   ingest(events: ClientEvent[]) {
     if (!events.length) return;
+    if (this.started && !this.seeded) {
+      this.upsert(events);
+      this.publish();
+      return;
+    }
     this.enqueue(async () => {
       this.upsert(events);
       this.publish();
@@ -296,7 +306,8 @@ export class EventsFeed implements Store<EventsState> {
         this.publish();
         throw e;
       }
-      this.requestTail();
+      // The echo comes with the session's stream when one is followed (a cloud session); a local server's is read.
+      if (!this.unfollow) this.requestTail();
     };
     const done = this.sends.then(run);
     // A refused message does not hold back the ones after it.

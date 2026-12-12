@@ -52,6 +52,7 @@ import { pushRoutes } from "./pushRoutes";
 import { bearer, displayCode, fail, newPairCode, newToken, normalizeCode, rateLimit, sha256 } from "./util";
 import { captureException } from "@sentry/cloudflare";
 import { withSentryLocal } from "./sentryLocal";
+import { devEnv } from "./devD1";
 
 export { MacRelay } from "./relay";
 export { GithubGate } from "./github/gate";
@@ -372,7 +373,7 @@ app.all("/v1/macs/:id/api/*", session, async (c) => {
 
 // In development the handler reports to Sentry Local (src/sentryLocal.ts, docs/sentry-local.md); in production it runs as it is.
 export default withSentryLocal({
-  fetch: app.fetch,
+  fetch: (request, env, ctx) => app.fetch(request, devEnv(env), ctx),
   // Cron Triggers (wrangler.jsonc). Every 10 minutes: overage minutes whose report to Stripe failed go out. Every minute: the
   // cloud credit sweep (meters Boat minutes into recordUsage, enforces limits) and the runtime's timers and unsent box jobs.
   // Awaited so /__scheduled answers once done; one failing does not stop the other.

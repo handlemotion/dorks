@@ -45,6 +45,9 @@ ORG_SECRETS_KEK=
 BRIDGE_SECRET_KEY=
 # Idle time before a session's box is paused, in ms (default 5 minutes). Development only.
 RUNTIME_SLEEP_MS=
+# Local only (needs DEV=1): every D1 round trip answers this many ms later, as production's does when the Worker runs far from the
+# database (src/devD1.ts). scripts/send-latency-bench.mjs sets it to time the send route by its round trips. Unset: no delay.
+DEV_D1_LATENCY_MS=
 # Optional GitHub App. For automations-smoke, only the local webhook secret is required.
 GITHUB_APP_ID=
 GITHUB_APP_CLIENT_ID=

@@ -12,6 +12,7 @@ import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { TITLE_MAX, titleFromMessage, type MessageContext } from "@dorks/shared";
 import { waitUntil } from "cloudflare:workers";
+import type { Laps } from "./serverTiming";
 import { brainOf } from "./brainRef";
 import { indexMessage, userMessageText } from "./messageSearch";
 
@@ -85,15 +86,35 @@ export type Patch = {
    * meanwhile already sent it; and it holds nothing, so the stopped turn's end sends it.
    */
   sendFirst?: string;
-  /** The caller answers once the transition has landed: the org feed's invalidation goes out after the response (waitUntil). */
-  deferPublish?: boolean;
+  /**
+   * The caller answers once the transition has landed (the message is in the outbox, the box job in its table): the command's
+   * append to s2, the job's Queue backup and the org feed's invalidation go out after the response (waitUntil). What an invocation
+   * cut short leaves unsent, the cron sends (timers.ts).
+   */
+  defer?: boolean;
+  /**
+   * The session's row and its first queued message as the caller just read them, for the first attempt: one round trip to D1 less.
+   * A stale one fails the version check like any other, and both are read again.
+   */
+  seen?: { row: SessionRow; next: Queued | null };
+  /** The request's Server-Timing laps (serverTiming.ts): each awaited step of the transition ends one. */
+  laps?: Laps;
 };
+
+export type Queued = { id: string; text: string; by_id: string | null; by_name: string | null };
 
 /** The first message queued for the end of the current turn (runtime_queued_messages, in the queue's order), or null. */
 export const nextQueued = (env: RuntimeEnv, sessionId: string) =>
-  env.DB.prepare("select id, text, by_id, by_name from runtime_queued_messages where session_id = ? order by position, created_at, rowid limit 1")
-    .bind(sessionId)
-    .first<{ id: string; text: string; by_id: string | null; by_name: string | null }>();
+  env.DB.prepare("select id, text, by_id, by_name from runtime_queued_messages where session_id = ? order by position, created_at, rowid limit 1").bind(sessionId).first<Queued>();
+
+/** Keeps work going after the response (waitUntil); outside a Worker invocation (tests) the promise simply runs. */
+function later(work: Promise<unknown>) {
+  try {
+    waitUntil(work);
+  } catch {
+    // no invocation to extend
+  }
+}
 
 /**
  * The user_message command a queued (or typed) message becomes: a CommandFrame whose id is its cid (packages/shared commandFrame).
@@ -114,7 +135,8 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     // The queue (apps/server lifecycle/dispatch.ts): a waiting message the machine releases at a turn boundary, unless a Stop holds it.
     // Queueing or taking a message bumps the version, so the one read here is still there if this transition lands. Both reads go
     // together: the write below checks the version either way.
-    const [row, next] = await Promise.all([getSession(env, id), nextQueued(env, id)]);
+    const [row, next] = attempt === 0 && patch.seen ? [patch.seen.row, patch.seen.next] : await Promise.all([getSession(env, id), nextQueued(env, id)]);
+    patch.laps?.lap("read");
     if (!row || row.deleting || (expectedGeneration !== undefined && row.op_gen !== expectedGeneration)) return null;
     let queued = patch.queued ?? !!row.queued;
     if (patch.sendFirst !== undefined && next?.id !== patch.sendFirst) return { state: row.state as never, archived: !!row.archived, effects: [] };
@@ -213,16 +235,28 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
       stmts.push(db.prepare(`insert into runtime_jobs (id, session_id, kind, gen, box_id, created_at) select ?, ?, ?, ?, ?, ? where ${mine}`).bind(jobIds[i], id, kind, gen, row.box_id, now, id, op)),
     );
 
-    const [res] = await db.batch(stmts);
-    if (res.meta.changes !== 1) continue; // another transition landed first: read again
-    if (jobIds.length) await sendJobs(env, jobIds);
+    // Last, in the same batch: the session's commands still to append, this transition's included, in the order they were accepted
+    // (sendUnsent). Reading them here costs no round trip of its own.
     if (commands.length)
-      await sendCommands(
-        env,
-        commands.map((c) => c.cid),
+      stmts.push(
+        db
+          .prepare(
+            `select cid, session_id, org_id, body, by, ? as provider, 0 as deleting from runtime_command_outbox
+               where session_id = ? and sent_at is null and ${mine} order by created_at, rowid limit 500`,
+          )
+          .bind(row.provider ?? null, id, id, op),
       );
-    if (patch.deferPublish) waitUntil(publishChange(env, row.org_id, id));
-    else await publishChange(env, row.org_id, id);
+
+    const results = await db.batch(stmts);
+    patch.laps?.lap("write");
+    if (results[0]!.meta.changes !== 1) continue; // another transition landed first: read again
+    const unsent = commands.length ? ((results.at(-1)!.results ?? []) as Unsent[]) : [];
+    // The transition is durable from here: the box job, the commands and the org feed's invalidation go out together (none waits
+    // on another).
+    const sent = Promise.all([jobIds.length ? sendJobs(env, jobIds) : null, unsent.length ? sendUnsent(env, id, unsent) : null, publishChange(env, row.org_id, id)]);
+    if (patch.defer) later(sent.catch((e) => console.error("runtime: deferred send failed; the cron retries", e instanceof Error ? e.message.slice(0, 200) : e)));
+    else await sent;
+    if (!patch.defer) patch.laps?.lap("send");
     console.log(`runtime ${id.slice(0, 8)}: ${row.state} --${input.t}--> ${r.state}${r.effects.length ? ` [${r.effects.join(", ")}]` : ""}`);
     return r;
   }
@@ -243,40 +277,62 @@ export async function publishChange(env: RuntimeEnv, orgId: string, dorkId: stri
   }
 }
 
-/**
- * Appends outbox commands to their sessions' s2 command streams and marks them sent. One that fails stays unsent for the cron
- * (runtime/timers.ts); appending twice is harmless, the bridge consumes a cid once.
- */
 /** DEV=1 only (scripts/runtime-e2e.mjs): how many command appends to fail on purpose, to show the cron's resend. */
 export const devFaults = { commandAppend: 0 };
 
+type Unsent = { cid: string; session_id: string; org_id: string; body: string; by: string; provider: string | null; deleting: number | null };
+
+/**
+ * Appends outbox commands to their sessions' s2 command streams and marks them sent. Each session's unsent commands go together, in
+ * the order they were accepted, as one append: a command whose own append is still in flight (it was accepted a moment ago, and its
+ * request answered before appending) is appended again ahead of the newer one rather than overtaken by it. Appending twice is
+ * harmless: the bridge consumes a cid once. A session whose append fails keeps its commands unsent for the cron (runtime/timers.ts).
+ */
 export async function sendCommands(env: RuntimeEnv, cids: string[]) {
   const rt = realtimeFromEnv(env);
   if (!rt || !cids.length) return;
-  const { results } = await env.DB.prepare(`select cid, session_id, org_id, body, by from runtime_command_outbox where sent_at is null and cid in (${cids.map(() => "?").join(", ")})`)
+  const marks = cids.map(() => "?").join(", ");
+  const { results } = await env.DB.prepare(
+    `select o.cid, o.session_id, o.org_id, o.body, o.by, s.provider, s.deleting from runtime_command_outbox o left join runtime_sessions s on s.id = o.session_id
+       where o.sent_at is null and o.session_id in (select session_id from runtime_command_outbox where cid in (${marks}) and sent_at is null)
+       order by o.created_at, o.rowid limit 500`,
+  )
     .bind(...cids)
-    .all<{ cid: string; session_id: string; org_id: string; body: string; by: string }>();
-  for (const c of results) {
-    try {
-      if (env.DEV === "1" && devFaults.commandAppend > 0) {
-        devFaults.commandAppend--;
-        throw new Error("DEV fault: command append");
-      }
-      await rt.sendCommand(c.org_id, c.session_id, { cid: c.cid, body: c.body, by: c.by });
-      await env.DB.prepare("update runtime_command_outbox set sent_at = ? where cid = ?").bind(Date.now(), c.cid).run();
-    } catch (e) {
-      console.error("runtime: command append failed; the cron retries", e instanceof Error ? e.message.slice(0, 200) : e);
+    .all<Unsent>();
+  const bySession = new Map<string, Unsent[]>();
+  for (const c of results) bySession.set(c.session_id, [...(bySession.get(c.session_id) ?? []), c]);
+  await Promise.all([...bySession].map(([sessionId, cmds]) => sendUnsent(env, sessionId, cmds)));
+}
+
+/** One session's unsent commands, in the order they were accepted: one append, then its pi brain is told and they are marked sent. */
+async function sendUnsent(env: RuntimeEnv, sessionId: string, cmds: Unsent[]) {
+  const rt = realtimeFromEnv(env);
+  if (!rt || !cmds.length) return;
+  try {
+    if (env.DEV === "1" && devFaults.commandAppend > 0) {
+      devFaults.commandAppend--;
+      throw new Error("DEV fault: command append");
     }
+    await rt.sendCommands(
+      cmds[0]!.org_id,
+      sessionId,
+      cmds.map((c) => ({ cid: c.cid, body: c.body, by: c.by })),
+    );
+  } catch (e) {
+    return console.error("runtime: command append failed; the cron retries", e instanceof Error ? e.message.slice(0, 200) : e);
   }
   // A pi dork has no bridge tailing its commands: its brain (brain.ts) reads them when told.
-  const ids = [...new Set(results.map((c) => c.session_id))];
-  const { results: pi } = await env.DB.prepare(`select id from runtime_sessions where provider = 'pi' and deleting = 0 and id in (${ids.map(() => "?").join(", ")})`)
-    .bind(...ids)
-    .all<{ id: string }>();
-  for (const { id } of pi)
-    await brainOf(env, id)
-      .poke(id)
-      .catch((e: unknown) => console.error("runtime: could not poke the brain", e instanceof Error ? e.message.slice(0, 200) : e));
+  const poke =
+    cmds[0]!.provider === "pi" && !cmds[0]!.deleting
+      ? brainOf(env, sessionId)
+          .poke(sessionId)
+          .catch((e: unknown) => console.error("runtime: could not poke the brain", e instanceof Error ? e.message.slice(0, 200) : e))
+      : null;
+  const mark = env.DB.prepare(`update runtime_command_outbox set sent_at = ? where cid in (${cmds.map(() => "?").join(", ")})`)
+    .bind(Date.now(), ...cmds.map((c) => c.cid))
+    .run()
+    .catch((e: unknown) => console.error("runtime: could not mark commands sent; the cron sends them again", e instanceof Error ? e.message.slice(0, 200) : e));
+  await Promise.all([poke, mark]);
 }
 
 /**
