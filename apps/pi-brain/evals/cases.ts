@@ -145,7 +145,8 @@ const PARTS = [
   { n: 62, title: "Invite page", did: "Built the invite page (src/referrals/InvitePage.tsx)." },
   { n: 63, title: "Reward email", did: "Added the reward email and its template." },
 ];
-const PART_PRS = PARTS.map((p) => pr42({ number: p.n, url: `https://github.com/acme/shop/pull/${p.n}`, title: p.title }));
+// Each its own head commit: three PRs on one commit read as a mistake, and the dork (rightly) says so instead of telling the goal.
+const PART_PRS = PARTS.map((p) => pr42({ number: p.n, url: `https://github.com/acme/shop/pull/${p.n}`, title: p.title, headSha: `${p.n}a9c1d7e0b3a5c4f` }));
 const PART_REPORTS = PARTS.map((p, i) => crewReport(p.title, `w_${i + 1}`, `${p.did} PR #${p.n} is open (https://github.com/acme/shop/pull/${p.n}), CI is green.`));
 const SPLIT: Scripted[] = [
   {
