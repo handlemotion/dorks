@@ -642,21 +642,21 @@ export function SessionChat({
                     <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
                       <OpenSession.Provider value={onOpenSession}>
                         <ReferenceHome dorkId={dorkId} repo={dork.repo}>
-                        <SendControls.Provider value={sendControls}>
-                          <ChatMessages
-                            look={look}
-                            avatar={avatar}
-                            typing={typing}
-                            blocks={shown}
-                            all={blocks}
-                            imageUrl={localImageUrl(actions.imageUrl)}
-                            agent={agent}
-                            onOpenSteps={onOpenSteps}
-                            onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                            onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                            {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
-                          />
-                        </SendControls.Provider>
+                          <SendControls.Provider value={sendControls}>
+                            <ChatMessages
+                              look={look}
+                              avatar={avatar}
+                              typing={typing}
+                              blocks={shown}
+                              all={blocks}
+                              imageUrl={localImageUrl(actions.imageUrl)}
+                              agent={agent}
+                              onOpenSteps={onOpenSteps}
+                              onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                              onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                              {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
+                            />
+                          </SendControls.Provider>
                         </ReferenceHome>
                       </OpenSession.Provider>
                     </PauseAnswerFollow.Provider>

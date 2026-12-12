@@ -46,7 +46,11 @@ export function githubReferenceLabel(ref: Extract<Reference, { kind: "github" }>
 /** A plain link's words: the link's own text, or for a bare URL (its text is the URL) the address without its scheme, `www.` and last slash. */
 export function linkReferenceLabel(text: string, url: string): string {
   const words = text.trim();
-  const bare = (s: string) => s.replace(/^https?:\/\//i, "").replace(/^www\./i, "").replace(/\/$/, "");
+  const bare = (s: string) =>
+    s
+      .replace(/^https?:\/\//i, "")
+      .replace(/^www\./i, "")
+      .replace(/\/$/, "");
   if (!words) return bare(url);
   return /^https?:\/\//i.test(words) && bare(words) === bare(url) ? bare(url) : words;
 }

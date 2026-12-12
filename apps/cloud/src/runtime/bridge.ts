@@ -519,7 +519,13 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "get_image") return c.json({ result: await getImage(env, s.org_id, s.id, args.id) });
     if (op === "share_image") return c.json({ result: await shareImage(env, s.org_id, s.id, args.data, args.caption) });
     // The agent's link_share (src/runtime/linkCards.ts): the link's card, read (or found) now so the chat shows it at once.
-    if (op === "share_link") return c.json({ result: await linkCard(env, s.org_id, typeof args.url === "string" ? args.url : "", { keep: (bytes) => keepImage(env, s.org_id, s.id, bytes), keepIcon: (src, bytes) => keepIcon(env, s.org_id, src, bytes) }) });
+    if (op === "share_link")
+      return c.json({
+        result: await linkCard(env, s.org_id, typeof args.url === "string" ? args.url : "", {
+          keep: (bytes) => keepImage(env, s.org_id, s.id, bytes),
+          keepIcon: (src, bytes) => keepIcon(env, s.org_id, src, bytes),
+        }),
+      });
     // The agent's preview_show: Boat hosts the port (src/runtime/previews.ts); the dork view lists it under `previews`.
     if (op === "show_preview") return c.json({ result: await showPreview(env, s, args) });
     // One of the org's skills, for a bridge that lacks it (configure lists them by digest).

@@ -288,7 +288,9 @@ describe("link cards: the site's icon", () => {
   it("reads the icon a page declares: a PNG icon before the touch icon, never SVG", () => {
     const base = new URL("https://docs.example/guide/");
     const icon = (head: string) => parseMeta(`<head><title>T</title>${head}</head>`, base).iconSrc;
-    expect(icon('<link rel="icon" type="image/svg+xml" href="/i.svg"><link rel="apple-touch-icon" href="/touch.png"><link rel="shortcut icon" href="/f.ico"><link rel="icon" href="i-32.png">')).toBe("https://docs.example/guide/i-32.png");
+    expect(icon('<link rel="icon" type="image/svg+xml" href="/i.svg"><link rel="apple-touch-icon" href="/touch.png"><link rel="shortcut icon" href="/f.ico"><link rel="icon" href="i-32.png">')).toBe(
+      "https://docs.example/guide/i-32.png",
+    );
     expect(icon('<link rel="shortcut icon" href="/f.ico"><link rel="apple-touch-icon" href="/touch.png">')).toBe("https://docs.example/touch.png");
     expect(icon('<link rel="icon" href="/i.svg"><link rel="stylesheet" href="/a.png">')).toBeUndefined();
     expect(icon('<link rel="icon" href="http://docs.example/i.png"><link rel="icon" href="https://10.0.0.1/i.png">')).toBeUndefined();
@@ -304,7 +306,10 @@ describe("link cards: the site's icon", () => {
   it("a viewer's first read keeps the icon, once: the card names its id and the site is not asked again", async () => {
     const db = fakeDb();
     const { kept, keepIcon } = keptIcons();
-    const { deps, fetched } = web({ "https://docs.example/": () => html('<title>Docs</title><link rel="icon" href="/icon.png"><meta property="og:image" content="https://cdn.example/a.png">'), "https://docs.example/icon.png": () => png() });
+    const { deps, fetched } = web({
+      "https://docs.example/": () => html('<title>Docs</title><link rel="icon" href="/icon.png"><meta property="og:image" content="https://cdn.example/a.png">'),
+      "https://docs.example/icon.png": () => png(),
+    });
     const { card } = await linkCard(db as never, "org1", "https://docs.example/", { keepIcon, deps, now: 1 });
     expect(card).toEqual({ url: "https://docs.example/", domain: "docs.example", title: "Docs", iconId: "c".repeat(32), unfurled: true });
     expect(kept).toEqual([["https://docs.example/icon.png", PNG]]);

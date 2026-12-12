@@ -45,7 +45,11 @@ describe('Reference: one inline chip for a worker, a pull request and a link', (
   })
 
   it('is quiet: no link blue and no underline at rest, and the icon is tied to the first letter so it never ends a line alone', () => {
-    for (const html of [render(<Reference href="dorks-worker:w-1" text="Fix login" />), render(<Reference href="https://github.com/a/b/pull/1" text="#1" />), render(<Reference href="https://docs.example/" text="Docs" />)]) {
+    for (const html of [
+      render(<Reference href="dorks-worker:w-1" text="Fix login" />),
+      render(<Reference href="https://github.com/a/b/pull/1" text="#1" />),
+      render(<Reference href="https://docs.example/" text="Docs" />),
+    ]) {
       const cls = /class="([^"]*)"/.exec(html)![1]!
       expect(cls).not.toContain('text-link')
       expect(cls.split(' ')).toContain('no-underline')
@@ -67,7 +71,9 @@ describe('Reference: what a worker says on hover', () => {
     expect(workerHover(worker({ needsAttention: true, attention: { kind: 'agent', text: 'USD or the customer’s currency?' } }))).toBe('Needs you: USD or the customer’s currency?')
   })
   it('says what it is doing, and its pull request', () => {
-    expect(workerHover(worker({ state: 'working', statusNote: 'Running the tests', prs: [{ repo: 'acme/shop', number: 12, url: 'https://github.com/acme/shop/pull/12', state: 'open' }] }))).toBe('Working: Running the tests · #12 open')
+    expect(workerHover(worker({ state: 'working', statusNote: 'Running the tests', prs: [{ repo: 'acme/shop', number: 12, url: 'https://github.com/acme/shop/pull/12', state: 'open' }] }))).toBe(
+      'Working: Running the tests · #12 open',
+    )
     expect(workerHover(undefined)).toBeUndefined()
   })
 })

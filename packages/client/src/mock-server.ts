@@ -129,6 +129,13 @@ const MOCK_LINK_IMAGES: Record<string, string> = {
  * `otherwise`'s. "only the link": a message that is nothing but a card. "inline link": a card's link inside a sentence.
  * "references": a sentence that names a worker (`worker`, its worker_share link), a pull request and an ordinary link inline.
  */
+/** A dork's answer about its workers: "references" names one with its pull request and a link, "workers" names them all; else nothing. */
+const mockCrewAnswer = (prompt: string, crew: { id: string; title: string; prUrl?: string }[]) => {
+  const opened = crew.find((w) => w.prUrl) ?? crew[0];
+  if (/\breferences\b/i.test(prompt)) return mockReferencesAnswer(opened && { link: workerAttachmentMarkdown(opened.id, opened.title), pr: opened.prUrl });
+  if (crew.length && /\bworkers\b/i.test(prompt)) return `Here's where they are: ${crew.map((w) => workerAttachmentMarkdown(w.id, w.title)).join(" and ")} are both still at it.`;
+  return undefined;
+};
 export const mockReferencesAnswer = (worker?: { link: string; pr?: string }) => {
   const pr = worker?.pr ?? "https://github.com/acme/demo/pull/981";
   const number = /\/pull\/(\d+)/.exec(pr)?.[1];
@@ -1404,12 +1411,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     // "workers": a dork with workers answers naming each inline (worker_share), the app drawing their faces and live state.
     // "references": one sentence that names a worker, its pull request and an ordinary link.
     const crew = d.mode === "nerd" ? [...dorks.values()].filter((w) => w.parentId === d.id && !w.archived && !w.deleting) : [];
-    const opened = crew.find((w) => w.prUrl) ?? crew[0];
-    const attached = /\breferences\b/i.test(prompt)
-      ? mockReferencesAnswer(opened && { link: workerAttachmentMarkdown(opened.id, opened.title), pr: opened.prUrl })
-      : crew.length && /\bworkers\b/i.test(prompt)
-        ? `Here's where they are: ${crew.map((w) => workerAttachmentMarkdown(w.id, w.title)).join(" and ")} are both still at it.`
-        : undefined;
+    const attached = mockCrewAnswer(prompt, crew);
     // "links": the answer shows its PR, docs and a private staging page as link cards (link_share), the last one unreadable.
     const usual =
       attached ??
@@ -1478,8 +1480,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     later(tick * 5, () => {
       if (!alive()) return;
       // A dork's first turn hands its work to workers and says so, naming each inline (worker_share).
-      const started = answer === "(pass)" && firstCrew && !intro ? startCrew(d) : [];
-      const said = started.length ? `I put ${started.map((w) => workerAttachmentMarkdown(w.id, w.title)).join(" and ")} on it. I'll tell you what they find.` : answer;
+      const said = answer === "(pass)" && firstCrew && !intro ? crewStarted(d) : answer;
       append(dorkId, { type: "assistant_message", messageId: msg, text: said });
       if (routine) askRoutine(dorkId, prompt);
       fixOpenPrs(dorkId, prompt);
@@ -1552,6 +1553,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));
       return dorks.get(id)!;
     });
+  };
+  /** What a dork says once its first turn handed the work out: a sentence that names each worker inline (worker_share). */
+  const crewStarted = (d: MockDork) => {
+    const started = startCrew(d);
+    return started.length ? `I put ${started.map((w) => workerAttachmentMarkdown(w.id, w.title)).join(" and ")} on it. I'll tell you what they find.` : "(pass)";
   };
   const crewTurnEnded = (d: MockDork, answer: string) => {
     if (startCrew(d).length) return;

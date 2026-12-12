@@ -58,7 +58,11 @@ test('a table without outer pipes is a table', () => {
 })
 
 test('a worker named in a message is never a row of its own: it stays in the text, where it is an inline reference', () => {
-  for (const text of ['Ask [Wire the API](dorks-worker:w2) about it.', 'Here they are:\n[Add the invoices table](dorks-worker:w-1)\n[Wire the API](dorks-worker:w_2)\nMore soon.', '[Wire the API](dorks-worker:w2)'])
+  for (const text of [
+    'Ask [Wire the API](dorks-worker:w2) about it.',
+    'Here they are:\n[Add the invoices table](dorks-worker:w-1)\n[Wire the API](dorks-worker:w_2)\nMore soon.',
+    '[Wire the API](dorks-worker:w2)',
+  ])
     assert.deepEqual(kinds(text), [['text', text]])
 })
 
