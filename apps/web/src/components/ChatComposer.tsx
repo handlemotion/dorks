@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, ForwardIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
@@ -386,16 +386,9 @@ export type SecondarySend = { label: string; onSend: (images: AttachedImage[]) =
 function SecondaryButton({ secondary, disabled, onClick }: { secondary: SecondarySend; disabled: boolean; onClick: () => void }) {
   return (
     <Tip label={<KeyHints hints={[[secondary.label, ['mod', 'Enter']]]} />}>
-      <button
-        type="button"
-        data-testid="composer-secondary"
-        className={`${COMPOSER_SECONDARY} min-w-0 @max-[400px]/composer:w-7 @max-[400px]/composer:justify-center @max-[400px]/composer:px-0`}
-        aria-label={secondary.label}
-        disabled={disabled}
-        onClick={onClick}
-      >
-        <ForwardIcon className="hidden @max-[400px]/composer:block" />
+      <button type="button" data-testid="composer-secondary" className={`${COMPOSER_SECONDARY} min-w-0`} aria-label={secondary.label} disabled={disabled} onClick={onClick}>
         <span className="truncate @max-[400px]/composer:hidden">{secondary.label}</span>
+        <span className="hidden truncate @max-[400px]/composer:inline">{secondary.label.replace(/^Send to/, 'To')}</span>
         <KeyChip mod />
       </button>
     </Tip>
@@ -1353,7 +1346,7 @@ export function Composer({
               ref={textRef}
               rows={1}
               // 14px in, 12px from the top; the row of controls sits under it.
-              className="max-h-[40vh] min-h-0 px-3.5 pt-3 pb-1 leading-5 md:text-[15px]"
+              className="max-h-[40vh] min-h-0 px-3.5 pt-3.5 pb-3 leading-5 md:text-[15px]"
             />
             <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
               {dictation.recording ? (
