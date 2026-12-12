@@ -4,7 +4,7 @@ import { BoxIcon, ChevronDownIcon, CornerDownLeftIcon, FolderIcon, LaptopIcon, L
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
-import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode, type UIEvent } from 'react'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
@@ -21,6 +21,7 @@ import { Tip } from './Tip'
 import { ImageLightbox, ImageTrigger } from './ImageLightbox'
 import { ReplyBanner, SEND_KEY } from './Reply'
 import { useComposerMenu, type Mentions } from './ComposerMenu'
+import { mentionRanges, showMentions, storeMentions, type MentionRange, type MentionTarget } from '../lib/mentionTokens'
 import { primaryLabel, sendAction, type SendAction, type SendContext } from '../lib/sendRouting'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
@@ -382,16 +383,24 @@ function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () =>
   )
 }
 
-/** The second way to send, beside the primary: "Send to <dork>" from a worker, "Send to worker" from a dork. */
+/** The second way to send, beside the primary: "Send to <name>", to the worker or dork the draft mentions. */
 export type SecondarySend = { label: string; onSend: (images: AttachedImage[]) => void | Promise<unknown> }
 
-/** The secondary send: a white bordered button with its ⌘↵ hint. On a narrow composer only its arrow shows. */
+/** The secondary send: a white bordered button with its ⌘↵ hint. On a narrow composer it says "To <name>" and drops the hint. */
 function SecondaryButton({ secondary, disabled, onClick }: { secondary: SecondarySend; disabled: boolean; onClick: () => void }) {
   return (
     <Tip label={<KeyHints hints={[[secondary.label, ['mod', 'Enter']]]} />}>
-      <button type="button" data-testid="composer-secondary" className={`${COMPOSER_SECONDARY} ${WITH_CHIP} min-w-0`} aria-label={secondary.label} disabled={disabled} onClick={onClick}>
-        <span className="truncate @max-[400px]/composer:hidden">{secondary.label}</span>
-        <span className="hidden truncate @max-[400px]/composer:inline">{secondary.label.replace(/^Send to/, 'To')}</span>
+      {/* A long name shrinks the button, never the row: at most 18rem, or 40% of a narrow composer, with the name cut short. */}
+      <button
+        type="button"
+        data-testid="composer-secondary"
+        className={`${COMPOSER_SECONDARY} ${WITH_CHIP} min-w-0 max-w-[min(18rem,40%)] shrink!`}
+        aria-label={secondary.label}
+        disabled={disabled}
+        onClick={onClick}
+      >
+        <span className="min-w-0 truncate @max-[400px]/composer:hidden">{secondary.label}</span>
+        <span className="hidden min-w-0 truncate @max-[400px]/composer:inline">{secondary.label.replace(/^Send to/, 'To')}</span>
         <KeyChip mod />
       </button>
     </Tip>
@@ -1129,7 +1138,7 @@ export function Composer({
   focusKey,
   draftKey,
   typeToFocus,
-  secondary,
+  sendTo,
   mentions,
   bare,
   tight,
@@ -1206,9 +1215,12 @@ export function Composer({
   draftKey?: string
   /** The page's main composer: typing a character while nothing takes text (focus on the page, a button, the transcript) puts the cursor here, with the character. */
   typeToFocus?: boolean
-  /** The second send button (⌘ Enter): "Send to <dork>" in a worker, "Send to worker" in a dork. */
-  secondary?: SecondarySend
-  /** What `/` (skills and commands) and `@` (the repository's files) offer in a menu above the box. */
+  /**
+   * Sends the text to the worker or dork it mentions instead of this chat. With it, a draft that mentions one gets a second button,
+   * "Send to <name>" (⌘ Enter); a draft with no mention has only the primary.
+   */
+  sendTo?: (target: MentionTarget) => SecondarySend['onSend']
+  /** What `/` (skills and commands) and `@` (workers, dorks and the repository's files) offer in a menu at the caret. */
   mentions?: Mentions
 }) {
   const formRef = useRef<HTMLFormElement>(null)
@@ -1216,7 +1228,8 @@ export function Composer({
   const textRef = useRef<HTMLTextAreaElement>(null)
   const phone = usePhoneThread()
   const { files, attach, remove, clearSent, ready, uploading, eager } = useAttachments(upload, draftKey)
-  const menu = useComposerMenu({ text, setText, textRef, mentions })
+  const tokens = useMentionText(text, setText, mentions)
+  const menu = useComposerMenu({ text: tokens.shown, setText: tokens.setShown, textRef, mentions })
   useComposerFocus(textRef, reply, focusKey, disabled, typeToFocus)
   const isNewSession = environment !== undefined
   const locked = !!(pending || disabled)
@@ -1235,7 +1248,8 @@ export function Composer({
     }
     clearSent(sent, sendsWhileUploading)
   }
-  const dictation = useDictation({ text, setText, textRef, disabled: locked, main: typeToFocus })
+  const dictation = useDictation({ text: tokens.shown, setText: tokens.setShown, textRef, disabled: locked, main: typeToFocus })
+  const secondary = mentionSend(tokens.ranges, sendTo)
   const { routing, primary, send } = useSendRouting({ onQueue, onStop, secondary, isNewSession, canSend, submit })
   // Where it runs is chosen only in a form that starts a session: a running chat's build and usage are in its header.
   const repository = <RepositoryControl repo={repo} build={build} machine={machine} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
@@ -1314,49 +1328,54 @@ export function Composer({
                 </ImageLightbox>
               </InputGroupAddon>
             ) : null}
-            <InputGroupTextarea
-              aria-label={composerLabel(discussion, isNewSession)}
-              // Not a credential field: keep Safari's and password managers' autofill off it.
-              name="prompt"
-              autoComplete="off"
-              data-1p-ignore
-              data-lpignore="true"
-              data-form-type="other"
-              {...PROSE_INPUT}
-              placeholder={hint}
-              value={text}
-              {...menu.inputProps}
-              onChange={(e) => {
-                setText(e.target.value)
-                menu.track()
-              }}
-              onSelect={menu.track}
-              onBlur={menu.blur}
-              onPaste={(e) => {
-                const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
-                if (!upload || !images.length) return
-                e.preventDefault()
-                attach(images)
-              }}
-              onKeyDown={(e) => {
-                if (menu.onKeyDown(e)) return
-                if (e.key === 'Escape' && reply && onClearReply) {
+            <div className="relative grid w-full min-w-0">
+              <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} />
+              <InputGroupTextarea
+                aria-label={composerLabel(discussion, isNewSession)}
+                // Not a credential field: keep Safari's and password managers' autofill off it.
+                name="prompt"
+                autoComplete="off"
+                data-1p-ignore
+                data-lpignore="true"
+                data-form-type="other"
+                {...PROSE_INPUT}
+                placeholder={hint}
+                value={tokens.shown}
+                {...menu.inputProps}
+                onChange={(e) => {
+                  tokens.setShown(e.target.value)
+                  menu.track()
+                }}
+                onScroll={tokens.syncScroll}
+                onSelect={menu.track}
+                onBlur={menu.blur}
+                onPaste={(e) => {
+                  const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
+                  if (!upload || !images.length) return
                   e.preventDefault()
-                  onClearReply()
-                  return
-                }
-                // On a phone the return key is a new line; only the send button sends.
-                if (!phone) sendOnKey(e, routing, send)
-              }}
-              // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
-              // Read-only while dictating too: the transcript is being written into it.
-              disabled={disabled}
-              readOnly={pending || dictation.recording}
-              ref={textRef}
-              rows={1}
-              // 14px in, 12px from the top; the row of controls sits under it.
-              className="max-h-[40vh] min-h-0 px-3.5 pt-3.5 pb-4 leading-5 md:text-[15px]"
-            />
+                  attach(images)
+                }}
+                onKeyDown={(e) => {
+                  if (menu.onKeyDown(e)) return
+                  if (tokens.onKeyDown(e)) return
+                  if (e.key === 'Escape' && reply && onClearReply) {
+                    e.preventDefault()
+                    onClearReply()
+                    return
+                  }
+                  // On a phone the return key is a new line; only the send button sends.
+                  if (!phone) sendOnKey(e, routing, send)
+                }}
+                // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
+                // Read-only while dictating too: the transcript is being written into it.
+                disabled={disabled}
+                readOnly={pending || dictation.recording}
+                ref={textRef}
+                rows={1}
+                // 14px in, 12px from the top; the row of controls sits under it.
+                className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
+              />
+            </div>
             <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
               {dictation.recording ? (
                 <DictationBar dictation={dictation} />
@@ -1387,6 +1406,70 @@ export function Composer({
           </div>
         )}
       </form>
+    </div>
+  )
+}
+
+/** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
+const FIELD_TEXT = 'px-3.5 pt-3.5 pb-4 text-base leading-5 md:text-[15px]'
+
+/**
+ * The draft as the box shows it (lib/mentionTokens): `@[title](dork:id)` as `@title`, written back with its id as it is edited, so
+ * the caret never walks through an id. `ranges` are the mentions in the shown text; Backspace at a mention's end removes all of it.
+ */
+function useMentionText(text: string, setText: (text: string) => void, mentions?: Mentions) {
+  const people = mentions?.people
+  const { shown, targets } = useMemo(() => showMentions(text), [text])
+  // The draft's own mentions first, so one keeps its id even when its chat is not offered here.
+  const known = useMemo(() => [...targets, ...(people ?? [])], [targets, people])
+  const ranges = useMemo(() => mentionRanges(shown, known), [shown, known])
+  const setShown = useCallback((next: string) => setText(storeMentions(next, known)), [setText, known])
+  const chipsRef = useRef<HTMLDivElement>(null)
+  const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    const el = e.currentTarget
+    if (e.key !== 'Backspace' || e.altKey || e.metaKey || e.ctrlKey || el.selectionStart !== el.selectionEnd) return false
+    const chip = ranges.find((r) => r.end === el.selectionStart)
+    if (!chip) return false
+    e.preventDefault()
+    const next = shown.slice(0, chip.start) + shown.slice(chip.end)
+    setShown(next)
+    requestAnimationFrame(() => el.value === next && el.setSelectionRange(chip.start, chip.start))
+    return true
+  }
+  const syncScroll = (e: UIEvent<HTMLTextAreaElement>) => {
+    if (chipsRef.current) chipsRef.current.scrollTop = e.currentTarget.scrollTop
+  }
+  return { shown, setShown, ranges, chipsRef, onKeyDown, syncScroll }
+}
+
+/** The second button for the first worker or dork the draft mentions, "Send to <name>"; none without a mention. */
+function mentionSend(ranges: MentionRange[], sendTo?: (target: MentionTarget) => SecondarySend['onSend']): SecondarySend | undefined {
+  const target = ranges[0]?.target
+  return target && sendTo ? { label: `Send to ${target.title}`, onSend: sendTo(target) } : undefined
+}
+
+/**
+ * The mentions' chips, drawn under the transparent field: a copy of the text in clear ink with each `@title` on a tinted pill, so the
+ * field's own text reads as a token without the box being anything but a textarea.
+ */
+function MentionChips({ shown, ranges, chipsRef }: { shown: string; ranges: MentionRange[]; chipsRef: RefObject<HTMLDivElement | null> }) {
+  if (!ranges.length) return null
+  const parts: ReactNode[] = []
+  let at = 0
+  for (const r of ranges) {
+    parts.push(shown.slice(at, r.start))
+    parts.push(
+      <mark key={r.start} data-testid="mention-chip" className="rounded-[4px] bg-sky-500/14 text-transparent dark:bg-sky-400/20">
+        {shown.slice(r.start, r.end)}
+      </mark>,
+    )
+    at = r.end
+  }
+  // A trailing line break needs a character after it to take up its line, as the field's does.
+  parts.push(`${shown.slice(at)}\u200b`)
+  return (
+    <div ref={chipsRef} aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden break-words whitespace-pre-wrap text-transparent ${FIELD_TEXT}`}>
+      {parts}
     </div>
   )
 }
@@ -1438,7 +1521,8 @@ function ComposerRow(p: {
 }) {
   return (
     <div data-testid="composer-controls" className="flex w-full min-w-0 items-center gap-1.5">
-      <div className="flex min-w-0 flex-1 items-center gap-1.5">
+      {/* Never narrower than its buttons: Send to <name> gives up the room instead (it truncates). */}
+      <div className="flex min-w-max flex-1 items-center gap-1.5">
         <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
         {p.model}
         {p.micLeft && p.mic}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { Dork } from '@dorks/client'
-import { dorkOf, forwardToDork, mentionedDorks, primaryLabel, sendAction, workerFromDork } from './sendRouting'
+import { forwardTo, mentionedDorks, primaryLabel, sendAction } from './sendRouting'
 
 const key = (over: Partial<Parameters<typeof sendAction>[0]> = {}) => ({ key: 'Enter', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...over })
 const idle = { busy: false, canQueue: true, secondary: true }
@@ -41,33 +41,13 @@ describe('sendAction', () => {
 const dork = (over: Partial<Dork>): Dork => ({ id: 'x', title: 'x', repo: '', branch: '', provider: 'claude', state: 'idle', archived: false, lastActivityAt: 0, createdAt: 0, ...over }) as Dork
 const dove = dork({ id: 'dove', title: 'Dove', mode: 'nerd', parentId: null })
 const juno = dork({ id: 'juno', title: 'Juno', mode: 'nerd', parentId: null })
-const older = dork({ id: 'w1', parentId: 'dove', repo: 'acme/api', buildId: 'b-api', createdAt: 1, model: 'sonnet' })
-const newer = dork({ id: 'w2', title: 'Invoices', parentId: 'dove', repo: 'acme/web', buildId: 'b-web', createdAt: 2, model: 'opus', effort: 'high' })
+const older = dork({ id: 'w1', parentId: 'dove', repo: 'acme/api', buildId: 'b-api', createdAt: 1 })
+const newer = dork({ id: 'w2', title: 'Invoices', parentId: 'dove', repo: 'acme/web', buildId: 'b-web', createdAt: 2 })
 const all = [dove, juno, older, newer]
 
-describe('send to worker', () => {
-  it("starts the worker like the dork's newest one, under the dork", () => {
-    expect(workerFromDork(dove, all, 'Fix the footer')).toEqual({
-      parentId: 'dove',
-      repo: 'acme/web',
-      buildId: 'b-web',
-      provider: 'claude',
-      model: 'opus',
-      effort: 'high',
-      message: 'Fix the footer',
-    })
-  })
-
-  it('has nothing to copy for a dork without workers', () => {
-    expect(workerFromDork(juno, all, 'hi')).toBeNull()
-  })
-})
-
-describe('send to dork', () => {
-  it("finds the worker's dork and says where the message came from", () => {
-    expect(dorkOf(newer, all)?.id).toBe('dove')
-    expect(dorkOf(dork({ parentId: null }), all)).toBeUndefined()
-    expect(forwardToDork(' Look at this ', newer)).toBe('Look at this\n\n(from @[Invoices](dork:w2))')
+describe('send to a mention', () => {
+  it('says which chat the message came from', () => {
+    expect(forwardTo(' Look at this ', newer)).toBe('Look at this\n\n(from @[Invoices](dork:w2))')
   })
 })
 
