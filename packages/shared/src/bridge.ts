@@ -5,6 +5,7 @@ import { skillRef } from "./skills.ts";
 import { agentCommand, filePath, MAX_AGENT_COMMANDS, MAX_FILE_PATHS } from "./mentions.ts";
 import { notifyKind, prRef } from "./autonomy.ts";
 import { buildService, buildVerification, MAX_BUILD_SERVICES } from "./builds.ts";
+import { checkpointedFrame, checkpointFrame, resizeConfig, restoreFrame } from "./resize.ts";
 import { DORK_MODES, dorkModeOf } from "./modes.ts";
 import type { CrewRole } from "./crew.ts";
 import { messageContext, parseMessageContext } from "./messageContext.ts";
@@ -86,6 +87,8 @@ export const toBridge = z.discriminatedUnion("t", [
     // null: a session with no starting repo (a machine-setup session, docs/builds.md): the agent starts in the work directory.
     repo: z.object({ fullName: z.string(), branch: z.string() }).nullable(),
     resumeSessionId: z.string().nullable(),
+    // Grow on demand (resize.ts): whether this box may ask for a bigger machine, and between which sizes. Absent: never.
+    resize: resizeConfig.optional(),
     // Set while the dork still carries its first message as a title: the bridge asks a small model for a short name for this
     // text (once per bridge process) and sends it back as a `title` frame. Absent once the title was generated or typed.
     nameFrom: z.string().optional(),
@@ -150,6 +153,7 @@ export const fromBridge = z.discriminatedUnion("t", [
   // `cid` is the cid of the `flush` command this answers (the same id the bridge acks). Optional for compatibility: a `flushed`
   // without it is accepted as the answer to the current flush, but a stale one can then end a later flush early.
   z.object({ t: z.literal("flushed"), cid: z.string().optional() }),
+  checkpointedFrame,
 ]);
 export type FromBridge = z.infer<typeof fromBridge>;
 
@@ -164,5 +168,8 @@ export const commandFrame = z.discriminatedUnion("t", [
   z.object({ t: z.literal("flush") }),
   z.object({ t: z.literal("fetch_configure") }),
   z.object({ t: z.literal("fetch_gh_token") }),
+  // Around a resize of the box (resize.ts). A bridge from before them acks and skips them: the box is then stopped without a checkpoint.
+  checkpointFrame,
+  restoreFrame,
 ]);
 export type CommandFrame = z.infer<typeof commandFrame>;

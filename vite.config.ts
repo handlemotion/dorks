@@ -50,6 +50,8 @@ export default defineConfig({
     overrides: [
       // Report inherited Worker complexity during the migration. The existing limit still applies throughout the rest of the workspace.
       { files: ["apps/cloud/**"], rules: { complexity: "warn" } },
+      // A vendored copy (packages/core/src/theseus/README.md): its branchy functions are split upstream, not here.
+      { files: ["packages/core/src/theseus/**"], rules: { complexity: "off" } },
       {
         files: ["apps/web/src/effect/**/*.ts", "apps/web/src/effect/**/*.tsx"],
         rules: {

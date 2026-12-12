@@ -39,6 +39,8 @@ const exercised = [
   "github",
   "namespace",
   "runcloud",
+  "resize",
+  "theseus",
 ];
 const unexercised = modules.filter((m) => !exercised.includes(m));
 if (unexercised.length) {
@@ -102,6 +104,10 @@ export default {
     out.namespace = namespace.nsBoxId("i1");
     const rcFetch = async () => Response.json({ id: "ios_1", status: "active" });
     out.runcloud = (await runcloud.runcloudClient({ apiKey: "k", fetch: rcFetch }).getIos("ios_1")).status;
+    out.resize = resize.growPolicy({ machineType: "small", growOnDemand: true, maxMachineType: null }, null).max;
+    const sizes = new theseus.MemoryStore();
+    const controller = new theseus.Controller({ boat: theseus.createBoatClient({ apiKey: "k", fetch: boatFetch }), store: sizes, policy: { dryRun: true } });
+    out.theseus = typeof controller.request;
     return Response.json(out);
   },
 };`;
@@ -144,6 +150,8 @@ try {
     github: "octocat",
     namespace: "ns:i1",
     runcloud: "active",
+    resize: "default",
+    theseus: "function",
   };
   for (const [k, v] of Object.entries(want)) if (out[k] !== v) throw new Error(`${k}: got ${JSON.stringify(out[k])}, want ${JSON.stringify(v)}`);
   console.log(`@dorks/core runs in workerd (${(script.length / 1024).toFixed(0)} KiB bundle, nodejs_compat): ${body}`);

@@ -257,6 +257,12 @@ export interface BuildView {
   repositoryVerification?: { repo: string; branch?: string; path?: string }[];
   /** Rebuild the image by itself when merged pull requests change its repositories' setup files (servers that do: dorks-cloud). */
   autoRefresh?: boolean;
+  /**
+   * Grow on demand (resize.ts): a worker's box moves to a bigger machine when it runs short of memory, up to `maxMachineType`
+   * (null: one size above `machineType`), and goes back to `machineType` when it sleeps. Absent: the server does not resize.
+   */
+  growOnDemand?: boolean;
+  maxMachineType?: MachineType | null;
   vars: BuildVarView[];
   rev: number;
   specHash: string;
