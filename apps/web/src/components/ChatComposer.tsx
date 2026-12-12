@@ -1329,52 +1329,52 @@ export function Composer({
               </InputGroupAddon>
             ) : null}
             <div className="relative grid w-full min-w-0">
-            <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} />
-            <InputGroupTextarea
-              aria-label={composerLabel(discussion, isNewSession)}
-              // Not a credential field: keep Safari's and password managers' autofill off it.
-              name="prompt"
-              autoComplete="off"
-              data-1p-ignore
-              data-lpignore="true"
-              data-form-type="other"
-              {...PROSE_INPUT}
-              placeholder={hint}
-              value={tokens.shown}
-              {...menu.inputProps}
-              onChange={(e) => {
-                tokens.setShown(e.target.value)
-                menu.track()
-              }}
-              onScroll={tokens.syncScroll}
-              onSelect={menu.track}
-              onBlur={menu.blur}
-              onPaste={(e) => {
-                const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
-                if (!upload || !images.length) return
-                e.preventDefault()
-                attach(images)
-              }}
-              onKeyDown={(e) => {
-                if (menu.onKeyDown(e)) return
-                if (tokens.onKeyDown(e)) return
-                if (e.key === 'Escape' && reply && onClearReply) {
+              <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} />
+              <InputGroupTextarea
+                aria-label={composerLabel(discussion, isNewSession)}
+                // Not a credential field: keep Safari's and password managers' autofill off it.
+                name="prompt"
+                autoComplete="off"
+                data-1p-ignore
+                data-lpignore="true"
+                data-form-type="other"
+                {...PROSE_INPUT}
+                placeholder={hint}
+                value={tokens.shown}
+                {...menu.inputProps}
+                onChange={(e) => {
+                  tokens.setShown(e.target.value)
+                  menu.track()
+                }}
+                onScroll={tokens.syncScroll}
+                onSelect={menu.track}
+                onBlur={menu.blur}
+                onPaste={(e) => {
+                  const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
+                  if (!upload || !images.length) return
                   e.preventDefault()
-                  onClearReply()
-                  return
-                }
-                // On a phone the return key is a new line; only the send button sends.
-                if (!phone) sendOnKey(e, routing, send)
-              }}
-              // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
-              // Read-only while dictating too: the transcript is being written into it.
-              disabled={disabled}
-              readOnly={pending || dictation.recording}
-              ref={textRef}
-              rows={1}
-              // 14px in, 12px from the top; the row of controls sits under it.
-              className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
-            />
+                  attach(images)
+                }}
+                onKeyDown={(e) => {
+                  if (menu.onKeyDown(e)) return
+                  if (tokens.onKeyDown(e)) return
+                  if (e.key === 'Escape' && reply && onClearReply) {
+                    e.preventDefault()
+                    onClearReply()
+                    return
+                  }
+                  // On a phone the return key is a new line; only the send button sends.
+                  if (!phone) sendOnKey(e, routing, send)
+                }}
+                // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
+                // Read-only while dictating too: the transcript is being written into it.
+                disabled={disabled}
+                readOnly={pending || dictation.recording}
+                ref={textRef}
+                rows={1}
+                // 14px in, 12px from the top; the row of controls sits under it.
+                className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
+              />
             </div>
             <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
               {dictation.recording ? (
@@ -1459,7 +1459,11 @@ function MentionChips({ shown, ranges, chipsRef }: { shown: string; ranges: Ment
   for (const r of ranges) {
     parts.push(shown.slice(at, r.start))
     parts.push(
-      <mark key={r.start} data-testid="mention-chip" className="rounded-[5px] bg-sky-500/14 text-transparent shadow-[0_0_0_2px_rgb(14_165_233/0.14)] dark:bg-sky-400/20 dark:shadow-[0_0_0_2px_rgb(56_189_248/0.2)]">
+      <mark
+        key={r.start}
+        data-testid="mention-chip"
+        className="rounded-[5px] bg-sky-500/14 text-transparent shadow-[0_0_0_2px_rgb(14_165_233/0.14)] dark:bg-sky-400/20 dark:shadow-[0_0_0_2px_rgb(56_189_248/0.2)]"
+      >
         {shown.slice(r.start, r.end)}
       </mark>,
     )
