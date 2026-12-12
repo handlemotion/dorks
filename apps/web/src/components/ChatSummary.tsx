@@ -8,6 +8,7 @@ import { screenChrome } from '../lib/screenKind'
 import type { DorkView } from './SessionChat'
 import { fullestUsed } from './UsageMenu'
 import { useSeconds } from './AgentStatus'
+import { MachineSection } from './MachineSection'
 
 /**
  * The summary of an open worker, from its transcript: its title (else its first line) and what its turns used. It is the top of the
@@ -37,7 +38,12 @@ export function WorkerSummary({
   if (!running && seen !== undefined) setSeen(undefined)
   const since = running ? (runStart(blocks, dork.createdAt) ?? seen) : undefined
   if (phone || older || screenChrome(dork).kind !== 'worker') return null
-  return <ChatSummary heading={heading} stats={stats} used={used} since={since} />
+  return (
+    <>
+      <ChatSummary heading={heading} stats={stats} used={used} since={since} />
+      <MachineSection dorkId={dork.id} />
+    </>
+  )
 }
 
 /**

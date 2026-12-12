@@ -1,4 +1,5 @@
 import type { BuildView, MachineType, RunView } from '@dorks/client'
+import { MACHINE_MEMORY_GB, MACHINE_TYPES, oneSizeUp } from '@dorks/shared'
 import { ago } from '../../lib/time'
 import type { Tone } from '../settings/kit'
 
@@ -15,6 +16,16 @@ export const SIZES: { value: MachineType; label: string; short: string; price: s
   { value: 'xlarge', label: 'Extra large · 16 CPU, 32 GB', short: 'Extra large · 16 CPU', price: '$0.20/h, on Boat’s $100 plan' },
 ]
 export const sizeOf = (m: MachineType) => SIZES.find((s) => s.value === m) ?? SIZES[1]
+
+/** Grow on Demand's "Largest Size" choices: only the sizes above the build's own, each with its memory ("Default · 8 GB"). */
+export const growSizes = (size: MachineType): { value: MachineType; label: string }[] =>
+  SIZES.filter((s) => MACHINE_TYPES.indexOf(s.value) > MACHINE_TYPES.indexOf(size)).map((s) => ({ value: s.value, label: `${s.short.split(' · ')[0]} · ${MACHINE_MEMORY_GB[s.value]} GB` }))
+
+/** The size a build's workers may grow to: its pick when that is still above its size, else one size up. */
+export const largestSize = (build: Pick<BuildView, 'machineType' | 'maxMachineType'>): MachineType => {
+  const pick = build.maxMachineType
+  return pick && MACHINE_TYPES.indexOf(pick) > MACHINE_TYPES.indexOf(build.machineType) ? pick : oneSizeUp(build.machineType)
+}
 
 export const STEPS = ['prepare', 'create', 'start', 'clone', 'setup', 'scan', 'save', 'finish'] as const
 export const STEP_NAMES: Record<string, string> = {

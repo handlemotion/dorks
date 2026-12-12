@@ -84,6 +84,7 @@ import type {
   MemberSettings,
   DictationGrant,
   DictationSettings,
+  DorkMachine,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -285,6 +286,7 @@ export function createApi(config: ApiConfig) {
     writeWorkspaceFile: (id: string, root: string, path: string, contents: string, sha?: string) =>
       request<{ sha: string; size: number }>("PUT", `${dork(id)}/workspace/file`, { root, path, contents, sha }),
     searchFiles: (id: string, q: string, limit = 50) => request<{ files: string[]; listed: boolean; truncated: boolean }>("GET", `${dork(id)}/files`, undefined, { q, limit }),
+    getMachine: (id: string) => request<DorkMachine>("GET", `${dork(id)}/machine`),
     listComments: (id: string) => request<CommentView[]>("GET", `${dork(id)}/comments`),
     addComment: (id: string, input: NewComment) => request<{ id: string }>("POST", `${dork(id)}/comments`, input),
     replyComment: (id: string, commentId: string, body: string) => request<{ id: string }>("POST", `${dork(id)}/comments/${encodeURIComponent(commentId)}/replies`, { body }),

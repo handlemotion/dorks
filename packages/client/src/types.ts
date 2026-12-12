@@ -15,6 +15,7 @@ import type {
   LocalAvailability,
   MachineType,
   MacStage,
+  Resizing,
   RuntimeBilling,
   RuntimeUsageView,
   RunView,
@@ -126,6 +127,10 @@ export interface Dork {
   provider: Provider;
   state: DorkState;
   archived: boolean;
+  /** The Boat size the worker's box is on now, which can be above its build's size after a grow; absent on older servers and off Boat. */
+  machineSize?: MachineType | null;
+  /** A resize under way: the chat shows it as one quiet line, never an error. */
+  resizing?: Resizing | null;
   preview?: string;
   /** Dev servers the agent showed (its `preview_show` tool), oldest first; absent on older servers. */
   previews?: { port: number; url: string; title?: string }[];
@@ -337,6 +342,18 @@ export interface BuildInput {
   previewEnv?: BuildVerification | null;
   /** Rebuild the image by itself when merged pull requests change setup files (servers that do). */
   autoRefresh?: boolean;
+  /** Move a worker to a bigger machine when it runs short of memory, and back when it sleeps (servers that resize). */
+  growOnDemand?: boolean;
+  /** The largest size a worker may grow to; null: one size above the build's. */
+  maxMachineType?: MachineType | null;
+}
+
+/** `GET /api/dorks/:id/machine`: the size the worker's box is on, how far it may grow, what each size cost and the resizes so far (newest first). */
+export interface DorkMachine {
+  size: MachineType | null;
+  max: MachineType | null;
+  usage: { size: MachineType; seconds: number; dollars: number }[];
+  resizes: { at: number; from: MachineType; to: MachineType; direction: "grow" | "shrink"; reason: string; ok: boolean; ms?: number }[];
 }
 
 export interface BuildVarInput {

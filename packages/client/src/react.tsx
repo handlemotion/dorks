@@ -30,6 +30,7 @@ import type {
   PhoneStatus,
   SentryProjects,
   GithubConnection,
+  DorkMachine,
 } from "./types.ts";
 
 const Ctx = createContext<DorksClient | null>(null);
@@ -251,6 +252,11 @@ export function useSubscriptions(dorkId: string): SubscriptionView[] | undefined
 /** The owner's comment threads on the session's previews, live; `undefined` while loading. */
 export function useComments(dorkId: string): CommentView[] | undefined {
   return useStore(useDorksClient().comments(dorkId)).data;
+}
+
+/** A worker's machine: its size, cost per size and resizes; `undefined` while loading or when the server has none. */
+export function useMachine(dorkId: string): DorkMachine | undefined {
+  return useStore(useDorksClient().machine(dorkId)).data;
 }
 
 export function useDorkEvents(dorkId: string) {

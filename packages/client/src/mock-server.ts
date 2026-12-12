@@ -8,6 +8,7 @@ import type {
   AgentModelChoice,
   BuildView,
   ChatRun,
+  MachineType,
   ClientEvent,
   CommentAnchor,
   CommentView,
@@ -29,6 +30,7 @@ import {
   claudeModelError,
   DEFAULT_CLAUDE_MODEL,
   freeVaultName,
+  MACHINE_TYPES,
   MAX_DORKS,
   primaryDork,
   inputSaveChoice,
@@ -46,7 +48,7 @@ import {
   titleFromMessage,
   workerAttachmentMarkdown,
 } from "@dorks/shared";
-import type { Attention, Dork, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
+import type { Attention, Dork, DorkMachine, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
 import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { mockAutomations } from "./mock-automations.ts";
@@ -370,10 +372,13 @@ function seedBuilds(builds: Map<string, BuildView>, on?: boolean) {
     ["build-web", "web", ["acme/web", "acme/docs"]],
     ["build-api", "api", ["acme/api"]],
   ] as const) {
+    // The api build is on Small so a worker on it can be seen growing (seedGrowingWorkers).
     builds.set(id, {
       id,
       name,
-      machineType: "default",
+      machineType: id === "build-api" ? "small" : "default",
+      growOnDemand: true,
+      maxMachineType: null,
       setupScript: "corepack enable",
       repos: repos.map((repo) => ({ repo, setupScript: "pnpm install --frozen-lockfile" })),
       services: [],
@@ -1677,9 +1682,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   });
 
   /** A new session row (a worker when `parent` is set) and its first status. The caller starts its turn. */
-  const addDork = (body: Record<string, unknown> & { repo: string; message: string; provider: Dork["provider"] }, parent?: MockDork): string => {
+  const addDork = (body: Record<string, unknown> & { repo: string; message: string; provider: Dork["provider"] }, parent?: MockDork, fixedId?: string): string => {
     const { repo, message, provider } = body;
-    const id = randomUUID();
+    const id = fixedId ?? randomUUID();
     const now = Date.now();
     dorks.set(id, {
       id,
@@ -1775,7 +1780,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (!files) roots.set(root, (files = new Map((root === "acme/docs" ? ["README.md", "guides/setup.md", "guides/deploy.md"] : MOCK_FILES).map((p) => [p, mockText(p)]))));
     return files;
   };
+  /** What `GET /api/dorks/:id/machine` says for the workers seedGrowingWorkers sets up; any other worker has no resizes. */
+  const machines = new Map<string, DorkMachine>();
   const dorkRoutes = new Map<string, (c: Ctx, d: MockDork) => void>([
+    ["GET machine", ({ res }, d) => json(res, 200, machines.get(d.id) ?? { size: null, max: null, usage: [], resizes: [] })],
     ["GET ", ({ res }, d) => json(res, 200, d.id === mockPrimary() ? { ...view(d), primary: true } : view(d))],
     [
       "POST primary",
@@ -2786,12 +2794,63 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   };
 
   /** One build's routes, as far as the fake agent's machine change needs them: the build, its runs, approving its draft. */
+  /** `PATCH /api/builds/:id`: the settings the Builds pages change in place (size, Grow on Demand, its largest size, the nightly rebuild). */
+  const patchBuild = ({ body, res }: Ctx, build: BuildView | undefined) => {
+    if (!build) return fail(res, "not_found", "Unknown route.");
+    const size = (v: unknown) => (typeof v === "string" && (MACHINE_TYPES as readonly string[]).includes(v) ? (v as MachineType) : undefined);
+    if (body.machineType !== undefined && !size(body.machineType)) return fail(res, "invalid", "machineType is not a size.");
+    if (body.maxMachineType != null && !size(body.maxMachineType)) return fail(res, "invalid", "maxMachineType is not a size.");
+    if (body.machineType !== undefined) build.machineType = size(body.machineType)!;
+    if (typeof body.growOnDemand === "boolean") build.growOnDemand = body.growOnDemand;
+    if (body.maxMachineType !== undefined) build.maxMachineType = body.maxMachineType === null ? null : size(body.maxMachineType)!;
+    if (typeof body.autoRefresh === "boolean") build.autoRefresh = body.autoRefresh;
+    if (typeof body.name === "string" && body.name.trim()) build.name = body.name.trim();
+    build.rev += 1;
+    build.updatedAt = Date.now();
+    broadcast({ t: "builds" });
+    broadcast({ t: "build", buildId: build.id });
+    return json(res, 200, {});
+  };
+
+  /**
+   * Two workers on the api build (Small) for Grow on Demand, with fixed ids: `mock-growing` is moving to Default right now (the chat's
+   * quiet line), `mock-grown` already sits on Default after one grow and answers the machine usage. Nothing steps them on.
+   */
+  function seedGrowingWorkers() {
+    if (!opts.builds) return;
+    const now = Date.now();
+    const make = (id: string, title: string, message: string) => {
+      addDork({ repo: "acme/api", message, title, provider: "claude", buildId: "build-api" }, undefined, id);
+      append(id, { type: "user_message", text: message });
+      append(id, { type: "assistant_message", messageId: `${id}-m1`, text: "Running the full test suite now." });
+      return dorks.get(id)!;
+    };
+    const growing = make("mock-growing", "Run the integration suite", "Run the whole integration suite and fix what fails.");
+    append(growing.id, { type: "status", state: "working" });
+    growing.machineSize = "small";
+    growing.resizing = { direction: "grow", from: "small", to: "default", since: now };
+    machines.set(growing.id, { size: "small", max: "default", usage: [{ size: "small", seconds: 41 * 60, dollars: 0.0123 }], resizes: [] });
+    const grown = make("mock-grown", "Build the dashboard bundle", "Build the dashboard and check its size.");
+    append(grown.id, { type: "status", state: "idle" });
+    grown.machineSize = "default";
+    machines.set(grown.id, {
+      size: "default",
+      max: "default",
+      usage: [
+        { size: "small", seconds: 41 * 60, dollars: 0.0123 },
+        { size: "default", seconds: 12 * 60, dollars: 0.0072 },
+      ],
+      resizes: [{ at: now - 12 * 60_000, from: "small", to: "default", direction: "grow", reason: "low_memory", ok: true, ms: 9600 }],
+    });
+  }
+
   const routeBuild = (c: Ctx, path: string) => {
     const approve = /^\/api\/builds\/([^/]+)\/drafts\/([^/]+)\/approve$/.exec(path);
     if (approve && c.method === "POST") return approveMachine(c, decodeURIComponent(approve[1]!), decodeURIComponent(approve[2]!));
     const runs = /^\/api\/builds\/([^/]+)\/runs$/.exec(path);
     if (runs && c.method === "GET") return json(c.res, 200, buildRuns.get(decodeURIComponent(runs[1]!)) ?? []);
     const one = /^\/api\/builds\/([^/]+)$/.exec(path);
+    if (one && c.method === "PATCH") return patchBuild(c, builds.get(decodeURIComponent(one[1]!)));
     const build = one && c.method === "GET" ? builds.get(decodeURIComponent(one[1]!)) : undefined;
     return build ? json(c.res, 200, build) : fail(c.res, "not_found", "Unknown route.");
   };
@@ -2910,7 +2969,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|machine|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);
@@ -2919,6 +2978,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (path.startsWith("/api/builds/")) return routeBuild(c, path);
     return routeCustomize(c, path);
   };
+
+  seedGrowingWorkers();
 
   for (const s of opts.seed ?? []) {
     const id = addDork({ repo: s.repo, message: s.message, title: s.title, provider: "claude" });
