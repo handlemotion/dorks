@@ -57,18 +57,42 @@ describe("releaseHeadline", () => {
     expect(releaseHeadline([change("Composer"), change("Dork profiles")])).toBe("Composer & Dork profiles");
     expect(releaseHeadline([change("Composer")])).toBe("Composer");
   });
-  it("names fixes only when nothing is new", () => {
-    expect(releaseHeadline([change("Composer"), change("Restarts", "Fixes and polish")])).toBe("Composer");
+  it("fills in with fixes after what is new", () => {
+    expect(releaseHeadline([change("Composer"), change("Restarts", "Fixes and polish")])).toBe("Composer & Restarts");
     expect(releaseHeadline([change("Restarts", "Fixes and polish"), change("Dictation", "Fixes and polish")])).toBe("Restarts & Dictation");
   });
   it("drops labels from the end to stay short", () => {
     expect(releaseHeadline([change("A very long label here"), change("Another long label here"), change("And a third long one")])!.length).toBeLessThanOrEqual(60);
     expect(releaseHeadline([change("A very long label here"), change("Another long label here"), change("And a third long one")])).toBe("A very long label here & Another long label here");
   });
-  it("falls back to the first change's title without labels", () => {
-    expect(releaseHeadline([change(undefined), change("Composer")])).toBe("Composer");
-    expect(releaseHeadline([change(undefined), change(undefined)])).toBe("Title of x");
+  it("derives a label from the title when there is no headline", () => {
+    expect(releaseHeadline([change(undefined), change("Composer")])).toBe("title x & Composer");
     expect(releaseHeadline([])).toBeUndefined();
+  });
+  it("names 0.56.0 from its four changesets", () => {
+    const md = `## 0.56.0
+
+### New
+
+- **Mention a worker or dork with @ to send your message to it**
+
+  Type @ in any chat to pick a worker or dork. ([#1012](https://github.com/handlemotion/dorks/pull/1012))
+
+- **Release titles name the highlights** <!-- headline: Short release titles -->
+
+  Each release is now named after its top new features. ([#1009](https://github.com/handlemotion/dorks/pull/1009))
+
+### Fixes and polish
+
+- **The help menu opens again instead of crashing the app**
+
+  Clicking ? showed "Something went wrong!". ([#1011](https://github.com/handlemotion/dorks/pull/1011))
+
+- **Subagents stop showing as running after they end**
+
+  They now end with their turn. ([#1006](https://github.com/handlemotion/dorks/pull/1006))
+`;
+    expect(releaseTitle(md, "0.56.0")).toBe("@ mentions, help menu fix & subagents fix");
   });
   it("reads labels from the changelog and hides them from the notes", () => {
     const md = `## 0.55.0
