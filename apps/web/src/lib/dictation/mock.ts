@@ -1,6 +1,7 @@
 // The mock app's dictation (docs/dictation.md): a scripted speaker, with no key, no microphone and no network. It says its lines
 // word by word as interim guesses, each line ending as a final, with a pause between them, and reports a level that rises while it
 // "speaks". `pnpm dev:mock` and the design demo (`/#/dev/chat?dictate=1`) run on it.
+import { voiceWobble } from './pcm'
 import type { DictationTransport } from './session'
 
 export const MOCK_LINES = ['Add a retry to the bridge reconnect,', 'and write a test that wakes the laptop in the middle of a request.', 'Open the pull request when CI is green.']
@@ -42,9 +43,7 @@ export const mockTransport: DictationTransport = {
       close: () => clearTimeout(timer),
       // A voice-shaped wobble while speaking, a quiet room between lines.
       level() {
-        if (!speaking) return 0.03
-        const t = (Date.now() - started) / 1000
-        return Math.min(1, 0.3 + 0.3 * Math.abs(Math.sin(t * 9.1)) + 0.3 * Math.abs(Math.sin(t * 23.7 + 1)) * Math.abs(Math.sin(t * 3.3)))
+        return speaking ? voiceWobble((Date.now() - started) / 1000) : 0.03
       },
     }
   },

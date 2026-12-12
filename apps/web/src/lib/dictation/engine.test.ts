@@ -14,7 +14,16 @@ describe('what dictation runs on', () => {
     expect(dictationEngine(settings({}))).toBe('none')
   })
 
-  it('reads as one of three in Settings', () => {
-    expect(ENGINE_LABELS).toEqual({ plan: 'Included with your plan', key: 'Your Google API key', none: 'Not set up' })
+  it("falls back to the browser's own speech recognition only when there is neither a plan nor a key", () => {
+    expect(dictationEngine(settings({ via: 'none' }), true)).toBe('browser')
+    expect(dictationEngine(settings({}), true)).toBe('browser')
+    expect(dictationEngine(settings({ via: 'plan' }), true)).toBe('plan')
+    expect(dictationEngine(settings({ connected: true, via: 'key' }), true)).toBe('key')
+    // The mock app's scripted provider keeps its Connect dialog.
+    expect(dictationEngine(settings({ provider: 'mock', via: 'none' }), true)).toBe('none')
+  })
+
+  it('has a line for each', () => {
+    expect(ENGINE_LABELS).toEqual({ plan: 'Included with your plan', key: 'Your Google API key', browser: "This browser's speech recognition", none: 'Not set up' })
   })
 })

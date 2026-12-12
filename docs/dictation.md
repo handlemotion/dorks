@@ -13,6 +13,7 @@ it yet ([what it would take](#iphone)).
 |---|---|---|
 | The member's own Google API key | They saved one in Settings › Connections › Dictation. It wins on any plan. | The member, on their Google account. Not counted by Dorks. |
 | Dorks' Google API key | The workspace is on Dorks Teams and the member has no key of their own. | Dorks. Not metered ([Included with Dorks Teams](#included-with-dorks-teams)). |
+| The browser's own speech recognition | Neither of the above, in a browser that has one ([Without a plan or a key](#without-a-plan-or-a-key)). | Nobody: it is the browser's. |
 
 ## Provider and model
 
@@ -98,8 +99,8 @@ end without a real key (it makes tokens; it transcribes nothing).
 
 - **Start and stop:** the mic, or `⇧⌘D` (`Ctrl Shift D` elsewhere), which starts in the focused composer, or the page's main one, and
   accepts when one is recording. `Enter` accepts and `Escape` cancels. One composer records at a time.
-- **What it runs on** is in the mic's tooltip, under the shortcut: "Included with your plan" or "Your Google API key". With neither the
-  mic opens the Connect dialog.
+- **What it runs on** is in the mic's tooltip, under the shortcut: "Included with your plan", "Your Google API key" or "This browser's
+  speech recognition". With none of them the mic opens the Connect dialog.
 - **The microphone** is asked for on the first recording, by the browser or macOS. When it is refused the composer says so in a
   line and tells the member where to allow it.
 - **Language:** the first three languages of the browser (`navigator.languages`) go to Google as hints. A locale the model does not
@@ -118,20 +119,57 @@ resampled to 16 kHz by the audio context), and the stream is Google's [`@google/
 
 Settings › Connections › Dictation says which of three it is: "Included with your plan", "Your Google API key" or "Not set up". On a
 plan that includes dictation the row's button is Use Your Key, since nothing has to be connected. With a key saved it is Manage,
-and otherwise Connect. Dictation is not metered, so it is in neither the usage menu nor Settings › Billing.
+and otherwise Connect. Where the browser's own speech recognition stands in, "Not set up" is followed by "Uses this browser's speech
+recognition". Dictation is not metered, so it is in neither the usage menu nor Settings › Billing.
+
+## Without a plan or a key
+
+A member with neither a Teams workspace nor a key still gets a mic that works where the browser can listen by itself: the Web Speech
+API (`SpeechRecognition`), behind the same `DictationTransport` as Google's stream
+([`browser.ts`](../apps/web/src/lib/dictation/browser.ts)). The recording looks the same: live text, the waveform, Cancel and Accept.
+
+| Where | What happens |
+|---|---|
+| Chrome, Edge | The browser's recognizer. It sends the audio to the browser maker's speech service, as any page using the Web Speech API does. |
+| Safari | The same API, on Apple's speech recognition. Written to the API and not yet tried in Safari itself. |
+| Firefox | No `SpeechRecognition`, so the mic opens the Connect dialog. |
+| The Mac app | The Connect dialog ([Mac app](#mac-app)). |
+
+What differs from a recording on Google's model:
+
+- The browser opens the microphone itself, and the app makes the recording's grant locally, so nothing is asked of the Worker and
+  nothing is logged.
+- No audio passes through the app, so the waveform shows a voice while the recognizer reports speech or a result. It is not the
+  microphone's real level.
+- The recognizer takes one language, the browser's first. It stops by itself after a pause in speech, and the app starts it again
+  until Accept or Cancel.
+- A recognizer says it started before it knows whether it can listen, so a start counts after 0.6 seconds without an error. A missing
+  microphone or a blocked one gets its line. A service that cannot be reached opens the Connect dialog with a line saying so. A browser
+  that has the API with nothing behind it (it answers `service-not-allowed`, or never starts within 8 seconds) opens the Connect
+  dialog and is remembered: `localStorage["dorks.dictation.browser"] = "off"`, after which the mic opens the dialog at once.
+  Removing that entry tries it again.
 
 ## Mac app
 
-The webview needs three things, all in `apps/desktop/src-tauri`: `NSMicrophoneUsageDescription` (`Info.plist`, which the bundler
+The Mac app does not fall back to the webview's speech recognition. WKWebView has `webkitSpeechRecognition`, which is Apple's
+Speech framework underneath, but it has not been seen to hear anything in the Tauri webview (this was built on Linux), and a
+recognizer that silently never starts would leave the mic waiting. So without a plan or a key the mic opens the Connect dialog there,
+as before. To try it on a Mac, set `localStorage["dorks.dictation.browser"] = "on"` in the app's web inspector: `Info.plist` already
+carries `NSSpeechRecognitionUsageDescription`, which macOS requires before it lets an app use speech recognition. If the webview's
+recognizer does not work, the next step is a small native plugin on `SFSpeechRecognizer` (for instance the `objc2-speech` crate)
+that sends results to the same transport.
+
+For Google's stream the webview needs three things, all in `apps/desktop/src-tauri`: `NSMicrophoneUsageDescription` (`Info.plist`, which the bundler
 merges), the hardened runtime's `com.apple.security.device.audio-input` (`Entitlements.plist`), and
 `wss://generativelanguage.googleapis.com` in the page's `connect-src` (`tauri.conf.json`).
 
 ## Mock app
 
 `pnpm --filter @dorks/web dev:mock` offers dictation on a scripted provider: no key, no microphone and no network, a few lines
-spoken word by word with pauses. `MOCK_DICTATION=1` starts on the member's own key and `MOCK_DICTATION=plan` included with the plan
-(five-minute recordings, and the mock server prints the Worker's log line when one ends); otherwise Settings › Connections connects
-it with any text.
+spoken word by word with pauses. `MOCK_DICTATION=1` starts on the member's own key, `MOCK_DICTATION=plan` included with the plan
+(five-minute recordings, and the mock server prints the Worker's log line when one ends) and `MOCK_DICTATION=browser` with nothing
+set up on the real provider, so the mic uses the browser's own speech recognition; otherwise Settings › Connections connects it with
+any text.
 `/dev/chat?dictate=1` opens the chat demo already recording, and `dictate=off` shows it without a key.
 
 ## iPhone
