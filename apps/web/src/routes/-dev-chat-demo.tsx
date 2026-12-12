@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
 import { useSearch } from '@tanstack/react-router'
-import { ARTIFACT_TOOL, CARD_TOOL, claudeModelChoices, draftChangesOf, setupNeededText, type Block } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, claudeModelChoices, draftChangesOf, foldHistory, setupNeededText, type Block, type ClientEvent } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { MessageScroller, MessageScrollerButton, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { FrameLayout } from '../components/AppFrame'
@@ -1013,11 +1013,36 @@ function DemoSummary({ show, blocks }: { show: boolean; blocks: Block[] }) {
   return show ? <ChatSummary heading="Fix flaky bridge reconnect after wake" stats={chatStats(blocks)} used={0.31} /> : null
 }
 
+/**
+ * `restarted=1`: the events of a worker whose box restarted while four subagents ran, folded as the app folds them. Their calls never
+ * got a result and no turn ended; the new bridge said idle, then the agent carried on. None of the four may still read running.
+ */
+function restartedBlocks(): Block[] {
+  const t0 = Date.now() - 84 * 60_000
+  const events: object[] = [{ type: 'user_message', text: 'Make sending feel instant, and check read receipts.' }]
+  events.push({ type: 'status', state: 'working' }, { type: 'assistant_message', messageId: 'r1', text: 'Mapping the send path with four explorers.' })
+  for (const [i, where] of ['web', 'server', 'bridge', 'mobile'].entries()) {
+    const description = `Explore local send path (${where})`
+    events.push({ type: 'tool_use', toolId: `ag${i}`, name: 'Agent', summary: description, input: { description, subagent_type: 'Explore', prompt: `Trace the send path in ${where}.` } })
+    events.push({
+      type: 'tool_use',
+      toolId: `ag${i}c`,
+      name: 'Bash',
+      summary: 'rg -n sendMessage',
+      input: { command: 'rg -n sendMessage', description: 'Searching for sendMessage' },
+      parentId: `ag${i}`,
+    })
+  }
+  events.push({ type: 'status', state: 'idle' }, { type: 'user_message', text: 'Carry on where you left off (after restart).' }, { type: 'status', state: 'working' })
+  events.push({ type: 'tool_use', toolId: 'r2', name: 'Read', summary: 'apps/web/src/lib/send.ts', input: { file_path: 'apps/web/src/lib/send.ts' } })
+  return foldHistory(events.map((e, i) => ({ seq: i + 1, dorkId: 'demo', ts: t0 + i * 60_000, ...e }) as ClientEvent)).blocks
+}
+
 /** `dork=<id>`: whose face (and colour) the thread wears; Dewey by default. */
 const faceOf = (dork?: string) => dork ?? 'dewey'
 
 export function Demo() {
-  const { look, worker: asWorker, dork, connect, send: unsent, picker: pickerOpen, dictate } = useSearch({ from: '/dev/chat' })
+  const { look, worker: asWorker, dork, connect, send: unsent, picker: pickerOpen, dictate, restarted } = useSearch({ from: '/dev/chat' })
   useEffect(() => {
     if (pickerOpen) document.querySelector<HTMLElement>('[data-model-trigger]')?.click()
   }, [pickerOpen])
@@ -1045,7 +1070,7 @@ export function Demo() {
   // The same rule as the app's (lib/screenKind.ts): Dewey is a nerd with no parent, the worker page a coding session.
   const chrome = screenChrome(look === 'messages' && !asWorker ? DEWEY : { mode: 'code' })
   const messages = chrome.look === 'messages'
-  const [blocks, setBlocks] = useState(() => (messages ? (connect ? connectBlocks : unsent ? [...messageBlocks, ...unsentBlocks] : messageBlocks) : initialBlocks))
+  const [blocks, setBlocks] = useState(() => (messages ? (connect ? connectBlocks : unsent ? [...messageBlocks, ...unsentBlocks] : messageBlocks) : restarted ? restartedBlocks() : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(!!unsent)
   const [showNew, setShowNew] = useState(false)

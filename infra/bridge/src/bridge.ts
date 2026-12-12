@@ -1095,6 +1095,7 @@ export class Bridge {
         }
         this.carryingOn = false;
         this.log("agent exited, code", code, signal ?? "");
+        this.pipeline.closeOpenCalls(); // its calls (subagents too) end with it
         // Under a running turn: restart it and carry on (bounded), instead of failing the session on the first death.
         const turn = current ? this.turns.current : null;
         if (turn) return void this.turnDied(turn, { how: "exit", code, signal }, { code, stderrTail });
@@ -1128,6 +1129,7 @@ export class Bridge {
         return typeof context === "string" && context ? context : null;
       },
     };
+    this.pipeline.closeOpenCalls(); // a previous agent's calls nothing will answer now
     const ctx = this.context(resume, host);
     const agent = PROVIDERS[this.provider].create(ctx);
     this.agent = agent;

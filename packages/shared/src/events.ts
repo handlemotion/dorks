@@ -9,6 +9,9 @@ import { chatRun, verificationRun } from "./builds.ts";
 import { draftChanges } from "./buildDiff.ts";
 import { approvalKind, approvalStatus } from "./approvals.ts";
 
+/** The result of a call its agent never answered: its turn or the agent itself ended (or restarted) first. */
+export const INTERRUPTED_CALL = "Interrupted: the agent ended before this call returned.";
+
 export const dorkState = z.enum(["creating", "working", "idle", "sleeping", "waking", "error"]);
 
 /**

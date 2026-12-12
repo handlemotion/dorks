@@ -57,6 +57,35 @@ describe("fold", () => {
   });
 });
 
+describe("calls cut off by a restart", () => {
+  // Subagents running when the agent restarted mid-turn: no result ever comes, so they ended when the turn, the agent or the session did.
+  const started = [
+    ev(1, { type: "user_message", text: "map the send path" }),
+    ev(2, { type: "tool_use", toolId: "a1", name: "Agent", summary: "Explore local send path", input: { description: "Explore local send path" } }),
+    ev(3, { type: "tool_use", toolId: "c1", name: "Bash", summary: "rg send", parentId: "a1" }),
+    ev(4, { type: "tool_use", toolId: "bg", name: "Agent", summary: "e2e", input: { run_in_background: true } }),
+    ev(5, { type: "tool_result", toolId: "bg", ok: true, preview: "Async agent launched successfully." }),
+    ev(6, { type: "task", taskId: "t1", toolId: "bg", status: "running", background: true }),
+    ev(7, { type: "tool_use", toolId: "c2", name: "Read", summary: "x", parentId: "bg" }),
+  ];
+  const statuses = (events: ClientEvent[]) => Object.fromEntries(events.reduce(fold, emptyView()).blocks.flatMap((b) => (b.kind === "tool" ? [[b.id, b.status]] : [])));
+
+  it.each([
+    ["the turn ends", { type: "turn_complete", durationMs: 1, outcome: "failed" }],
+    ["the agent goes idle after a restart", { type: "status", state: "idle" }],
+  ])("ends them when %s, but not a background agent's", (_when, end) => {
+    expect(statuses(started)).toMatchObject({ a1: "running", c1: "running" });
+    expect(statuses([...started, ev(8, end)])).toEqual({ a1: "error", c1: "error", bg: "ok", c2: "running" });
+  });
+
+  it.each([
+    ["the agent exits", { type: "agent_exited", message: "exited" }],
+    ["the box sleeps", { type: "status", state: "sleeping" }],
+  ])("ends the background agent's calls too when %s", (_when, end) => {
+    expect(statuses([...started, ev(8, end)])).toEqual({ a1: "error", c1: "error", bg: "ok", c2: "error" });
+  });
+});
+
 describe("merge cards", () => {
   const url = "https://github.com/acme/web/pull/42";
   const asked = (seq: number, requestId: string) => ev(seq, { type: "merge_request", requestId, repo: "acme/web", number: 42, url, title: "Sync the ledger", sha: "a".repeat(40) });
