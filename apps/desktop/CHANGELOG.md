@@ -1,5 +1,29 @@
 # @dorks/desktop
 
+## 0.56.0
+
+Short release titles
+
+### New
+
+- **Mention a worker or dork with @ to send your message to it**
+
+  Type @ in any chat to pick a worker or dork from a small menu at the cursor. The mention shows as a chip in your text, and while your draft has one, a second button sends the message to that chat (⌘↵). With no mention there is only Send. ([#1012](https://github.com/handlemotion/dorks/pull/1012))
+
+- **Release titles name the highlights** <!-- headline: Short release titles -->
+
+  Each release is now named after its top two or three new features, like "Composer updates, dictation on Teams & dork profiles", instead of one long change title. Fixes only name a release when nothing new shipped. ([#1009](https://github.com/handlemotion/dorks/pull/1009))
+
+### Fixes and polish
+
+- **The help menu opens again instead of crashing the app**
+
+  Clicking ? at the foot of the sidebar showed "Something went wrong!" and took the whole window with it. Now it opens with the running version at the bottom, and a menu, popover or dialog that breaks closes on its own while the rest of the app keeps working. ([#1011](https://github.com/handlemotion/dorks/pull/1011))
+
+- **Subagents stop showing as running after they end**
+
+  A subagent cut off by a Stop or a restart used to stay in the chat as running, with its timer still counting. It now ends with its turn or its agent, so the status line lists only subagents that are really at work. ([#1006](https://github.com/handlemotion/dorks/pull/1006))
+
 ## 0.55.0
 
 Composer updates, dictation on Teams & dork profiles

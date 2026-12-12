@@ -1,5 +1,13 @@
 # @dorks/shared
 
+## 0.12.1
+
+### Patch Changes
+
+- **Subagents stop showing as running after they end**
+
+  A subagent cut off by a Stop or a restart used to stay in the chat as running, with its timer still counting. It now ends with its turn or its agent, so the status line lists only subagents that are really at work. ([#1006](https://github.com/handlemotion/dorks/pull/1006))
+
 ## 0.12.0
 
 ### Minor Changes
