@@ -464,8 +464,17 @@ export type MergeResult = { merged: true; sha?: string } | { merged: false; queu
 const SHA = /^[0-9a-f]{40}$/;
 
 /** Records a merge the Worker made: the subscriptions of the org's sessions show it merged now, not when GitHub's webhook comes. */
-async function recordMerged(env: RuntimeEnv, orgId: string, repo: string, number: number) {
-  await applyPrPatch(env, repo, number, { state: "merged" }, { orgId }).catch((e) => console.error("pr: could not record the merge", e instanceof Error ? e.message.slice(0, 200) : e));
+async function recordMerged(env: RuntimeEnv, orgId: string, repo: string, number: number, userId?: string) {
+  // The member who merged it, by name: GitHub records the merge as the app's, which says nothing to the people reading the card.
+  const by = userId
+    ? await env.DB.prepare('select name from "user" where id = ?')
+        .bind(userId)
+        .first<{ name: string | null }>()
+        .catch(() => null)
+    : null;
+  await applyPrPatch(env, repo, number, { state: "merged", ...(by?.name ? { mergedBy: by.name, mergedByMember: true } : {}) }, { orgId }).catch((e) =>
+    console.error("pr: could not record the merge", e instanceof Error ? e.message.slice(0, 200) : e),
+  );
 }
 
 /**
@@ -505,7 +514,7 @@ export async function mergePullRequest(env: RuntimeEnv, orgId: string, sessionId
   const r = await call(env, token, "PUT", `/repos/${repo}/pulls/${number}/merge`, { merge_method: method, ...(at ? { sha: at } : {}) });
   const message = ghMessage(r.json);
   if (r.status === 200) {
-    await recordMerged(env, orgId, repo, number);
+    await recordMerged(env, orgId, repo, number, userId);
     const merged = obj(r.json).sha;
     return { merged: true, sha: typeof merged === "string" ? merged : undefined };
   }

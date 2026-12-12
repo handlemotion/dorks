@@ -29,3 +29,30 @@ describe("fold", () => {
     expect(twice).toEqual(once);
   });
 });
+
+describe("merge cards", () => {
+  const url = "https://github.com/acme/web/pull/42";
+  const asked = (seq: number, requestId: string) => ev(seq, { type: "merge_request", requestId, repo: "acme/web", number: 42, url, title: "Sync the ledger", sha: "a".repeat(40) });
+  const cards = (events: ClientEvent[]) => events.reduce(fold, emptyView()).blocks.flatMap((b) => (b.kind === "merge" ? [b] : []));
+
+  it("a merge event updates the card already in the thread, whatever its own answer was", () => {
+    const merged = { ...ev(9, { type: "pr_merged", url: url.toUpperCase().replace("HTTPS://GITHUB.COM", "https://github.com"), number: 42 }), ts: 42 } as ClientEvent;
+    expect(cards([asked(1, "r1")])[0]).toMatchObject({ status: "pending" });
+    expect(cards([asked(1, "r1"), merged])[0]).toMatchObject({ status: "merged", decidedAt: 42 });
+    // Dismissed, or its own merge failed, then merged somewhere else: still merged.
+    expect(cards([asked(1, "r1"), ev(2, { type: "merge_decision", requestId: "r1", status: "declined" }), merged])[0]).toMatchObject({ status: "merged" });
+    expect(cards([asked(1, "r1"), ev(2, { type: "merge_decision", requestId: "r1", status: "failed", reason: "x" }), merged])[0]).toMatchObject({ status: "merged" });
+    // The card's own late result does not undo it.
+    expect(cards([asked(1, "r1"), merged, ev(10, { type: "merge_decision", requestId: "r1", status: "failed", reason: "already merged" })])[0]).toMatchObject({ status: "merged" });
+    // Another pull request's merge leaves it alone.
+    expect(cards([asked(1, "r1"), ev(9, { type: "pr_merged", url: "https://github.com/acme/web/pull/43", number: 43 })])[0]).toMatchObject({ status: "pending" });
+  });
+
+  it("a newer card for the same pull request supersedes the older ones", () => {
+    const [old, dismissed, latest] = cards([asked(1, "r1"), asked(2, "r2"), ev(3, { type: "merge_decision", requestId: "r2", status: "declined" }), asked(4, "r3")]);
+    expect([old!.superseded, dismissed!.superseded, latest!.superseded]).toEqual([true, true, undefined]);
+    expect(dismissed).toMatchObject({ status: "declined" });
+    // Replaying the newest request (an event read twice) does not supersede itself.
+    expect(cards([asked(1, "r1"), asked(1, "r1")]).at(-1)!.superseded).toBeUndefined();
+  });
+});

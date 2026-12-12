@@ -42,7 +42,7 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
     const n = nextState(row, patch, now);
     if (changed(row, n)) {
       await env.DB.prepare(
-        "update runtime_pr_subscriptions set status = ?, state = ?, ci = ?, review = ?, mergeable = ?, title = ?, head_ref = ?, base_ref = ?, head_sha = ?, merged_at = ?, stack_number = ?, stack_position = ?, updated_at = ? where session_id = ? and repo = ? and number = ?",
+        "update runtime_pr_subscriptions set status = ?, state = ?, ci = ?, review = ?, mergeable = ?, title = ?, head_ref = ?, base_ref = ?, head_sha = ?, merged_at = ?, merged_by = ?, stack_number = ?, stack_position = ?, updated_at = ? where session_id = ? and repo = ? and number = ?",
       )
         .bind(
           n.status,
@@ -55,6 +55,7 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
           n.base_ref,
           n.head_sha,
           n.merged_at,
+          n.merged_by ?? null,
           n.stack_number ?? null,
           n.stack_position ?? null,
           now,
@@ -64,6 +65,12 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
         )
         .run();
       touched.push({ ...row, ...n });
+      // A merge card of this chat still asking about it (or dismissed) is answered: the pull request merged somewhere else.
+      if (n.state === "merged" && row.state !== "merged")
+        await env.DB.prepare("update runtime_merge_requests set status = 'merged', decided_at = ? where session_id = ? and repo = ? and number = ? and status in ('pending', 'declined')")
+          .bind(now, row.session_id, repo, number)
+          .run()
+          .catch((e) => console.error("pr state: could not settle a merge request", e instanceof Error ? e.message.slice(0, 200) : e));
       if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);
       // A conflict goes out below, under its own key, so a later read can offer it again without telling twice.
       const moved = transitionsOf(row, n).filter((t) => t.kind !== "conflict");

@@ -13,6 +13,7 @@ export * from "./resize.ts";
 export * from "./buildDiff.ts";
 export * from "./pullRequest.ts";
 export * from "./mergeReadiness.ts";
+export * from "./mergeCard.ts";
 export * from "./mcp.ts";
 export * from "./properties.ts";
 export * from "./crew.ts";

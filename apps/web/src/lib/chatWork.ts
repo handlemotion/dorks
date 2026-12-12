@@ -1,11 +1,13 @@
-import { sumUsage, type Block, type TurnUsage } from '@dorks/shared'
+import { mergeWaits, sumUsage, type Block, type TurnUsage } from '@dorks/shared'
 
 export type AgentBlock = Exclude<Block, { kind: 'user' }>
 type TurnEnd = Extract<AgentBlock, { kind: 'turn' }>
 export type WorkPart = { work: AgentBlock[]; answer: AgentBlock[] }
 
 export function waitsOnOwner(block: Block): boolean {
-  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'merge' || block.kind === 'approval' || block.kind === 'vault' || block.kind === 'question' || block.kind === 'routine')
+  // A merge card waits only while it still asks: not once its pull request merged or closed somewhere else, or a newer card replaced it.
+  if (block.kind === 'merge') return mergeWaits(block)
+  if (block.kind === 'local' || block.kind === 'input' || block.kind === 'approval' || block.kind === 'vault' || block.kind === 'question' || block.kind === 'routine')
     return block.status === 'pending'
   return block.kind === 'build' && block.approved === null && !block.withdrawn
 }

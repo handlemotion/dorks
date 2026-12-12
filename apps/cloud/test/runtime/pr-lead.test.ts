@@ -43,7 +43,7 @@ beforeEach(() => {
   });
   env = { DB: { prepare: (sql: string) => stmt(sql) } } as never;
   db.exec("create table runtime_sessions (id text primary key, org_id text not null, title text not null, parent_id text, archived integer not null default 0, deleting integer not null default 0)");
-  for (const m of ["0009_runtime_inputs_github.sql", "0027_runtime_pr_panel_state.sql", "0037_runtime_pr_checked_at.sql", "0057_runtime_pr_stack.sql"]) db.exec(migration(m));
+  for (const m of ["0009_runtime_inputs_github.sql", "0027_runtime_pr_panel_state.sql", "0037_runtime_pr_checked_at.sql", "0057_runtime_pr_stack.sql", "0077_pr_merged_by.sql"]) db.exec(migration(m));
   db.exec("create table runtime_command_outbox (cid text primary key)");
   const add = db.prepare("insert into runtime_sessions (id, org_id, title, parent_id) values (?, ?, ?, ?)");
   add.run("nerd", ORG, "Dewey", null);

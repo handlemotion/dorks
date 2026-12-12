@@ -117,7 +117,7 @@ export function cardLine(e: ClientEvent): string | undefined {
  * The newest finished turn in `events` (newest first): its turn_complete seq, its final answer (the condensed one when there is
  * one) and the last card it showed. Null when no turn has finished.
  */
-export function lastTurn(events: ClientEvent[]): { seq: number; text: string; card?: string; outcome?: string } | null {
+export function lastTurn(events: ClientEvent[], asks: (e: ClientEvent) => boolean = () => true): { seq: number; text: string; card?: string; outcome?: string } | null {
   const end = events.find((e) => e.type === "turn_complete");
   if (!end || end.type !== "turn_complete") return null;
   const prev = events.find((e) => e.type === "turn_complete" && e.seq < end.seq);
@@ -127,8 +127,36 @@ export function lastTurn(events: ClientEvent[]): { seq: number; text: string; ca
   const final = id ? inTurn.find((e) => e.type === "assistant_message" && e.messageId === id) : undefined;
   const raw = condensed?.type === "answer_condensed" ? condensed.text : final?.type === "assistant_message" ? final.text : "";
   const text = SILENT_REPLY.test(raw) ? "" : raw;
-  const card = inTurn.map(cardLine).find((line) => !!line); // newest first: the last card shown
+  const card = inTurn
+    .filter(asks)
+    .map(cardLine)
+    .find((line) => !!line); // newest first: the last card shown that still asks
   return { seq: end.seq, text, ...(card ? { card } : {}), ...(end.outcome ? { outcome: end.outcome } : {}) };
+}
+
+/**
+ * The merge cards among `events` that ask nothing any more: answered or replaced, or their pull request merged or closed since (in the
+ * card, on GitHub, by a worker). "Ready to merge" for one of those would send the owner to a card with nothing to do.
+ */
+export async function settledMerges(env: RuntimeEnv, sessionId: string, events: ClientEvent[]): Promise<Set<string>> {
+  const asked = events.flatMap((e) => (e.type === "merge_request" ? [e] : []));
+  const out = new Set<string>();
+  if (!asked.length) return out;
+  const merged = new Set(events.flatMap((e) => (e.type === "pr_merged" ? [e.url.toLowerCase()] : [])));
+  for (const e of events) if (e.type === "merge_decision") out.add(e.requestId);
+  for (const e of asked) if (merged.has(e.url.toLowerCase())) out.add(e.requestId);
+  try {
+    const [answered, ended] = await Promise.all([
+      env.DB.prepare("select id from runtime_merge_requests where session_id = ? and status != 'pending'").bind(sessionId).all<{ id: string }>(),
+      env.DB.prepare("select repo, number from runtime_pr_subscriptions where session_id = ? and state != 'open'").bind(sessionId).all<{ repo: string; number: number }>(),
+    ]);
+    for (const r of answered.results) out.add(r.id);
+    const gone = new Set(ended.results.map((r) => `${r.repo.toLowerCase()}#${r.number}`));
+    for (const e of asked) if (gone.has(`${e.repo.toLowerCase()}#${e.number}`)) out.add(e.requestId);
+  } catch (e) {
+    console.error("push: could not read merge requests", e instanceof Error ? e.message : e);
+  }
+  return out;
 }
 
 /** The dork's name for the title: its title, unless that is still its first message standing in for a name (name_from). */
@@ -176,7 +204,9 @@ export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet
   )
     return { skipped: "viewing" };
 
-  const turn = lastTurn(await (deps.events ?? readEvents)(env, s.org_id, s.id));
+  const events = await (deps.events ?? readEvents)(env, s.org_id, s.id);
+  const settled = await settledMerges(env, s.id, events);
+  const turn = lastTurn(events, (e) => !(e.type === "merge_request" && settled.has(e.requestId)));
   if (!turn) return { skipped: "no turn" };
   const text = opts.quiet ? "" : pushText(turn.text);
   const card = turn.card && clip(turn.card, PUSH_BODY_MAX);

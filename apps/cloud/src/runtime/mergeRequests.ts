@@ -90,8 +90,8 @@ export async function mergeOp(env: RuntimeEnv, s: SessionRow, args: Record<strin
   if (pr.closed) throw new MergeRequestError("conflict", `${label(ref)} is closed.`);
   if (pr.draft) throw new MergeRequestError("conflict", `${label(ref)} is a draft. Mark it ready with \`gh pr ready\` first, then ask again.`);
   if (!pr.sha) throw new MergeRequestError("conflict", "GitHub did not say which commit the pull request is at.");
-  // One card per PR: asking again (after a push, say) replaces the card still waiting.
-  const { results: old } = await env.DB.prepare("select * from runtime_merge_requests where session_id = ? and repo = ? and number = ? and status = 'pending'")
+  // One card per PR: asking again (after a push, say) replaces the card still waiting, and one the owner dismissed (it could be opened again).
+  const { results: old } = await env.DB.prepare("select * from runtime_merge_requests where session_id = ? and repo = ? and number = ? and status in ('pending', 'declined')")
     .bind(s.id, ref.repo, ref.number)
     .all<Row>();
   for (const o of old) await settle(env, o, "replaced", null);
@@ -119,10 +119,13 @@ export async function decideMerge(env: RuntimeEnv, s: SessionRow, requestId: str
   if (typeof merge !== "boolean") throw new MergeRequestError("invalid", "merge must be true or false");
   const r = await row(env, requestId);
   if (!r || r.session_id !== s.id) throw new MergeRequestError("not_found", "This request no longer exists.");
-  // Claim it first, so a second click (or a second device) cannot merge twice.
+  // Claim it first, so a second click (or a second device) cannot merge twice. Not now is not final: the card collapses and can be
+  // opened again, so a Merge on a declined request is taken as long as no newer card replaced it.
   const now = Date.now();
-  const { meta } = await env.DB.prepare("update runtime_merge_requests set status = ?, decided_at = ?, decided_by = ? where id = ? and (status = 'pending' or (status = 'merging' and decided_at < ?))")
-    .bind(merge ? "merging" : "declined", now, userId, r.id, now - CLAIM_LOST_MS)
+  const { meta } = await env.DB.prepare(
+    "update runtime_merge_requests set status = ?, decided_at = ?, decided_by = ? where id = ? and (status = 'pending' or (? = 1 and status = 'declined') or (status = 'merging' and decided_at < ?))",
+  )
+    .bind(merge ? "merging" : "declined", now, userId, r.id, merge ? 1 : 0, now - CLAIM_LOST_MS)
     .run();
   if (meta.changes !== 1) throw new MergeRequestError("conflict", "This request was already answered.");
   if (!merge) {

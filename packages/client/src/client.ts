@@ -1202,7 +1202,17 @@ export class DorksClient {
       return r;
     },
     /** The owner's answer to an agent's request to merge. The transcript shows the outcome. */
-    decideMerge: async (dorkId: string, requestId: string, a: MergeAnswer) => this.api.decideMerge(dorkId, requestId, a),
+    /** Merge or Not now on a merge card. Either way the PR's live record is read again: the card, the panel and the row follow it. */
+    decideMerge: async (dorkId: string, requestId: string, a: MergeAnswer) => {
+      try {
+        return await this.api.decideMerge(dorkId, requestId, a);
+      } finally {
+        if (a.merge) {
+          this.invalidate(`pr:${dorkId}`);
+          this.invalidate(`subs:${dorkId}`);
+        }
+      }
+    },
     /** The owner's answer to a dork's request to change its own setup. The transcript shows the outcome; its Details the change. */
     decideApproval: async (dorkId: string, requestId: string, a: ApprovalAnswer) => this.api.decideApproval(dorkId, requestId, a),
     decideLocal: async (dorkId: string, requestId: string, d: LocalDecision) => {

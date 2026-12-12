@@ -169,3 +169,23 @@ test("the GitHub stack a PR is in comes from its REST read only, and the subscri
   assert.deepEqual([alone.stack_number, alone.stack_position], [null, null]);
   assert.equal(subscriptionView({ ...row(), ...alone }).stack, undefined);
 });
+
+test("who merged it: GitHub's login from the webhook, and the member's name for a merge made in Dorks over the app's bot", () => {
+  const hook = prPatchOf("pull_request", {
+    action: "closed",
+    repository,
+    pull_request: { number: 7, state: "closed", merged: true, merged_at: "2026-01-01T00:00:00Z", merged_by: { login: "octocat" } },
+  })!.patch;
+  const onGithub = nextState(row(), hook);
+  assert.equal(onGithub.merged_by, "octocat");
+  assert.deepEqual(subscriptionView({ ...row(), ...onGithub }).mergedBy, "octocat");
+  assert.equal(subscriptionView({ ...row(), ...onGithub }).mergedAt, Date.parse("2026-01-01T00:00:00Z"));
+  // Merged in Dorks: the Worker records the member, and the webhook that follows names the app's bot.
+  const inDorks = nextState(row(), { state: "merged", mergedBy: "Ada", mergedByMember: true });
+  assert.equal(nextState(inDorks, { state: "merged", mergedBy: "dorks-agents[bot]" }).merged_by, "Ada");
+  // The webhook first, then the Worker's own record: the member still wins.
+  const botFirst = nextState(row(), { state: "merged", mergedBy: "dorks-agents[bot]" });
+  assert.equal(nextState(botFirst, { state: "merged", mergedBy: "Ada", mergedByMember: true }).merged_by, "Ada");
+  // An open PR's view carries neither.
+  assert.equal(subscriptionView(row()).mergedBy, undefined);
+});
