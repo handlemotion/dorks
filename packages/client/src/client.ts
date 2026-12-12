@@ -1195,6 +1195,12 @@ export class DorksClient {
     },
     /** What one recording runs on: the provider's short-lived token, never the key. */
     startDictation: (languages: readonly string[]) => this.api.startDictation(languages),
+    /** Reports the end of a recording on the plan, which the server logs. A report that fails is nobody's problem to see. */
+    endDictation: (seconds: number) =>
+      this.api.endDictation(seconds).then(
+        () => {},
+        () => {},
+      ),
     /** How long a member's dorks wait before marking a quiet worker done, in hours (0: never), for all their dorks. */
     setAutoResolve: async (hours: number) => {
       const r = await this.api.saveMemberSettings({ autoResolveHours: hours });

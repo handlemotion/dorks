@@ -18,15 +18,15 @@ import {
 import { useComposerMenu, type Mentions } from './ComposerMenu'
 import type { EnvironmentChoice } from './EnvironmentPicker'
 import { ImageLightbox } from './ImageLightbox'
-import { DictationBar, DictationConnect, DictationNotice } from './Dictation'
-import { KeyHints, Keys } from './Keys'
+import { DictateHint, DictationBar, DictationConnect, DictationNotice } from './Dictation'
+import { Keys } from './Keys'
 import { Tip } from './Tip'
 import { LocationMenu, type LocationChoice } from './LocationMenu'
 import { InputGroupButton } from '@dorks/ui/input-group'
 import type { ModeChoice } from './ModeMenu'
 import type { AgentModelChoice } from '@dorks/shared'
 import { PROSE_INPUT } from '@/lib/proseInput'
-import { DICTATE_KEYS, useDictation } from '../lib/dictation/useDictation'
+import { useDictation } from '../lib/dictation/useDictation'
 
 /** The worker's title when the task runs past one line: its first line alone, so the rest never runs into it. */
 export function taskTitle(text: string): string | undefined {
@@ -217,7 +217,7 @@ export function NewSessionForm({
           {files.length ? `${files.length} attached` : 'Attach'}
         </InputGroupButton>
         {dictation.offered && (
-          <Tip label={<KeyHints hints={[['Dictate', DICTATE_KEYS]]} />}>
+          <Tip label={<DictateHint dictation={dictation} />}>
             <InputGroupButton
               size="sm"
               variant="ghost"

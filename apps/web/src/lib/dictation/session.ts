@@ -73,7 +73,13 @@ export const EXPIRY_MARGIN_MS = 5000
 /** Audio kept while the stream opens (about ten seconds), so the first words are not lost. */
 const MAX_QUEUED = 100
 
-export const LIMIT_NOTICE = 'Dictation stops after 10 minutes. Start it again to keep going.'
+/** Why a recording was accepted by itself: its length, the provider's ten minutes or the shorter one the grant gives it. */
+export function limitNotice(grant?: Pick<DictationGrant, 'maxSeconds'>): string {
+  const seconds = grant?.maxSeconds ?? 600
+  const minutes = Math.round(seconds / 60)
+  return `Dictation stops after ${seconds < 60 ? `${seconds} seconds` : minutes === 1 ? 'a minute' : `${minutes} minutes`}. Start it again to keep going.`
+}
+export const LIMIT_NOTICE = limitNotice()
 export const LOST_NOTICE = 'Dictation stopped: the connection was lost. What you said so far is in the box.'
 const START_FAILED = 'Dictation could not start. Try again in a moment.'
 
@@ -101,6 +107,11 @@ export function startDictation(o: {
   onText: (text: string) => void
   /** The stream is open: what is said from now on comes back. */
   onListening?: () => void
+  /**
+   * A grant is done with, after this many seconds of audio went to the provider on it (0 when its stream never opened). Called once
+   * for every grant `grant` handed over, so whoever reports recordings hears of each one's end.
+   */
+  onGrantEnd?: (grant: DictationGrant, seconds: number) => void
   onEnd: (outcome: DictationOutcome) => void
   now?: () => number
 }): DictationControls {
@@ -114,6 +125,16 @@ export function startDictation(o: {
   let notice: string | undefined
   let settle: ReturnType<typeof setTimeout> | undefined
   let expiry: ReturnType<typeof setTimeout> | undefined
+  /** The grant the open stream runs on, and the stretch of time whose audio went to it. */
+  let granted: DictationGrant | undefined
+  let microphoneSince: number | undefined
+  let heardSince: number | undefined
+  let heardUntil: number | undefined
+  const release = (seconds: number) => {
+    const grant = granted
+    granted = undefined
+    if (grant) o.onGrantEnd?.(grant, Math.max(0, seconds))
+  }
 
   /** Read through a call: the phase moves while the start below waits. */
   const over = () => phase === 'over'
@@ -127,6 +148,7 @@ export function startDictation(o: {
     queued = []
     o.microphone?.stop()
     stream?.close()
+    release(heardSince === undefined ? 0 : ((heardUntil ?? now()) - heardSince) / 1000)
     o.onEnd(outcome)
   }
   const keep = () => end({ kind: 'accepted', ...composed(), ...(notice ? { notice } : {}) })
@@ -153,7 +175,7 @@ export function startDictation(o: {
     closed(why) {
       if (phase === 'over') return
       // What was heard stays, the last guess included. Asked to finish, a close is just the end.
-      if (phase !== 'finishing') notice = why === 'limit' ? LIMIT_NOTICE : LOST_NOTICE
+      if (phase !== 'finishing') notice = why === 'limit' ? limitNotice(granted) : LOST_NOTICE
       keep()
     },
   }
@@ -168,6 +190,7 @@ export function startDictation(o: {
   const finish = () => {
     if (phase !== 'listening') return
     phase = 'finishing'
+    heardUntil = now()
     // The microphone hands over its last audio as it stops, before the stream is told there is no more.
     o.microphone?.stop()
     stream!.finish()
@@ -181,16 +204,19 @@ export function startDictation(o: {
       try {
         if (now() >= grant.startBy) throw new Error('the grant ran out before the stream opened')
         const opened = await (await o.transport(grant)).open(grant, events)
+        granted = grant
         clearTimeout(expiry)
         expiry = setTimeout(
           () => {
-            notice = LIMIT_NOTICE
+            notice = limitNotice(grant)
             finish()
           },
           Math.max(0, grant.expiresAt - now() - EXPIRY_MARGIN_MS),
         )
         return opened
       } catch (e) {
+        // Nothing was heard on it, and whoever reports it is told so.
+        o.onGrantEnd?.(grant, 0)
         if (attempt > 0 || e instanceof DictationFailed || over()) throw e
       }
     }
@@ -201,10 +227,16 @@ export function startDictation(o: {
       await o.microphone?.start(onAudio)
       // Cancelled while the browser asked: `end` could not stop a microphone that had not started yet.
       if (over()) return o.microphone?.stop()
+      microphoneSince = now()
       const opened = await open()
-      if (over()) return opened.close()
+      if (over()) {
+        opened.close()
+        return release(0)
+      }
       stream = opened
       phase = 'listening'
+      // What was said while the stream opened goes up too, as far back as the queue reaches.
+      heardSince = Math.max(microphoneSince, now() - MAX_QUEUED * 100)
       for (const pcm of queued) opened.send(pcm)
       queued = []
       o.onListening?.()

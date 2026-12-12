@@ -98,13 +98,14 @@ end without a real key (it makes tokens; it transcribes nothing).
 
 - **Start and stop:** the mic, or `⇧⌘D` (`Ctrl Shift D` elsewhere), which starts in the focused composer, or the page's main one, and
   accepts when one is recording. `Enter` accepts and `Escape` cancels. One composer records at a time.
-- **Without a key** the mic opens the Connect dialog.
+- **What it runs on** is in the mic's tooltip, under the shortcut: "Included with your plan" or "Your Google API key". With neither the
+  mic opens the Connect dialog.
 - **The microphone** is asked for on the first recording, by the browser or macOS. When it is refused the composer says so in a
   line and tells the member where to allow it.
 - **Language:** the first three languages of the browser (`navigator.languages`) go to Google as hints. A locale the model does not
   list sends none, and the model detects the language.
-- **Limits:** a recording is accepted by itself a few seconds before its ten minutes are up, with a line saying so. A lost
-  connection keeps the words heard so far.
+- **Limits:** a recording is accepted by itself a few seconds before its time is up (ten minutes on the member's own key, five on
+  the plan), with a line saying so. A lost connection keeps the words heard so far.
 - **Reduced motion** replaces the moving waveform with a level meter that steps a few times a second.
 
 The recording's state machine ([`session.ts`](../apps/web/src/lib/dictation/session.ts)) has no browser code in it: the microphone,
@@ -112,6 +113,12 @@ the grant and the transport are handed in, and its tests drive it with fakes. Th
 [`@speechmatics/browser-audio-input`](https://www.npmjs.com/package/@speechmatics/browser-audio-input) (capture on an AudioWorklet,
 resampled to 16 kHz by the audio context), and the stream is Google's [`@google/genai`](https://www.npmjs.com/package/@google/genai)
 (`ai.live.connect`), loaded on the first recording.
+
+## In Settings
+
+Settings › Connections › Dictation says which of three it is: "Included with your plan", "Your Google API key" or "Not set up". On a
+plan that includes dictation the row's button is Use Your Key, since nothing has to be connected. With a key saved it is Manage,
+and otherwise Connect. Dictation is not metered, so it is in neither the usage menu nor Settings › Billing.
 
 ## Mac app
 
@@ -122,7 +129,9 @@ merges), the hardened runtime's `com.apple.security.device.audio-input` (`Entitl
 ## Mock app
 
 `pnpm --filter @dorks/web dev:mock` offers dictation on a scripted provider: no key, no microphone and no network, a few lines
-spoken word by word with pauses. `MOCK_DICTATION=1` starts connected; otherwise Settings › Connections connects it with any text.
+spoken word by word with pauses. `MOCK_DICTATION=1` starts on the member's own key and `MOCK_DICTATION=plan` included with the plan
+(five-minute recordings, and the mock server prints the Worker's log line when one ends); otherwise Settings › Connections connects
+it with any text.
 `/dev/chat?dictate=1` opens the chat demo already recording, and `dictate=off` shows it without a key.
 
 ## iPhone
