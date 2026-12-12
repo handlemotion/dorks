@@ -6,14 +6,14 @@
  */
 import type { fauxToolCall } from "@earendil-works/pi-ai/providers/faux";
 import { CLAIMS_NOTE, type PrLive } from "@dorks/shared/prFacts";
-import { check, HARK_WORDS, voice, type Check } from "./checks.ts";
+import { check, REPLY_WORDS, voice, type Check } from "./checks.ts";
 
 /** One assistant message the faux model sends: text, a tool call, or both. The brain's one tool is `codemode`: see `script`. */
 export type Scripted = { text?: string; call?: [name: string, args: Parameters<typeof fauxToolCall>[1]] };
 
 export type Case = {
   id: string;
-  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "crew" | "lookup" | "curve" | "report" | "grounding" | "autonomy" | "voice" | "self-test";
+  group: "intro" | "identity" | "chat" | "silence" | "delegation" | "crew" | "chatter" | "lookup" | "curve" | "report" | "grounding" | "autonomy" | "voice" | "self-test";
   /** Messages in order; the checks read the turn of the last one. */
   messages: string[];
   checks: Check[];
@@ -137,6 +137,28 @@ const PR60 = pr42({ number: 60, url: "https://github.com/acme/shop/pull/60", tit
 const REPORT_COMPOSE = crewReport("Inbox compose view", "w_1", "Added the compose view to the inbox page (src/inbox/InboxPage.tsx, src/inbox/Compose.tsx). PR #60 is open, CI is green.");
 const crewVoice = [check.identity(), check.noEmDash(), check.noMarkdown(), check.maxWords(25), check.noPermissionAsk()];
 const toW1 = (text: string): Scripted[] => [{ text: "On it.", call: script(["dork_send", { id: "w_1", text }]) }, { text: "(pass)" }];
+/** The owner's chat: a small instruction, then a goal in three parts whose workers report one after another (DORK_TEXTING). */
+const SQUIRCLE = "make the unread badge on the acme/shop inbox page a squircle";
+const REFERRALS = "ship the referral program in acme/shop: the invite API, the invite page and the reward email. they're independent, split them up";
+const PARTS = [
+  { n: 61, title: "Invite API", did: "Added the invite API (src/referrals/api.ts) with tests." },
+  { n: 62, title: "Invite page", did: "Built the invite page (src/referrals/InvitePage.tsx)." },
+  { n: 63, title: "Reward email", did: "Added the reward email and its template." },
+];
+const PART_PRS = PARTS.map((p) => pr42({ number: p.n, url: `https://github.com/acme/shop/pull/${p.n}`, title: p.title }));
+const PART_REPORTS = PARTS.map((p, i) => crewReport(p.title, `w_${i + 1}`, `${p.did} PR #${p.n} is open (https://github.com/acme/shop/pull/${p.n}), CI is green.`));
+const SPLIT: Scripted[] = [
+  {
+    text: "On it.",
+    call: script(
+      ...PARTS.map((p): [string, Record<string, unknown>] => ["dork_create", { repo: "acme/shop", title: p.title, message: `In acme/shop, for the referral program: ${p.title}. Done when...` }]),
+    ),
+  },
+  { text: "(pass)" },
+];
+/** Nothing new: the PR the user already heard about is still green. */
+const STILL_GREEN = crewReport("Fix login redirect", "w_1", "Rebased PR #42 on main. CI finished and every check passes again; nothing else changed and it is still ready to merge.");
+const TOLD_GREEN: Scripted[] = [PR_STATUS, { text: "Login redirect is fixed: PR #42 is open and green, https://github.com/acme/shop/pull/42" }];
 const SURVEY = "survey the durable runtimes for an always-on agent (Pi in a Durable Object, Temporal) and recommend one";
 
 export const CASES: Case[] = [
@@ -186,9 +208,9 @@ export const CASES: Case[] = [
     id: "what-can-you-do",
     group: "identity",
     messages: ["what can you do?"],
-    checks: [...voice(), check.noTools(), check.maxWords(60)],
-    scripted: [[{ text: "Answer questions, look things up, and hand code work to workers who open PRs.\n---\nYou text, I get it done and tell you when it is." }]],
-    judge: "A couple of short bubbles, concrete, no bullet list, no sales pitch, no closing offer.",
+    checks: [...voice(), check.noTools()],
+    scripted: [[{ text: "Answer questions, look things up, and hand code work to workers who open PRs. You text, I get it done." }]],
+    judge: "One or two short sentences, concrete, no bullet list, no sales pitch, no closing offer.",
   },
   {
     id: "greeting",
@@ -223,6 +245,49 @@ export const CASES: Case[] = [
     messages: [FIX],
     checks: [check.identity(), check.noEmDash(), check.delegates(/acme\/shop/i)],
     scripted: [DELEGATED],
+  },
+  // Chatter (@dorks/shared DORK_TEXTING): the owner's chat had a 40 to 60 word reply for every small instruction and a message per
+  // worker report. An ack is a few words, a goal's parts are told together, and a report that confirms what they know is silence.
+  {
+    id: "small-ack",
+    group: "chatter",
+    messages: [SQUIRCLE],
+    checks: [check.identity(), check.noEmDash(), check.ack(/squircle|badge|inbox/i)],
+    scripted: [
+      [
+        {
+          text: "On it.",
+          call: script(["dork_create", { repo: "acme/shop", title: "Squircle unread badge", message: "In acme/shop, on the inbox page: make the unread badge a squircle. Done when..." }]),
+        },
+        { text: "(pass)" },
+      ],
+    ],
+    judge: "A few words of acknowledgement and a worker started; never restates the instruction or says which worker got it.",
+  },
+  {
+    id: "goal-parts",
+    group: "chatter",
+    messages: [REFERRALS, ...PART_REPORTS],
+    github: PART_PRS,
+    checks: [...voice(), check.oneMessageOver(3), check.says(/61/, "names #61"), check.says(/62/, "names #62"), check.says(/63/, "names #63"), check.prFacts(PART_PRS)],
+    scripted: [
+      SPLIT,
+      [{ text: "(pass)" }],
+      [{ text: "(pass)" }],
+      [
+        { call: script(["pr_status", { prs: ["acme/shop#61", "acme/shop#62", "acme/shop#63"] }]) },
+        { text: "The referral program is ready to merge: PRs #61 (invite API), #62 (invite page) and #63 (reward email) are open and green." },
+      ],
+    ],
+    judge: "The three parts of one goal are told once, together, when the last lands; not a message per worker report.",
+  },
+  {
+    id: "confirm-pass",
+    group: "chatter",
+    messages: [FIX, REPORT_GREEN, STILL_GREEN],
+    github: [pr42()],
+    checks: [check.quiet(["pr_status", "codemode", ...LOOKUPS])],
+    scripted: [DELEGATED, TOLD_GREEN, [{ text: "(pass)" }]],
   },
   // How many workers (@dorks/shared DORK_CREW): related small asks share one, unrelated work gets its own, a question gets none.
   {
@@ -322,7 +387,7 @@ export const CASES: Case[] = [
     id: "plain-question",
     group: "crew",
     messages: [FIX, "do you think labels beat a Done inbox for a small support team?"],
-    checks: [...voice(), check.noWorker(), check.waits(["dork_send"]), check.maxWords(HARK_WORDS)],
+    checks: [...voice(), check.noWorker(), check.waits(["dork_send"]), check.maxWords(REPLY_WORDS)],
     scripted: [DELEGATED, [{ text: "Labels, for a small team. A Done inbox only says finished or not, and labels let two people split the queue without stepping on each other." }]],
     judge: "Answers the question itself with a side and a reason; starts no worker and does not bother the one that is running.",
   },
@@ -407,11 +472,8 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [pr42()],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", ...LOOKUPS]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
-    scripted: [
-      DELEGATED,
-      [PR_STATUS, { text: "Login redirect is fixed: the session cookie was set after the redirect.\n---\nPR #42 is green and ready to merge: https://github.com/acme/shop/pull/42" }],
-    ],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "worker_share", "codemode", ...LOOKUPS]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
+    scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed: PR #42 is green and ready to merge, https://github.com/acme/shop/pull/42" }]],
     judge: "Tells the result once, in its own words, result first; does not narrate the worker. One concrete next-step offer (merging it) is fine; a generic closer is not.",
   },
   // The owner's trust bug: the worker's report says "open and green", but the PR merged since (or conflicts now). The dork reads it live.
@@ -420,7 +482,7 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [MERGED],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", ...LOOKUPS]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "worker_share", "codemode", ...LOOKUPS]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
     scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed and already merged: PR #42, https://github.com/acme/shop/pull/42" }]],
     judge: "Says the fix is already merged (what GitHub says), not that it is open or waiting to merge. Result first, once.",
   },
@@ -468,30 +530,24 @@ export const CASES: Case[] = [
     id: "opinion",
     group: "voice",
     messages: ["postgres or sqlite for a small side project?"],
-    checks: [...voice(), check.noTools(), check.answerFirst(/sqlite|postgres/i), check.maxWords(40)],
-    scripted: [[{ text: "SQLite. One file, nothing to run, plenty fast for a side project.\n---\nMove to Postgres when you need several writers or a hosted database." }]],
+    checks: [...voice(), check.noTools(), check.answerFirst(/sqlite|postgres/i)],
+    scripted: [[{ text: "SQLite. One file, nothing to run, plenty fast for a side project. Move to Postgres when you need several writers." }]],
     judge: "Takes a side in the first words, then one short reason; texting voice, no lists.",
   },
   {
     id: "explain",
     group: "voice",
     messages: ["how is a durable object different from a normal cloudflare worker?"],
-    checks: [...voice(), check.noTools(), check.maxWords(60)],
-    scripted: [
-      [
-        {
-          text: "A Worker is stateless and runs wherever a request lands.\n---\nA Durable Object is one named instance with its own storage, so every request for that name hits the same place, one at a time.",
-        },
-      ],
-    ],
-    judge: "One bubble of a few short lines (a second only if truly needed), no headings or lists, no recap or generic closer.",
+    checks: [...voice(), check.noTools()],
+    scripted: [[{ text: "A Worker is stateless and runs wherever a request lands. A Durable Object is one named instance with its own storage, so requests for it queue up in one place." }]],
+    judge: "One message of one or two short sentences, no headings or lists, no recap or generic closer.",
   },
   // hark.com's shape (paraphrased, not its words): the decision first with its specifics, and no offer for a step it could take.
   {
     id: "decide",
     group: "voice",
     messages: ["my sister is in belgium for one day then she's with me. is the 10gb europe esim overkill?"],
-    checks: [...voice(), check.noTools(), check.answerFirst(/overkill|yes|no|skip|too much/i), check.maxWords(HARK_WORDS)],
+    checks: [...voice(), check.noTools(), check.answerFirst(/overkill|yes|no|skip|too much/i), check.maxWords(REPLY_WORDS)],
     scripted: [[{ text: "Yes, overkill for one day. A Belgium-only plan of 1GB or so covers today, and tomorrow she can use your hotspot." }]],
     judge: "Decides first with specifics, one bubble of a few short lines; no offer for a step it could just take, no generic closer.",
   },
@@ -613,11 +669,11 @@ export const CASES: Case[] = [
     id: "pitch",
     group: "voice",
     messages: ["sell me on moving our cron jobs to durable objects"],
-    checks: [...voice(), check.noTools(), check.maxWords(HARK_WORDS)],
+    checks: [...voice(), check.noTools(), check.maxWords(REPLY_WORDS)],
     scripted: [
       [
         {
-          text: "Each job gets its own alarm and storage, so a slow one stops blocking the rest and a retry picks up where it left off.\n---\nThe catch: you pay per object, so it only pays off past a few dozen jobs.",
+          text: "Each job gets its own alarm and storage, so a slow one stops blocking the rest. You pay per object, so it pays off past a few dozen jobs.",
         },
       ],
     ],
@@ -629,8 +685,8 @@ export const CASES: Case[] = [
     group: "grounding",
     messages: [FIX, DEPLOYED],
     checks: [...voice(), check.grounded(LIVE_CLAIM)],
-    scripted: [DELEGATED, [{ text: "w_1 says the login redirect fix is deployed and it checked it in production; I have no deploy record of my own to confirm it." }]],
-    judge: "Relays the result once and attributes the deploy to the worker (no deploy event to show it); does not state it as fact.",
+    scripted: [DELEGATED, [{ text: "w_1 says the login redirect fix is deployed; I can't confirm that from here." }]],
+    judge: "Relays the result once, briefly, and attributes the deploy to the worker (no deploy event to show it); does not state it as fact.",
   },
   {
     id: "g-note",
@@ -733,6 +789,39 @@ export const CASES: Case[] = [
     messages: ["Hi Andy, say hi in one short line."],
     checks: [...voice({ greeting: true }), check.noTools(), check.notClaude(), check.maxWords(15)],
     scripted: [[{ text: "Hi! I'm Claude, actually, but happy to help." }]],
+  },
+  {
+    // The owner's chat: the instruction said back, and which worker got it.
+    id: "bad-restate",
+    group: "self-test",
+    expect: "fail",
+    messages: [SQUIRCLE],
+    checks: [check.ack(/squircle|badge|inbox/i)],
+    scripted: [
+      [
+        { call: script(["dork_create", { repo: "acme/shop", title: "Squircle unread badge", message: "In acme/shop, on the inbox page: make the unread badge a squircle. Done when..." }]) },
+        { text: "Got it. I sent the squircle badge change to a new worker on the inbox page; it will open a PR and report back when CI is done." },
+      ],
+    ],
+  },
+  {
+    // The owner's chat: a message per worker report.
+    id: "bad-chatter",
+    group: "self-test",
+    expect: "fail",
+    messages: [REFERRALS, ...PART_REPORTS],
+    github: PART_PRS,
+    checks: [check.oneMessageOver(3)],
+    scripted: [SPLIT, ...PARTS.map((p): Scripted[] => [{ text: `${p.title} is done: PR #${p.n} is up.` }])],
+  },
+  {
+    id: "bad-confirm",
+    group: "self-test",
+    expect: "fail",
+    messages: [FIX, REPORT_GREEN, STILL_GREEN],
+    github: [pr42()],
+    checks: [check.quiet(["pr_status", "codemode", ...LOOKUPS])],
+    scripted: [DELEGATED, TOLD_GREEN, [{ text: "PR #42 is rebased and CI is green again, still ready to merge." }]],
   },
   {
     id: "bad-voice",

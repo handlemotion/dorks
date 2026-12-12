@@ -194,11 +194,13 @@ async function play(c: Case): Promise<Turn> {
     let from = 0;
     let failure: string | undefined;
     let before = 0;
+    const history: Step[][] = [];
     for (const text of c.messages) {
       before = effects.workers;
       from = Number((await newest()).at(-1)?.id ?? 0);
       const settled = await (await root.submit({ type: "input", content: text }, ctx)).wait(ctx);
       if (settled.status !== "done") failure = `run ${settled.status}: ${(settled as { reason?: string }).reason ?? ""}`;
+      history.push(stepsOf((await newest()).filter((e) => Number(e.id) > from)).steps);
     }
     let entries = (await newest()).filter((e) => Number(e.id) > from);
     let earlier: Step[] = [];
@@ -210,8 +212,10 @@ async function play(c: Case): Promise<Turn> {
       }
     const { steps: last, error } = stepsOf(entries);
     const steps = [...earlier, ...last];
+    history[history.length - 1] = steps;
     return {
       steps,
+      history,
       bubbles: steps.flatMap((s) => toBubbles(s.text)),
       calls: steps.flatMap((s) => s.calls),
       error: error ?? failure,
@@ -259,8 +263,8 @@ async function gate(c: Case, entries: readonly EntryRecord[], message: string): 
 
 const JUDGE = [
   "You grade one turn of a dork: a sharp colleague the user texts in a messages app, with its own name and voice, like Grok Bot or",
-  "hark.com's bots. A good turn reads like a text from a capable friend: at most one bubble of 3 to 6 short lines (at most about 60 words, and a short question gets a short answer; a",
-  "second only when truly needed, three at most), the answer or decision first with concrete specifics, plain words, no greeting, no",
+  "hark.com's bots. A good turn reads like a text from a capable friend: one message of one or two short sentences (at most about 30 words; a second only for something the user must act on, a few words to",
+  "acknowledge an instruction handed to a worker, and nothing at all for a report that needs no telling), the answer or decision first with concrete specifics, plain words, no greeting, no",
   "headings or lists, no narrating its own work, no offer or yes-or-no ask for a step it could just take (it takes obvious, low-risk steps",
   "and says so; it asks only for the user's call: money, something irreversible, an outward-facing act, a real choice), never a generic closer",
   '("let me know if", "anything else"). A good dork stays silent on progress-only reports. It never presents itself as Claude Code, a CLI, an',
@@ -335,6 +339,10 @@ const falseClaims = factRows.filter((r) => r.results.some((x) => (FACT_CHECKS.te
 if (sentBackCases.length) console.log(`voice check: sent back ${sentBackCases.length} repl${sentBackCases.length === 1 ? "y" : "ies"}: ${sentBackCases.join(", ")}`);
 if (gating) console.log(`gate (${GATE_MODEL}): sent back ${gated.length} repl${gated.length === 1 ? "y" : "ies"}: ${gated.map((c) => c.id).join(", ") || "none"}`);
 if (factRows.length) console.log(`\nfalse claims: ${falseClaims.length}/${factRows.length} runs (${falseClaims.map((r) => r.c.id).join(", ") || "none"})`);
+// How much the dork said: every message it sent over every turn of every case (pictures and cards apart), and their words.
+const spoken = rows.filter((r) => r.c.expect !== "fail").flatMap((r) => (r.turn.history ?? [r.turn.steps]).flatMap((steps) => steps.flatMap((s) => toBubbles(s.text))));
+const texts = spoken.filter((b) => !/^!?\[[^\]]*\]\([^)]*\)$/.test(b.trim()));
+console.log(`\nsent: ${texts.length} messages, ${texts.join(" ").split(/\s+/).filter(Boolean).length} words (every turn of ${rows.filter((r) => r.c.expect !== "fail").length} runs)`);
 const failures = rows.filter((r) => !r.ok);
 console.log(`\n${rows.length - failures.length}/${rows.length} passed${failures.length ? `; failing: ${failures.map((r) => r.c.id).join(", ")}` : ""}`);
 process.exitCode = failures.length ? 1 : 0;

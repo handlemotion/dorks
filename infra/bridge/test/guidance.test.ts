@@ -36,25 +36,42 @@ describe("standingGuidance: a dork's identity", () => {
   });
 });
 
-// The owner's reference is hark.com: one bubble of 3 to 6 short lines (about 25 to 60 words), at most one concrete offer, three bubbles at most.
-describe("brevityReason: the hark budget", () => {
-  // Paraphrased in the shape of a hark reply, not its words: the answer with its specifics first, one concrete offer last.
-  const hark = [
-    "Yes, the 10GB plan is overkill. A Belgium-only plan from the same carrier is about $5 and covers her today;",
-    "tomorrow she's on your hotspot. Want me to buy the cheapest one? I'll show you the total first.",
-  ].join("\n");
-  it("lets one hark-sized bubble through, offer included", () => {
-    expect(brevityReason(hark)).toBeNull();
+// The owner found hark.com's 60 words far too much: one message of one or two short sentences (30 words), a second only to act on.
+describe("brevityReason: the texting budget", () => {
+  // The decision with its specifics first, then the one question that is the user's call (money).
+  const reply = "Yes, the 10GB plan is overkill. A Belgium-only plan is about $5 and covers her today. Buy it?";
+  // The owner's chat: the reply to "make the badge a squircle".
+  const restated = [
+    "Got it. I sent the squircle badge change to the worker that owns the inbox page, since it already has that file open.",
+    "It will push to the same PR and report back once CI has finished, and then I'll tell you how it looks.",
+  ].join(" ");
+  it("lets one or two short sentences through, a question that is theirs included", () => {
+    expect(brevityReason(reply)).toBeNull();
     expect(brevityReason("(pass)")).toBeNull();
   });
-  it("sends back more prose than the budget", () => {
-    const essay = Array.from({ length: 8 }, () => "PR #804 is still open and CI is pending on it.").join(" ");
-    expect(brevityReason(essay)).toMatch(/words \(budget 60/);
+  it("sends back more prose than the budget: the 40 to 60 word replies the owner called spam", () => {
+    expect(BREVITY.proseWords).toBe(30);
+    expect(brevityReason(restated)).toMatch(/4\d words \(budget 30/);
   });
-  it("sends back more than three bubbles, even when each is short", () => {
-    const four = ["Merged.", "Deployed.", "Checked it live.", "All good."].join("\n---\n");
-    expect(brevityReason(four)).toMatch(/4 messages \(budget 3/);
-    expect(brevityReason(four.split("\n---\n").slice(0, 3).join("\n---\n"))).toBeNull();
+  it("sends back a third text bubble; a picture is not counted as one", () => {
+    const three = ["Merged.", "Deployed.", "Checked it live."].join("\n---\n");
+    expect(brevityReason(three)).toMatch(/3 messages \(budget 2/);
+    expect(brevityReason(three.split("\n---\n").slice(0, 2).join("\n---\n"))).toBeNull();
+    const shot = "![Inbox, squircle badge](dorks-image:0123456789abcdef0123456789abcdef)";
+    expect(brevityReason(["The badge is a squircle now.", "Merge it?", shot, shot].join("\n---\n"))).toBeNull();
+  });
+  it("does not count a card or picture line as prose", () => {
+    const line = "The referral program is ready: three PRs, all green, and each one has its tests and a screenshot of the page it changed in it.";
+    expect(brevityReason(line)).toBeNull();
+    expect(brevityReason(line + "\n[A long worker title that would push the count past the budget](dorks-worker:a1b2c3)")).toBeNull();
+  });
+  it("holds a pure acknowledgement to a few words, unless it asks the user something", () => {
+    const ack = "Sent the squircle badge change to the worker on the inbox page.";
+    expect(brevityReason(ack)).toBeNull();
+    expect(brevityReason(ack, { ack: true })).toMatch(/acknowledges an instruction[\s\S]*budget 6[\s\S]*exactly \(pass\)/);
+    expect(brevityReason("On it, Opus 5.5 at high.", { ack: true })).toBeNull();
+    expect(brevityReason("Sent to the worker.", { ack: true })).toBeNull();
+    expect(brevityReason("The inbox page lives in two repos. Which one, acme/shop or acme/admin?", { ack: true })).toBeNull();
   });
   it("says only the rewrite is shown and that (pass) is a rewrite", () => {
     expect(brevityReason("word ".repeat(BREVITY.proseWords + 1))).toMatch(/Only your rewrite is shown[\s\S]*exactly \(pass\)/);
@@ -84,9 +101,17 @@ describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/a bug you found or filed gets a worker/);
     expect(COORDINATOR_GUIDANCE).toMatch(/Never a card or a question for a step you can just take/);
   });
-  it("passes on unchanged status, also after a message is sent back", () => {
-    expect(COORDINATOR_GUIDANCE).toMatch(/a status that has not changed[^.]*\): reply with exactly \(pass\)/);
-    expect(COORDINATOR_GUIDANCE).toMatch(/sends a message back to you to fix: if nothing new needs saying, your rewrite is exactly \(pass\)/);
+  it("passes on a report that tells the user nothing new, also after a message is sent back", () => {
+    expect(COORDINATOR_GUIDANCE).toMatch(/Reply with exactly \(pass\)[^.]*when a\s+report only shows progress, confirms what the user already expects/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/so does a message Dorks sent back to you to fix when nothing new needs saying/);
+  });
+  it("acknowledges in a few words, tells a goal once, and says each of those rules once", () => {
+    expect(COORDINATOR_GUIDANCE).toContain(`at most ${BREVITY.ackWords}`);
+    expect(COORDINATOR_GUIDANCE).toMatch(/When you only delegate, that ack is the whole reply/);
+    for (const once of ["done, has failed or needs them", "one message when the goal lands", "Sent to the worker", "status nobody asked for", "Never narrate your work"])
+      expect(COORDINATOR_GUIDANCE.split(once).length).toBe(2);
+    expect(COORDINATOR_GUIDANCE).not.toMatch(/Prefer silence to noise|Got a worker on the billing API|No retelling/);
+    expect(ROSTER_GUIDANCE).toContain('"On it, Opus 5.5 at high."');
   });
   it("says text before a tool call is not shown", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/Text before or between tool calls is not shown/);

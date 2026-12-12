@@ -1,7 +1,7 @@
 import type { PrLive } from "@dorks/shared";
 import { describe, expect, it } from "vite-plus/test";
 import { renderCrew, type CrewDork } from "@dorks/shared";
-import { GROUNDING, TurnEvidence, groundingCheck, groundingPrompt, parseGrounding } from "../src/grounding";
+import { GROUNDING, TurnEvidence, groundingCheck, groundingPrompt, onlyDelegated, parseGrounding } from "../src/grounding";
 import { prFactsReason } from "../src/pr-facts";
 
 const use = (id: string, name: string, input: unknown) => ({ type: "assistant", message: { content: [{ type: "tool_use", id, name, input }] } });
@@ -180,8 +180,22 @@ describe("grounding", () => {
     const why = await groundingCheck("Deployed and verified.", t, async () => '{"unsupported":[{"claim":"Deployed and verified","why":"no evidence"}]}');
     expect(why).toContain('- "Deployed and verified" (no evidence)');
     expect(why).toContain("the worker says");
+    // The rewrite must not grow: an unverified detail is dropped, and the budget is in the reason.
+    expect(why).toMatch(/or leave it out/);
+    expect(why).toMatch(/no longer than it was and within 30 words/);
     expect(await groundingCheck("Deployed.", t, async () => '{"unsupported":[]}')).toBeNull();
     expect(await groundingCheck("Deployed.", t, async () => null)).toBeNull();
     expect(await groundingCheck("Deployed.", t, async () => "{broken")).toBeNull();
+  });
+});
+
+describe("onlyDelegated: a turn that only handed the user's instruction to a worker", () => {
+  const item = (tool: string, claim = false) => ({ tool, input: "", output: "ok", claim });
+  it("is true for a hand-over with a look around, false for a report's turn or one that read anything else", () => {
+    expect(onlyDelegated({ ask: "make the badge a squircle", items: [item("mcp__dorks__dork_list"), item("mcp__dorks__dork_send")] })).toBe(true);
+    expect(onlyDelegated({ ask: "make the badge a squircle", items: [item("mcp__dorks__build_list"), item("mcp__dorks__dork_create")] })).toBe(true);
+    expect(onlyDelegated({ ask: "", items: [item("incoming notification", true), item("mcp__dorks__dork_send")] })).toBe(false);
+    expect(onlyDelegated({ ask: "is #42 green? and fix the badge", items: [item("mcp__dorks__pr_status"), item("mcp__dorks__dork_send")] })).toBe(false);
+    expect(onlyDelegated({ ask: "what is 2+2", items: [] })).toBe(false);
   });
 });

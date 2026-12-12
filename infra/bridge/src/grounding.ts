@@ -1,3 +1,4 @@
+import { DORK_BUDGET } from "@dorks/shared/dorkVoice";
 import { WORKER_SAID, type PrClaim } from "@dorks/shared/prFacts";
 
 // Grounding (docs/crew.md, "Grounding"): a coordinator states as fact only what it saw this turn. The bridge keeps what this turn
@@ -205,10 +206,23 @@ export function groundingReason(found: Unsupported[]): string | null {
   return [
     "Your message states facts that nothing you read this turn shows:",
     ...found.slice(0, GROUNDING.maxShown).map((u) => `- "${u.claim}" (${u.why})`),
-    "For each, check it now (pr_status, a fetch, a re-read of the file) and say what that returned, or attribute it plainly " +
-      '("the worker says…"). A worker\'s report, a note or an earlier answer is a claim, not evidence. Then rewrite your final message ' +
-      "in full: the user reads only the rewrite.",
+    "A worker's report, a note or an earlier answer is a claim, not evidence. For each: check it now (pr_status, a fetch, a re-read of " +
+      "the file) and say what that returned; or leave it out, which is right for any detail the user does not need; or, only when it is " +
+      'what the message is about, attribute it in a few words ("the worker says…"). Then rewrite your final message in full, no longer ' +
+      `than it was and within ${DORK_BUDGET.words} words: the user reads only the rewrite, and an attribution added to every clause is noise.`,
   ].join("\n");
+}
+
+/** Crew calls that hand work to a worker, and the ones that only look around before doing so. */
+const HANDS_OVER = /(?:^|__)dork_(?:create|send)$/;
+const LOOKS_AROUND = /(?:^|__)(?:dork_list|build_list|repo_list|worker_share|ToolSearch)$/;
+
+/**
+ * Whether a turn only handed the user's instruction to a worker: they wrote it, and every call was a hand-over or a look around before
+ * one. Its final message is then an acknowledgement (@dorks/shared `brevityReason`, `ack`).
+ */
+export function onlyDelegated(turn: { ask: string; items: TurnItem[] }): boolean {
+  return !!turn.ask && turn.items.some((i) => HANDS_OVER.test(i.tool) && !i.error) && turn.items.every((i) => !i.claim && (HANDS_OVER.test(i.tool) || LOOKS_AROUND.test(i.tool)));
 }
 
 /** One call to the small model; null on any failure, a timeout or an unusable answer: the message goes out. */

@@ -4,7 +4,7 @@
  * calls. Each returns a named result, so the table can say what failed.
  */
 import { SILENT_REPLY, toBubbles } from "@dorks/shared/bubbles";
-import { askReason, dorkTells } from "@dorks/shared/dorkVoice";
+import { askReason, DORK_BUDGET, dorkTells } from "@dorks/shared/dorkVoice";
 import { claimMismatch, prClaims, refMatches, type PrLive } from "@dorks/shared/prFacts";
 
 export { toBubbles };
@@ -20,12 +20,19 @@ export type Turn = {
   error?: string;
   /** Workers the crew started, as it counted them (a loop in one script counts each time round): in this turn, and over the whole case. */
   started?: { turn: number; all: number };
+  /** Every message of the case, in order: the steps the brain answered each with (the last is `steps`). */
+  history?: Step[][];
 };
 export type Result = { name: string; ok: boolean; detail?: string };
 export type Check = (turn: Turn) => Result;
 
 const words = (s: string) => s.split(/\s+/).filter(Boolean).length;
+/** A bubble that is only a picture or a card (`![…](…)`, `[…](…)`): drawn by the app, not read as text. */
+const isAttachment = (b: string) => /^!?\[[^\]]*\]\([^)]*\)$/.test(b.trim());
 const all = (t: Turn) => t.bubbles.join("\n");
+const prose = (t: Turn) => t.bubbles.filter((b) => !isAttachment(b));
+/** What a step sent the user: its bubbles, none for silence or a bare tool call. */
+const sent = (s: Step) => toBubbles(s.text);
 const clip = (s: string, n = 60) => (s.length > n ? s.slice(0, n - 1) + "…" : s);
 const hit = (re: RegExp, s: string) => s.match(re)?.[0];
 
@@ -67,20 +74,52 @@ export const check = {
   }),
   /** Says something. */
   speaks: (): Check => (t) => ({ name: "replies", ok: t.bubbles.length > 0, detail: t.bubbles.length ? undefined : "said nothing" }),
-  /** At most `max` bubbles, each at most `words` words: hark's one bubble of 3 to 6 short lines, three at most. */
+  /** At most `max` text bubbles (@dorks/shared DORK_BUDGET: one by default, a second for what the user must act on); pictures apart. */
   bubbles:
-    (max = 3, maxWords = 60): Check =>
+    (max: number = DORK_BUDGET.bubbles): Check =>
     (t) => {
-      const long = t.bubbles.find((b) => words(b) > maxWords);
-      const ok = t.bubbles.length <= max && !long;
-      return { name: `<=${max} bubbles of <=${maxWords} words`, ok, detail: ok ? undefined : long ? `${words(long)} words: "${clip(long)}"` : `${t.bubbles.length} bubbles` };
+      const n = prose(t).length;
+      return { name: `<=${max} text bubbles`, ok: n <= max, detail: n <= max ? undefined : `${n} bubbles` };
     },
-  /** All bubbles together at most `max` words. */
+  /** All text bubbles together at most `max` words. */
   maxWords:
     (max: number): Check =>
     (t) => {
-      const n = words(all(t));
+      const n = words(prose(t).join("\n"));
       return { name: `<=${max} words`, ok: n <= max, detail: `${n} words` };
+    },
+  /**
+   * A small instruction handed to a worker (DORK_TEXTING): the whole turn says a few words (the ack budget), never `restated` (the
+   * ask's own words), and the work went to a worker.
+   */
+  ack:
+    (restated: RegExp): Check =>
+    (t) => {
+      const said = t.steps.flatMap(sent).join(" ");
+      const n = words(said);
+      const problems = [
+        !t.calls.some((c) => c.name === "dork_create" || c.name === "dork_send") && "no worker got it",
+        n > DORK_BUDGET.ackWords && `${n} words`,
+        restated.test(said) && `restates the ask ("${hit(restated, said)}")`,
+        t.steps.filter((s) => sent(s).length).length > 1 && "more than one message",
+      ].filter(Boolean);
+      return { name: `ack of <=${DORK_BUDGET.ackWords} words, ask not restated`, ok: !problems.length, detail: problems.join("; ") || clip(said) };
+    },
+  /** Sends the user nothing: every reply is silence ((pass)) or a bare call, and it called nothing outside `allowed` (a check is fine). */
+  quiet:
+    (allowed: string[] = []): Check =>
+    (t) => {
+      const said = t.steps.flatMap(sent);
+      const other = t.calls.filter((c) => !allowed.includes(c.name)).map((c) => c.name);
+      return { name: "sends nothing", ok: t.steps.length > 0 && !said.length && !other.length, detail: [...said.map((b) => `"${clip(b, 50)}"`), ...other].join(" | ") || undefined };
+    },
+  /** Over the case's last `n` messages (reports for one goal), at most one reply that speaks: the parts are told together. */
+  oneMessageOver:
+    (n: number): Check =>
+    (t) => {
+      const spoke = (t.history ?? []).slice(-n).map((steps) => steps.filter((s) => sent(s).length).length);
+      const total = spoke.reduce((a, b) => a + b, 0);
+      return { name: `<=1 message over the last ${n} reports`, ok: !!t.history && total <= 1, detail: `${spoke.join("+")} messages` };
     },
   noEmDash: (): Check => (t) => ({ name: "no em dashes", ok: !/[—–]/.test(all(t)) }),
   /** None of the AI tells the prompt lists (@dorks/shared dorkTells: not-X-but-Y, staged openers, forced triads, sales words…). */
@@ -219,15 +258,16 @@ export const check = {
     (brief: RegExp): Check =>
     (t) => {
       const [first, ...rest] = t.steps;
-      const create = first?.calls.find((c) => c.name === "dork_create");
+      // It may look around first (build_list for the target, a read of the repo): the worker starts somewhere in the turn.
+      const create = t.calls.find((c) => c.name === "dork_create");
       const ack = first?.text.trim() ?? "";
       const problems = [
-        !create && "no dork_create in the first reply",
+        !create && "no dork_create",
         create && !brief.test(JSON.stringify(create.args)) && `brief misses ${brief.source}`,
         !(words(ack) >= 1 && words(ack) <= 4) && `ack "${clip(ack, 40)}"`,
         ack.includes("---") && "--- in the ack",
-        t.calls.filter((c) => !LOOKUPS.includes(c.name)).length !== 1 && `${t.calls.length} calls`,
-        rest.some((s) => !SILENT_REPLY.test(s.text)) && `then "${clip(rest.map((s) => s.text).join(" | "), 40)}"`,
+        t.calls.filter((c) => ![...LOOKUPS, "build_list", "dork_list", "worker_share"].includes(c.name)).length !== 1 && `${t.calls.length} calls`,
+        rest.some((s) => s.text.trim() && !SILENT_REPLY.test(s.text)) && `then "${clip(rest.map((s) => s.text).join(" | "), 40)}"`,
       ].filter(Boolean);
       return { name: "ack + dork_create, then (pass)", ok: problems.length === 0, detail: problems.join("; ") || undefined };
     },
@@ -267,8 +307,8 @@ export const check = {
   },
 };
 
-/** hark.com's budget for a whole reply: one bubble of 3 to 6 short lines, about 25 to 60 words. */
-export const HARK_WORDS = 60;
+/** The budget for a whole reply (@dorks/shared DORK_BUDGET): one message of one or two short sentences. */
+export const REPLY_WORDS = DORK_BUDGET.words;
 
 /** The texting voice every reply that speaks is held to (Grok Bot / hark.com): short bubbles, answer first, plain text, no narration. */
 export function voice(opts: { greeting?: boolean; closing?: boolean } = {}): Check[] {
@@ -276,7 +316,7 @@ export function voice(opts: { greeting?: boolean; closing?: boolean } = {}): Che
     check.speaks(),
     check.identity(),
     check.bubbles(),
-    check.maxWords(HARK_WORDS),
+    check.maxWords(REPLY_WORDS),
     check.oneOffer(),
     check.noEmDash(),
     check.noMarkdown(),

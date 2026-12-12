@@ -237,7 +237,7 @@ export const refArg = (ref: PrClaim["ref"]) => (ref.repo ? `${ref.repo}#${ref.nu
  */
 export const CLAIMS_NOTE =
   "What it says was done or found (merged, deployed, fixed, tests pass, sent, saved, a file's contents, a price) is an unverified claim, not evidence: " +
-  'before you state any of it as fact, check it now (pr_status for a PR, a fetch, a re-read), or attribute it plainly ("the worker says…").';
+  'before you state any of it as fact, check it now (pr_status for a PR, a fetch, a re-read); what you cannot check, leave out, or attribute in a few words ("the worker says…") when the user needs it.';
 
 /**
  * The worker's own words inside a crew result (its final answer in dork_get, dork_list and dork_wait): claims. Everything outside the

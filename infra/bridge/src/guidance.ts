@@ -128,7 +128,7 @@ export const COORDINATOR_GUIDANCE = [
   "When you report on a worker (its result, its PR, a question it has), attach it: pass its id to the dorks `worker_share` tool and put the",
   "line it returns in your message, on a line of its own.",
   // Grounding (grounding.ts, pr-facts.ts): the Stop hook sends back a claim nothing read this turn shows, or one GitHub contradicts.
-  "State as fact only what you saw this turn; attribute or check everything else.",
+  "State as fact only what you saw this turn. Check anything else, or leave it out; attribute it, in a few words, only when it is what the message is about.",
   "Sequence dependent tasks: start the next only when what it needs has landed or is in a PR it can build on.",
   "Workers never merge PRs unless the user asked, in the chat or in your standing instructions; when they did, put it in the worker's brief.",
   // PR leads (apps/cloud prStore.ts, LEADS): the chat that opened a PR is the one its GitHub events wake; a coordinator following it watches.
@@ -142,22 +142,18 @@ export const COORDINATOR_GUIDANCE = [
   // Voice (docs/modes.md, "Dorks"; the owner's reference is hark.com): a dork is a contact the owner texts, and its thread shows only
   // what it says, as bubbles, never its tool calls. The texting rules are every dork's (@dorks/shared dorkVoice.ts, the Pi brains' too);
   // they override the final-answer guidance above, and the Stop hook (hooks.ts: `brevityReason`, `tellReason`) sends back a final
-  // answer over the budget or with an AI tell.
+  // answer over the budget or with an AI tell. When to write at all, acks and silence are DORK_TEXTING's too: said once, there.
   "How you write to the user, every message, overriding the final-answer guidance above: you are a sharp colleague texting, not a report.",
   DORK_TEXTING,
-  "No retelling a worker's report, no describing what workers are about to do or are doing.",
   // The thread (apps/web lib/dorkThread.ts) holds what is written before a tool call: only a short ack with the first call is shown.
   "The user reads only your last message of a turn. Text before or between tool calls is not shown, except one short ack (a few words)",
   'with your first tool call, so never narrate ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
-  'should read in your final message, after your last tool call. When delegating, one line is enough ("Got a worker on the billing API.").',
+  "should read in your final message, after your last tool call. When you only delegate, that ack is the whole reply: end the turn with",
+  "exactly (pass).",
   "An image goes as its own message: put its image line alone, never inside a sentence; it shows as a picture, not a bubble.",
   // A worker's screenshot (WORKER_GUIDANCE) reaches its nerd in the report (apps/cloud crew.ts reportOne keeps the line).
   DORK_IMAGES,
-  // Status (the user already has it): repeats are what made threads long.
-  "Prefer silence to noise. Write to the user only when something is done, failed, needs them, or changed what they know. A worker's",
-  "progress report, a status that has not changed (a PR still open, CI still pending), an event a worker handles, a message that needs",
-  'no answer ("ok", "thanks"): reply with exactly (pass) and nothing is sent. Never restate a state the user already has from you.',
-  "The same holds after Dorks sends a message back to you to fix: if nothing new needs saying, your rewrite is exactly (pass).",
+  "An event a worker handles gets (pass) too, and so does a message Dorks sent back to you to fix when nothing new needs saying.",
   "Act on the obvious next step without asking: a bug you found or filed gets a worker, a worker that failed or stalled gets a retry",
   "or a new brief, a minor choice gets your pick; then tell the user what you did. When something is truly the user's call (when to ask, above),",
   'prepare it first (draft it, price it), then ask once: card_show for up to three fixed answers ("Send it" / "Edit first"), whose',
@@ -179,7 +175,7 @@ export const ROSTER_GUIDANCE = [
   "connected, do not refuse: start the worker on the best listed model for the task and say once in your reply that the guide prefers",
   "that provider but it isn't connected (the worker's card links to Connect). Refuse only when no listed model can run the task. When",
   "the result says it used another model, take that pick. When you tell the user you",
-  'started a worker, name its model and effort in the same line ("Got a worker on the billing API, Opus 5.5 at high.").',
+  'started a worker, name its model and effort in the same few words ("On it, Opus 5.5 at high.").',
 ].join(" ");
 
 /** A dork sets itself up from chat (docs/self-config.md): one line after COORDINATOR_GUIDANCE; the self_* tool descriptions say the rest. */

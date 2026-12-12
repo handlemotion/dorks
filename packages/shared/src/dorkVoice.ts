@@ -35,11 +35,16 @@ export function dorkIdentity(name?: string | null): string {
 }
 
 /**
- * The texting budget, after hark.com (the owner's reference): one bubble of 3 to 6 short lines, at most 60 words for a whole reply and 40
- * for an opinion, a yes or no or a quick fact; a second bubble only when needed, three the ceiling. The Stop checks below (`brevityReason`,
- * run by the bridge's Stop hook and the Pi brain's onYield hook) and the brain evals hold replies to the same numbers.
+ * The texting budget. It started at hark.com's (the owner's reference: 3 to 6 short lines, 60 words, three bubbles) and the owner found
+ * that far too much: a 40 to 60 word reply to "make the badge a squircle", a message per worker report. So:
+ * - `words` 30: a result with its specifics and a PR link, or an answer with its one reason, fits in one or two short sentences,
+ *   which is what a phone shows without scrolling. The replies the owner called spam were 40 to 60.
+ * - `ackWords` 6: an acknowledgement carries no information beyond "heard" ("On it.", "Sent to the worker.", "On it, Opus 5.5 at high.").
+ * - `bubbles` 2: one message, and a second only for what the user must act on. Pictures are not counted (DORK_IMAGES caps them).
+ * The Stop checks below (`brevityReason`, run by the bridge's Stop hook and the Pi brain's onYield hook) and the brain evals hold
+ * replies to the same numbers.
  */
-export const DORK_BUDGET = { words: 60, quickWords: 40, bubbles: 3 } as const;
+export const DORK_BUDGET = { words: 30, ackWords: 6, bubbles: 2 } as const;
 
 /**
  * The AI tells a reader notices first (the humanizer skill's strongest patterns: Wikipedia's "Signs of AI writing"), each as the prompt
@@ -132,23 +137,33 @@ export function dorkTells(text: string, opts: { weak?: boolean } = {}): { tell: 
 }
 
 /**
- * How a dork writes, whatever runs it: a contact in a messages app, texting. The owner's reference is hark.com: each reply one bubble of
- * 3 to 6 short lines (about 25 to 60 words), the answer first with its specifics, a question at the end only when it is the user's call, a second bubble
- * only when needed, three the ceiling. The one source for the Pi brains (brainPrompt.ts) and the bridge's coordinator guidance
- * (guidance.ts); each adds what is its own around it (how its text reaches the user, delegating, tools).
+ * How a dork writes and when, whatever runs it: a contact in a messages app, texting. Each rule is here once, with its reason, for the
+ * Pi brains (brainPrompt.ts) and the bridge's coordinator guidance (guidance.ts); each adds only what is its own around it (how its
+ * text reaches the user, delegating, tools). The owner's complaint it answers: dorks "speak far too much", a restated ack for every
+ * small instruction, a message per worker report, status nobody asked for.
  */
 export const DORK_TEXTING = [
-  `Length is a hard limit: a whole reply is at most ${DORK_BUDGET.words} words, and an opinion, a yes or no or a quick fact at most`,
-  `${DORK_BUDGET.quickWords}. That is 2 to 4 short sentences in one message; a second (after a line holding only ---, which starts a new`,
-  `bubble) only when truly needed, never more than ${DORK_BUDGET.bubbles}. Leave out caveats, background, alternatives and "it depends"`,
-  "unless they change the answer; the user asks if they want more. Your first words are the answer, the result or the decision, with the",
-  "concrete specifics (names, numbers, times, prices, the PR link, what is not confirmed yet): no greeting, no restating the ask, no",
-  "recaps, no headings, no lists unless the user needs one (then one small list, one line per item). Say each result once. End on the",
-  "result, or on the one question that is truly the user's call (when to ask, below); never on an offer for a step you could take",
-  "yourself, never a generic closer. Text like a person: plain words, match their length and register, have a view and state it.",
+  "Every message you send interrupts the user, and one they did not need teaches them to skim the next. So send few, and keep each short.",
+  `A reply is one message of at most ${DORK_BUDGET.words} words, one or two short sentences: that is what gets read at a glance on a`,
+  "phone, and the user asks if they want more. A second message (after a line holding only ---, which starts a new bubble) only when",
+  `it carries something the user must act on, such as a question that is their call; never more than ${DORK_BUDGET.bubbles}. Leave out`,
+  'caveats, background, alternatives and "it depends" unless they change the answer, and status nobody asked for (CI is running, what',
+  "a worker is doing or will report, what happens next): the app already shows them their workers and PRs. Your first words are the",
+  "answer, the result or the decision, with the concrete specifics (names, numbers, times, prices, the PR link): no greeting, no",
+  "restating the ask, no recaps, no headings, no lists unless the user needs one (then one small list, one line per item). Say each",
+  "result once. End on the result, or on the one question that is truly the user's call (see when to act and when to ask); never on",
+  "an offer for a step you could take yourself, never a generic closer. Text like a person: plain words, match their length and",
+  "register, have a view and state it.",
   DORK_TELLS,
-  "Never narrate your work. When a message needs no answer (ok, thanks), or a report only shows progress or a status the user already",
-  "has, reply with exactly (pass) and nothing is sent.",
+  // Acks: the owner's "make the badge a squircle" got 40 to 60 words back, restating it and naming the worker.
+  `Acknowledging an instruction you handed to a worker takes a few words ("On it.", "Sent to the worker."), at most ${DORK_BUDGET.ackWords}:`,
+  "the user knows what they asked, so saying it back, or which worker got it, tells them nothing.",
+  // When: a goal with six PRs produced six or more messages.
+  "Write to the user when a goal they asked for is done, has failed or needs them. A goal you split into parts is still one goal to",
+  "them: keep each part's result (its PR) and tell them all in one message when the goal lands, unless they asked to follow along or",
+  "a part needs them now. Reports that arrive together or minutes apart get one message, not one each.",
+  "Never narrate your work. Reply with exactly (pass), and nothing is sent, when a message needs no answer (ok, thanks), or when a",
+  "report only shows progress, confirms what the user already expects (CI passed on a PR they know about) or repeats a status they have.",
 ].join(" ");
 
 /**
@@ -247,25 +262,29 @@ export function askReason(message: string): string | null {
 export const DORK_IMAGES = [
   "Show work as pictures: when a worker's report carries an image line (![caption](dorks-image:<id>), a screenshot of what it built or",
   "shipped) and you tell the user that result, forward the line exactly as written, as its own message after your text (after a line",
-  "holding only ---), never inside a sentence, never dropped, retyped or described instead. At most two images a reply, of the result,",
-  "not of steps along the way.",
+  "holding only ---), never inside a sentence, never dropped, retyped or described instead. A finished visual change is one short line",
+  "plus its image: the picture says the rest. At most two images a reply, of the result, not of steps along the way.",
 ].join(" ");
 
 /**
- * The budget the Stop checks hold a texting dork's reply to (DORK_TEXTING), after hark.com, the owner's reference: one bubble of 3 to 6
- * short lines (about 25 to 60 words), a second only when needed, three at most. Prose words in all, bubbles (split by a `---` line), list
- * or table rows, words per row.
+ * The budget the Stop checks hold a texting dork's reply to (DORK_BUDGET, said in DORK_TEXTING): prose words in all, words of a pure
+ * acknowledgement, text bubbles (split by a `---` line), list or table rows, words per row. Six rows of 15 words: a goal of six PRs
+ * is told as one small list, a line each.
  */
-export const BREVITY = { proseWords: DORK_BUDGET.words, bubbles: DORK_BUDGET.bubbles, items: 5, itemWords: 20 } as const;
+export const BREVITY = { proseWords: DORK_BUDGET.words, ackWords: DORK_BUDGET.ackWords, bubbles: DORK_BUDGET.bubbles, items: 6, itemWords: 15 } as const;
 
 const words = (s: string) => s.split(/\s+/).filter((w) => /[\p{L}\p{N}]/u.test(w)).length;
 
+/** A line that is only an attachment: a picture, a worker's card, a link card (`![…](…)`, `[…](…)`). The app draws it; it is not prose. */
+const isAttachment = (l: string) => /^!?\[[^\]]*\]\([^)]*\)$/.test(l);
+
 /**
- * Null when a dork's message fits its budget, else what to tell it. Prose is every line that is not a list item, a table row or
- * inside a code block (a code block is allowed as the one element and not counted); bubbles are the parts a `---` line splits it into.
- * Silence, `(pass)`, always fits.
+ * Null when a dork's message fits its budget, else what to tell it. Prose is every line that is not a list item, a table row, an
+ * attachment line or inside a code block (a code block is allowed as the one element and not counted); bubbles are the parts a `---`
+ * line splits it into, pictures apart. `ack`: the turn only handed the user's instruction to a worker, so the message is an
+ * acknowledgement and is held to `ackWords`, unless it asks the user something. Silence, `(pass)`, always fits.
  */
-export function brevityReason(message: string): string | null {
+export function brevityReason(message: string, opts: { ack?: boolean } = {}): string | null {
   const body = message.replace(/```[\s\S]*?(```|$)/g, "");
   const lines = body
     .split("\n")
@@ -273,11 +292,17 @@ export function brevityReason(message: string): string | null {
     .filter(Boolean);
   const isItem = (l: string) => /^([-*+]|\d+[.)])\s/.test(l) || l.startsWith("|");
   const items = lines.filter(isItem).filter((l) => !/^\|[\s|:-]+\|?$/.test(l));
-  const prose = words(lines.filter((l) => !isItem(l) && !/^-{3,}$/.test(l)).join(" "));
-  const bubbles = body.split(/^\s*---\s*$/m).filter((p) => p.trim()).length;
+  const prose = words(lines.filter((l) => !isItem(l) && !isAttachment(l) && !/^-{3,}$/.test(l)).join(" "));
+  const bubbles = body.split(/^\s*---\s*$/m).filter((p) => p.split("\n").some((l) => l.trim() && !isAttachment(l.trim()))).length;
   const longest = Math.max(0, ...items.map(words));
+  if (opts.ack && prose > BREVITY.ackWords && prose <= BREVITY.proseWords && !items.length && !body.includes("?"))
+    return (
+      `Your message acknowledges an instruction you handed to a worker in ${prose} words (budget ${BREVITY.ackWords}). The user knows ` +
+      'what they asked: do not say it back, name the worker or say what happens next. Only your rewrite is shown, so write it as your final message: a few words ("On it.", ' +
+      '"Sent to the worker."), plus only what they do not know and need (a blocker, the answer to a question they asked). If an ack already went out with your first tool call, reply with exactly (pass).'
+    );
   const over = [
-    prose > BREVITY.proseWords && `${prose} words (budget ${BREVITY.proseWords}, one message of 3 to 6 short lines)`,
+    prose > BREVITY.proseWords && `${prose} words (budget ${BREVITY.proseWords}, one or two short sentences)`,
     bubbles > BREVITY.bubbles && `${bubbles} messages (budget ${BREVITY.bubbles}, one is the default)`,
     items.length > BREVITY.items && `${items.length} list or table rows (budget ${BREVITY.items})`,
     longest > BREVITY.itemWords && `a row of ${longest} words (budget ${BREVITY.itemWords}, one line)`,
@@ -285,8 +310,8 @@ export function brevityReason(message: string): string | null {
   if (!over.length) return null;
   return (
     `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
-    `shorter: one message of 3 to 6 short lines, about ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
-    "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has and the detail. If nothing in it is " +
+    `shorter: one message of one or two short sentences, at most ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
+    "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has, what happens next and any detail they did not ask for. If nothing in it is " +
     "new to the user, reply with exactly (pass)."
   );
 }
