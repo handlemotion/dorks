@@ -8,6 +8,7 @@
     "dev:mock": "pnpm --filter @dorks/web dev:mock",
     "dev:desktop": "pnpm --filter @dorks/desktop dev",
     "dev:sentry": "sentry local serve",
+    "shots": "node scripts/shots/index.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",
     "check": "node scripts/check-companion-env.mjs && pnpm --filter @dorks/cloud types && vp check",

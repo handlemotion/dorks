@@ -1,0 +1,101 @@
+// The screens UI workers keep shooting. Each scenario names its deep link (a hash route of the web app), what must be on screen
+// before the shot, and optionally a few steps that take more shots along the way (`shot('typing')` → composer-typing-*.png).
+// Every run seeds the same mock data first (seed below), so the sidebar and threads look the same whichever scenarios run.
+//
+// Add one: { name, about, path: (ids) => '/route?…', ready: <target>, run?: async (page, shot, ids) => {…} }
+// A target is a CSS selector, { text: 'exact text' }, { has: 'part of a text' } or { label: 'aria-label, placeholder or title' }
+// or { before: 'aria-label' } (the control just before that one)
+// (scripts/shots/chrome.mjs, find). page has click, hover, type, press, waitFor and settle.
+
+export const scenarios = [
+  {
+    name: "dork",
+    about: "A dork's thread (Dove): messages, its crew in the details panel",
+    path: (ids) => `/dorks?dork=${ids.dove}`,
+    ready: { has: "Ship invoices this week" },
+  },
+  {
+    name: "worker-turn",
+    about: "A worker thread in the middle of a long turn (tool calls streaming, the header clock running)",
+    path: (ids) => `/dorks?dork=${ids.marathon}`,
+    ready: { has: "Reading the code before I change anything" },
+  },
+  {
+    name: "composer",
+    about: "A worker's composer: idle, with a draft typed, and the @ menu open",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    ready: "textarea",
+    run: async (page, shot) => {
+      await shot("idle");
+      await page.type("textarea", "Make the send button match the desktop one");
+      await shot("typing");
+      await page.type(null, " @");
+      await page.waitFor("[role=listbox], [cmdk-list]");
+      await shot("mention");
+    },
+  },
+  {
+    name: "new-session",
+    about: "New session: the prompt and its property pills",
+    path: () => "/dorks",
+    ready: "textarea",
+  },
+  {
+    name: "settings-connections",
+    about: "Settings › Connections",
+    path: () => "/settings/connections",
+    ready: { text: "Connections" },
+  },
+  {
+    name: "sidebar",
+    about: "The sidebar with several dorks and workers on two builds (opened from the menu button at phone width)",
+    path: (ids) => `/dorks?dork=${ids.juno}`,
+    ready: { has: "Keep the onboarding flow fast" },
+    run: async (page, shot, ids, width) => {
+      // The window bar's sidebar button (it has no label yet): the button just before Back.
+      if (width < 768) await page.click({ before: "Back" });
+      await page.waitFor("nav[aria-label=App]");
+      await shot();
+    },
+  },
+  {
+    name: "pr",
+    about: "A worker's pull request panel (checks, the merge button) beside its thread",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    // The details panel shows beside the thread on wide windows only.
+    widths: [1440],
+    ready: { text: "Squash and merge" },
+  },
+];
+
+/**
+ * The mock data every run starts from: three dorks (Dove hands its work to a crew), workers on the web and api builds, one worker that
+ * opened a pull request and one in the middle of a long turn. Returns the ids the scenarios' links need.
+ */
+export async function seed(api) {
+  const dorks = () => api("GET", "/api/dorks");
+  const until = async (what, check) => {
+    const end = Date.now() + 20000;
+    for (;;) {
+      const list = await dorks();
+      if (check(list)) return list;
+      if (Date.now() > end) throw new Error(`Seeding timed out waiting for ${what}`);
+      await new Promise((r) => setTimeout(r, 50));
+    }
+  };
+  const builds = await api("GET", "/api/builds");
+  const build = (name) => builds.find((b) => b.name === name)?.id;
+  const create = (body) => api("POST", "/api/dorks", body).then((d) => d.id);
+  const dove = await create({ title: "Dove", mode: "nerd", faceSeed: "dove", message: "Ship invoices this week: the table, the billing API and the page." });
+  const juno = await create({ title: "Juno", mode: "nerd", faceSeed: "juno", message: "Keep the onboarding flow fast and fix what slows it down." });
+  const pip = await create({ title: "Pip", mode: "nerd", faceSeed: "pip", message: "Introduce yourself" });
+  await create({ mode: "code", repo: "acme/web", buildId: build("web"), message: "Fix the flaky checkout test on Safari" });
+  await create({ mode: "code", repo: "acme/web", buildId: build("web"), message: "Dark mode for the settings pages" });
+  await create({ mode: "code", repo: "acme/api", buildId: build("api"), message: "Rate-limit the public search endpoint" });
+  const pr = await create({ mode: "code", repo: "acme/web", buildId: build("web"), message: "Tighten the composer spacing and open a pr" });
+  const marathon = await create({ mode: "code", repo: "acme/web", buildId: build("web"), message: "Move the routes to the new loader, a marathon pass" });
+  // Every turn but the marathon's ends by itself; the PR worker's turn opens its pull request as it ends.
+  const ended = [dove, juno, pip, pr];
+  await until("the seeded turns to end", (list) => ended.every((id) => list.find((d) => d.id === id)?.state !== "working") && list.find((d) => d.id === pr)?.prUrl);
+  return { dove, juno, pip, pr, marathon };
+}
