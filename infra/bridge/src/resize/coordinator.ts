@@ -34,10 +34,12 @@ export class ResizeCoordinator {
   readonly file: string;
   readonly gate: HeavyGate;
   private readonly watcher: ResizeWatcher;
+  /** Asks the Worker for a resize; null when it gave no answer. */
+  readonly ask: (req: ResizeRequest) => Promise<ResizeReply | null>;
 
   constructor(private d: ResizeDeps) {
     this.file = checkpointPath(d.stateDir);
-    const ask = async (req: ResizeRequest): Promise<ResizeReply | null> => (await d.transport.resize(req)) ?? null;
+    const ask = (this.ask = async (req: ResizeRequest): Promise<ResizeReply | null> => (await d.transport.resize(req)) ?? null);
     this.watcher = new ResizeWatcher({ config: () => this.cfg, ask, log: d.log, held: () => this.held, sampler: d.sampler, now: d.now });
     this.gate = new HeavyGate({ config: () => this.cfg, ask, log: d.log, held: () => this.held, now: d.now, waitMs: d.hookWaitMs });
   }
@@ -47,6 +49,16 @@ export class ResizeCoordinator {
     this.cfg = cfg?.enabled ? cfg : null;
     if (this.cfg) this.watcher.start();
     else this.watcher.stop();
+  }
+
+  /** A size above the one the box is on exists for it: asking to grow can help. */
+  get canGrow() {
+    return !!this.cfg?.enabled && this.cfg.size !== this.cfg.max;
+  }
+
+  /** The size the box is on, as the last configure (or resize) said. */
+  get size() {
+    return this.cfg?.size ?? null;
   }
 
   /** New messages wait while true. */

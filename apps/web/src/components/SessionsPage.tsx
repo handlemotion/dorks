@@ -44,7 +44,8 @@ export function SessionsPage() {
   const archived = useDorks(true)
   const github = useGithubRepos()
   const owners = ownersOf(
-    [...(active ?? []), ...(archived ?? [])].map((dork) => dork.repo),
+    // A worker with no repository (a coordinator, a local one) has no owner to filter by.
+    [...(active ?? []), ...(archived ?? [])].flatMap((dork) => (dork.repo ? [dork.repo] : [])),
     github,
   )
   const [scope, setScope] = useOwnerScope(owners)
@@ -165,7 +166,15 @@ function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
           {dork.archived ? <ArchiveIcon aria-label="Archived" role="img" className="size-3.5 text-muted-foreground" /> : <RowFace dork={dork} state={state} />}
         </span>
         <span className="grid min-w-0 flex-1 gap-x-4 gap-y-0.5 @lg:grid-cols-[minmax(0,1fr)_minmax(0,12rem)] @lg:items-center">
-          <ShimmerTitle id={dork.id} text={dork.title} working={dork.state === 'working'} className="truncate" title={dork.title} />
+          <span className="flex min-w-0 flex-col gap-0.5">
+            <ShimmerTitle id={dork.id} text={dork.title} working={dork.state === 'working'} className="truncate" title={dork.title} />
+            {/* A failed worker says why in the list: nobody has to open it to learn its turn died. */}
+            {dork.state === 'error' && dork.error && (
+              <span data-testid="session-error" className="truncate text-xs text-red-700 dark:text-red-300" title={dork.error}>
+                {dork.error}
+              </span>
+            )}
+          </span>
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
             <Location aria-hidden className="size-3.5 shrink-0" />
             <span className="sr-only">{LOCATION_NAMES[location]}</span>

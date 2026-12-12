@@ -3,6 +3,7 @@ import type { RuntimeEnv } from "./env";
 import { finishOrgDeletions } from "./cleanup";
 import { refreshDriftedBuilds, resendBuildJobs } from "./buildRuns";
 import { dispatch, getSession, sendCommands, sendJobs, sleepMs } from "./lifecycle";
+import { turnDiedMessage } from "@dorks/shared";
 import { COMMENTS_TIMER, foldComments } from "./comments";
 import { diagnoseStall } from "./stall";
 import { macTimeout, startFailed } from "./startFailure";
@@ -83,12 +84,40 @@ export async function runtimeTick(env: RuntimeEnv, now = Date.now()) {
   // Builds whose repositories' setup files changed since their image (src/runtime/buildDrift.ts): rebuilt once merges settle.
   const refreshed = await refreshDriftedBuilds(env, now).catch((e) => (console.error("runtime: build refresh", e instanceof Error ? e.message : e), 0));
   const kicked = await kickLostBridges(env, now).catch((e) => (console.error("runtime: lost-bridge check failed", e instanceof Error ? e.message.slice(0, 200) : e), 0));
+  const lost = await failLostTurns(env, now).catch((e) => (console.error("runtime: lost-turn check failed", e instanceof Error ? e.message.slice(0, 200) : e), 0));
   const orgsDone = await finishOrgDeletions(env);
   // Open ships (src/runtime/ships.ts): what only time decides (settle, quiet, stalled, the verify deadline) and what a webhook missed.
   const ships = await shipTick(env, now).catch((e) => (console.error("runtime: ships", e instanceof Error ? e.message : e), 0));
   // Followed PRs (src/runtime/github.ts): a conflict or CI result no webhook announced.
   const prs = await prTick(env, now).catch((e) => (console.error("runtime: prs", e instanceof Error ? e.message : e), 0));
-  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, prs };
+  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs };
+}
+
+/** A working session whose bridge stayed silent this long, through the kicks below: its machine is gone or hung, and the turn with it. */
+export const TURN_LOST_MS = 15 * 60_000;
+
+/**
+ * Working sessions whose box gave no sign of life for TURN_LOST_MS although its bridge was started again (kickLostBridges): the turn
+ * is not running anywhere, and nothing would ever end it. The session fails with the reason (its coordinator is told, lifecycle.ts
+ * dispatch) and the box is paused; the next message wakes it. Not during a resize, whose own watchdog covers a box that stays away.
+ */
+export async function failLostTurns(env: RuntimeEnv, now = Date.now()) {
+  const { results } = await env.DB.prepare(
+    `select id, op_gen from runtime_sessions
+       where state = 'working' and deleting = 0 and archived = 0 and box_id is not null and resizing is null
+         and bridge_seen_at is not null and bridge_seen_at < ? and bridge_kicked_at is not null and bridge_kicked_at > bridge_seen_at
+         and not exists (select 1 from runtime_jobs j where j.session_id = runtime_sessions.id and j.done_at is null)
+       limit 50`,
+  )
+    .bind(now - TURN_LOST_MS)
+    .all<{ id: string; op_gen: number }>();
+  let failed = 0;
+  for (const s of results) {
+    const error = `${turnDiedMessage({ cause: "machine_lost", attempts: 0 })} Nothing was heard from it for ${TURN_LOST_MS / 60_000} minutes, and starting its bridge again did not bring it back.`;
+    console.log(`runtime ${s.id.slice(0, 8)}: no sign of the box for ${TURN_LOST_MS / 60_000} min under a running turn; failing the turn`);
+    if (await dispatch(env, s.id, { t: "op_failed" }, { error }, s.op_gen)) failed++;
+  }
+  return failed;
 }
 
 /** A bridge that has not called in this long (its heartbeat is every 30 s) is taken for dead or hung. */

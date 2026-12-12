@@ -11,6 +11,8 @@
 //   FAKE_CLAUDE_DELTAS / FAKE_CLAUDE_GAP_MS   text deltas per turn / gap between them (defaults 40 / 40)
 //   FAKE_CLAUDE_REPORT=<file>                 at startup, write {argv, cwd, envKeys, env} as JSON
 //   message text "crash"      -> exit(3) mid-turn;   "permission" -> ask the host for permission and report the answer
+//   message text "die"        -> SIGKILL itself mid-turn, like the kernel's OOM killer would;   "hang" -> start the turn and write nothing more
+//   FAKE_CLAUDE_DIE=always    every turn dies that way, so a restarted turn dies again
 //   message text "noise"      -> emit events the bridge must not forward
 //   message text "agents"     -> start subagents whose own calls carry `parent_tool_use_id`, over ~16s, and one in the background
 //   message text "background" -> only the background one. It outlives the turn: `system/task_*` lines (shapes read from the
@@ -96,6 +98,8 @@ async function runTurn(text) {
   });
   out({ type: "stream_event", event: { type: "content_block_start", index: 0, content_block: { type: "text", text: "" } }, parent_tool_use_id: null, uuid: randomUUID() });
   if (text === "crash") process.exit(3);
+  if (text === "die" || process.env.FAKE_CLAUDE_DIE === "always") process.kill(process.pid, "SIGKILL");
+  if (text === "hang") await new Promise(() => {});
   if (text === "stderr-echo") {
     // a CLI that dumps its env to stderr on a fatal error: the bridge must neither log nor forward the secrets
     process.stderr.write(`echo-marker ${process.env.CLAUDE_CODE_OAUTH_TOKEN} ${process.env.CF_TOKEN}\n`);

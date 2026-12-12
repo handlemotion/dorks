@@ -4,7 +4,7 @@
 // It checks: proofs (a bad, stale or replayed request is refused), connect (fence, grant, fetch_configure), configure with the
 // org's secrets, the agent answering the session's first message and a member's second one, lifecycle frames in D1 (state,
 // preview, agent session id, the generated title), a kill -9 and a new bridge that resumes the agent's session, a bridge stopped mid-turn
-// (as an app update stops it) whose successor leaves the session idle, members reading the transcript and
+// (as an app update stops it) whose successor carries the turn on (scripts/turn-death-e2e.mjs has the rest), members reading the transcript and
 // the org feed, and deletion: box, streams and tokens gone and the bridge told `forbidden`. About a cent. Never prints a secret.
 //
 //   doppler run -p dorks -c dev_live -- doppler run -p dorks-cloud -c dev -- sh -c \
@@ -297,8 +297,8 @@ async function main() {
     oldBridge: await Promise.race([old.exited, sleep(100).then(() => "still running?")]),
   });
 
-  // --- an app update stops the bridge mid-turn (the companion SIGTERMs it): the new bridge's fresh agent has no turn, so the session
-  //     goes idle. It read working forever, and a Stop found nothing to stop ---
+  // --- an app update stops the bridge mid-turn (the companion SIGTERMs it): the new bridge finds the turn that never ended and
+  //     carries it on (docs/turn-recovery.md). It once read working forever, then went idle with nothing said; a Stop ends it ---
   const long = { t: "user_message", text: "Run this Bash command exactly: sleep 300   Then reply with exactly the word slept." };
   await ok(call("POST", `/v1/realtime/orgs/${teamId}/sessions/${id}/commands`, { token: bob.token, body: { cid: "e2e-msg-long", command: long } }), "long message");
   const events = () => items.filter((i) => i.kind === "event").flatMap((i) => JSON.parse(i.body));
@@ -311,8 +311,15 @@ async function main() {
   const cut = await row();
   assert.equal(cut.state, "working", `nothing ended the turn the stop cut short (${cut.state}: ${cut.last_error ?? ""})`);
   startBridge(id);
-  const healed = await waitFor("idle after the restart", async () => ((await row()).state === "idle" ? row() : null), 90_000);
-  check("stopped mid-turn, new bridge: the session goes idle instead of working forever", { state: healed.state, queued: healed.queued });
+  const carried = await waitFor(
+    "the turn carried on",
+    () => items.flatMap((i) => (i.kind === "event" || i.kind === "note" ? JSON.parse(i.body) : [])).find((e) => e.type === "turn_recovered"),
+    90_000,
+  );
+  assert.equal((await row()).state, "working");
+  await ok(call("POST", `/v1/orgs/${teamId}/api/dorks/${id}/interrupt`, { token: alice.token }), "stop the carried-on turn");
+  const healed = await waitFor("idle after the Stop", async () => ((await row()).state === "idle" ? row() : null), 90_000);
+  check("stopped mid-turn, new bridge: the turn is carried on, and a Stop ends it", { line: carried.message, state: healed.state, queued: healed.queued });
 
   // --- Stop on a session that reads working while its agent has no turn (what a bridge from before this left behind): the bridge says
   //     the agent is idle, so the Stop ends it ---

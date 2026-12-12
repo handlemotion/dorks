@@ -384,7 +384,10 @@ export interface CrewDork {
   /** For a worker: its coordinator and siblings. For a coordinator: `other` marks a session that is not one of its workers. */
   role?: "coordinator" | "worker" | "you" | "other";
   state: DorkState;
-  /** Why its machine did not start (state error): nothing ran, and its first message waits for a start that works. */
+  /**
+   * Why it is in `error`, in plain words, as Dorks recorded it (not the worker's words): its machine did not start (nothing ran, and
+   * its first message waits for a start that works), or its turn died (it says what killed it).
+   */
   error?: string;
   /** Done with its turn: idle, sleeping or error, and no message waiting for it; or it could not start. */
   settled: boolean;
@@ -462,7 +465,8 @@ function dorkLine(d: CrewDork, now: number, answerChars: number): string {
   const head = `- ${d.title} (id ${d.id})${d.role && d.role !== "worker" ? ` [${d.role}]` : ""} (${d.mode}): ${d.state}${d.settled ? ", settled" : ""}${d.archived ? ", archived" : ""}`;
   // The status note is the worker's own (status_set): its words, a claim.
   const status = [d.needsYou && `needs the user: ${workerSaid(d.needsYou)}`, !d.needsYou && d.statusNote && `doing: ${workerSaid(d.statusNote)}`].filter(Boolean).join("");
-  const where = [status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl} (${prNow(d)})`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
+  const failed = d.state === "error" && d.error ? `stopped with an error: ${d.error}` : "";
+  const where = [failed, status, d.repo && `${d.repo} @ ${d.branch}`, d.prUrl && `PR ${d.prUrl} (${prNow(d)})`, `active ${ago(now, d.lastActivityAt)}`].filter(Boolean).join(" · ");
   const a = d.lastAnswer;
   const answer = a
     ? `\n  last turn ${a.outcome ?? "ended"}: ${workerSaid(a.text.length > answerChars ? a.text.slice(0, answerChars).trimEnd() + "…" : a.text)}`.replace(/\n(?!  last)/g, "\n    ")

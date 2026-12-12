@@ -43,6 +43,8 @@ export type Chat = {
   state?: DorkState
   /** True when the dork is waiting on the owner (computer access, build approval, etc.). */
   attention?: boolean
+  /** Why it is in `error`, in plain words: the row's tooltip and its label say it. */
+  error?: string
   /** The agent finished a turn the owner has not opened yet: the icon is blue. */
   unread?: boolean
   /** The chat's pull requests, oldest first. */
@@ -249,7 +251,9 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
   const { team, isSelf } = useTeamView()
   // Someone else started it (a teammate, docs/cloud.md): their initials end the title.
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
-  const title = starter ? `${chat.title} · started by ${starter.name}` : chat.title
+  const named = starter ? `${chat.title} · started by ${starter.name}` : chat.title
+  // A failed session says why where it is listed, not only once it is opened.
+  const title = chat.state === 'error' && chat.error ? `${named} · ${chat.error}` : named
   const anchor = (
     <Link
       ref={linkRef}

@@ -19,7 +19,7 @@ import { realtimeFromEnv, S2Error } from "../realtime/index.ts";
 import { fail } from "../util";
 import { bridgeSecret, type Input } from "./core";
 import type { RuntimeEnv } from "./env";
-import { checkHttpProof } from "@dorks/shared";
+import { checkHttpProof, turnDeath, turnDiedMessage } from "@dorks/shared";
 import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
 import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
@@ -157,7 +157,32 @@ bridgeRoutes.post("/v1/bridge/:id/token", bridgeAuth, async (c) => {
   }
 });
 
-export type Frame = { t?: unknown; id?: unknown; text?: unknown; sessionId?: unknown; model?: unknown; paths?: unknown; truncated?: unknown; quiet?: unknown; turn?: unknown };
+export type Frame = {
+  t?: unknown;
+  id?: unknown;
+  text?: unknown;
+  sessionId?: unknown;
+  model?: unknown;
+  paths?: unknown;
+  truncated?: unknown;
+  quiet?: unknown;
+  turn?: unknown;
+  code?: unknown;
+  signal?: unknown;
+  death?: unknown;
+  attempt?: unknown;
+};
+
+/**
+ * Why the agent is gone, as the session's error: a turn that died and could not be restarted says so in plain words (@dorks/shared
+ * turnDeath.ts); any other exit names its signal or code. It stays on the session (`last_error`), where the chat, the sidebar and
+ * the coordinator's dork_list read it without a debug ID.
+ */
+function exitReason(f: Frame): string {
+  const death = turnDeath.safeParse(f.death);
+  if (death.success) return turnDiedMessage(death.data);
+  return `The agent stopped unexpectedly (${typeof f.signal === "string" ? f.signal.slice(0, 20) : `exit code ${typeof f.code === "number" ? f.code : "unknown"}`}).`;
+}
 
 /** Frames that are machine inputs. */
 const INPUTS: Record<string, Input["t"]> = { ready: "agent_ready", turn_started: "turn_started", turn_idle: "turn_idle", agent_exited: "agent_exited" };
@@ -228,6 +253,9 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
     } else if (f.t === "flushed" || f.t === "codex_issue") {
       // flushed answers a flush command, which this Worker's pause does not send (src/runtime/jobs.ts pauses the box directly).
       // codex_issue's error event is already in the transcript: the bridge writes it to `events` (s2 normalize.ts noteFor).
+    } else if (f.t === "turn_recovered") {
+      // A turn died and the bridge restarted it (its line is in the transcript): kept in the logs with its cause.
+      console.log(`bridge ${s.id.slice(0, 8)}: turn restarted (${String(f.attempt)}): ${JSON.stringify(f.death ?? null).slice(0, 400)}`);
     } else if (f.t === "files") {
       await storeFiles(env, s.id, f); // the `@` menu's listing (src/runtime/files.ts); clients search it on demand
     } else if (f.t === "title" && typeof f.text === "string" && f.text.trim()) {
@@ -241,6 +269,10 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
       if (f.t === "ready" && s.provider === "codex")
         await env.DB.prepare("update runtime_sessions set codex_model_choices = null, version = version + 1 where id = ? and codex_model_choices is not null").bind(s.id).run();
       const patch: Patch = {};
+      if (f.t === "agent_exited") {
+        patch.error = exitReason(f);
+        console.log(`bridge ${s.id.slice(0, 8)}: agent exited: ${patch.error} ${JSON.stringify(f.death ?? null).slice(0, 400)}`);
+      }
       if (consumedMessage) ((patch.queued = false), (consumedMessage = false));
       if (f.t === "turn_idle" && preview !== undefined) ((patch.preview = preview), (preview = undefined));
       // A turn that said nothing (`(pass)`, `NOTHING NEW`: the bridge's normalize.ts) leaves the chat read.
@@ -477,6 +509,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         ...(verificationSetup ? { verificationSetup } : {}),
         ghToken: github.token,
         resumeSessionId: row?.agent_session_id ?? null,
+        // The session is mid-turn with no message on its way: a bridge that starts now was restarted under that turn, and carries it
+        // on (infra/bridge turn-recovery.ts). After a pause or a Stop the state has moved on, and the turn is not brought back.
+        working: s.state === "working" && !s.queued,
         // Grow on demand (src/runtime/resize.ts): whether this box may ask for a bigger machine, and between which sizes.
         ...(resize ? { resize } : {}),
         // Still titled after its first message: the bridge asks a small model for a short name and sends it back as `title`.

@@ -37,6 +37,8 @@ export const FINAL_ANSWER_GUIDANCE = [
   "For runtime changes with no visual evidence to show, report the behavior you exercised and what it returned.",
   "Run the fast checks for what you changed (typecheck, lint, the unit tests that cover it). When the repo's CI runs end-to-end or other slow",
   "suites, leave them to CI instead of running them here: CI reports on the PR and a failure wakes you.",
+  // Five typechecks at once ran a 4 GB box out of memory and killed the turn (docs/turn-recovery.md).
+  "Run heavy checks (a typecheck, a test suite, a build, an install) one at a time, never side by side: a small machine runs out of memory under two.",
   // Long commands. Claude Code's code mode waits 10 minutes on a command with no timeout of its own (BASH_DEFAULT_TIMEOUT_MS does not
   // shorten it), so one hung command (a headless Chrome screenshot that never exits) stalls the turn that long.
   "Never let one command block you for minutes: give a command that can run long or hang (a build, a test suite, a headless browser, a server)",

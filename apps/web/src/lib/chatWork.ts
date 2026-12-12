@@ -27,6 +27,9 @@ function finishedPart(blocks: AgentBlock[], end?: TurnEnd): WorkPart {
   return part
 }
 
+/** A cut-off turn silent for longer than this before the next message is taken for dead at its last activity (the bridge's stall limit). */
+export const QUIET_BEFORE_NEXT_MS = 30 * 60_000
+
 /** Project the blocks between user messages into finished work and any activity still arriving. */
 export function groupWork(blocks: AgentBlock[], startAt?: number, nextMessage?: { at?: number }) {
   const parts: WorkPart[] = []
@@ -52,7 +55,11 @@ export function groupWork(blocks: AgentBlock[], startAt?: number, nextMessage?: 
   if (nextMessage && live.some((block) => block.kind === 'tool' || block.kind === 'assistant')) {
     const first = live.find((block) => 'at' in block && block.at !== undefined)
     const from = (previousEnd === undefined ? startAt : undefined) ?? (first && 'at' in first ? first.at : undefined) ?? previousEnd
-    if (from !== undefined && nextMessage.at !== undefined) durationMs += Math.max(0, nextMessage.at - from)
+    // A turn that went quiet long before the next message was not working until then: it died (its box restarted, its agent was
+    // killed) and the message is the nudge that found it, hours later. Its time ends at the last thing it did.
+    const last = live.reduce<number | undefined>((at, block) => ('at' in block && block.at !== undefined ? Math.max(at ?? 0, block.at) : at), undefined)
+    const until = nextMessage.at !== undefined && last !== undefined && nextMessage.at - last > QUIET_BEFORE_NEXT_MS ? last : nextMessage.at
+    if (from !== undefined && until !== undefined) durationMs += Math.max(0, until - from)
     // A message sent mid-turn cuts the group off with no final answer: its latest text stays under the line, as the last thing said.
     parts.push(finishedPart(live))
     live = []

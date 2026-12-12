@@ -90,7 +90,13 @@ const leadPr = (w: Dork) => {
 export function workerHover(w: Dork | null | undefined): string | undefined {
   if (!w) return undefined
   const state = dorkIconState(w.state, { attention: w.needsAttention })
-  const now = w.needsAttention ? `Needs you: ${w.attention?.text || 'it waits on your answer'}` : w.state === 'working' && w.statusNote ? `Working: ${w.statusNote}` : DORK_ICON_LABEL[state]
+  const now = w.needsAttention
+    ? `Needs you: ${w.attention?.text || 'it waits on your answer'}`
+    : w.state === 'error' && w.error
+      ? `Failed: ${w.error}`
+      : w.state === 'working' && w.statusNote
+        ? `Working: ${w.statusNote}`
+        : DORK_ICON_LABEL[state]
   const pr = leadPr(w)
   const prefers = w.rosterPrefers && isRosterRuntime(w.rosterPrefers) ? `your guide prefers ${ROSTER_RUNTIME_INFO[w.rosterPrefers].family}, which isn't connected` : undefined
   const model = workerModelLabel(w.provider, w.model, w.effort)

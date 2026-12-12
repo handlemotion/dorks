@@ -174,8 +174,8 @@ test("a token that cannot run commands on the Mac: the worker is in error with t
   ns.denyExec = true;
   const id = await startAsDork();
   const s = session(id);
-  // The machine pauses a failed worker's box and calls it sleeping (core machine.ts): that is the row, not what anyone is shown.
-  assert.equal(s.state, "sleeping");
+  // The machine pauses a failed worker's box and the row stays in error (core machine.ts): never asleep with work it did not do.
+  assert.equal(s.state, "error");
   assert.equal(s.last_error, `${EXEC_REASON} Connect a new token in Settings › Connections › Mac Workers (the page shows the command), then send a message to try again.`);
   const v = view(id);
   assert.equal(v.state, "error");

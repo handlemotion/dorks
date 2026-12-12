@@ -129,9 +129,10 @@ describe("machine: spec behaviours", () => {
         expect(run(ctx(s, { hasBox: false }), t).effects).not.toContain("pause_box");
       }
   });
-  it("error -> pause lands -> sleeping; the next message wakes it", () => {
+  it("error -> pause lands -> still error, so its reason stays in sight; the next message wakes it", () => {
     const paused = run(ctx("error"), "paused");
-    expect(paused.state).toBe("sleeping");
+    expect(paused.state).toBe("error");
+    expect(paused.effects).not.toContain("pause_box");
     expect(run(ctx(paused.state), "user_message")).toMatchObject({ state: "waking", effects: ["resume_box", "arm_watchdog"] });
   });
   it("a failure while already in error does not pause again", () => {

@@ -22,6 +22,33 @@ describe("fold", () => {
     expect(v.prUrl).toContain("/pull/1");
   });
 
+  it("ends a turn its agent died under: failed, timed to the death, with no tool left spinning", () => {
+    const at = (seq: number, min: number, rest: object) => ({ ...ev(seq, rest), ts: min * 60_000 });
+    const v = [
+      at(1, 0, { type: "user_message", text: "fix it" }),
+      at(2, 1, { type: "tool_use", toolId: "t", name: "Bash", summary: "npx tsc --noEmit" }),
+      at(3, 4, { type: "agent_exited", message: "The turn died: it ran out of memory during a typecheck. It was restarted twice and died again." }),
+    ].reduce(fold, emptyView());
+    expect(v.blocks.map((b) => b.kind)).toEqual(["user", "tool", "turn", "notice"]);
+    expect(v.blocks[1]).toMatchObject({ status: "error" });
+    expect(v.blocks[2]).toMatchObject({ kind: "turn", outcome: "failed", durationMs: 4 * 60_000, at: 4 * 60_000 });
+    expect(v.blocks[3]).toMatchObject({ level: "error", text: "The turn died: it ran out of memory during a typecheck. It was restarted twice and died again." });
+    expect(v.lastOutcome).toBe("failed");
+  });
+
+  it("an agent that dies between turns ends no turn, and a restarted turn goes on", () => {
+    const idle = [ev(1, { type: "user_message", text: "hi" }), ev(2, { type: "agent_exited", message: "The agent stopped unexpectedly (SIGTERM)." })].reduce(fold, emptyView());
+    expect(idle.blocks.map((b) => b.kind)).toEqual(["user", "notice"]);
+    const carried = [
+      ev(1, { type: "user_message", text: "fix it" }),
+      ev(2, { type: "tool_use", toolId: "t", name: "Bash", summary: "pnpm test" }),
+      ev(3, { type: "turn_recovered", message: "The machine restarted in the middle of the turn. Restarted the agent and carried on (restart 1 of 2)." }),
+    ].reduce(fold, emptyView());
+    expect(carried.blocks.map((b) => b.kind)).toEqual(["user", "tool", "notice"]); // no turn end: it is still the same turn
+    expect(carried.blocks[1]).toMatchObject({ status: "error" }); // the command it was running is gone
+    expect(carried.blocks[2]).toMatchObject({ level: "info" });
+  });
+
   it("is idempotent under replay", () => {
     const events = [ev(1, { type: "user_message", text: "a" }), ev(2, { type: "user_message", text: "b" })];
     const once = events.reduce(fold, emptyView());
