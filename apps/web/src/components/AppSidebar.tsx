@@ -573,7 +573,7 @@ function SessionsSection({
         )
       })}
       {groups.map(([key, { repo, location, list }]) => {
-        const where = location === 'local' ? ` on ${HERE}` : location === 'mac' ? ' on a Mac' : placed ? ' on Linux' : ''
+        const where = location === 'local' ? ` on ${HERE}` : location === 'mac' ? ' on a Mac' : placed ? ' on Ubuntu' : ''
         const search = inScope({ repo, buildId: null, location })
         return (
           <Group

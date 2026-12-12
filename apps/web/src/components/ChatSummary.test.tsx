@@ -34,4 +34,10 @@ describe('ChatSummary', () => {
     expect(counting).toContain('$0.36')
     expect(counting).not.toContain('0 tokens')
   })
+
+  it('puts the machine size in the same line, before the usage bar', () => {
+    const html = renderToStaticMarkup(<ChatSummary heading="Grow" stats={{ workedMs: 12_000 }} used={0.3} machine={<span data-testid="machine-usage">Small 4 GB</span>} />)
+    expect(html.match(/<p /g)).toHaveLength(1)
+    expect(html.indexOf('Small 4 GB')).toBeLessThan(html.indexOf('progressbar'))
+  })
 })
