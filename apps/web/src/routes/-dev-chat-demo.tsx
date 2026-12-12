@@ -961,6 +961,16 @@ const messageBlocks: Block[] = [
   { kind: 'assistant', id: 'ma6b', text: "The docs live in two places, so I'll check which one the worker should own first.", streaming: false, at: Date.now() - 50_000 },
   { kind: 'tool', id: 'mt6b', name: 'Bash', summary: 'ls docs', status: 'ok', at: Date.now() - 49_000 },
   { kind: 'assistant', id: 'ma6c', text: 'A worker is on docs/modes.md; the README needs nothing.', streaming: false, at: Date.now() - 40_000 },
+  // A report as the thread's last row, right above the composer.
+  {
+    kind: 'crew',
+    id: 'mr5',
+    direction: 'in',
+    note: false,
+    peer: { id: 'demo-pages', title: 'Hide Pages module' },
+    text: 'Its turn ended: done\nFinal answer:\nDocs updated in docs/modes.md. PR #208 is open.',
+    at: Date.now() - 30_000,
+  },
 ]
 
 /** `connect=1`: a dork with no model yet answers its first message with the connect card (apps/cloud/src/runtime/modelCredentials.ts). */
