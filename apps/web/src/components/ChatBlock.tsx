@@ -1096,7 +1096,7 @@ export const splitMessage = toBubbles
  * A table or code block a dork sends: its own row under the bubble, never inside it, in the frame markdown gives it, scrolling sideways when it is wide. */
 const DORK_ATTACHMENT = 'w-fit max-w-full min-w-0 overflow-x-auto text-foreground [&_.cn-markdown>*]:my-0'
 
-const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-3.5 py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
+const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) px-(--bubble-inset) py-2 text-foreground [&_.cn-markdown>*:first-child]:mt-0 [&_.cn-markdown>*:last-child]:mb-0'
 
 /**
  * One thing a dork said, as bubbles on the left: its paragraphs one bubble each when they are short. The last bubble carries the hover
@@ -1542,7 +1542,7 @@ function ReportRun({ reports }: { reports: CrewBlock[] }) {
   const { workers, label, needs, needsLabel } = runSummary(reports, asking)
   const amber = needs ? 'text-amber-700 dark:text-amber-300' : undefined
   return (
-    <Trace className="py-(--turn-gap)" data-crew="reports" data-testid="worker-reports" data-count={reports.length} data-attention={needs ? '' : undefined}>
+    <Trace className="px-(--bubble-inset) py-(--turn-gap)" data-crew="reports" data-testid="worker-reports" data-count={reports.length} data-attention={needs ? '' : undefined}>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>
@@ -1556,7 +1556,9 @@ function ReportRun({ reports }: { reports: CrewBlock[] }) {
             {needsLabel && <TraceDescription className={amber}>{needsLabel}</TraceDescription>}
           </TraceLine>
         </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="flex flex-col gap-3 py-0.5 [--turn-gap:0px]">{workers.flatMap((w) => w.reports.map((block) => <WorkerReport key={block.id} block={block} />))}</TraceCollapsibleContent>
+        <TraceCollapsibleContent className="flex flex-col gap-3 py-0.5 [--bubble-inset:0px] [--turn-gap:0px]">
+          {workers.flatMap((w) => w.reports.map((block) => <WorkerReport key={block.id} block={block} />))}
+        </TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
   )
@@ -1580,7 +1582,7 @@ function RunFace({ id }: { id: string }) {
 function WorkerNote({ id, seed, title, text, kind = 'note' }: { id: string; seed: string; title: string; text: string; kind?: 'note' | 'report' }) {
   const { state, asks } = useSessionState(id)
   return (
-    <Trace className="py-(--turn-gap)" data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : 'worker-note'} data-attention={asks ? '' : undefined}>
+    <Trace className="px-(--bubble-inset) py-(--turn-gap)" data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : 'worker-note'} data-attention={asks ? '' : undefined}>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>

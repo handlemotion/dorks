@@ -83,7 +83,9 @@
   --thread-rail: 35px;
   /* The air between two separate turns of a thread (pt-10 pb-3 against a run's pt-7): a worker's folded report line gets it above and
      below, so it never sits right on a bubble or the composer. Rows inside an opened run of reports set it to 0 and stay compact. */
-  --turn-gap: 0.75rem;
+  --turn-gap: 0.5rem;
+  /* How far a dork's bubble sets its text in: a folded report line takes the same inset, so it lines up with the words, not the bubble. */
+  --bubble-inset: 0.875rem;
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
   /* A dork thread's floating composer: a solid card on the page's fill (white in light), so messages scrolling under it do not show through. */
   --composer-fill: var(--page-fill);
