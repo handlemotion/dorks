@@ -1542,7 +1542,7 @@ function ReportRun({ reports }: { reports: CrewBlock[] }) {
   const { workers, label, needs, needsLabel } = runSummary(reports, asking)
   const amber = needs ? 'text-amber-700 dark:text-amber-300' : undefined
   return (
-    <Trace data-crew="reports" data-testid="worker-reports" data-count={reports.length} data-attention={needs ? '' : undefined}>
+    <Trace className="py-(--turn-gap)" data-crew="reports" data-testid="worker-reports" data-count={reports.length} data-attention={needs ? '' : undefined}>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>
@@ -1556,7 +1556,7 @@ function ReportRun({ reports }: { reports: CrewBlock[] }) {
             {needsLabel && <TraceDescription className={amber}>{needsLabel}</TraceDescription>}
           </TraceLine>
         </TraceCollapsibleTrigger>
-        <TraceCollapsibleContent className="flex flex-col gap-3 py-0.5">{workers.flatMap((w) => w.reports.map((block) => <WorkerReport key={block.id} block={block} />))}</TraceCollapsibleContent>
+        <TraceCollapsibleContent className="flex flex-col gap-3 py-0.5 [--turn-gap:0px]">{workers.flatMap((w) => w.reports.map((block) => <WorkerReport key={block.id} block={block} />))}</TraceCollapsibleContent>
       </TraceCollapsible>
     </Trace>
   )
@@ -1580,7 +1580,7 @@ function RunFace({ id }: { id: string }) {
 function WorkerNote({ id, seed, title, text, kind = 'note' }: { id: string; seed: string; title: string; text: string; kind?: 'note' | 'report' }) {
   const { state, asks } = useSessionState(id)
   return (
-    <Trace data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : 'worker-note'} data-attention={asks ? '' : undefined}>
+    <Trace className="py-(--turn-gap)" data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : 'worker-note'} data-attention={asks ? '' : undefined}>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>
