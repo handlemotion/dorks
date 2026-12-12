@@ -64,15 +64,44 @@ const HEADLINE_LINE = /^Headline:\s*(.*)$/i;
 /** A release title is about this long at most (after `Dorks x.y.z: `). */
 export const HEADLINE_MAX = 60;
 
+const STOP = new Set("a an the and or of to in on for with by from at is are it its your you our this that so when now no longer instead again".split(" "));
+const INTERNAL = /\b(release|releases|changelog|changesets?|tooling|pipeline|workflow|ci)\b/i;
+
 /**
- * The release's title from its changes' short labels: the top three of what is new (breaking changes, then new features), each
- * 1-3 words, as `A, B & C`; fixes and polish only when nothing is new. Labels that would run past `max` characters are dropped from
- * the end. With no labels it is the first change's title.
+ * A 1-3 word label for a change without a `Headline:`. A symbol like "@" plus the leading verb names a feature ("Mention a worker
+ * with @" is "@ mentions"); a fix is its first two plain words plus "fix" ("The help menu opens again" is "help menu fix"); anything
+ * else is its first three plain words.
+ */
+export function labelOf(change: Pick<Change, "title" | "group" | "headline">): string {
+  if (change.headline) return change.headline;
+  const words = change.title
+    .replace(/[`"'.,:;!?()]/g, "")
+    .split(/\s+/)
+    .filter(Boolean);
+  const symbol = words.find((w) => !/[\p{L}\p{N}]/u.test(w));
+  const plain = words.filter((w) => /[\p{L}\p{N}]/u.test(w) && !STOP.has(w.toLowerCase()));
+  if (symbol && plain[0]) return `${symbol} ${plain[0].toLowerCase()}s`;
+  if (change.group === "Fixes and polish") {
+    const verb = plain.findIndex((w, i) => i > 0 && /^(stops?|keeps?|fails?|\w+s)$/i.test(w));
+    return `${plain
+      .slice(0, Math.min(verb < 0 ? 2 : verb, 2))
+      .join(" ")
+      .toLowerCase()} fix`.trim();
+  }
+  return plain.slice(0, 3).join(" ").toLowerCase();
+}
+
+/**
+ * The release's title from its changes' short labels, up to three, each 1-3 words, as `A, B & C`. A change without a `Headline:` gets
+ * a label from its title. Order: breaking changes, then user-facing new features, then fixes, then internal ones (release tooling).
+ * Labels that would run past `max` characters are dropped from the end. With no changes it is undefined.
  */
 export function releaseHeadline(changes: Change[], max = HEADLINE_MAX): string | undefined {
-  const labels = (groups: ChangeGroup[]) => [...new Set(changes.filter((c) => groups.includes(c.group) && c.headline).map((c) => c.headline!))].slice(0, 3);
-  const fresh = changes.some((c) => c.group !== "Fixes and polish");
-  const picked = labels(fresh ? ["Breaking changes", "New"] : ["Fixes and polish"]);
+  // With no explicit labels at all (changelogs before they existed) the first change's title names the release.
+  if (!changes.some((c) => c.headline)) return changes[0]?.title;
+  const rank = (c: Change) => (c.group === "Breaking changes" ? 0 : INTERNAL.test(c.title) ? 3 : c.group === "New" ? 1 : 2);
+  const ranked = changes.map((c, i) => ({ c, i })).sort((x, y) => rank(x.c) - rank(y.c) || x.i - y.i);
+  const picked = [...new Set(ranked.map(({ c }) => labelOf(c)).filter(Boolean))].slice(0, 3);
   const join = (l: string[]) => (l.length < 2 ? l.join("") : `${l.slice(0, -1).join(", ")} & ${l.at(-1)}`);
   while (picked.length > 1 && join(picked).length > max) picked.pop();
   return picked.length > 0 ? join(picked) : changes[0]?.title;
