@@ -4,9 +4,10 @@ import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
-import { claudeModelChoices, withLivePrs, type AgentModelChoice, type MachineType } from '@dorks/shared'
+import { claudeModelChoices, withLivePrs, type AgentModelChoice } from '@dorks/shared'
 import { ApiError, type Dork } from '@dorks/client'
-import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings, useSubscriptions } from '@dorks/client/react'
+import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorks, useDorksClient, useSettings, useSubscriptions } from '@dorks/client/react'
+import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
@@ -16,16 +17,16 @@ import { ChatMessages, OpenSession, PauseAnswerFollow, ReferenceHome, SendContro
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
-import { UsageMenu } from './UsageMenu'
 import { WorkerSummary } from './ChatSummary'
 import { useMentions } from './ComposerMenu'
-import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker } from './ChatComposer'
-import type { MachineNow } from '../lib/machineBar'
+import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker, type SecondarySend } from './ChatComposer'
+import { taskTitle } from './NewSessionForm'
+import { dorkOf, forwardToDork, workerFromDork } from '../lib/sendRouting'
 import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
 import { MODE_HINTS } from './ModeMenu'
 import { SEND_KEY } from './Reply'
-import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
+import { getDraft, setDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
 import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
@@ -43,16 +44,8 @@ export type DorkView = NonNullable<ReturnType<typeof useDork>>
 /** A session's mode; an older server sends none for code. */
 const modeOf = (dork: DorkView) => dork.mode ?? 'code'
 
-/** The build a session runs on, for the composer's bar: its name, null on the base machine, undefined while the builds load. */
-const buildName = (dork: DorkView, builds: { id: string; name: string }[] | undefined) => (dork.buildId ? builds?.find((b) => b.id === dork.buildId)?.name : null)
-/** A Mac worker runs on a macOS VM, never on a build or the base machine (builds are Linux images). */
-const buildLabel = (dork: DorkView, builds: { id: string; name: string }[] | undefined) => (dork.location === 'mac' ? 'Mac' : buildName(dork, builds))
 /** A machine that never started wrote nothing in the transcript: the server says why (dork.error). */
 const problemOf = (problem: string | undefined, dork: DorkView, state: DorkView['state']) => problem ?? (state === 'error' ? dork.error : undefined)
-
-/** The size its box is on now beside the size its build starts it on; nothing while the server does not say. */
-const machineOf = (dork: DorkView, builds: { id: string; machineType: MachineType }[] | undefined): MachineNow | null =>
-  dork.machineSize ? { size: dork.machineSize, base: builds?.find((b) => b.id === dork.buildId)?.machineType } : null
 
 type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: AttachedImage[]) => Promise<boolean>
 
@@ -77,7 +70,7 @@ function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: bool
   const busy = canReply && turnUnderway(dork.state, awaitingReply, dork.resizing)
   const queue = dork.queue ?? []
   return {
-    placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to steer, ${SEND_KEY} Enter to queue`) : undefined,
+    placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to queue, ${ALT_KEY} Enter to send now`) : undefined,
     onQueue: busy ? sendWith((message) => actions.queueMessage(dork.id, message)) : undefined,
     queued:
       queue.length > 0 ? (
@@ -93,6 +86,54 @@ function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: bool
           onReorder={(ids) => void action.run(() => actions.reorderQueue(dork.id, ids))}
         />
       ) : undefined,
+  }
+}
+
+/** Apple platforms write ⌥; the rest Alt. */
+const ALT_KEY = SEND_KEY === '⌘' ? '⌥' : 'Alt'
+
+/**
+ * The composer's second send (⌘ Enter). In a dork's own chat, "Send to worker": a new worker under the dork, set up like its newest
+ * one, with the text as its first message, opened beside the chat (a dork with no worker yet opens New session with the text). In a
+ * worker under a dork, "Send to <dork>": the text goes to the dork instead, saying which worker it came from.
+ */
+function useSecondarySend(dork: DorkView, chrome: ScreenChrome, canReply: boolean, sendWith: SendWith, onOpenSession?: (id: string) => void): SecondarySend | undefined {
+  const { actions } = useDorksClient()
+  const dorks = useDorks()
+  const builds = useBuilds()
+  const navigate = useNavigate()
+  if (!canReply) return undefined
+  const open = (id: string) => (onOpenSession ? onOpenSession(id) : void navigate({ to: '/dorks', search: { dork: id } }))
+  if (chrome.kind === 'dork') {
+    return {
+      label: 'Send to worker',
+      onSend: sendWith(async (message) => {
+        const input = workerFromDork(dork, dorks ?? [], message)
+        if (!input) {
+          // Nothing to copy a worker from: New session under this dork, with the text in it, picks the repository.
+          setDraft('new', message)
+          await navigate({ to: '/dorks', search: { parent: dork.id } })
+          return
+        }
+        const title = taskTitle(message)
+        const created = await actions.createDork({ ...input, ...(title ? { title } : {}) })
+        const build = input.buildId ? builds?.find((b) => b.id === input.buildId)?.name : undefined
+        toast.success(`Worker started under ${dork.title}`, {
+          description: [input.repo, build && `on ${build}`].filter(Boolean).join(' '),
+          action: { label: 'Open', onClick: () => open(created.id) },
+        })
+        open(created.id)
+      }),
+    }
+  }
+  const parent = dorkOf(dork, dorks ?? [])
+  if (!parent) return undefined
+  return {
+    label: `Send to ${parent.title}`,
+    onSend: sendWith(async (message) => {
+      await actions.sendMessage(parent.id, forwardToDork(message, dork))
+      toast.success(`Sent to ${parent.title}`, { action: { label: 'Open', onClick: () => void navigate({ to: '/dorks', search: { dork: parent.id } }) } })
+    }),
   }
 }
 
@@ -534,7 +575,6 @@ export function SessionChat({
   const setText = useDraftSetter(dorkId)
   const [reply, setReply] = useState<Reply>()
   const { run, pending } = usePending()
-  const builds = useBuilds()
   const { live } = useConnection()
   const state = shownState(dork.state, awaitingReply)
   const { avatar, typing } = useThreadFace(dork, state, chrome, live, view.lastOutcome)
@@ -601,6 +641,7 @@ export function SessionChat({
   }
   const { sendNow, sendControls } = useInstantSend(dork, canReply, reply, setReply, setText, sendWith)
   const queueing = useQueueControls(dork, canReply, awaitingReply, sendWith, restoreQueued)
+  const secondary = useSecondarySend(dork, chrome, canReply, sendWith, onOpenSession)
   const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
@@ -718,8 +759,6 @@ export function SessionChat({
             bare={chrome.composer === 'message'}
             tight={compact}
             repo={dork.repo}
-            build={buildLabel(dork, builds)}
-            machine={machineOf(dork, builds)}
             local={dork.location === 'local'}
             mode={{ value: modeOf(dork) }}
             placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder)}
@@ -733,7 +772,7 @@ export function SessionChat({
             // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.
             focusKey={compact ? undefined : dorkId}
             typeToFocus={!compact}
-            usage={<UsageMenu provider={dork.provider} />}
+            secondary={secondary}
             mentions={mentions}
             reply={reply}
             onClearReply={() => setReply(undefined)}

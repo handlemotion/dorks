@@ -44,11 +44,11 @@ export function Keys({ keys, className }: { keys: string[]; className?: string }
 
 /**
  * A tooltip's list of actions and their keys, one per line: the action's name on the left, its keys at the right edge. Its margins
- * even out the tooltip's padding (7px across, 3px down) to 8px on every side.
+ * turn the tooltip's padding (7px across, 3px down) into 4px around the key chips, the chips' own inset, and 8px before the name.
  */
 export function KeyHints({ hints }: { hints: [label: string, keys: string[]][] }) {
   return (
-    <span className="mx-px my-[5px] grid grid-cols-[1fr_auto] items-center gap-x-3 gap-y-1">
+    <span className="ms-px -me-[3px] my-px grid grid-cols-[1fr_auto] items-center gap-x-2.5 gap-y-1">
       {hints.map(([label, keys]) => (
         <span key={label} className="contents">
           <span>{label}</span>
