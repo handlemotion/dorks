@@ -16,13 +16,14 @@ const icon = (Icon: typeof CommandIcon, name: string) => (
 )
 const NAMES: Record<string, ReactNode> = {
   mod: MAC ? icon(CommandIcon, 'Command') : 'Ctrl',
+  ctrl: MAC ? '⌃' : 'Ctrl',
   shift: icon(ArrowBigUpIcon, 'Shift'),
   alt: icon(OptionIcon, MAC ? 'Option' : 'Alt'),
   Enter: icon(CornerDownLeftIcon, 'Enter'),
   '↵': icon(CornerDownLeftIcon, 'Enter'),
 }
 /** Mac writes ⌥⌘R and ⇧⌘E; elsewhere Ctrl comes first (Ctrl Alt R). */
-const ORDER = MAC ? ['shift', 'alt', 'mod'] : ['mod', 'shift', 'alt']
+const ORDER = MAC ? ['ctrl', 'shift', 'alt', 'mod'] : ['ctrl', 'mod', 'shift', 'alt']
 const rank = (k: string) => (ORDER.includes(k) ? ORDER.indexOf(k) : ORDER.length)
 
 /**

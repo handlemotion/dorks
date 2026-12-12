@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDownIcon, LogInIcon, MailIcon, PlusIcon, SettingsIcon } from 'lucide-react'
+import { ChevronUpIcon, ChevronDownIcon, LogInIcon, MailIcon, PlusIcon, SettingsIcon } from 'lucide-react'
 import type { CloudOrg, CloudStatus } from '@dorks/client'
 import { PLAN_NAMES, type PlanId } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
@@ -24,6 +24,7 @@ import { OwnerAvatar } from './RepoAvatar'
 import { orgName, useCloudPlace, useCloudInvitations } from './CloudPlace'
 import { cn } from '@dorks/ui/cn'
 import { Keys } from './Keys'
+import { Tip } from './Tip'
 import { SIDEBAR_ROW } from './sidebarChrome'
 
 /** The switcher's row: the sidebar's first row, its whole width. */
@@ -63,8 +64,36 @@ export function OrgMark({
   )
 }
 
+/**
+ * The account button at the sidebar's foot: your picture with a chevron. In a team its logo sits on the picture's corner, so the
+ * workspace still reads without its name.
+ */
+const FOOT_TRIGGER =
+  'group/account flex h-7 shrink-0 cursor-pointer items-center gap-1 rounded-[6px] pr-1 pl-1 text-muted-foreground outline-none hover:bg-foreground/[0.05] hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground'
+
+function FootMark({ org, login, owner }: { org: CloudOrg | null; login?: string | null; owner?: string | null }) {
+  const picture = useCloudPlace()?.cloud?.user?.image
+  return (
+    <span className="relative flex shrink-0">
+      <UserAvatar login={login} src={picture} size={20} />
+      {org && !org.personal && <OrgMark org={org} login={login} owner={owner} className="absolute -right-1 -bottom-1 size-3! rounded-[3px] ring-2 ring-(--app-sidebar-fill)" />}
+    </span>
+  )
+}
+
+function FootChevron() {
+  return <ChevronUpIcon aria-hidden className="size-3 transition-transform duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] group-aria-expanded/account:rotate-180 motion-reduce:transition-none" />
+}
+
 /** The switcher with no cloud behind it (design demos): the personal place alone. */
-export function StaticOrgSwitcher({ login }: { login?: string | null }) {
+export function StaticOrgSwitcher({ login, foot }: { login?: string | null; foot?: boolean }) {
+  if (foot)
+    return (
+      <span className={FOOT_TRIGGER} aria-label="Personal">
+        <FootMark org={null} login={login} />
+        <FootChevron />
+      </span>
+    )
   return (
     <div className={SWITCHER_ROW}>
       <OrgMark org={null} login={login} className="-mx-px" />
@@ -78,12 +107,20 @@ export function StaticOrgSwitcher({ login }: { login?: string | null }) {
  * Create organization; signed out, Personal and Sign in to Dorks Cloud; Settings last. Picking an org points the whole app at the server behind it
  * (CloudPlace.tsx); which server that is, is decided inside the org, never listed here.
  */
-export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: string | null }) {
+export function OrgSwitcher({
+  login,
+  owner,
+  foot,
+}: {
+  login?: string | null
+  owner?: string | null
+  /** The sidebar foot's account button: your picture and a chevron, the menu opening upwards. */ foot?: boolean
+}) {
   const place = useCloudPlace()
   const navigate = useNavigate()
   const [creating, setCreating] = useState(false)
   const invitations = useCloudInvitations()
-  if (!place) return <StaticOrgSwitcher login={login} />
+  if (!place) return <StaticOrgSwitcher login={login} foot={foot} />
   const { cloud, places, org, personal } = place
   const signedIn = !!cloud?.user
   const current = org ?? personal
@@ -97,13 +134,22 @@ export function OrgSwitcher({ login, owner }: { login?: string | null; owner?: s
   return (
     <>
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger aria-label={`Switch organization, currently ${name}`} className={`${SWITCHER_ROW} aria-expanded:bg-foreground/[0.05]`}>
-          <OrgMark org={current} login={login} owner={owner} className="-mx-px" />
-          <span className="min-w-0 truncate">{name}</span>
-          <ChevronDownIcon aria-hidden className="text-muted-foreground" />
-        </DropdownMenuTrigger>
+        {foot ? (
+          <Tip side="top" label={name}>
+            <DropdownMenuTrigger aria-label={`Account and organization, currently ${name}`} className={FOOT_TRIGGER}>
+              <FootMark org={current} login={login} owner={owner} />
+              <FootChevron />
+            </DropdownMenuTrigger>
+          </Tip>
+        ) : (
+          <DropdownMenuTrigger aria-label={`Switch organization, currently ${name}`} className={`${SWITCHER_ROW} aria-expanded:bg-foreground/[0.05]`}>
+            <OrgMark org={current} login={login} owner={owner} className="-mx-px" />
+            <span className="min-w-0 truncate">{name}</span>
+            <ChevronDownIcon aria-hidden className="text-muted-foreground" />
+          </DropdownMenuTrigger>
+        )}
         {/* A little wider than the sidebar's row, so long organization names fit. */}
-        <DropdownMenuContent align="start" className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
+        <DropdownMenuContent align="start" side={foot ? 'top' : 'bottom'} sideOffset={foot ? 6 : undefined} className="w-[max(calc(var(--anchor-width)+1.5rem),15rem)]">
           <DropdownMenuGroup>
             <DropdownMenuLabel>{signedIn ? cloud.user!.email : 'Organizations'}</DropdownMenuLabel>
             <DropdownMenuRadioGroup value={current?.id ?? PERSONAL} onValueChange={(v) => pick(v as string)}>

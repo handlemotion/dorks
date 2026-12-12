@@ -76,7 +76,7 @@ function Frame({ sidebar }: { sidebar: ReactNode }) {
           onPointerEnter={show}
           onPointerLeave={hide}
           style={{ width: SIDEBAR_WIDTH }}
-          className="absolute inset-y-0 left-0 z-10 flex border-r bg-background transition-[opacity,translate] duration-200 ease-out data-[state=closed]:pointer-events-none data-[state=closed]:-translate-x-4 data-[state=closed]:opacity-0 data-[state=closed]:duration-150 data-[state=closed]:ease-in motion-reduce:transition-none"
+          className="absolute inset-y-0 left-0 z-20 flex border-r bg-background transition-[opacity,translate] duration-200 ease-out data-[state=closed]:pointer-events-none data-[state=closed]:-translate-x-4 data-[state=closed]:opacity-0 data-[state=closed]:duration-150 data-[state=closed]:ease-in motion-reduce:transition-none"
         >
           {sidebar}
         </div>

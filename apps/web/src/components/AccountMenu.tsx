@@ -20,7 +20,7 @@ import { RELEASES } from '@dorks/release/bundled'
 import { cn } from '@dorks/ui/cn'
 import { Keys } from './Keys'
 import { Tip } from './Tip'
-import { SIDEBAR_ROW } from './sidebarChrome'
+import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW } from './sidebarChrome'
 import { fullestUsed, UsageSections, usedPercent } from './UsageMenu'
 
 const DOCS_URL = `${REPO_URL}/tree/main/docs`
@@ -32,7 +32,7 @@ const RELEASES_SHOWN = 3
  * The owner's picture, round (a person, where owners and organizations are 4px squares): their Dorks Cloud picture (`src`) when they
  * set one, else their GitHub avatar, else a person glyph.
  */
-export function UserAvatar({ login, src, size = 16, className }: { login: string | null | undefined; src?: string | null; size?: 16 | 26 | 32 | 40; className?: string }) {
+export function UserAvatar({ login, src, size = 16, className }: { login: string | null | undefined; src?: string | null; size?: 16 | 20 | 26 | 32 | 40; className?: string }) {
   const [failed, setFailed] = useState<string | null>(null)
   const box = cn('shrink-0 overflow-hidden rounded-full', className)
   if (src && failed !== src) return <img alt="" src={src} width={size} height={size} className={cn(box, 'object-cover')} style={{ width: size, height: size }} onError={() => setFailed(src)} />
@@ -67,16 +67,20 @@ const TRAILING = 'ms-auto text-muted-foreground!'
 const FOOT_ROW = SIDEBAR_ROW.replace(' w-full', ' w-auto')
 
 /**
- * The sidebar's foot, one row: `leading` (the org switcher, as wide as its name), and the app's version at the end, which opens a menu
- * (upwards, from its left edge, out past the sidebar) with What's new (the latest releases on a timeline, then the full changelog), Settings
- * (`⌘,`, also in the org switcher's menu), Usage, Docs and Report a problem. Without a `leading` (demos), a Settings row starts it.
+ * The sidebar's foot, one row: `leading` (the account button: your picture, opening the org switcher's menu), `center` (the profiles)
+ * and a ? at the end, which opens the help menu (upwards, from its right edge) with What's new (the latest releases on a timeline, then the
+ * full changelog), Settings (`⌘,`, also in the account menu), Usage, Docs, Report a problem and the running version. Without a
+ * `leading` (demos), a Settings row starts it.
  */
 export function AccountMenu({
   version,
   usage,
   releases = RELEASES,
   leading,
+  center,
 }: {
+  /** The middle of the row: the sidebar's profiles. */
+  center?: ReactNode
   /** What starts the row: the app sidebar's org switcher. */
   leading?: ReactNode
   /** The running app's version (the desktop shell's), when known. */
@@ -89,7 +93,7 @@ export function AccountMenu({
   const used = usage && fullestUsed(usage, 'claude')
   const shown = releases.slice(0, RELEASES_SHOWN)
   return (
-    <div className="flex min-w-0 items-center gap-0.5">
+    <div className="flex h-7 min-w-0 items-center gap-1">
       {leading}
       {!leading && (
         <Tip
@@ -106,14 +110,20 @@ export function AccountMenu({
           </Link>
         </Tip>
       )}
+      {center ?? <span className="flex-1" />}
       <DropdownMenu modal={false}>
-        <DropdownMenuTrigger
-          aria-label="What's new and help"
-          className={cn(FOOT_ROW.replace(' text-foreground/75', ' text-muted-foreground'), 'ms-auto shrink-0 tabular-nums aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}
-        >
-          {version ? `v${version}` : <CircleHelpIcon />}
-        </DropdownMenuTrigger>
-        <DropdownMenuContent side="top" align="start" sideOffset={6} className="w-80">
+        <Tip side="top" label="Help">
+          <DropdownMenuTrigger
+            aria-label="What's new and help"
+            className={cn(
+              SIDEBAR_ICON_BUTTON,
+              'flex shrink-0 cursor-pointer items-center justify-center outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring',
+            )}
+          >
+            <CircleHelpIcon aria-hidden />
+          </DropdownMenuTrigger>
+        </Tip>
+        <DropdownMenuContent side="top" align="end" sideOffset={6} className="w-80">
           {shown.length > 0 && (
             <>
               <DropdownMenuGroup aria-label="What's new">
@@ -163,6 +173,12 @@ export function AccountMenu({
               <ArrowUpRightIcon className={TRAILING} />
             </DropdownMenuLinkItem>
           </DropdownMenuGroup>
+          {version && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuLabel className="min-h-6 tabular-nums">Dorks {version}</DropdownMenuLabel>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
     </div>

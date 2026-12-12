@@ -110,7 +110,6 @@ export function ChatList({
   activeId,
   onArchive,
   limit,
-  spheres = false,
 }: {
   chats: Chat[]
   orderKey: string
@@ -121,8 +120,6 @@ export function ChatList({
   onArchive?: (id: string) => void
   /** Rows shown before a Show more row (the open chat always shows). Without it, all of them. */
   limit?: number
-  /** Compact, face-only links for the dorks strip. */
-  spheres?: boolean
 }) {
   const [order, setOrder] = useStoredOrder(
     orderKey,
@@ -143,7 +140,7 @@ export function ChatList({
       }}
     >
       {shown.map((id) => (
-        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} sphere={spheres} />
+        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} />
       ))}
       {limit !== undefined && order.length > limit && (
         <button type="button" onClick={() => setExpanded(!expanded)} className={`${SIDEBAR_ROW} text-muted-foreground`}>
@@ -200,7 +197,7 @@ function usePrefetchIntent(id: string) {
   }
 }
 
-function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void; sphere: boolean }) {
+function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
   // `data` feeds announcements; the link is the handle so interactive-element filtering allows row drags.
   const { ref, handleRef, isDragging } = useSortable({ id: chat.id, index, data: chat })
   const router = useRouter()
@@ -221,13 +218,13 @@ function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; 
         onContextMenu={(e) => setAt({ x: e.clientX, y: e.clientY })}
         data-chat-id={chat.id}
         data-dragging={isDragging || undefined}
-        className={`group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60 ${sphere ? 'shrink-0' : ''}`}
+        className={`group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60`}
       >
-        <ChatLink chat={chat} to={to} active={active} sphere={sphere} linkRef={handleRef} rowPadding={pad} />
-        {!sphere && prs.length > 0 && (
+        <ChatLink chat={chat} to={to} active={active} linkRef={handleRef} rowPadding={pad} />
+        {prs.length > 0 && (
           <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
         )}
-        {!sphere && onArchive && (
+        {onArchive && (
           <Tip label="Mark done">
             <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-1`}>
               <CheckIcon aria-hidden className="size-3.5" />
@@ -242,7 +239,7 @@ function ChatItem({ chat, index, to, active, onArchive, sphere }: { chat: Chat; 
   )
 }
 
-function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; sphere: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
+function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
   const intent = usePrefetchIntent(chat.id)
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
   const iconLabel = DORK_ICON_LABEL[iconState]
@@ -262,24 +259,20 @@ function ChatLink({ chat, to, active, sphere, linkRef, rowPadding }: { chat: Cha
       draggable={false}
       {...intent}
       data-working={chat.working || undefined}
-      aria-label={sphere ? `${title} · ${iconLabel}` : undefined}
-      title={sphere ? undefined : title}
-      data-dork-ball={sphere || undefined}
-      className={sphere ? 'flex size-8 shrink-0 items-center justify-center rounded-full text-sm outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring' : `${SIDEBAR_ROW} ${rowPadding}`}
+      title={title}
+      className={`${SIDEBAR_ROW} ${rowPadding}`}
     >
-      {sphere ? (
-        <DorkFace state={iconState} seed={faceSeedOf(chat)} size={26} />
-      ) : chat.icon ? (
+      {chat.icon ? (
         <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
           {chat.icon}
         </span>
       ) : (
         <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} linePx={ROW_FACE_LINE_PX} label={iconLabel} inherit className="-mx-px" />
       )}
-      {!sphere && <RowText id={chat.id} title={chat.title} starter={starter} working={chat.working} />}
+      <RowText id={chat.id} title={chat.title} starter={starter} working={chat.working} />
     </Link>
   )
-  return sphere ? <Tip label={title}>{anchor}</Tip> : anchor
+  return anchor
 }
 
 /**
@@ -319,7 +312,7 @@ const ROW_BUTTON =
   'absolute top-1/2 z-20 flex size-6 -translate-y-1/2 cursor-pointer items-center justify-center rounded-(--control-radius) text-muted-foreground opacity-0 outline-none group-hover/row:opacity-100 hover:bg-foreground/[0.05] hover:text-foreground focus-visible:opacity-100 focus-visible:outline-2 focus-visible:outline-ring [@media(hover:none)]:hidden'
 
 /** A row's right-click menu: the chat's actions (ChatActions), read from the sidebar's list once the menu opens. */
-function RowActions({ id, link, at, active }: { id: string; link: () => string; at?: { x: number; y: number }; active: boolean }) {
+export function RowActions({ id, link, at, active }: { id: string; link: () => string; at?: { x: number; y: number }; active: boolean }) {
   const dork = useDorks(false)?.find((d) => d.id === id)
   return dork ? <ChatRowMenuItems dork={dork} link={link} at={at} active={active} /> : null
 }
