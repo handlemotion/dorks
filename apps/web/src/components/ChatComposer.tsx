@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, FolderIcon, ForwardIcon, LaptopIcon, LoaderCircleIcon, PaperclipIcon, PiIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, FolderIcon, ForwardIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
@@ -348,11 +348,11 @@ const MOD_GLYPH = SEND_KEY === '⌘' ? '⌘' : 'Ctrl'
 
 /**
  * The composer's controls: small bordered buttons, all one height, radius and border (the secondary recipe), raised off the field by a
- * hairline and a crisp 1px drop. Pressing squeezes them; hover is colour only. The primary is the dark fill.
+ * hairline, with no shadow, and one 8px radius. Pressing squeezes them; hover is colour only. The primary is the dark fill.
  */
 const BUTTON =
-  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[8px] border px-2.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap outline-none select-none transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.97] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg:not([class*=size-])]:size-3.5 [&_svg]:shrink-0'
-export const COMPOSER_SECONDARY = `${BUTTON} border-black/[0.09] bg-white text-foreground shadow-[0_1px_2px_0_rgb(0_0_0/0.06)] hover:bg-neutral-50 dark:border-white/[0.1] dark:bg-white/[0.05] dark:shadow-[0_1px_2px_0_rgb(0_0_0/0.5)] dark:hover:bg-white/[0.09]`
+  'inline-flex h-7 shrink-0 items-center gap-1.5 rounded-[8px]! border px-2.5 text-[13px] font-medium tracking-[-0.01em] whitespace-nowrap outline-none select-none transition-[background-color,border-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.97] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none disabled:opacity-50 motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg:not([class*=size-])]:size-3.5 [&_svg]:shrink-0'
+export const COMPOSER_SECONDARY = `${BUTTON} border-black/[0.09] bg-transparent text-foreground hover:bg-black/[0.03] dark:border-white/[0.1] dark:hover:bg-white/[0.05]`
 const ICON_BUTTON = 'w-7 justify-center px-0 text-muted-foreground hover:text-foreground'
 const PRIMARY = `${BUTTON} border-foreground bg-foreground text-background hover:bg-foreground/88 disabled:border-transparent disabled:bg-foreground/[0.07] disabled:text-foreground/40 disabled:opacity-100`
 
@@ -368,12 +368,12 @@ function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
   )
 }
 
-/** Attach: a paperclip, the row's first control. */
+/** Attach: a +, the row's first control. */
 function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
     <Tip label="Attach images">
       <button type="button" className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} aria-label="Attach images" disabled={disabled} onClick={onClick}>
-        <PaperclipIcon />
+        <PlusIcon className="size-4!" />
       </button>
     </Tip>
   )
@@ -402,22 +402,22 @@ function SecondaryButton({ secondary, disabled, onClick }: { secondary: Secondar
   )
 }
 
-/** Stop, while the agent works: a square in a bordered button beside the primary. */
-function StopButton({ onStop }: { onStop: () => void }) {
-  return (
-    <Tip label="Stop agent">
-      <button type="button" className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} aria-label="Stop agent" onClick={onStop}>
-        <SquareIcon className="size-2.5! fill-current" />
-      </button>
-    </Tip>
-  )
-}
-
 /**
- * The primary: Send (↵), or Queue (↵) while the agent works, its message waiting for the turn to end; ⌥↵ sends it now instead,
+ * The primary: Stop while the agent works and the box is empty; Send (↵), or Queue (↵) while the agent works, its message waiting for the turn to end; ⌥↵ sends it now instead,
  * steering the turn. New session's says Create.
  */
-function PrimaryButton({ label, busy, pending, canSend }: { label: string; busy: boolean; pending: boolean; canSend: boolean }) {
+function PrimaryButton({ label, busy, pending, canSend, onStop }: { label: string; busy: boolean; pending: boolean; canSend: boolean; onStop?: () => void }) {
+  // While the agent works and there is nothing to send, the same button stops it.
+  if (onStop && !canSend) {
+    return (
+      <Tip label="Stop agent">
+        <button type="button" data-testid="composer-primary" className={PRIMARY} aria-label="Stop agent" onClick={onStop}>
+          <SquareIcon className="size-2.5! fill-current" />
+          Stop
+        </button>
+      </Tip>
+    )
+  }
   const hints: [string, string[]][] =
     busy && label === 'Queue'
       ? [
@@ -1362,7 +1362,8 @@ export function Composer({
                 <ComposerRow
                   attach={canAttach ? () => fileRef.current?.click() : undefined}
                   model={discussion ? null : modelControls}
-                  mic={<DictationButton dictation={dictation} disabled={locked} className={`${COMPOSER_SECONDARY} ${ICON_BUTTON} rounded-[8px]!`} />}
+                  mic={<DictationButton dictation={dictation} disabled={locked} className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} />}
+                  micLeft={bare}
                   secondary={routing.secondary ? secondary : undefined}
                   onStop={onStop}
                   primary={primary}
@@ -1416,11 +1417,15 @@ function sendOnKey(e: KeyboardEvent<HTMLTextAreaElement>, routing: SendContext, 
   send(action)
 }
 
-/** The row under the text: attach, the model pill and the mic on the left; the secondary send, Stop and the primary on the right. */
+/**
+ * The row under the text: attach and the model pill on the left; the secondary send and the primary on the right. The mic sits
+ * before the sends in a worker's chat, and on the left in a dork's (`micLeft`), where Send to worker takes the right.
+ */
 function ComposerRow(p: {
   attach?: () => void
   model: ReactNode
   mic: ReactNode
+  micLeft?: boolean
   secondary?: SecondarySend
   onStop?: () => void
   primary: string
@@ -1434,11 +1439,11 @@ function ComposerRow(p: {
       <div className="flex min-w-0 flex-1 items-center gap-1.5">
         <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
         {p.model}
-        {p.mic}
+        {p.micLeft && p.mic}
       </div>
+      {!p.micLeft && p.mic}
       {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
-      {p.onStop && <StopButton onStop={p.onStop} />}
-      <PrimaryButton label={p.primary} busy={p.busy} pending={p.pending} canSend={p.canSend} />
+      <PrimaryButton label={p.primary} busy={p.busy} pending={p.pending} canSend={p.canSend} onStop={p.onStop} />
     </div>
   )
 }
