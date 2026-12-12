@@ -133,18 +133,6 @@
   background-color: var(--app-sidebar-selection);
 }
 
-/* A dork's ball in the sidebar strip: its face sits inside a 32px circle that takes the sidebar's hover and, for the picked dork
-   (its chat or one of its workers open), the sidebar's selection, as the nerd spheres did. */
-@media (hover: hover) {
-  [data-dork-ball]:hover {
-    background-color: var(--app-sidebar-hover);
-  }
-}
-
-[data-dork-ball][aria-current='page'] {
-  background-color: var(--app-sidebar-selection);
-}
-
 /* VerificationScene (components/VerificationScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
 @keyframes sc-drop {
   from {

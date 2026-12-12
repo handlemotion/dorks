@@ -1595,6 +1595,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (text.includes("[mock: fail]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "error" }));
     // "[mock: sleep]" ends it asleep instead, to show a sleeping session's grey faces.
     if (text.includes("[mock: sleep]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "sleeping" }));
+    // "[mock: needs you]" ends it idle and waiting on the owner (status_set with needsYou), to show a dork that needs you.
+    if (text.includes("[mock: needs you]"))
+      return later(tick * 2, () => {
+        const d = dorks.get(dorkId);
+        if (d) Object.assign(d, { statusNote: "Pick a pricing page layout", statusNeedsYou: true });
+        append(dorkId, { type: "status", state: "idle" });
+        broadcast({ t: "dorks" });
+      });
     runTurn(dorkId, text);
   };
 

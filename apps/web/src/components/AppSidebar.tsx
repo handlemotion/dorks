@@ -13,14 +13,16 @@ import { useArchiveDork } from '../lib/archive'
 import { isDork } from '../lib/screenKind'
 import { CountBadge } from './CountBadge'
 import { lastUsedBuild, sessionBuilds } from '../lib/lastEnvironment'
-import { AccountMenu, UserAvatar } from './AccountMenu'
-import { Tip } from './Tip'
+import { AccountMenu } from './AccountMenu'
+import { ProfileSwitcher } from './ProfileBar'
+import { DorkFace } from './DorkFace'
+import { dorkIconState } from './DorkIcon'
+import { faceSeedOf } from '../lib/faceSeed'
 import { PeopleMenuHost } from './ChatPeople'
 import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type PrState } from './ChatList'
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
 import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
-import { openNewDork } from './NewDorkDialog'
 import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
@@ -59,25 +61,25 @@ function doneOf(chats: Chat[], archivedChats: Chat[], inScope: (c: Chat) => bool
 
 /**
  * What the sidebar shows for the URL: the chat open in the main area, the picked dork (its own chat open, one of its workers, or New
- * session in it), the dorks for the ball strip, then the picked dork's sessions (else the owner's own) split into active and Done.
+ * session in it), the dorks for the profile bar, then the picked dork's sessions (else the owner's own) split into active and Done.
  */
 /**
- * What the sidebar shows. On the dorks page the URL picks the ball (a dork's chat or one of its workers open, or `parent` for a new
- * session in it; none: the owner's own). Every other page (Builds, Plugins, Settings) keeps the ball picked last (`remembered`, kept
- * across reloads), so opening one never switches back to the owner's ball: only clicking a ball does.
+ * What the sidebar shows. On the dorks page the URL picks the profile (a dork's chat or one of its workers open, or `parent` for a new
+ * session in it; none: the owner's own). Every other page (Builds, Plugins, Settings) keeps the profile picked last (`remembered`, kept
+ * across reloads), so opening one never switches back to the personal profile: only picking another one does.
  */
 export function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Record<string, unknown>, at?: { pathname: string; remembered?: string }) {
   const dork = search.dork
   const selected = typeof dork === 'string' ? dork : undefined
   // An archived worker open in the main area still picks its dork, so its row shows in that dork's Done group.
   const open = chats.find((c) => c.id === selected) ?? archivedChats.find((c) => c.id === selected)
-  // The picked dork: its own chat open, or one of its workers (which keeps its ball selected and its row in the list).
+  // The picked dork: its own chat open, or one of its workers (which keeps its profile picked and its row in the list).
   const parent = search.parent
   const inDork = !open && typeof parent === 'string' ? chats.find((c) => c.id === parent && isDork(c))?.id : undefined
   const fromUrl = open && isDork(open) ? open.id : (open?.parentId ?? inDork)
   const keep = at && at.pathname !== '/dorks' && at.remembered && chats.some((c) => c.id === at.remembered && isDork(c)) ? at.remembered : undefined
   const pickedDork = at && at.pathname !== '/dorks' ? keep : fromUrl
-  // The dorks in their strip, then the sessions by build and repository (docs/modes.md, "App"): the picked dork's workers, else the
+  // The dorks for the profile bar, then the sessions by build and repository (docs/modes.md, "App"): the picked dork's workers, else the
   // owner's own.
   const dorks = chats.filter(isDork)
   const inScope = (c: Chat) => !isDork(c) && (pickedDork ? c.parentId === pickedDork : !c.parentId)
@@ -96,7 +98,7 @@ export function AppSidebar() {
   const archive = useArchiveDork()
   const client = useDorksClient()
   const builds = useBuilds()
-  // The primary dork (marked by the server, else the oldest) leads the strip until the owner drags the balls.
+  // The primary dork (marked by the server, else the oldest) leads the profiles, after the owner's own.
   const primary = primaryDork(dorks)?.id
   // Newest first by creation, never by activity: rows stay where they are until the owner drags them (ChatList remembers that order).
   const toChat = (d: NonNullable<typeof dorks>[number]): Chat => ({
@@ -140,7 +142,7 @@ export function AppSidebar() {
         sessionGroupsKey={`dorks.session-groups.${place?.org?.id ?? 'home'}`}
         lastBuildSearch={last ? { ...last, location: 'cloud' } : undefined}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
-        switcher={<OrgSwitcher login={github?.login} owner={team ? github?.orgs[0] : null} />}
+        switcher={<OrgSwitcher foot login={github?.login} owner={team ? github?.orgs[0] : null} />}
         limits={limits}
         version={shellConfig()?.version}
         usage={<UpdatePrompt />}
@@ -187,8 +189,8 @@ const PLACE_ORDER: Record<DorkLocation, number> = { cloud: 0, mac: 1, local: 2 }
 const COLLAPSED_KEY = 'dorks.collapsed-repos'
 
 /** The repository sections folded shut, remembered per browser. */
-/** The ball picked last (a dork's id; undefined: the owner's own), kept in localStorage under `key`. */
-function useRememberedBall(key: string): [string | undefined, (id: string | undefined) => void] {
+/** The profile picked last (a dork's id; undefined: the personal one), kept in localStorage under `key`. */
+function useRememberedProfile(key: string): [string | undefined, (id: string | undefined) => void] {
   const [id, setId] = useState<string | undefined>(() => {
     try {
       return localStorage.getItem(key) ?? undefined
@@ -247,58 +249,17 @@ type SessionSearch = { parent?: string; repo?: string; buildId?: string | null; 
 type SessionAction = { search: SessionSearch; label: string }
 
 /**
- * Empty places in the dorks strip: dashed, unfilled circles with a plus, each opening New dork (NewDorkDialog). Five while there are
- * none, so the strip reads as room for them; one after the dorks once there are some.
+ * The picked dork's own chat, as a nav row: its face in a ball and its name, selected while its chat is open. The personal profile
+ * has none: its chat is New session.
  */
-function NewDorkSlots({ count }: { count: number }) {
+function DorkRow({ chat, to = '/dorks' as ChatRoute, active }: { chat: Chat; to?: ChatRoute; active: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar()
-  const open = () => {
-    if (isMobile) setOpenMobile(false)
-    openNewDork()
-  }
-  return Array.from({ length: count }, (_, i) => (
-    <button
-      type="button"
-      key={i}
-      onClick={open}
-      // One stop for the keyboard and screen readers; the rest are the same button, for the pointer.
-      aria-label={i === 0 ? 'New dork' : undefined}
-      aria-hidden={i === 0 ? undefined : true}
-      tabIndex={i === 0 ? undefined : -1}
-      title="New dork"
-      className="group/slot flex size-8 shrink-0 cursor-pointer items-center justify-center rounded-full text-muted-foreground/60 outline-offset-2 hover:text-foreground focus-visible:outline-2 focus-visible:outline-ring"
-    >
-      {/* As big as a dork's face in its ball (26px), so the empty place reads as one more ball. */}
-      <span className="flex size-[26px] items-center justify-center rounded-full border border-dashed border-muted-foreground/35 transition-colors group-hover/slot:border-muted-foreground/70">
-        <PlusIcon aria-hidden className="size-3" />
-      </span>
-    </button>
-  ))
-}
-
-/**
- * The owner's own ball, first in the strip: their avatar in a ball like a dork's face. It is picked while no dork is, and picking it
- * opens New session with no dork, so the groups below list the sessions the owner started themselves.
- */
-function PersonalBall({ login, picked }: { login?: string | null; picked: boolean }) {
-  const { isMobile, setOpenMobile } = useSidebar()
-  const picture = useCloudPlace()?.cloud?.user?.image
+  const state = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
   return (
-    <Tip label="Your sessions">
-      <Link
-        to="/dorks"
-        search={{}}
-        // Never "active" by the router's loose match (/dorks with any search), which ringed it beside a picked dork: `picked` decides.
-        activeOptions={{ exact: true, includeSearch: true }}
-        aria-label="Your sessions"
-        aria-current={picked ? 'page' : undefined}
-        data-dork-ball
-        onClick={() => isMobile && setOpenMobile(false)}
-        className="flex size-8 shrink-0 items-center justify-center rounded-full outline-offset-2 focus-visible:outline-2 focus-visible:outline-ring"
-      >
-        <UserAvatar login={login} src={picture} size={26} />
-      </Link>
-    </Tip>
+    <Link to={to} search={{ dork: chat.id }} data-active={active || undefined} aria-current={active ? 'page' : undefined} onClick={() => isMobile && setOpenMobile(false)} className={SIDEBAR_ROW}>
+      <DorkFace state={state} seed={faceSeedOf(chat)} size={16} className="-mx-px" />
+      <span className="min-w-0 truncate">{chat.title}</span>
+    </Link>
   )
 }
 
@@ -352,8 +313,8 @@ function NewSessionLink({
 }
 
 /**
- * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher (where
- * you work), New session and the app's pages, then the dorks strip (each dork's face in a ball), then the sessions grouped by build
+ * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the picked dork's row (its chat), New session and
+ * the app's pages, then the sessions grouped by build
  * or, for sessions on the base machine and this computer, by repository and location. With a dork picked (its chat or one of its
  * workers open), the groups list that dork's workers; otherwise the owner's own sessions, started without a dork.
  * Each session group folds shut and remembers it,
@@ -385,7 +346,7 @@ export function AppSidebarView({
   sessionBuilds?: BuildView[]
   sessionGroupsKey?: string
   lastBuildSearch?: SessionSearch
-  /** The org switcher (OrgSwitcher); a static Personal row without one (demos). */
+  /** The account button at the foot (OrgSwitcher with `foot`); a static one without it (demos). */
   switcher?: ReactNode
   /** A count beside a page in the nav (Builds: agents' changes to review); nothing when zero. */
   counts?: Partial<Record<(typeof PAGES)[number]['to'], number>>
@@ -402,12 +363,13 @@ export function AppSidebarView({
   onArchive?: (id: string) => void
 }) {
   const { pathname, search } = useLocation()
-  const [remembered, remember] = useRememberedBall(`${orderKey}.picked-ball`)
+  const [remembered, remember] = useRememberedProfile(`${orderKey}.picked-ball`)
   const { selected, open, pickedDork, dorks, sessions, done } = sidebarScope(chats, archivedChats, search as Record<string, unknown>, { pathname, remembered })
-  // The dorks page decides the ball; remember it for the other pages and the next launch (once the chats are there to check it against).
+  // The dorks page decides the profile; remember it for the other pages and the next launch (once the chats are there to check it against).
   useEffect(() => {
     if (pathname === '/dorks' && chatsLoaded) remember(pickedDork)
   }, [pathname, pickedDork, chatsLoaded, remember])
+  const pickedChat = pickedDork ? dorks.find((d) => d.id === pickedDork) : undefined
   const [collapsed, toggle] = useCollapsedRepos()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })
   return (
@@ -415,12 +377,17 @@ export function AppSidebarView({
       footer={
         <>
           {usage}
-          <AccountMenu version={version} usage={limits} />
+          <AccountMenu
+            version={version}
+            usage={limits}
+            leading={switcher ?? <StaticOrgSwitcher foot login={accounts?.login} />}
+            center={<ProfileSwitcher dorks={dorks} picked={pickedDork} orderKey={`${orderKey}.nerds`} to={chatTo} className="flex-1" />}
+          />
         </>
       }
     >
       <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
-        <div className="flex min-w-0 items-center gap-0.5">{switcher ?? <StaticOrgSwitcher login={accounts?.login} />}</div>
+        {pickedChat && <DorkRow chat={pickedChat} to={chatTo} active={selected === pickedChat.id} />}
         <NewSessionLink search={pickedDork ? { parent: pickedDork } : {}} active={pathname === '/dorks' && !selected} />
         {PAGES.map(({ to, label, icon: Icon }) => (
           <Link key={to} to={to} {...rowLink(pathname === to)}>
@@ -429,11 +396,6 @@ export function AppSidebarView({
             {!!counts?.[to] && <CountBadge count={counts[to]} label={`${counts[to]} to review`} className="ms-auto" />}
           </Link>
         ))}
-      </nav>
-      <nav aria-label="Dorks" className="flex shrink-0 items-center gap-2 overflow-x-auto px-2 py-1">
-        <PersonalBall login={accounts?.login} picked={!pickedDork} />
-        {dorks.length > 0 && <ChatList chats={dorks} orderKey={`${orderKey}.nerds`} to={chatTo} activeId={pickedDork} spheres />}
-        <NewDorkSlots count={dorks.length > 0 ? 1 : 5} />
       </nav>
       <SessionsSection
         key={`${sessionGroupsKey}:${pickedDork ?? ''}`}

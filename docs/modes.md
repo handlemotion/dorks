@@ -64,21 +64,29 @@ it to prefer the workers it started and never take over another worker's task.
 ## App
 
 The desktop app is an ADE (agentic development environment): the sidebar is organised around the work, coding workers grouped the way
-the ADE always grouped sessions, with the dorks as the coordinators in a strip of balls above them. Dorks are bots you message, in the spirit of Devin: each
+the ADE always grouped sessions, with the dorks as the coordinators, switched like a browser's profiles at the sidebar's foot. Dorks are bots you message, in the spirit of Devin: each
 one orchestrates large pieces of development by running workers. The phone app stays chat-first (one dork per page).
 
-- **The sidebar** (`AppSidebar.tsx`) is the one the app had before it became a list of dorks (desktop-v0.41.0): the org switcher,
-  **New session**, the pages, the dorks strip, then the sessions in build groups, with Settings and the version at the foot. Rows are
+- **The sidebar** (`AppSidebar.tsx`) is the one the app had before it became a list of dorks (desktop-v0.41.0): the picked dork's row,
+  **New session**, the pages, then the sessions in build groups, with the profile bar at the foot. Rows are
   30px and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
 - **Pages**, under New session: **Builds** (`/builds`, with the count of machine changes to review) and **Plugins** (`/plugins`). Routines
   live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork, and old `/settings/builds` and
   `/settings/plugins` links redirect to the pages.
-- **The dorks strip**: first the owner's own ball (their avatar: picked when no dork is), then each dork's face in a 32px ball (where
-  the nerd spheres were), the primary first, then the order the owner drags them into; a dashed `+` the size of a ball opens New dork
-  (five of them while there is no dork). The face is also the dork's status. The picked ball wears the sidebar's selection fill around
-  its face: the dork's chat is open, one of its workers is, or New session in it. A dork's ball has the chat's right-click menu. Dorks are
-  workspaces: picking one shows its workers below, and New session or a group's `+` starts a worker in it.
-- **Build groups** (`SessionsSection` in `AppSidebar.tsx`): with the owner's ball picked, their own sessions (started without a dork);
+- **The picked dork's row**, first in the nav: its face in a ball and its name, opening its chat (selected while it is open). The
+  personal profile has none, since its chat is New session. Above New session rather than under it, so the row names the workspace
+  the rest of the sidebar belongs to and New session reads as "in this dork".
+- **The profile bar** (`ProfileBar.tsx`, the sidebar's foot, like a browser's profiles): at the left the owner's picture and a chevron,
+  opening the account menu (organizations, Dorks Cloud sign in, Settings); in the middle the profiles; at the right a ? that opens the
+  help menu (What's new, Settings, Usage, Docs, Report a problem and the version). The profiles are the personal one (Central Icons'
+  filled person) and one per dork, the primary first, then the order the owner dragged the old balls into. Each is a 24px ball with a
+  16px icon (the person, or the dork's face, which is also its status); the picked one sits on the sidebar's selection fill, and a dork
+  that needs the owner or failed wears a small amber or red badge. Hovering one names it with its face and shortcut, clicking it picks the profile,
+  right-clicking a dork opens the chat's menu. ←/→ move along the bar, ⌃1–⌃9 (Alt elsewhere) pick a profile from anywhere. A `+`
+  after them opens New dork; past seven profiles the rest sit in a `…` menu (marked amber or red when one of them needs a look), with
+  New dork at its end, and the picked one always keeps a place in the bar. Dorks are workspaces: picking one shows its workers above,
+  and New session or a group's `+` starts a worker in it.
+- **Build groups** (`SessionsSection` in `AppSidebar.tsx`): with the personal profile picked, their own sessions (started without a dork);
   with a dork picked, that dork's workers. Each is a compact row (the worker's face, the title, the PRs at the right edge) that opens
   the session full width in the main area. They are grouped by the build they run on, then the rest by repository and place (a
   repository's cloud group before its local one, Other last; once any session runs locally every group says where). Each group folds
@@ -88,16 +96,16 @@ one orchestrates large pieces of development by running workers. The phone app s
   show (per browser and per org).
 - **Done**, under a dork only, the last group, shut until opened: the dork's resolved workers (not working, not failed, not waiting,
   every PR merged or closed) and its archived ones, across every build, newest first, with their count in the header. Active ones
-  stay in their build groups. The owner's own ball has no Done group: their sessions stay in their build groups, archived ones leave
+  stay in their build groups. The personal profile has no Done group: their sessions stay in their build groups, archived ones leave
   the sidebar (All sessions and Archived sessions still find them).
 - **New session** (`/dorks` with no chat open) is a page written like a Linear issue (`NewSessionForm.tsx`): a ball at the column's
   left edge (the dork's face it starts in, else the owner's avatar), then the session's properties as pills: **Dork** (which dork, or
   none; picking one reopens the page in it), where it runs, its build and repository, the model with its effort. Then one borderless,
   title-sized field for the whole task, growing as it is written, with a paperclip under it (or paste or drop images). **Start ⌘↵**
-  floats at the page's top right. Under the owner's ball what it starts has
-  no dork; under a dork's (`?parent=`) it starts a worker in that dork (`parentId` on `POST /api/dorks`, one of the owner's live
+  floats at the page's top right. Under the personal profile what it starts has
+  no dork; under a dork (`?parent=`) it starts a worker in that dork (`parentId` on `POST /api/dorks`, one of the owner's live
   dorks). A task longer than one line is titled by its first line.
-- **New dork** (the strip's dashed `+`, File › New Dork on the Mac) is a dialog that asks only a name, with the face the dork will have
+- **New dork** (the profile bar's `+`, File › New Dork on the Mac) is a dialog that asks only a name, with the face the dork will have
   (a dice re-rolls it), and starts a dork at once: its first message asks it to introduce itself and ask what it is for. The face is
   the dork's `faceSeed` (`NewDorkDialog.tsx`); a dork without one is drawn from its id. A Claude dork's model is set when it is created
   through `dork_create` or the API and changed under Runs on in its Details.

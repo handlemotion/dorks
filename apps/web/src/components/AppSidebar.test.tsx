@@ -21,6 +21,14 @@ describe('the picked ball', () => {
     expect(sidebarScope(chats, [], {}, { pathname: '/dorks', remembered: 'd1' }).pickedDork).toBeUndefined()
   })
 
+  it('a reload on another page comes back on the profile picked last; the personal profile is remembered as none', () => {
+    // What the sidebar keeps across reloads (`remembered`) is what the dorks page last picked.
+    const picked = sidebarScope(chats, [], { dork: 'd2' }, { pathname: '/dorks' }).pickedDork
+    expect(picked).toBe('d2')
+    expect(sidebarScope(chats, [], {}, { pathname: '/plugins', remembered: picked }).pickedDork).toBe('d2')
+    expect(sidebarScope(chats, [], {}, { pathname: '/plugins', remembered: undefined }).sessions.map((c) => c.id)).toEqual(['mine'])
+  })
+
   it("falls back to the owner's ball when the remembered dork is gone", () => {
     expect(sidebarScope(chats, [], {}, { pathname: '/builds', remembered: 'gone' }).pickedDork).toBeUndefined()
     expect(sidebarScope(chats, [], {}, { pathname: '/builds', remembered: 'w1' }).pickedDork).toBeUndefined()
