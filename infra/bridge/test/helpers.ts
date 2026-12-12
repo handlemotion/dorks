@@ -1,4 +1,4 @@
-import { appError, type FromBridge, type PrRef, type SubscriptionView, type ToBridge } from "@dorks/shared";
+import { appError, type FromBridge, type PrRef, type ResizeReply, type ResizeRequest, type SubscriptionView, type ToBridge } from "@dorks/shared";
 import { execFile, execFileSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, symlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
@@ -199,6 +199,9 @@ export class FakeTransport implements Transport {
   telemetryCalls: Record<string, unknown>[] = [];
   telemetryResult: unknown = { kind: "errors", environment: "box-test", since: "1h", errors: [] };
   telemetry = async (args: Record<string, unknown>) => (this.telemetryCalls.push(args), this.telemetryResult);
+  resizeCalls: ResizeRequest[] = [];
+  resizeReply: ResizeReply = { action: "refused", reason: "at_max" };
+  resize = async (req: ResizeRequest) => (this.resizeCalls.push(req), this.resizeReply);
   debug = async (_args: Record<string, unknown>) => ({});
   verificationCalls: Record<string, unknown>[] = [];
   verificationResult: (args: Record<string, unknown>) => unknown = () => null;
