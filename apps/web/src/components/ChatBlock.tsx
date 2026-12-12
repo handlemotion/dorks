@@ -1178,8 +1178,9 @@ function ThreadNote({ id, error, children }: { id: string; error?: boolean; chil
 function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | undefined, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
   if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} ball={block.id === ballOn} /> : undefined
   if (IN_LINE.has(block.kind)) return agentContent([block], onOpenSteps)
-  // A worker's report and the work handed to it (crew blocks) draw nothing: the dork names the worker in its own words, as an inline
-  // reference that opens it, and the sidebar lists the workers with what each asks.
+  // A worker's report is one quiet folded line, as its note is (WorkerNote): never a card. The work the dork handed out draws
+  // nothing: the dork names the worker in its own words, as an inline reference that opens it.
+  if (block.kind === 'crew') return block.direction === 'in' ? <WorkerReport key={block.id} block={block} /> : undefined
   // The dork's own machinery (PR events, CI, hooks) stays out of sight; only a problem is said.
   if (block.kind === 'notice')
     return block.level === 'error' ? (
@@ -1203,8 +1204,8 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
 }
 
 /**
- * A dork's turn in its message thread (docs/modes.md, "Dorks"): only what it said, as bubbles, and what it needs from the owner, as
- * cards. Its work (tool calls, narration between them, to-do lists, notices) is never shown: a dork
+ * A dork's turn in its message thread (docs/modes.md, "Dorks"): only what it said, as bubbles, what it needs from the owner, as
+ * cards, and each worker's report as one folded line. Its work (tool calls, narration between them, to-do lists, notices) is never shown: a dork
  * texts like a person.
  */
 const DorkTurn = memo(
@@ -1512,18 +1513,30 @@ function SessionMessage({ id, at, text, from, children }: { id: string; at?: num
   )
 }
 
-/** A worker's note in its dork's thread: "Note from <worker>" beside its face, folded; open, the note itself. */
-function WorkerNote({ id, seed, title, text }: { id: string; seed: string; title: string; text: string }) {
-  const { state } = useSessionState(id)
+/** A worker's report (its turn's final answer) in its dork's thread: the same folded line as its note, "Report from <worker>". */
+function WorkerReport({ block }: { block: CrewBlock }) {
+  const { seed } = usePeer(block.peer.id)
+  const text = block.text.replace(/^Its turn ended:[^\n]*\n(Final answer:\n)?/, '').trim() || block.text.trim()
+  return <WorkerNote id={block.peer.id} seed={seed} title={block.peer.title} text={text} kind={block.note ? 'note' : 'report'} />
+}
+
+/**
+ * A worker's note or report in its dork's thread: "Note from <worker>" or "Report from <worker>" beside its face, folded; open, the
+ * text itself. Amber while the worker waits on the owner (an open question), which the open worker and its sidebar row spell out.
+ */
+function WorkerNote({ id, seed, title, text, kind = 'note' }: { id: string; seed: string; title: string; text: string; kind?: 'note' | 'report' }) {
+  const { state, asks } = useSessionState(id)
   return (
-    <Trace data-crew="note">
+    <Trace data-crew={kind} data-testid={kind === 'report' ? 'worker-report' : undefined} data-attention={asks ? '' : undefined}>
       <TraceCollapsible>
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon>
-              <WorkerFace id={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle')} size={16} />
+              <WorkerFace id={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle', { attention: asks })} size={16} />
             </TraceIcon>
-            <TraceTitle>Note from {title}</TraceTitle>
+            <TraceTitle className={asks ? 'text-amber-700 dark:text-amber-300' : undefined}>
+              {kind === 'report' ? 'Report' : 'Note'} from {title}
+            </TraceTitle>
           </TraceLine>
         </TraceCollapsibleTrigger>
         <TraceCollapsibleContent>
@@ -1570,7 +1583,9 @@ function useSessionState(id: string) {
   const store = useOptionalDorksClient()?.dork(id)
   const read = () => store?.getSnapshot().data?.state
   const state = useSyncExternalStore(store?.subscribe ?? noSubscribe, read, read)
-  return { state }
+  const waits = () => !!store?.getSnapshot().data?.needsAttention
+  const asks = useSyncExternalStore(store?.subscribe ?? noSubscribe, waits, waits)
+  return { state, asks }
 }
 
 /**

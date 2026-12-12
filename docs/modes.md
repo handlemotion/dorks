@@ -113,7 +113,7 @@ so the work done stays in view.
 
 - **The thread** (`ChatMessages` with `look="messages"`, `DorkTurn` in `ChatBlock.tsx`): your messages are bubbles on the right; the
   dork's are bubbles on the left. A line holding only `---` splits a reply into separate bubbles, and short paragraphs are separate
-  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble; several in a row are one row that scrolls sideways. Anything attached (a link card, a worker card, a table, a code block) is its own row under the bubble it came from, never inside it; a link card written inside a sentence leaves a plain link there. What the
+  bubbles too (code, lists, tables and headings stay one). Each image is a message of its own, a picture with no bubble; several in a row are one row that scrolls sideways. Anything attached (a link card, a table, a code block) is its own row under the bubble it came from, never inside it; a link card written inside a sentence leaves an inline reference there. A worker, a pull request or issue and any other link named in a sentence is an inline reference (`Reference.tsx`, `@dorks/shared` `references.ts`): a small icon (the worker's face with its live state, the GitHub mark, the site's icon) and slightly dimmer words in the line, underlined only on hover and focus; your own bubbles and a worker's messages draw them the same. What the
   dork says is drawn the way a messages app draws texts (`threadSaid`, `apps/web/src/lib/dorkThread.ts`): a turn's last message, and
   an ack sent with its first tool call when it is short; text between tool calls is the dork at work and is not drawn (if a turn ends
   with nothing said after its last tool call, its last such text is). A message the Stop hook sent back to be cut is replaced by its
@@ -121,7 +121,7 @@ so the work done stays in view.
   says what it was. A reply of exactly `(pass)` or `NOTHING NEW` draws nothing, and a reply still being written is held while it could
   spell one. The tool calls, to-do lists, notices (other than errors), ship, build and verification cards are not drawn: only
   what the dork said, what it asks of the owner (a question, a login, a vault use, a merge, a machine change, the owner's computer), and
-  a card for each worker it handed work to. A dork card (`card_show`, `DorkCard.tsx`) is the dork's offer or choice: a title, a sentence
+  each worker's report as one folded line: a worker is not a card, the dork names it in its sentence (`worker_share`). A dork card (`card_show`, `DorkCard.tsx`) is the dork's offer or choice: a title, a sentence
   or two and up to three buttons; it is drawn from the tool call, a tap sends the button's reply as your message, and the card marks
   that action and closes once you write. A day and time line sits above the first message and after a quiet half hour.
 - **A slim top bar** (`DorkHeader.tsx`, 48px): the dork's face and name in a solid, hairline-bordered pill (no shadow, no status line) centred over
@@ -133,10 +133,12 @@ so the work done stays in view.
 - **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
-- **Workers are its coding chats.** A worker's report is a card in the thread (its name, Working, Done, Needs you or Failed, and the
-  start of its report). On desktop the card, like the worker's row in the sidebar, opens the worker as a full chat in the main
-  area, with its full coding transcript and composer; on the phone, which has no sidebar, the card asks
-  for it through `requestWorker` (`CrewDetails.tsx`).
+- **Workers are its coding chats.** A worker's report is one quiet folded line in the thread, "Report from <worker>" beside its face, as its
+  note is ("Note from <worker>"): it opens to the report's text, and is amber while the worker waits on you. It is never a card. The dork names the worker in its own
+  message as an inline reference with the worker's face (working, asleep, needs you, failed) and title. Hovering it says what the
+  worker asks of you or is doing, its pull request and its model. On desktop the reference, like the worker's row in the sidebar (which
+  also shows what it asks), opens the worker as a full chat in the main area, with its full coding transcript and composer; on the
+  phone, which has no sidebar, the reference asks for it through `requestWorker` (`CrewDetails.tsx`).
 - **Details**, the one narrow panel beside the thread (420px by default, remembered apart from Chat details' split), in the same page
   card as the thread behind Chat details' hairline: no tabs, no `+` and no bar, only the hide button floating at the top right. First
   the dork's ball centred with its name under it in regular weight, each changed in place (the name turns into a field; the ball opens
