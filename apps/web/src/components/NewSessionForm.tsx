@@ -1,5 +1,5 @@
 import { useEffect, useRef, type ReactNode } from 'react'
-import { PaperclipIcon } from 'lucide-react'
+import { MicIcon, PaperclipIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import {
   AttachmentTile,
@@ -18,12 +18,15 @@ import {
 import { useComposerMenu, type Mentions } from './ComposerMenu'
 import type { EnvironmentChoice } from './EnvironmentPicker'
 import { ImageLightbox } from './ImageLightbox'
-import { Keys } from './Keys'
+import { DictationBar, DictationConnect, DictationNotice } from './Dictation'
+import { KeyHints, Keys } from './Keys'
+import { Tip } from './Tip'
 import { LocationMenu, type LocationChoice } from './LocationMenu'
 import { InputGroupButton } from '@dorks/ui/input-group'
 import type { ModeChoice } from './ModeMenu'
 import type { AgentModelChoice } from '@dorks/shared'
 import { PROSE_INPUT } from '@/lib/proseInput'
+import { DICTATE_KEYS, useDictation } from '../lib/dictation/useDictation'
 
 /** The worker's title when the task runs past one line: its first line alone, so the rest never runs into it. */
 export function taskTitle(text: string): string | undefined {
@@ -45,7 +48,8 @@ const PILLS =
  * title-sized field for the whole task that grows as it is written, then the session's properties as pills under it (the dork it
  * starts in, where it runs, its build and repository, the model with its effort, and Attach last). Start floats at the page's top
  * right with its ⌘ Enter in it. Attaching (the pill, a paste or a drop anywhere in the window) and the `/` and `@` menus are the
- * message box's.
+ * message box's. The Dictate pill says the task into the field (docs/dictation.md): while it records, the pills give their row to
+ * Cancel, the live waveform and Accept.
  */
 export function NewSessionForm({
   icon,
@@ -109,6 +113,7 @@ export function NewSessionForm({
     if (focusKey !== undefined && !disabled && matchMedia('(hover: hover)').matches) promptRef.current?.focus()
   }, [focusKey, disabled])
   useTypeToFocus(promptRef, !disabled)
+  const dictation = useDictation({ text, setText, textRef: promptRef, disabled: locked, main: true })
   const submit = async () => {
     if (!canSend) return
     const sent = files
@@ -159,7 +164,7 @@ export function NewSessionForm({
         placeholder="Describe the task…"
         value={text}
         disabled={disabled}
-        readOnly={pending}
+        readOnly={pending || dictation.recording}
         {...menu.inputProps}
         onChange={(e) => {
           setText(e.target.value)
@@ -183,7 +188,8 @@ export function NewSessionForm({
         className="field-sizing-content w-full resize-none pb-9 bg-transparent text-2xl leading-8 font-medium tracking-tight outline-none placeholder:text-muted-foreground/70"
       />
       {/* The gap above the pills is the prompt's own bottom padding: the same at every length, and a click in it lands in the prompt. */}
-      <div className={PILLS} data-testid="new-session-properties">
+      {dictation.recording && <DictationBar dictation={dictation} />}
+      <div className={PILLS} data-testid="new-session-properties" hidden={dictation.recording}>
         {dorkPill}
         {location && <LocationMenu choice={location} disabled={locked} />}
         <RepositoryControl environment={environment} disabled={locked} needsRepo={mode.value === 'code'} />
@@ -210,7 +216,24 @@ export function NewSessionForm({
           <PaperclipIcon className="size-3.5" />
           {files.length ? `${files.length} attached` : 'Attach'}
         </InputGroupButton>
+        {dictation.offered && (
+          <Tip label={<KeyHints hints={[['Dictate', DICTATE_KEYS]]} />}>
+            <InputGroupButton
+              size="sm"
+              variant="ghost"
+              data-dictation-trigger
+              disabled={locked}
+              onClick={dictation.start}
+              className="h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+            >
+              <MicIcon className="size-3.5" />
+              Dictate
+            </InputGroupButton>
+          </Tip>
+        )}
       </div>
+      <DictationNotice dictation={dictation} className="mt-3" />
+      <DictationConnect dictation={dictation} />
       {files.length > 0 && (
         <div className="mt-3 flex flex-wrap items-center gap-2">
           <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">

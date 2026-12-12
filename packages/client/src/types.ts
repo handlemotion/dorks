@@ -8,6 +8,7 @@ import type {
   BuildVerification,
   ClientEvent,
   CommentPolicy,
+  DictationSettings,
   DorkLocation,
   DorkMode,
   DorkState,
@@ -26,6 +27,7 @@ import type {
 } from "@dorks/shared";
 
 export type { ArtifactCard, BrainArtifact } from "@dorks/shared";
+export type { DictationGrant, DictationSettings } from "@dorks/shared";
 export type { MacStage, RuntimeBilling, RuntimeCaps, RuntimeKind, RuntimeUsageView } from "@dorks/shared";
 
 /** Settings' `mac` and `simulators`: whether new workers can use them, who pays, and why not when they cannot. */
@@ -256,6 +258,8 @@ export interface Settings {
   devinReady?: boolean;
   /** A dork can run on Pi here: its brain in the cloud, on its member's own model credential, with no box or repository. Absent: not offered. */
   piAvailable?: boolean;
+  /** Dictation (docs/dictation.md): the speech-to-text provider on offer and whether the reader saved their own key. Absent: not offered (a local server, an older Worker). */
+  dictation?: DictationSettings;
   /** Antigravity can start: signed in with Google (a personal workspace), or a Gemini API key. */
   antigravityReady?: boolean;
   /** Antigravity's Google sign-in while not signed in; null once it is. */

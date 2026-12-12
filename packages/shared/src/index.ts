@@ -4,6 +4,7 @@ export * from "./client/tasks.ts";
 export * from "./bridge.ts";
 export * from "./claudeModels.ts";
 export * from "./modelProviders.ts";
+export * from "./dictation.ts";
 export * from "./effort.ts";
 export * from "./autonomy.ts";
 export * from "./errors.ts";
