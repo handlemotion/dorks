@@ -48,6 +48,10 @@ Doppler's GitHub integration supplies `CLOUDFLARE_API_TOKEN`, `CLOUDFLARE_ACCOUN
 It checks the existing names and verifies the keys used to encrypt data and sign requests before synchronizing.
 The workflow requires a successful Cloudflare build for the selected revision.
 
+Dictation included with Dorks Teams needs one more secret, `DICTATION_GOOGLE_API_KEY` (a Gemini API key from a Google project Dorks
+owns): add it to Doppler and run the sync. Until it exists dictation runs on each member's own key only
+([docs/dictation.md](../../docs/dictation.md#deploying)).
+
 Prepare a new Boat base from a checkout of the public revision with `pnpm --filter @dorks/cloud run snapshot:prepare <output-file>`.
 The command verifies the new snapshot and writes its name and share code to a private file outside the repository. Add those
 values to Doppler as `CLOUD_BOAT_SNAPSHOT` and `BOAT_BASE_SHARE`, then run the sync. Earlier snapshots and shares remain available.

@@ -32,4 +32,11 @@ export type RuntimeEnv = Env &
     EXPO_ACCESS_TOKEN?: string;
     /** Where pushes are sent instead of Expo's push service (a local fake in development). */
     PUSH_URL?: string;
+    /**
+     * Secret: Dorks' own Google API key for dictation on a plan that includes it (src/runtime/dictation.ts). It only ever makes
+     * one-use tokens: never sent to a browser, a model, a box or a log. Unset: dictation is on a member's own key only.
+     */
+    DICTATION_GOOGLE_API_KEY?: string;
+    /** DEV=1 only: where dictation's tokens are made instead of Google (a local fake in development). */
+    DICTATION_GOOGLE_URL?: string;
   };

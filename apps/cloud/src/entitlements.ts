@@ -27,6 +27,17 @@ export type ProdlikeAllowance = {
   hostedComputeCuHours: number;
 };
 
+/**
+ * Dictation on Dorks' own account with the speech-to-text provider, for a plan that includes it (src/runtime/dictation.ts). It is a
+ * courtesy and is not metered: these only keep Dorks' key from being abused.
+ */
+export type DictationPlan = {
+  /** The longest one recording runs before it is accepted by itself. */
+  recordingMinutes: number;
+  /** Recordings a member may start a day (the dictation routes also allow 20 a minute). */
+  recordingsPerDay: number;
+};
+
 export type Entitlements = {
   plan: Plan;
   /** Fair-use cap on members (not sold); invitations count toward it. */
@@ -64,7 +75,7 @@ const NO_PRODLIKE: ProdlikeAllowance = { spans: 0, errors: 0, hostedStorageGb: 0
 /** Every pricing and limit number in one place (billing reads these too; scripts/stripe-setup.mjs makes the prices from them). */
 export const PLAN_CONFIG = {
   /** Dorks Free: one member, with a local or BYOB cloud workspace. No subscription. */
-  local: { name: "Dorks Free", memberLimit: 1, prodlike: NO_PRODLIKE },
+  local: { name: "Dorks Free", memberLimit: 1, prodlike: NO_PRODLIKE, dictation: null },
   /**
    * Dorks Teams, the one paid plan: realtime collaboration, hosted automations and production-like testing. Both plans bring
    * their own Boat and AI accounts. The price includes the Sentry project boxes report to and
@@ -77,6 +88,8 @@ export const PLAN_CONFIG = {
     memberLimit: 50, // fair use
     trialDays: 14, // free trial through Checkout (card required), converts automatically
     prodlike: { spans: 1_000_000, errors: 1_000, hostedStorageGb: 2, hostedComputeCuHours: 20 } satisfies ProdlikeAllowance,
+    /** Dictation on Dorks' Google account: included, not metered. A recording runs five minutes at most, and a member starts 200 a day at most. */
+    dictation: { recordingMinutes: 5, recordingsPerDay: 200 } satisfies DictationPlan,
   },
 } as const;
 

@@ -143,8 +143,8 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     teamBase(env, orgId, { tolerant: true }),
     claudeCodeMode(env, orgId),
     personalOwner(env, orgId),
-    // Dictation runs on the reader's own speech-to-text key (src/runtime/dictation.ts): whether they saved one, never the key.
-    userId ? dictationSettings(env, userId) : undefined,
+    // Dictation (src/runtime/dictation.ts): whether the reader saved their own key (never the key) and what a recording runs on.
+    userId ? dictationSettings(env, orgId, userId) : undefined,
   ]);
   const has = new Set(names.map((n) => n.name));
   const boatConnected = has.has(BOAT_OAUTH) || has.has("BOAT_API_KEY");

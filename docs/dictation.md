@@ -7,13 +7,20 @@ the transcript in the field as ordinary text and does not send it. Cancelling pu
 It is in the worker and dork chat composer and the New session prompt, on the web and in the Mac app. The iPhone app does not have
 it yet ([what it would take](#iphone)).
 
+## Who pays for it
+
+| What a recording runs on | When | Who pays |
+|---|---|---|
+| The member's own Google API key | They saved one in Settings › Connections › Dictation. It wins on any plan. | The member, on their Google account. Not counted by Dorks. |
+| Dorks' Google API key | The workspace is on Dorks Teams and the member has no key of their own. | Dorks. Not metered ([Included with Dorks Teams](#included-with-dorks-teams)). |
+
 ## Provider and model
 
-Speech-to-text runs on the member's own account with a provider, so the usage is on their bill. Today there is one provider:
+There is one provider today:
 
 | Provider | Connected with | Model |
 |---|---|---|
-| Google | Gemini API key, from [Google AI Studio](https://aistudio.google.com/apikey) | `gemini-transcribe-live-1` (Gemini Transcribe Live 1) |
+| Google | Dorks' key on Teams, or a member's own Gemini API key from [Google AI Studio](https://aistudio.google.com/apikey) | `gemini-transcribe-live-1` (Gemini Transcribe Live 1) |
 
 Gemini Transcribe Live 1 is Google's streaming transcription model on the Gemini Live API, released on 10 December 2026. It takes
 16 kHz mono PCM, answers with interim guesses that it replaces and final segments that it appends, punctuates by itself, and a
@@ -25,27 +32,67 @@ means an entry there, a `DictationProvider` in the Worker ([`dictation.ts`](../a
 issue a grant) and a `DictationTransport` in the web app ([`lib/dictation`](../apps/web/src/lib/dictation): open a stream with a
 grant).
 
+## Included with Dorks Teams
+
+A member of a workspace on Dorks Teams dictates without a key: the Worker makes each recording's token on Dorks' own Google API
+key. Dorks pays for that as a courtesy of the plan. It is not metered: there is no allowance, nothing is counted or stored, and it
+shows nowhere in usage or on the Plan page. Three guards keep the key from being abused (`PLAN_CONFIG.teams.dictation` in
+[`entitlements.ts`](../apps/cloud/src/entitlements.ts), and the routes in
+[`dictation-api.ts`](../apps/cloud/src/runtime/dictation-api.ts)):
+
+| Guard | Value | What it does |
+|---|---|---|
+| The length of one recording | 5 minutes | The recording is accepted by itself a few seconds before, with a line saying so. A member's own key keeps the model's 10 minutes. |
+| Starting recordings | 20 a minute and 200 a day, per member | Each start makes a token. Past either the composer says so in a line, and no token is made. |
+| A log line for each recording | `dictation: recording org=<id> member=<id> seconds=<n>` | When a recording ends the browser reports how long it listened (`POST /api/dictation/session/end`) and the Worker writes this line, with the seconds held to five minutes. If Google's bill jumps, the Worker's logs say whose recordings it was. |
+
+No audio passes through the Worker, so the seconds in the line are the browser's word, and a recording whose tab closes before it
+ends writes no line. What bounds a member either way is the limit on starts: 200 recordings of 5 minutes a day is about $6.40 at
+Google's list price (about $0.0064 a minute).
+
 ## The key never reaches the browser
 
 ```
  browser ──PUT  /api/dictation/key──────► Worker   checks the key with Google, seals it (user_dictation_credentials)
- browser ──POST /api/dictation/session──► Worker ──POST /v1beta/auth_tokens (the member's key)──► Google
+ browser ──POST /api/dictation/session──► Worker ──POST /v1beta/auth_tokens (the member's key, else Dorks')──► Google
          ◄── grant: a token for one session ──
  browser ══ microphone audio, WebSocket ════════════════════════════════════════════════════► Google
          ◄═ interim and final transcript ═
+ browser ──POST /api/dictation/session/end {seconds}──► Worker   a recording on Dorks' key only: one log line
 ```
 
 - **The key** is saved in Settings › Connections › Dictation. The Worker asks Google whether it works, then seals it with the same
   envelope as the other member secrets (`sealOrg`, scope `user:<id>`), in `user_dictation_credentials` (migration 0075). It is
   write-only: no route returns it, it is never given to a model, and log lines carry only Google's status code.
+- **Dorks' key** is the Worker secret `DICTATION_GOOGLE_API_KEY` ([Deploying](#deploying)). The Worker reads it only to make a
+  token. No route returns it, it is in no settings or grant, it is never given to a model or a box, and log lines carry only
+  Google's status code. When Google refuses it or it is over its rate limit, the member sees "Dictation is not available right
+  now", never a line about a key.
 - **A grant** is a Gemini API ephemeral token, issued for each recording: one use, sixty seconds to start a session, eleven minutes
-  to live, and locked to the model, text output and the transcription settings, so it cannot be used for anything else. A member
-  can ask for twenty a minute.
+  to live (six on Dorks' key), and locked to the model, text output and the transcription settings, so it cannot be used for
+  anything else. A member can ask for twenty a minute.
 - **The audio** goes from the browser straight to Google on that token. No audio and no transcript passes through the Worker, and
   Dorks stores neither. When the recording ends the microphone is released and the buffers are dropped.
 
-A team's settings do not include dictation: the key is the member's, in every workspace they are in. In the Mac app these requests
-go through the companion like every other workspace request.
+A member's own key is theirs in every workspace they are in. The plan's dictation comes with the workspace: the same member has it
+in a Teams workspace and not in a Free one. In the Mac app these requests go through the companion like every other workspace
+request.
+
+## Deploying
+
+Dictation on Teams turns on when the Worker has one secret, and is off (a member's own key only, as before) without it:
+
+| Secret | Where | What |
+|---|---|---|
+| `DICTATION_GOOGLE_API_KEY` | Doppler, the config the **Cloud: sync secrets** workflow reads (`DOPPLER_TOKEN_WORKER`), then run that workflow | A Gemini API key from a Google Cloud project Dorks owns, with billing on and the Generative Language API enabled. Restrict the key to that API. |
+
+Nothing else changes: no deploy, no flag. The next `GET settings` says `via: "plan"` for Teams members. Removing the secret turns
+it off again. Set a budget alert on the Google project: dictation is not metered, so the alert is how a jump in the bill is seen,
+and the Worker's `dictation: recording` lines are how it is traced to a member.
+
+Locally, `node apps/cloud/scripts/fake-google-dictation.mjs` stands in for Google's two calls. With `DEV=1`, `DEV_PLAN=teams`, any
+`DICTATION_GOOGLE_API_KEY` and `DICTATION_GOOGLE_URL=http://127.0.0.1:8793` in `.dev.vars`, a local Worker runs the plan end to
+end without a real key (it makes tokens; it transcribes nothing).
 
 ## In the composer
 
