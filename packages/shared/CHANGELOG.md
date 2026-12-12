@@ -1,5 +1,23 @@
 # @dorks/shared
 
+## 0.12.0
+
+### Minor Changes
+
+- **Dictation is included with Dorks Teams**
+
+  On a Teams workspace the mic works without a key. Settings › Connections says what your recordings run on: your plan, your own Google API key, or nothing yet. Your own key still works on any plan and is used first when you have saved one. ([#997](https://github.com/handlemotion/dorks/pull/997))
+
+### Patch Changes
+
+- **A worker whose turn dies restarts it, or says why it stopped**
+
+  A worker that ran out of memory or lost its agent in the middle of a turn used to show as sleeping, with no message and no report to its coordinator. It now restarts the agent and carries on, up to twice. If that fails, the chat, the sidebar and the coordinator's report give the reason, such as "ran out of memory during a typecheck", and the next message starts it again. ([#1005](https://github.com/handlemotion/dorks/pull/1005))
+
+- **Dictation without a key uses your browser's speech recognition**
+
+  With no Teams plan and no Google API key, the mic now uses the speech recognition built into the browser, with the same live text, Cancel and Accept. Chrome, Edge and Safari have one. Firefox does not, and the Mac app does not use its own yet, so there the mic opens the Connect dialog as before. ([#1000](https://github.com/handlemotion/dorks/pull/1000))
+
 ## 0.11.0
 
 ### Minor Changes
