@@ -27,7 +27,7 @@ export function DorkHeader({ dork, actions }: { dork: DorkView; actions?: React.
       <span aria-hidden />
       {/* The card's own surface (white in light, the raised dark in dark) with the hairline border; flat, no shadow. */}
       <div data-tauri-drag-region="deep" data-dork-pill className="flex h-8 min-w-0 items-center justify-center gap-2 rounded-full border border-(--card-edge) bg-(--page-fill) pr-3.5 pl-1">
-        <DorkFace size={24} seed={faceSeedOf(dork)} state={dorkIconState(dork.state)} className="shrink-0" />
+        <DorkFace size={24} seed={faceSeedOf(dork)} state={dorkIconState(dork.state, { resizing: !!dork.resizing })} className="shrink-0" />
         <span className="min-w-0 truncate text-sm font-medium" title={dork.title}>
           {dork.title}
         </span>

@@ -17,10 +17,10 @@ const MOVING = new Set(['creating', 'working', 'waking'])
  * Where a session sits in Sessions: waiting on the owner (a secure input, their computer, a merge, a machine change, or the agent's own
  * `status_set` saying it needs them) first, then failed, working, holding an open pull request, and done.
  */
-export function sessionGroup(session: Pick<Dork, 'state' | 'needsAttention' | 'prUrl' | 'prState'>): SessionGroup {
+export function sessionGroup(session: Pick<Dork, 'state' | 'needsAttention' | 'prUrl' | 'prState' | 'resizing'>): SessionGroup {
   if (session.needsAttention) return 'needs'
   if (session.state === 'error') return 'failed'
-  if (MOVING.has(session.state)) return 'progress'
+  if (MOVING.has(session.state) || session.resizing) return 'progress'
   if (session.prUrl && session.prState !== 'merged' && session.prState !== 'closed') return 'review'
   return 'done'
 }

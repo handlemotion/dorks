@@ -1,7 +1,7 @@
 import { useErrorToast } from '../lib/errorToast'
 import { useEffect, useState } from 'react'
 import { ChevronRightIcon } from 'lucide-react'
-import { MAC_STAGE_LABELS, type DorkState, type MacStage, type TurnOutcome } from '@dorks/shared'
+import { MAC_STAGE_LABELS, resizeLine, type DorkState, type MacStage, type Resizing, type TurnOutcome } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
@@ -16,8 +16,17 @@ type Live = 'connecting' | 'live' | 'offline' | 'unauthorized'
  * What the Dork is doing, said about the Dork (not its sandbox). Moving states shimmer and animate the dork icon.
  * `outcome` is how the latest turn ended: a turn the user stopped reads as Stopped, never as an error.
  */
-function describeDork(name: string, state: DorkState | undefined, live: Live | undefined, outcome?: TurnOutcome | null, macStage?: MacStage): { label: string; moving?: boolean; failed?: boolean } {
+export function describeDork(
+  name: string,
+  state: DorkState | undefined,
+  live: Live | undefined,
+  outcome?: TurnOutcome | null,
+  macStage?: MacStage,
+  resizing?: Pick<Resizing, 'direction' | 'to'> | null,
+): { label: string; moving?: boolean; failed?: boolean } {
   if (live === 'offline' || live === 'connecting') return { label: 'Reconnecting to the server…', moving: true }
+  // Grow on Demand: the box is changing size and the turn carries on by itself, so it reads like work, never like a problem.
+  if (resizing && state !== 'error') return { label: resizeLine(resizing), moving: true }
   // A Mac worker's VM takes a few minutes to come up (docs/mac-workers.md): say which step it is on.
   if (macStage && (state === 'creating' || state === 'waking')) return { label: `${MAC_STAGE_LABELS[macStage]}…`, moving: true }
   switch (state) {
@@ -109,6 +118,7 @@ export function AgentStatus({
   problem,
   seed,
   macStage,
+  resizing,
 }: {
   state?: DorkState
   live?: Live
@@ -127,14 +137,16 @@ export function AgentStatus({
   seed?: string
   /** A Mac worker's VM on its way up. */
   macStage?: MacStage
+  /** The worker's box is changing size (Grow on Demand): its line says so in place of the step. */
+  resizing?: Resizing | null
 }) {
-  const described = describeDork(name, state, live, outcome, macStage)
+  const described = describeDork(name, state, live, outcome, macStage, resizing)
   useErrorToast(described.failed ? problem || described.label : undefined)
   const working = state === 'working' && !!described.moving && live !== 'offline' && live !== 'connecting'
   const running = agents.filter((agent) => agent.status === 'running')
-  const label = (working ? statusStep(tool, running.length) : undefined) ?? described.label
+  const label = (working && !resizing ? statusStep(tool, running.length) : undefined) ?? described.label
   const { moving } = described
-  const iconState = dorkIconState(state, { working: moving, live, attention })
+  const iconState = dorkIconState(state, { working: moving, live, attention, resizing: !!resizing })
   const canOpen = Boolean(onOpen && working)
   const now = useSeconds(running.length > 0 || (working && since !== undefined))
   const time = working && since !== undefined ? workedFor(now - since) : undefined

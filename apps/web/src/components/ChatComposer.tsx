@@ -3,6 +3,7 @@ import { SessionImage } from './SessionImage'
 import { BoxIcon, ChevronDownIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
+import { machineBar, type MachineNow } from '../lib/machineBar'
 import { useEffect, useId, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode } from 'react'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
@@ -426,9 +427,12 @@ export function RepositoryControl({
   hidden,
   needsRepo,
   local,
+  machine,
 }: {
   repo?: string
   build?: string | null
+  /** The box's size now (Grow on Demand), shown beside the build's name. */
+  machine?: MachineNow | null
   environment?: EnvironmentChoice
   disabled: boolean
   hidden?: boolean
@@ -449,10 +453,12 @@ export function RepositoryControl({
   if (environment) return needsRepo ? <EnvironmentPicker choice={environment} disabled={disabled} /> : null
   if (build !== undefined) {
     const name = build ?? 'Base machine'
+    const bar = machineBar(name, machine)
+    const title = [name, repo, bar.title].filter(Boolean)
     return (
-      <span title={repo ? `${name}, ${repo}` : name} data-testid="chat-build" className="flex h-7 min-w-0 items-center gap-1.5 px-2 text-[13px] text-muted-foreground">
+      <span title={title.length > 1 ? title.join(', ') : name} data-testid="chat-build" className="flex h-7 min-w-0 items-center gap-1.5 px-2 text-[13px] text-muted-foreground">
         <BoxIcon className="size-3.5 shrink-0" />
-        <span className="max-w-48 truncate">{name}</span>
+        <span className="max-w-48 truncate">{bar.text}</span>
       </span>
     )
   }
@@ -1056,6 +1062,7 @@ export function Composer({
   disabled,
   repo,
   build,
+  machine,
   environment,
   location,
   local,
@@ -1107,6 +1114,8 @@ export function Composer({
   repo?: string
   /** An existing session's build, shown in the bar: its name, or null on the base machine. Undefined: unknown, the repository shows. */
   build?: string | null
+  /** The size its box is on now (Grow on Demand), shown beside the build's name. */
+  machine?: MachineNow | null
   /** The new session form's one chooser: a build (with its repositories) or a repository on the base machine. */
   environment?: EnvironmentChoice
   /** The new session form's Cloud / Local choice (docs/local-dorks.md), when this client may start local sessions. */
@@ -1192,7 +1201,7 @@ export function Composer({
   // While it records the row of controls moves under the text, which then runs the box's width, 14px in like the row's icons.
   const { inset, textInset } = composerInsets(dictation)
   const mainButton = <MainButton onStop={onStop} isNewSession={isNewSession} pending={pending} canSend={canSend} canQueue={Boolean(onQueue)} />
-  const repository = <RepositoryControl repo={repo} build={build} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
+  const repository = <RepositoryControl repo={repo} build={build} machine={machine} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
   const modelControls = (
     <ModelControls
       provider={provider}

@@ -105,8 +105,9 @@ export function AppSidebar() {
     repo: d.repo,
     buildId: d.buildId,
     location: d.location,
-    working: MOVING.has(d.state),
-    state: d.state,
+    // A box changing size (Grow on Demand) is a turn carrying on: it reads as working.
+    working: MOVING.has(d.state) || !!d.resizing,
+    state: d.resizing && d.state !== 'error' ? 'working' : d.state,
     attention: d.needsAttention,
     unread: d.unread,
     prs: prsOf(d),

@@ -58,8 +58,10 @@ export function faceRestState(state: DorkState | undefined): DorkIconState {
  * Maps a dork's lifecycle state (and connection, attention and unread state when relevant) to the icon's visual state. Attention
  * comes first (moving while the turn still runs), then movement; an unread finished turn shows on an awake or sleeping dork alike.
  */
-export function dorkIconState(state: DorkState | undefined, opts: { working?: boolean; live?: string; attention?: boolean; unread?: boolean } = {}): DorkIconState {
-  const base = (state && BY_STATE[state]) ?? (opts.working ? 'working' : 'asleep')
+export function dorkIconState(state: DorkState | undefined, opts: { working?: boolean; live?: string; attention?: boolean; unread?: boolean; resizing?: boolean } = {}): DorkIconState {
+  const byState = (state && BY_STATE[state]) ?? (opts.working ? 'working' : 'asleep')
+  // A box changing size (Grow on Demand) is the turn carrying on: it reads as working, unless the dork failed.
+  const base = opts.resizing && byState !== 'error' ? 'working' : byState
   if (opts.attention) return base === 'working' ? 'asking' : 'attention'
   if (opts.live === 'offline' || opts.live === 'connecting') return 'working'
   if (opts.unread && (base === 'awake' || base === 'asleep')) return 'unread'

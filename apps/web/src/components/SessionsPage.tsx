@@ -150,7 +150,7 @@ function NewWorkerButton() {
 }
 
 function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
-  const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread })
+  const state = dorkIconState(dork.state, { attention: dork.needsAttention, unread: dork.unread, resizing: !!dork.resizing })
   const location = dork.location ?? 'cloud'
   const Location = LOCATION_ICONS[location]
   const activity = new Date(dork.lastActivityAt)

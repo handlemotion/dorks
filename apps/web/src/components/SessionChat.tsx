@@ -4,7 +4,7 @@ import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
-import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
+import { claudeModelChoices, type AgentModelChoice, type MachineType } from '@dorks/shared'
 import { ApiError, type Dork } from '@dorks/client'
 import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
 import { toast } from 'sonner'
@@ -20,6 +20,7 @@ import { UsageMenu } from './UsageMenu'
 import { WorkerSummary } from './ChatSummary'
 import { useMentions } from './ComposerMenu'
 import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker } from './ChatComposer'
+import type { MachineNow } from '../lib/machineBar'
 import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
 import { MODE_HINTS } from './ModeMenu'
@@ -45,6 +46,10 @@ const modeOf = (dork: DorkView) => dork.mode ?? 'code'
 /** The build a session runs on, for the composer's bar: its name, null on the base machine, undefined while the builds load. */
 const buildName = (dork: DorkView, builds: { id: string; name: string }[] | undefined) => (dork.buildId ? builds?.find((b) => b.id === dork.buildId)?.name : null)
 
+/** The size its box is on now beside the size its build starts it on; nothing while the server does not say. */
+const machineOf = (dork: DorkView, builds: { id: string; machineType: MachineType }[] | undefined): MachineNow | null =>
+  dork.machineSize ? { size: dork.machineSize, base: builds?.find((b) => b.id === dork.buildId)?.machineType } : null
+
 type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: AttachedImage[]) => Promise<boolean>
 
 /**
@@ -52,7 +57,8 @@ type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Att
  * starting (`shownState`) while the server's state is still on its way. Instant send frees the composer at once, so ⌘ Enter in that
  * moment queues like it does a second later, instead of steering because the session still reads idle.
  */
-export const turnUnderway = (state: DorkView['state'], awaitingReply: boolean) => awaitingReply || state === 'working' || state === 'creating' || state === 'waking'
+export const turnUnderway = (state: DorkView['state'], awaitingReply: boolean, resizing?: DorkView['resizing']) =>
+  awaitingReply || !!resizing || state === 'working' || state === 'creating' || state === 'waking'
 
 /**
  * Steering and the queue. While a turn is running (or about to), Enter sends now and steers it; ⌘ Enter (Ctrl Enter) queues the
@@ -64,7 +70,7 @@ function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: bool
   const { actions } = useDorksClient()
   const action = usePending()
   const phone = usePhoneThread()
-  const busy = canReply && turnUnderway(dork.state, awaitingReply)
+  const busy = canReply && turnUnderway(dork.state, awaitingReply, dork.resizing)
   const queue = dork.queue ?? []
   return {
     placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to steer, ${SEND_KEY} Enter to queue`) : undefined,
@@ -667,6 +673,7 @@ export function SessionChat({
                   since={current.since}
                   problem={problem}
                   macStage={dork.macStage}
+                  resizing={dork.resizing}
                   onOpen={onOpenSteps && view.blocks.some((b) => b.kind === 'tool') ? () => onOpenSteps(current.tool ? [current.tool.id] : []) : undefined}
                   agents={agents}
                   onOpenAgent={agentOpener(onOpenAgent, onOpenSteps)}
@@ -703,6 +710,7 @@ export function SessionChat({
             tight={compact}
             repo={dork.repo}
             build={buildName(dork, builds)}
+            machine={machineOf(dork, builds)}
             local={dork.location === 'local'}
             mode={{ value: modeOf(dork) }}
             placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder)}

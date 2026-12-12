@@ -64,6 +64,7 @@ import type {
   VaultItemInput,
   VaultItemPatch,
   MemberSettings,
+  DorkMachine,
 } from "./types.ts";
 
 export interface ClientConfig extends ApiConfig {
@@ -464,6 +465,7 @@ export class DorksClient {
 
   private dorkChanged(dorkId: string) {
     this.invalidate(`dork:${dorkId}`);
+    this.invalidate(`machine:${dorkId}`);
     // The org runtime (a cloud org) only says which session changed: its row in the lists moved too (state, preview, title).
     if (!this.cfg.cloud) return;
     // Its open transcript catches up too: s2 alone carries it, and a read that is not placed yet or stalled (a new session's,
@@ -679,6 +681,11 @@ export class DorksClient {
 
   subscriptions(dorkId: string) {
     return this.query<SubscriptionView[]>(`subs:${dorkId}`, () => this.api.listSubscriptions(dorkId));
+  }
+
+  /** The size a worker's box is on, what each size cost and its resizes (Grow on Demand); read again when the worker changes. */
+  machine(dorkId: string) {
+    return this.query<DorkMachine>(`machine:${dorkId}`, () => this.api.getMachine(dorkId));
   }
 
   /** The owner's comment threads on the session's running previews, and the agent's replies (oldest first). */
