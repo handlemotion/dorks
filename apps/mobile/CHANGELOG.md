@@ -1,5 +1,12 @@
 # @dorks/mobile
 
+## 0.8.2
+
+### Patch Changes
+
+- Updated dependencies [[`3606e4a`](https://github.com/handlemotion/dorks/commit/3606e4a53ca2482f353289d41fac024f19368f24), [`314abcf`](https://github.com/handlemotion/dorks/commit/314abcf798fe7bf722e7fb4baa7e99286c46150a), [`862c331`](https://github.com/handlemotion/dorks/commit/862c331f7a518236207cccb9e131a2fb1b00c855)]:
+  - @dorks/shared@0.11.0
+
 ## 0.8.1
 
 ### Patch Changes

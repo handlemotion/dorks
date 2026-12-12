@@ -1,5 +1,37 @@
 # @dorks/desktop
 
+## 0.53.0
+
+Dictate a prompt instead of typing it
+
+### New
+
+- **Dictate a prompt instead of typing it**
+
+  Press the mic in a composer, or ⇧⌘D, and your words appear in the field as you speak, with a live waveform under them. The check keeps the text so you can edit it before sending, and the X puts back what was there. It runs on your own Google API key, which you connect once in Settings › Connections under Dictation. ([#983](https://github.com/handlemotion/dorks/pull/983))
+
+- **Dorks send fewer and shorter messages**
+
+  A dork now answers a small instruction with a few words, and tells you about a goal once, when it is done, has failed or needs you. Replies are capped at about 30 words and leave out status you can already see in the app. ([#982](https://github.com/handlemotion/dorks/pull/982))
+
+- **Workers move to a bigger machine when memory runs short**
+
+  A worker on a small build could run out of memory during an install or a test run and lose its turn. Its machine now grows one size when memory runs short, the chat shows "Growing this machine to 8 GB…" while the turn waits and then carries on, and each build has a Grow on Demand switch with a Largest Size under Machine. ([#987](https://github.com/handlemotion/dorks/pull/987))
+
+### Fixes and polish
+
+- **Link cards sit under a dork's message and images scroll sideways**
+
+  A link a dork shares now shows as its own card under the message, where it used to be drawn inside the grey bubble. Several images in a row sit side by side in one row you scroll sideways, so a set of screenshots no longer fills the whole thread. ([#980](https://github.com/handlemotion/dorks/pull/980))
+
+- **A worker's tokens and cost count up while it works**
+
+  The line under a worker's title used to stay at "0 tokens · $0.00" until its first turn ended, which can take twenty minutes. It now updates every few seconds while Claude Code, Codex or Antigravity works, and the cost shown mid-turn for Claude is an estimate at list prices until the turn ends. A long first message used as a title is now cut at a whole word with an ellipsis. ([#978](https://github.com/handlemotion/dorks/pull/978))
+
+- **Merge stack is green only when the whole stack can merge**
+
+  The merge button in a worker's pull request tab reads every pull request in the stack. When one has a conflict or failing checks, the button turns grey, a line under it names that pull request and the reason, and Resolve conflicts or Fix checks asks the worker to fix it. The merge card in chat follows the same rule, and a worker keeps being told about a conflict on its pull request until it has heard it. ([#981](https://github.com/handlemotion/dorks/pull/981))
+
 ## 0.52.0
 
 Connect Namespace and Run Cloud from your Mac
