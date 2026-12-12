@@ -134,7 +134,10 @@ so the work done stays in view.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
 - **Workers are its coding chats.** A worker's report is one quiet folded line in the thread, "Report from <worker>" beside its face, as its
-  note is ("Note from <worker>"): it opens to the report's text, and is amber while the worker waits on you. It is never a card. The dork names the worker in its own
+  note is ("Note from <worker>"): it opens to the report's text, and is amber while the worker waits on you. It is never a card. Reports
+  and notes that follow one another with no message between them are one line ("5 reports from <worker> and <worker>", their faces
+  stacked, "1 needs you" while one waits): it opens to each report, grouped by worker, and a report that arrives while it is folded
+  only raises the count (`lib/reportRuns.ts`). The dork names the worker in its own
   message as an inline reference with the worker's face (working, asleep, needs you, failed) and title. Hovering it says what the
   worker asks of you or is doing, its pull request and its model. On desktop the reference, like the worker's row in the sidebar (which
   also shows what it asks), opens the worker as a full chat in the main area, with its full coding transcript and composer; on the

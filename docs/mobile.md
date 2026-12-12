@@ -113,7 +113,7 @@ background for `splash.png` and `splash-dark.png`.
   were made. A swipe left or right goes to the next dork, with a light haptic; vertical scrolling stays the thread's, since UIKit locks
   a drag to one axis. A swipe that starts puts the keyboard away. Each page is its own thread (`ThreadPage`). The current one, its
   neighbours once it settles, and the last few visited stay loaded, so each keeps its place and its draft. Workers are not pages:
-  they open from their cards in a dork's thread and from its Details. A link to a dork (`chat/[id]`) goes back to Home on its page.
+  they open from their references in a dork's thread and from its Details. A link to a dork (`chat/[id]`) goes back to Home on its page.
 - **Chrome**: no page draws a filled bar. Home and a worker's thread float glass circles at the top corners over content that scrolls
   under them (`FloatingBar`). Where the thread runs under the bar and the composer it softens into iOS 26's soft scroll edge: a
   progressive blur that keeps the content's colours, with no tint or hard line. It starts behind the bar's glass and the composer's top, so

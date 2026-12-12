@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vite-plus/test'
 import { renderToStaticMarkup } from 'react-dom/server'
 import type { Block } from '@dorks/shared'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
-import { ChatMessages } from './ChatBlock'
+import { ChatMessages, PeerKinds } from './ChatBlock'
 
 const render = (blocks: Block[]) =>
   renderToStaticMarkup(
@@ -10,7 +10,9 @@ const render = (blocks: Block[]) =>
       <MessageScroller>
         <MessageScrollerViewport>
           <MessageScrollerContent>
-            <ChatMessages look="messages" blocks={blocks} />
+            <PeerKinds.Provider value={{ w1: 'worker', w2: 'worker', api: 'dork' }}>
+              <ChatMessages look="messages" blocks={blocks} />
+            </PeerKinds.Provider>
           </MessageScrollerContent>
         </MessageScrollerViewport>
       </MessageScroller>
@@ -37,5 +39,31 @@ describe("a worker's report in its dork's thread", () => {
   })
   it('holds the report itself, without the line that says how the turn ended', () => {
     expect(html).not.toContain('Its turn ended')
+  })
+})
+
+describe('a run of reports with nothing between them', () => {
+  const other = { id: 'w2', title: 'Hide Pages module' }
+  const crew = (id: string, from = peer, note = false, at = 10): Block => ({ kind: 'crew', id, direction: 'in', peer: from, note, text: `Its turn ended: done\nFinal answer:\nText of ${id}.`, at })
+  const count = (html: string, testid: string) => html.match(new RegExp(`data-testid="${testid}"`, 'g'))?.length ?? 0
+
+  it('is one folded line that names the workers and holds each report', () => {
+    const html = render([...thread, crew('r1'), crew('r2', other), crew('n1', peer, true), crew('r3', other)])
+    expect(count(html, 'worker-reports')).toBe(1)
+    expect(html).toContain('data-count="5"')
+    expect(html).toContain('5 reports and notes from Add the invoices… and Hide Pages module')
+    expect(html).not.toContain('needs you')
+  })
+
+  it('ends at the next message from the dork, the user or another dork', () => {
+    const said: Block = { kind: 'assistant', id: 'a1', text: 'Both are in.', streaming: false, final: true, at: 11 }
+    const html = render([...thread, crew('r1'), said, { kind: 'turn', id: 't1', outcome: 'done', finalId: 'a1', durationMs: 3, at: 11 }, crew('r2'), crew('r3', other)])
+    expect(html).toContain('2 reports from Add the invoices table') // c2 and r1, before the dork spoke
+    expect(html).toContain('2 reports from Add the invoices… and Hide Pages module')
+    const user = render([...thread, { kind: 'user', id: 'u1', text: 'And?', at: 12 }, crew('r1', other)])
+    expect(count(user, 'worker-reports')).toBe(0)
+    expect(count(user, 'worker-report')).toBe(2)
+    const note = render([...thread, crew('d1', { id: 'api', title: 'api' }, true), crew('r1', other)])
+    expect(count(note, 'worker-reports')).toBe(0)
   })
 })
