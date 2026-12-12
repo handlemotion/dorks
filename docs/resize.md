@@ -56,15 +56,15 @@ A box is never shrunk in the middle of work. When a sleeping worker wakes (`shri
 
 ## Measured on Boat
 
-From `apps/cloud/scripts/resize-e2e.mjs`, which runs the Worker locally against real Boat, s2 and Claude (December 2026, $20 plan):
+From `apps/cloud/scripts/resize-e2e.mjs`, which runs the Worker locally against real Boat, s2 and Claude (four runs, December 2026, $20 plan):
 
 | Step | Time |
 | --- | --- |
-| Checkpoint written after the request | 0.7 to 1.1 s |
-| Request to the box ready on 8 GB | 8.8 to 14.6 s |
-| Bridge start to ready on the new machine | 1.6 to 1.9 s |
-| Sleep (stop) | 11 s |
-| Wake on the build's size | 4.8 s |
+| Checkpoint written after the request | 0.7 to 1.2 s |
+| Request to the box ready on 8 GB | 8.8 to 18.1 s |
+| Bridge start to ready on the new machine | 1.6 to 2.1 s |
+| Sleep (stop) | 4.4 to 11 s |
+| Wake on the build's size | 3.3 to 4.8 s |
 
 Kept across a resize: `/home/user`, `/data`, enabled services, the hosted URL. Lost: `/tmp`, `~/.cache`, every process, the hostname and IP.
 
