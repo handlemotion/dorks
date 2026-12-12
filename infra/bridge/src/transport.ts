@@ -1,4 +1,4 @@
-import type { AppErrorCode, CommandFrame, FromBridge, LinkCard, PrRef, SkillBundle, SkillBundles, ToBridge } from "@dorks/shared";
+import type { AppErrorCode, CommandFrame, FromBridge, LinkCard, PrRef, ResizeReply, ResizeRequest, SkillBundle, SkillBundles, ToBridge } from "@dorks/shared";
 import type { FinalAnswer } from "./s2/normalize";
 
 export interface CommandEntry {
@@ -56,6 +56,8 @@ export interface Transport {
   ship(args: Record<string, unknown>): Promise<unknown>;
   /** The telemetry_query MCP tool: this box's own Sentry environment, read by the server with its token (dorks-cloud prodlike/traces.ts). */
   telemetry(args: Record<string, unknown>): Promise<unknown>;
+  /** Grow on demand (docs/resize.md): asks the Worker for a bigger machine. `resizing`: a `checkpoint` command follows and the box stops. */
+  resize(req: ResizeRequest): Promise<ResizeReply>;
   /** The debug_* MCP tools (docs/debugging.md): this dork, or the one a debug ID names, read-only; the server scrubs secrets. */
   debug(args: Record<string, unknown>): Promise<unknown>;
   /** Candidate verification lifecycle and evidence publication. */

@@ -171,6 +171,8 @@ export interface HookDeps {
    * A branch it fetched to read a worker's PR is not its work, and the gate made it write the user another message about it.
    */
   skipShip?: () => boolean;
+  /** Grow on demand (resize/heavy.ts): called before a Bash command is allowed; resolves when it may run. Never denies. */
+  beforeBash?: (command: string) => Promise<void>;
   log: Log;
 }
 
@@ -213,7 +215,13 @@ export class HookService {
 
   readonly methods: RpcMethods = {
     "hook.stop": (p) => this.run("stop", () => this.stop(asInput(p))),
-    "hook.preToolUse": (p) => this.run("pre-tool-use", () => this.preToolUse(asInput(p))),
+    "hook.preToolUse": (p) =>
+      this.run("pre-tool-use", async () => {
+        const out = await this.preToolUse(asInput(p));
+        // A command that is let through and needs a bigger machine asks for one before it starts (a denied one never runs).
+        if (asInput(asInput(out).hookSpecificOutput).permissionDecision !== "deny" && asInput(p).tool_name === "Bash") await this.d.beforeBash?.(text(asInput(asInput(p).tool_input).command));
+        return out;
+      }),
     "hook.postToolUse": (p) => this.run("post-tool-use", () => this.postToolUse(asInput(p))),
     "hook.sessionStart": (p) => this.run("session-start", () => this.sessionStart()),
     // The gh shim, before a command that creates PRs: the same gate, for agents whose commands no PreToolUse hook sees (Codex).

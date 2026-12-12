@@ -1,5 +1,6 @@
 import {
   commandFrame,
+  type CommandFrame,
   crewRoleOf,
   QUESTION_TOOL,
   questionRequest,
@@ -33,6 +34,8 @@ import { resolveIdentity, type Identity } from "./runas";
 import { EventPipeline } from "./events";
 import { prepareRepo, prepareWorkDir, SetupError } from "./git";
 import { Outbox } from "./outbox";
+import { continuationPrompt, type Checkpoint } from "./resize/checkpoint";
+import { ResizeCoordinator } from "./resize/coordinator";
 import { previewMethods } from "./previews";
 import { TurnEvidence } from "./grounding";
 import { PrFactsLedger } from "./pr-facts";
@@ -98,6 +101,8 @@ export interface BridgeDeps {
   onSleeping?: () => void;
   /** Whether GitHub accepts a token before it is handed out. Default: githubAccepts when the clone host is github.com, else none. */
   githubAccepts?: (token: string) => Promise<boolean>;
+  /** Tests: the samples the resize watcher reads instead of /proc, and how long a held hook waits for the machine to stop. */
+  resize?: { sampler?: ConstructorParameters<typeof ResizeCoordinator>[0]["sampler"]; hookWaitMs?: number };
 }
 
 /** Thrown from start() when the backend says the box should be asleep: the process exits 0. */
@@ -110,6 +115,18 @@ export class Bridge {
   private github: GithubToken;
   private prs: PrSubscriptions;
   private hooks: HookService;
+  /** Grow on demand (docs/resize.md): the watcher, the heavy-step check, the checkpoint file and the hold on new messages. */
+  private resize: ResizeCoordinator;
+  /** What a resize left on disk for this process (the box restarted on a bigger machine), until the agent has been told. */
+  private found: Checkpoint | null = null;
+  /** The continuation prompt is being written: messages wait behind it. */
+  private continuing = false;
+  /** The agent is busy with the continuation (its turn has not ended): ready must not say turn_idle. */
+  private carryingOn = false;
+  /** The user message of the turn that is running, for a checkpoint. */
+  private turnText: string | null = null;
+  /** No agent was started by this process yet: only its first one can be the one a resize restarted. */
+  private firstAgent = true;
   /** The build's services (services.ts): started on demand by the agent. */
   private services: Services;
   /** The build's Verification from configure (docs/services.md): the defaults for booting a candidate. */
@@ -180,6 +197,7 @@ export class Bridge {
     this.t = d.transport;
     this.log = d.log;
     this.redactor = d.redactor;
+    this.resize = new ResizeCoordinator({ transport: this.t, stateDir: this.cfg.stateDir, log: this.log, sampler: d.resize?.sampler, hookWaitMs: d.resize?.hookWaitMs });
     this.previews = new PreviewProxies(join(this.cfg.stateDir, "previews.json"), this.log);
     this.outbox = new Outbox(this.t, this.log, {
       batchMs: this.cfg.batchMs,
@@ -221,6 +239,7 @@ export class Bridge {
       verification: () => this.verificationSummary(),
       prodLike: () => Boolean(this.verificationSummary()?.data),
       live: this.live,
+      beforeBash: (command) => this.resize.gate.before(command),
       previews: () => [...this.shownPreviews],
       // A crew coordinator writes no code.
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
@@ -293,6 +312,8 @@ export class Bridge {
     }
     // after a resume, previews.restore: the hosted URLs still point at these ports
     await Promise.all([this.rpc.start(), this.mcpProxy.start(), this.previews.restore()]);
+    this.found = this.resize.found();
+    if (this.found?.sessionId) this.lastSessionId ??= this.found.sessionId;
     await this.handshake(true);
     this.prs.start();
     this.unsubs.push(
@@ -355,6 +376,7 @@ export class Bridge {
     this.closed = true;
     this.unsubs.splice(0).forEach((u) => u());
     if (this.hb) clearInterval(this.hb);
+    this.resize.stop();
     await Promise.all([this.agent?.stop(2000), this.sideChats.stop()]);
     this.pipeline.flushDelta();
     this.outbox.flushNow();
@@ -445,13 +467,14 @@ export class Bridge {
       if (!parsed.success) continue;
       const f = parsed.data;
       if (f.t === "user_message" || f.t === "notify") {
-        if (this.acked.has(f.id)) continue;
+        if (this.acked.has(f.id) || this.resize.holding) continue; // held for a resize: left unacked, walked again at restore
         this.deliveries = this.deliveries
           .then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined, f.t === "user_message" ? f.context : undefined))
           .catch((e) => this.log("delivery failed:", errTag(e)));
         continue;
       }
       if (this.handled.has(c.cid)) continue;
+      if (this.resizeCommand(c.cid, f)) continue;
       if (f.t === "interrupt") {
         // Not queued behind a long flush. While configure is still starting the agent there is nothing to interrupt yet, but
         // dropping it would lose the user's Stop: leave it pending, process() runs again when the agent is up.
@@ -480,6 +503,7 @@ export class Bridge {
    */
   private holdsDelivery(): boolean {
     const agent = this.agent;
+    if (this.resize.holding || this.continuing) return true; // the box is being resized, or the agent is still being told what happened
     if (!agent?.alive || !agent.ready) return true; // not up yet (or dead): reprocessed after configure
     return this.flushing > 0 || (agent.idle && this.configuring > 0);
   }
@@ -513,6 +537,7 @@ export class Bridge {
       this.persistWritten(id);
       // Folded into the running turn, what the turn was started for still decides its Stop.
       if (!midTurn) {
+        this.turnText = notify ? null : text;
         this.hooks.noteTurn(notify?.kinds ?? []);
         this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
         this.turnEvidence.reset(text, !!notify); // a notification is other agents' words: claims
@@ -564,6 +589,69 @@ export class Bridge {
     this.pipeline.control({ t: "ack", id: cid });
     this.pipeline.control({ t: "flushed", cid: flushCid }, true);
     if (!this.closed) this.sideChats.reopen(); // a pause can be cancelled while the bridge is flushing
+  }
+
+  /** A `checkpoint` or `restore` runs at once, not behind a configure or flush job: the box is about to stop, or is back. */
+  private resizeCommand(cid: string, f: CommandFrame): boolean {
+    if (f.t !== "checkpoint" && f.t !== "restore") return false;
+    this.handled.add(cid);
+    if (f.t === "checkpoint") void this.checkpoint(cid, f.direction, f.to);
+    else this.restore(cid, f);
+    return true;
+  }
+
+  /**
+   * The box is about to stop for a resize: save the turn, hold new messages, say so. The agent is not interrupted and nothing waits for
+   * it to be idle: the machine stops either way, and the session on disk is what the new machine resumes.
+   */
+  private async checkpoint(cid: string, direction: "grow" | "shrink", to: Checkpoint["to"]) {
+    const agent = this.agent;
+    const turn = !!agent?.alive && !agent.idle;
+    try {
+      this.resize.checkpoint(direction, to, { turn, text: turn ? (this.turnText ?? undefined) : undefined, sessionId: agent?.sessionId ?? this.lastSessionId ?? undefined });
+      this.pipeline.flushDelta();
+      await this.persistSession();
+    } catch (e) {
+      this.log("checkpoint could not be saved:", errTag(e));
+    }
+    this.pipeline.control({ t: "ack", id: cid });
+    this.pipeline.control({ t: "checkpointed", cid, turn }, true);
+  }
+
+  /** The resize ended on this machine, with this process alive: nothing was lost, so the held messages go on, with no continuation. */
+  private restore(cid: string, f: { resized: boolean; size: Checkpoint["to"] }) {
+    this.resize.restore(f.resized, f.size);
+    this.pipeline.control({ t: "ack", id: cid }, true);
+    this.process();
+  }
+
+  /**
+   * A bridge that starts on the machine a resize moved the box to: tell the agent its turn was cut short, before ready and before any
+   * queued message. Written like a notification (not from the user), so the chat shows no bubble for it. `resumed`: the session is
+   * on disk; without it the request is repeated in the prompt.
+   */
+  private continueAfterResize(agent: AgentAdapter, resumed: boolean) {
+    const cp = this.found;
+    this.found = null;
+    if (!cp) return;
+    if (!cp.turn) return void this.resize.clear();
+    this.continuing = this.carryingOn = true;
+    this.hooks.noteTurn([]);
+    this.prFacts.reset();
+    const prompt = continuationPrompt(cp, !resumed);
+    this.turnEvidence.reset(prompt, true);
+    this.log("resize: continuing the turn on the new machine");
+    void agent
+      .sendUserMessage(prompt)
+      .catch(() => {
+        this.carryingOn = false;
+        this.log("could not write the resize continuation to the agent");
+      })
+      .finally(() => {
+        this.resize.clear();
+        this.continuing = false;
+        if (!this.closed) this.process();
+      });
   }
 
   /** The CLI appends its transcript as it goes; make sure the OS has it (and the working tree) on disk before the box pauses. */
@@ -641,6 +729,7 @@ export class Bridge {
     ]);
     prepared.catch(() => {}); // awaited below; marked handled meanwhile (stopForRestart can wait out a whole turn)
     const key = agentKeyOf(cfg, provider);
+    this.resize.configure(cfg.resize);
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
       await prepared;
@@ -670,7 +759,14 @@ export class Bridge {
     this.role = crewRoleOf(cfg);
     this.dorkName = cfg.name;
     this.nameFrom = cfg.nameFrom ?? null;
-    this.startAgent(this.resumableSession(provider, env, cfg.resumeSessionId), []);
+    const resume = this.resumableSession(provider, env, cfg.resumeSessionId);
+    this.startAgent(resume, []);
+    // No checkpoint of its own, but the Worker says the box was resized under a running turn (the old bridge could not save one):
+    // carry on all the same, without the step or the text only a checkpoint knows.
+    const carry = cfg.resize?.carryOn;
+    if (!this.found && carry && this.firstAgent) this.found = { v: 1, at: Date.now(), bootId: null, direction: carry.direction, to: carry.to, turn: true };
+    this.firstAgent = false;
+    this.continueAfterResize(this.agent!, resume !== null);
     this.pipeline.control({ t: "ack", id: cid });
     this.process(); // messages that arrived before the agent was up, and interrupts deferred during configure
   }
@@ -769,7 +865,11 @@ export class Bridge {
         this.pipeline.ingest(clean);
         this.turnEvidence.note(clean);
         // A turn boundary: a notify held back while the agent was busy (see deliver) can go out now.
-        if (isIdle(raw) && this.agent === agent) this.process();
+        if (isIdle(raw)) this.turnText = null;
+        if (isIdle(raw) && this.agent === agent) {
+          this.carryingOn = false;
+          this.process();
+        }
       },
       onExit: ({ code, stderrTail, resumeMissing, pending }) => {
         if (this.agent === agent) this.agent = null;
@@ -781,6 +881,7 @@ export class Bridge {
           this.process(); // messages the doomed CLI never read
           return;
         }
+        this.carryingOn = false;
         this.log("agent exited, code", code);
         this.pipeline.control({ t: "agent_exited", code, stderrTail }, true);
       },
@@ -828,7 +929,7 @@ export class Bridge {
    */
   private sayReady(agent: AgentAdapter) {
     this.pipeline.control({ t: "ready" }, true);
-    if (agent.idle) this.pipeline.control({ t: "turn_idle" }, true);
+    if (agent.idle && !this.carryingOn) this.pipeline.control({ t: "turn_idle" }, true); // after a resize the agent is busy with the continuation
   }
 
   private context(resume: string | null, host: AgentHost): AgentContext {
