@@ -1,7 +1,8 @@
-// Dictation: a member says a prompt instead of typing it (docs/dictation.md). The speech-to-text runs on the member's own account
-// with a provider (their key, their bill). The key stays in the Worker: for each recording the browser gets a short-lived grant
-// and streams the microphone straight to the provider with it. Kept apart from the rest of @dorks/shared so the web app and the
-// Worker can import just this (`@dorks/shared/dictation`).
+// Dictation: a member says a prompt instead of typing it (docs/dictation.md). The speech-to-text runs with a provider, on Dorks'
+// account where the workspace's plan includes it or on the member's own (their key, their bill), which wins when both are there.
+// The key stays in the Worker either way: for each recording the browser gets a short-lived grant and streams the microphone
+// straight to the provider with it. Kept apart from the rest of @dorks/shared so the web app and the Worker can import just this
+// (`@dorks/shared/dictation`).
 
 /** The providers a member can connect, in the order Settings lists them. Another one slots in here and in the two provider maps. */
 export const DICTATION_PROVIDERS = ["google"] as const;
@@ -31,8 +32,14 @@ export const DICTATION_PROVIDER_INFO: Record<DictationProviderId, DictationProvi
 
 export const isDictationProvider = (p: unknown): p is DictationProviderId => typeof p === "string" && (DICTATION_PROVIDERS as readonly string[]).includes(p);
 
-/** Settings' view of dictation for the reader: the provider on offer and whether their key is saved. Never a value. */
-export type DictationSettings = { provider: DictationSource; connected: boolean };
+/** What a recording runs on: the workspace's plan (Dorks' account with the provider), the member's own key, or neither. */
+export type DictationVia = "plan" | "key" | "none";
+
+/**
+ * Settings' view of dictation for the reader: the provider on offer and whether their own key is saved (`connected`), never a
+ * value. `via` is what their next recording runs on; it is absent from a Worker older than the plan's dictation.
+ */
+export type DictationSettings = { provider: DictationSource; connected: boolean; via?: DictationVia };
 
 /** What one recording runs on: a token the provider takes instead of the key, good for one session and only for transcription. */
 export type DictationGrant = {
@@ -48,6 +55,10 @@ export type DictationGrant = {
   expiresAt: number;
   /** The language hints the token carries (BCP-47); empty: the model detects the language. */
   languages: string[];
+  /** Whose account it is on: the plan's (the browser reports its end, `POST /api/dictation/session/end`) or the member's own key. */
+  via?: "plan" | "key";
+  /** How long this recording may run, when that is shorter than the provider's own session. */
+  maxSeconds?: number;
 };
 
 /** The Worker's error codes on the dictation routes, which the composer turns into its own lines. */

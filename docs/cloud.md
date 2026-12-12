@@ -32,6 +32,9 @@ as the fallback. Each organization authorizes separately, and the same Boat acco
   **14-day free trial** (card required; it converts on its own unless cancelled). Only the org's owner manages billing.
 - **Up to 50 members, fair use** (Free has 1). An invitation that would pass it, counting members plus open invitations, gets
   `403 MEMBER_LIMIT_REACHED` (on Free: "Dorks Free is for one person…").
+- **Dictation** on Dorks' Google account ([dictation](dictation.md#included-with-dorks-teams)), once the Worker has
+  `DICTATION_GOOGLE_API_KEY`. It is included and not metered; a recording runs five minutes at most. A member who saved their own
+  Google API key dictates on that instead.
 - **A monthly allowance for production-like testing**: 1,000,000 spans and 1,000 error events sent to Dorks' Sentry, and, only when
   Dorks hosts the org's Neon data (hosted mode), 2 GB of data and 20 compute hours. Past a limit, that part **pauses** until the 1st of
   next month (UTC); nothing is billed extra. With the org's own Neon, data is not limited. Usage is read hourly, so it lags up to an

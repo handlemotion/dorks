@@ -27,9 +27,9 @@ export async function sha256(value: string) {
 
 export const bearer = (req: Request) => req.headers.get("authorization")?.match(/^Bearer\s+(.+)$/i)?.[1] ?? null;
 
-/** Counts a hit in the current one-minute window; false once `limit` is passed. */
-export async function rateLimit(db: D1Database, key: string, limit: number) {
-  const window = Math.floor(Date.now() / 60_000);
+/** Counts a hit in the current window (a minute unless `windowMs` says otherwise; one length a key); false once `limit` is passed. */
+export async function rateLimit(db: D1Database, key: string, limit: number, windowMs = 60_000) {
+  const window = Math.floor(Date.now() / windowMs);
   const row = await db
     .prepare(
       `insert into rate_limits (key, window_start, count) values (?1, ?2, 1)
