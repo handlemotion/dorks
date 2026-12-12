@@ -31,7 +31,9 @@
     "./sentryWatch": "./src/sentryWatch.ts",
     "./github": "./src/github.ts",
     "./namespace": "./src/namespace.ts",
-    "./runcloud": "./src/runcloud.ts"
+    "./runcloud": "./src/runcloud.ts",
+    "./resize": "./src/resize.ts",
+    "./theseus": "./src/theseus.ts"
   },
   "publishConfig": {
     "exports": {
@@ -106,6 +108,14 @@
       "./runcloud": {
         "types": "./dist/runcloud.d.ts",
         "default": "./dist/runcloud.js"
+      },
+      "./resize": {
+        "types": "./dist/resize.d.ts",
+        "default": "./dist/resize.js"
+      },
+      "./theseus": {
+        "types": "./dist/theseus.d.ts",
+        "default": "./dist/theseus.js"
       },
       "./package.json": "./package.json"
     },

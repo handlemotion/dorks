@@ -9,6 +9,7 @@ export * from "./effort.ts";
 export * from "./autonomy.ts";
 export * from "./errors.ts";
 export * from "./builds.ts";
+export * from "./resize.ts";
 export * from "./buildDiff.ts";
 export * from "./pullRequest.ts";
 export * from "./mergeReadiness.ts";
