@@ -100,6 +100,11 @@ export const linkCard = z.object({
     .regex(/^[0-9a-f]{32}$/)
     .optional(),
   siteName: z.string().max(100).optional(),
+  /** The site's icon (its favicon), fetched by the server and kept like the picture: an inline reference to the site shows it. */
+  iconId: z
+    .string()
+    .regex(/^[0-9a-f]{32}$/)
+    .optional(),
   /** False when the page could not be read (private, offline, not HTML, blocked): the card falls back to the link's text and domain. */
   unfurled: z.boolean(),
 });
@@ -123,13 +128,13 @@ export function linkCardMarkdown(url: string, text: string): string {
 }
 
 /**
- * A worker attachment: one of a dork's workers attached to its message (`worker_share`), drawn as the worker's card (its face and live
- * status, title, repository, PR and CI, last activity) that opens the worker. In the message it is a markdown link to
- * `dorks-worker:<id>`, e.g. `[Fix login](dorks-worker:a1b2c3)`; anything that does not know the scheme shows the link's words.
+ * A worker reference: one of a dork's workers named in its message (`worker_share`), drawn inline in the sentence as the worker's
+ * face (its live status) and title, opening the worker (references.ts). In the message it is a markdown link to `dorks-worker:<id>`,
+ * e.g. `[Fix login](dorks-worker:a1b2c3)`; anything that does not know the scheme shows the link's words.
  */
 export const WORKER_ATTACHMENT = "dorks-worker:";
 
-/** The markdown line that attaches worker `id`, with `title` as its words (what the card shows until the worker's data arrives). */
+/** The markdown link that names worker `id`, with `title` as its words (what shows until the worker's data arrives). */
 export function workerAttachmentMarkdown(id: string, title: string): string {
   const words =
     title

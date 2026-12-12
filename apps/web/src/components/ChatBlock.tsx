@@ -23,10 +23,10 @@ import {
   CARD_TOOL,
   LINK_CARD,
   splitChatMentions,
+  splitReferences,
   toBubbles,
   usageDetail,
   usageLabel,
-  withoutDoneLead,
   WORKER_ATTACHMENT,
   type Block,
   type DorkState,
@@ -76,7 +76,7 @@ import { threadSaid } from '../lib/dorkThread'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
 import { LinkCard } from './LinkCard'
-import { MarkdownWorkerCard, WorkerCard } from './WorkerCard'
+import { Reference } from './Reference'
 import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
@@ -291,7 +291,7 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
 
 /**
  * An agent message's markdown: its images large and openable (inline `data:image/…` screenshots too) and its code fences Pierre-drawn
- * (card-on-card). Progress and the PR panel show messages with it too. `streaming` while the text is still arriving. `fileLinks`: the
+ * (card-on-card), its links and the workers it names inline references (Reference). Progress and the PR panel show messages with it too. `streaming` while the text is still arriving. `fileLinks`: the
  * agent wrote it in its box, so a link to a path is one of its files (FileLink); a PR body's relative links are GitHub's, so not there.
  */
 export function AgentMarkdown({ children, className, streaming, fileLinks, cards = true }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean; cards?: boolean }) {
@@ -301,7 +301,7 @@ export function AgentMarkdown({ children, className, streaming, fileLinks, cards
       image={AgentImage}
       fileLink={fileLinks ? FileLink : undefined}
       linkCard={cards ? LinkCard : undefined}
-      workerCard={cards ? MarkdownWorkerCard : undefined}
+      reference={Reference}
       isAnimating={streaming}
       className={className}
     >
@@ -996,21 +996,20 @@ const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'approva
 /**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a
  * picture is its own message in a messages app), a table or a code block on a card of its own under the words that introduce it, and
- * a worker the dork attached (its `dorks-worker:` link) as that worker's card, and a link it shared (`link_share`, a link titled
- * `dorks-link`) as its link card. Several images in a row are one row (`images`), laid out side by side.
+ * a link it shared (`link_share`, a link titled `dorks-link`) as its link card. Several images in a row are one row (`images`), laid
+ * out side by side. A worker it names (a `dorks-worker:` link) is never a row: it stays in the sentence, as an inline reference.
  */
-type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code' | 'worker' | 'link'; text: string }
+type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code' | 'link'; text: string }
 
 /** A fenced code block (```), or one still open at the end of a streaming reply. */
 const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
 /** A markdown table: a header row, its `---|---` divider (outer pipes optional) and the rows after it, each a line with a `|`. */
 const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$(?:\n[^\n]*\|[^\n]*)*/m
 
-/** A worker attachment (@dorks/shared workerAttachmentMarkdown) or a link card (linkCardMarkdown): what a dork attaches with a link. */
-const WORKER_LINK = String.raw`\[[^\]\n]*\]\(${WORKER_ATTACHMENT}[A-Za-z0-9_-]{1,64}\)`
+/** A link card (@dorks/shared linkCardMarkdown): what a dork attaches with a link. */
 const CARD_TITLE = String.raw`[ \t]+"${LINK_CARD}"[ \t]*`
 const CARD_LINK = String.raw`\[[^\]\n]*\]\([ \t]*https?:[^)\s]+${CARD_TITLE}\)`
-const ATTACHED = new RegExp(`${WORKER_LINK}|${CARD_LINK}`, 'gi')
+const ATTACHED = new RegExp(CARD_LINK, 'gi')
 /** A link card's title inside a sentence: dropped there, so the words stay a plain link and the card sits under the bubble. */
 const INLINE_CARD_TITLE = new RegExp(String.raw`(\]\([ \t]*https?:[^)\s]+)${CARD_TITLE}\)`, 'gi')
 /** What may stand on an attachment's line beside it: a list marker. */
@@ -1019,9 +1018,9 @@ const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*$/
 const blankCode = (line: string) => line.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
 
 /**
- * Splits text into bubbles and the tables, code blocks, worker attachments and link cards in it, in order. An attachment on a line of
- * its own is just its card. One inside a sentence keeps the sentence whole in its bubble (the link as plain words) and its card comes
- * right under that line, so a card is never drawn inside a bubble.
+ * Splits text into bubbles and the tables, code blocks and link cards in it, in order. A link card on a line of its own is just its
+ * card. One inside a sentence keeps the sentence whole in its bubble (the link as an inline reference) and its card comes right under
+ * that line, so a card is never drawn inside a bubble.
  */
 function blockRows(text: string, rows: MessageRow[]) {
   const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
@@ -1040,7 +1039,7 @@ function blockRows(text: string, rows: MessageRow[]) {
       const alone = LIST_MARKER.test(blankCode(line).replace(ATTACHED, ''))
       if (!alone) held.push(line.replace(INLINE_CARD_TITLE, '$1)'))
       flush()
-      for (const link of found) push(link.includes(`](${WORKER_ATTACHMENT}`) ? 'worker' : 'link', link)
+      for (const link of found) push('link', link)
     }
     flush()
   }
@@ -1107,7 +1106,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   const rows = groupImages(splitMessage(text).flatMap((part) => messageRows(part, block.streaming)))
   if (!rows.length) return null
   // A card or a row of images takes the column's width, as the crew's own cards do; bubbles keep a messages app's 80%.
-  const wide = rows.some((row) => row.kind === 'worker' || row.kind === 'link' || row.kind === 'images')
+  const wide = rows.some((row) => row.kind === 'link' || row.kind === 'images')
   return (
     <div className={`relative flex ${wide ? 'max-w-full' : 'max-w-[80%]'} flex-col items-start gap-1 [--card-gap:0px]`} data-testid="dork-says">
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
@@ -1132,8 +1131,8 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
             <div {...anchor} className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
               {markdown}
             </div>
-          ) : row.kind === 'worker' || row.kind === 'link' ? (
-            <div {...anchor} className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid={`dork-${row.kind}`}>
+          ) : row.kind === 'link' ? (
+            <div {...anchor} className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid="dork-link">
               {markdown}
             </div>
           ) : row.kind === 'table' || row.kind === 'code' ? (
@@ -1164,21 +1163,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   )
 }
 
-export { OpenSession } from './WorkerCard'
-
-/**
- * A coding sub-session the dork handed work to (docs/crew.md), as a card in its thread (WorkerCard): its face and live status, title,
- * repository, PR and CI, and the start of its report. It opens that session's own chat beside the thread; the thread never shows the work.
- */
-function SessionCard({ block }: { block: CrewBlock }) {
-  const line = block.text
-    .replace(/^Its turn ended:[^\n]*\n(Final answer:\n)?/, '')
-    .trim()
-    .split('\n')[0]
-    ?.replace(/[#*_`>[\]]|\(http[^)]*\)/g, '')
-    .trim()
-  return <WorkerCard id={block.peer.id} title={block.peer.title} note={(line && withoutDoneLead(line)) || undefined} crew={block.note ? 'note' : 'report'} />
-}
+export { OpenSession, ReferenceHome } from './Reference'
 
 /** A quiet line in the middle of the thread: a notice, a stopped turn. */
 function ThreadNote({ id, error, children }: { id: string; error?: boolean; children: ReactNode }) {
@@ -1193,7 +1178,8 @@ function ThreadNote({ id, error, children }: { id: string; error?: boolean; chil
 function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | undefined, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
   if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} ball={block.id === ballOn} /> : undefined
   if (IN_LINE.has(block.kind)) return agentContent([block], onOpenSteps)
-  if (block.kind === 'crew') return <SessionCard key={block.id} block={block} />
+  // A worker's report and the work handed to it (crew blocks) draw nothing: the dork names the worker in its own words, as an inline
+  // reference that opens it, and the sidebar lists the workers with what each asks.
   // The dork's own machinery (PR events, CI, hooks) stays out of sight; only a problem is said.
   if (block.kind === 'notice')
     return block.level === 'error' ? (
@@ -1217,8 +1203,8 @@ function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | und
 }
 
 /**
- * A dork's turn in its message thread (docs/modes.md, "Dorks"): only what it said, as bubbles, what it needs from the owner and the
- * sessions it handed work to, as cards. Its work (tool calls, narration between them, to-do lists, notices) is never shown: a dork
+ * A dork's turn in its message thread (docs/modes.md, "Dorks"): only what it said, as bubbles, and what it needs from the owner, as
+ * cards. Its work (tool calls, narration between them, to-do lists, notices) is never shown: a dork
  * texts like a person.
  */
 const DorkTurn = memo(
@@ -1317,15 +1303,11 @@ function useStableImages(images: LightboxImage[]): LightboxImage[] {
 
 /** A message's text with its chat mentions (`@[title](dork:id)`, the composer's `@` menu) shown as links to those chats. */
 function MentionedText({ text }: { text: string }) {
-  const parts = splitChatMentions(text)
-  if (parts.length === 1 && 'text' in parts[0]!) return text
-  return parts.map((p, i) =>
+  return splitChatMentions(text).flatMap((p, i) =>
     'text' in p ? (
-      p.text
+      splitReferences(p.text).map((r, n) => ('text' in r ? r.text : <Reference key={`${i}/${n}`} href={r.url} text={r.url} />))
     ) : (
-      <Link key={i} to="/dorks" search={{ dork: p.id }} className="font-medium underline-offset-2 hover:underline">
-        @{p.title}
-      </Link>
+      <Reference key={i} href={WORKER_ATTACHMENT + p.id} text={p.title} />
     ),
   )
 }

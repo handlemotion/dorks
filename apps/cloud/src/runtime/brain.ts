@@ -64,7 +64,7 @@ import { sessionMember } from "./agentAccounts";
 import { brainModelId, rosterMarkdown } from "@dorks/shared/roster";
 import { memberRoster } from "./roster";
 import { activeCredential, connectCard } from "./modelCredentials";
-import { getImage, keepImage } from "./chatImages";
+import { getImage, keepIcon, keepImage } from "./chatImages";
 import { inputValues, requestInput, waitInput, type InputResult } from "./inputs";
 import { sessionCard } from "./chatCards";
 import { vaultOp, waitVault, type VaultResult } from "./vault";
@@ -369,7 +369,7 @@ export class DorkBrain extends DurableObject<Env> {
       },
       linkCard: async (url, text) => {
         const s = await this.session();
-        const { card, reason } = await linkCard(env, s.org_id, url, { keep: (bytes) => keepImage(env, s.org_id, s.id, bytes) });
+        const { card, reason } = await linkCard(env, s.org_id, url, { keep: (bytes) => keepImage(env, s.org_id, s.id, bytes), keepIcon: (src, bytes) => keepIcon(env, s.org_id, src, bytes) });
         return { markdown: linkCardMarkdown(card.url, text || card.title || card.url), title: card.title, unfurled: card.unfurled, ...(reason ? { reason } : {}) };
       },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),

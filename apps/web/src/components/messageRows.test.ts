@@ -57,19 +57,15 @@ test('a table without outer pipes is a table', () => {
   ])
 })
 
-test('a worker attachment on its own line is its own row, as its card; one inside a sentence stays in the bubble', () => {
-  assert.deepEqual(kinds('Here they are:\n\n[Add the invoices table](dorks-worker:w-1)\n[Wire the API](dorks-worker:w_2)\nMore soon.'), [
-    ['text', 'Here they are:'],
-    ['worker', '[Add the invoices table](dorks-worker:w-1)'],
-    ['worker', '[Wire the API](dorks-worker:w_2)'],
-    ['text', 'More soon.'],
-  ])
+test('a worker named in a message is never a row of its own: it stays in the text, where it is an inline reference', () => {
+  for (const text of ['Ask [Wire the API](dorks-worker:w2) about it.', 'Here they are:\n[Add the invoices table](dorks-worker:w-1)\n[Wire the API](dorks-worker:w_2)\nMore soon.', '[Wire the API](dorks-worker:w2)'])
+    assert.deepEqual(kinds(text), [['text', text]])
 })
 
-test('a worker attachment inside a sentence keeps the sentence in the bubble and puts its card under it', () => {
-  assert.deepEqual(kinds('Ask [Wire the API](dorks-worker:w2) about it.'), [
-    ['text', 'Ask [Wire the API](dorks-worker:w2) about it.'],
-    ['worker', '[Wire the API](dorks-worker:w2)'],
+test('a link card in the same sentence as a worker still gets its card under the bubble', () => {
+  assert.deepEqual(kinds(`[Wire the API](dorks-worker:w2) opened ${'[Fix login](https://github.com/o/r/pull/12 "dorks-link")'}.`), [
+    ['text', '[Wire the API](dorks-worker:w2) opened [Fix login](https://github.com/o/r/pull/12).'],
+    ['link', '[Fix login](https://github.com/o/r/pull/12 "dorks-link")'],
   ])
 })
 

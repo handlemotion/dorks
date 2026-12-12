@@ -332,11 +332,12 @@ export const CREW_TOOLS: CrewToolDef[] = [
   },
   {
     name: "worker_share",
-    title: "Attach a worker to your message",
+    title: "Mention a worker in your message",
     description:
-      "Attach one of your workers to your message as a card the user can open: its face with its live status (working, needs you, done), " +
-      "its title, repository, pull request with its CI, and last activity. Attach the worker whenever you report on it (its result, its PR, " +
-      "a question it has). Returns one markdown line; put it in your message, on a line of its own, where the card should be.",
+      "The link that names one of your workers in your message: the user sees its face with its live status (working, needs you, done) " +
+      "and its title, inline in your sentence, and opens its chat from there. Mention the worker inline in your sentence whenever you write " +
+      "about it (its result, its PR, a question it has), the way you would link a pull request. Returns one markdown link; write it inside " +
+      "the sentence, never on a line of its own.",
     inputSchema: { type: "object", properties: { id: ID }, required: ["id"], additionalProperties: false },
     annotations: RO,
     audience: ["coordinator", "peer"],
@@ -531,7 +532,7 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
       ...r.errors.map((e) => `- ${e.ref}: could not read it (${e.error})`),
       ...(r.prs.length || r.errors.length ? [] : [r.open ? "No open PRs, and your crew follows none." : "No PRs named."]),
     ].join("\n"),
-  worker_share: (r) => `The user sees "${r.title}" as a card once you put this line in your message:\n\n${r.markdown}`,
+  worker_share: (r) => `Mention "${r.title}" inline in your sentence with this link; the user sees its face and title there and can open it:\n\n${r.markdown}`,
   repo_create: (r) => r.message,
   connect: (r) => r.message,
   repo_list: (r) => (r.repos.length ? r.repos.join("\n") : r.login ? "No matching repositories." : "GitHub is not connected."),

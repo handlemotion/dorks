@@ -12,7 +12,7 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
 import type { ThreadAvatarOf } from './ThreadAvatar'
 import { AttentionPill, useAttention } from './AttentionPill'
-import { ChatMessages, OpenSession, PauseAnswerFollow, SendControls } from './ChatBlock'
+import { ChatMessages, OpenSession, PauseAnswerFollow, ReferenceHome, SendControls } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
@@ -641,6 +641,7 @@ export function SessionChat({
                   <ShownPreviews.Provider value={previews}>
                     <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
                       <OpenSession.Provider value={onOpenSession}>
+                        <ReferenceHome dorkId={dorkId} repo={dork.repo}>
                         <SendControls.Provider value={sendControls}>
                           <ChatMessages
                             look={look}
@@ -656,6 +657,7 @@ export function SessionChat({
                             {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
                           />
                         </SendControls.Provider>
+                        </ReferenceHome>
                       </OpenSession.Provider>
                     </PauseAnswerFollow.Provider>
                   </ShownPreviews.Provider>
