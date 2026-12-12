@@ -653,7 +653,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const localAllowed = new Map<string, number>();
   const inputWaiting = new Map<string, { dorkId: string; names: string[]; answer: (names: string[] | null) => void }>();
   const localWaiting = new Map<string, { dorkId: string; answer: (allowed: "session" | "always" | null) => void }>();
-  const mergeWaiting = new Map<string, string>(); // request id -> dork id
+  /** Merge cards not merged yet, by request id: their chat, the PR when it is the session's own, and whether the owner said Not now. */
+  const mergeWaiting = new Map<string, { dorkId: string; url?: string; declined?: boolean }>();
   /** The vault (docs/vault.md): items as the API shows them (no values: the mock keeps none) and agents' requests waiting for Allow / Deny. */
   const vaultItems = new Map<string, VaultItemView>();
   /** The member's model roster (docs/roster.md): null is the default built from what is connected (Claude Code and Codex here). */
@@ -1012,7 +1013,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const failed = merge(WORST_WORD);
     append(dorkId, { type: "merge_decision", requestId: failed, status: "failed", reason: `GitHub said: ${WORST_WORD}` });
     const pending = merge(`Give every chat a controlled content width so nothing in the thread is wider than the thread itself: ${WORST_WORD}`);
-    mergeWaiting.set(pending, dorkId);
+    mergeWaiting.set(pending, { dorkId });
     const at = Date.now();
     append(dorkId, {
       type: "ship",
@@ -1103,7 +1104,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__pr_merge_request", summary: label, input: { pr: label, note } });
     append(dorkId, { type: "merge_request", requestId, ...pr, note });
     append(dorkId, { type: "tool_result", toolId, ok: true, preview: `Asked the user to merge ${label}.` });
-    mergeWaiting.set(requestId, dorkId);
+    mergeWaiting.set(requestId, { dorkId, ...(own ? { url: own.url } : {}) });
   };
 
   /**
@@ -2198,11 +2199,40 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
                 mergeable: true,
                 ciFixAttempts: 0,
                 state: p.state,
+                ...(p.state === "merged" && p.mergedAt ? { mergedAt: p.mergedAt } : {}),
+                ...(p.state === "merged" && p.mergedBy ? { mergedBy: p.mergedBy.login } : {}),
               }))
             : {},
         ),
     ],
     ["* subscriptions/resume", ({ res }) => json(res, 200, {})],
+    [
+      // GitHub's webhook, stood in for: a pull request merged, closed or reopened somewhere else (on GitHub, by a worker). As on the
+      // Worker while the chat's box sleeps, nothing is written to the transcript: only the PR's record changes and the feed says so.
+      "POST pr/github",
+      ({ body, res }, d) => {
+        const pr = prOf(d.id, body.url);
+        if (!pr) return fail(res, "not_found", "This worker has no pull request yet.");
+        const state = body.state;
+        if (state !== "merged" && state !== "closed" && state !== "open") return fail(res, "invalid", "state is merged, closed or open");
+        if (pr.state === "merged" && state !== "merged") return fail(res, "conflict", "A merged pull request stays merged.");
+        if (typeof body.headSha === "string") pr.headSha = body.headSha;
+        Object.assign(
+          pr,
+          state === "merged"
+            ? { state, mergedAt: Date.now(), mergedBy: { login: typeof body.by === "string" ? body.by : "octocat" }, mergeableState: "unknown" }
+            : state === "closed"
+              ? { state, closedAt: Date.now() }
+              : { state, closedAt: undefined },
+        );
+        if (pr.url === d.prUrl) d.prState = pr.state;
+        syncPrs(d.id);
+        broadcast({ t: "subscriptions", dorkId: d.id });
+        broadcast({ t: "dork", dorkId: d.id });
+        broadcast({ t: "dorks" });
+        return json(res, 200, { state: pr.state });
+      },
+    ],
     [
       "GET properties",
       ({ res }, d) =>
@@ -2435,12 +2465,35 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /** `POST /api/dorks/:id/merge-requests/:requestId`: Merge or Not now. The mock always merges cleanly. */
   const decideMerge = ({ body, res }: Ctx, d: MockDork, requestId: string) => {
-    if (mergeWaiting.get(requestId) !== d.id) return fail(res, "conflict", "This request was already answered.");
     if (typeof body.merge !== "boolean") return fail(res, "invalid", "merge must be true or false");
+    // Not now is not final: Merge on a dismissed card (opened again) is still taken, as on the Worker.
+    const waiting = mergeWaiting.get(requestId);
+    if (!waiting || waiting.dorkId !== d.id || (waiting.declined && !body.merge)) return fail(res, "conflict", "This request was already answered.");
+    if (!body.merge) {
+      waiting.declined = true;
+      append(d.id, { type: "merge_decision", requestId, status: "declined" });
+      return json(res, 200, { status: "declined" });
+    }
     mergeWaiting.delete(requestId);
-    const status = body.merge ? "merged" : "declined";
-    append(d.id, { type: "merge_decision", requestId, status, ...(body.merge ? { method: "squash" as const } : {}) });
-    return json(res, 200, { status });
+    // The session's own PR merges as GitHub would have it: its record changes, so the panel, the row and every card for it follow.
+    const pr = waiting.url ? prOf(d.id, waiting.url) : undefined;
+    const refused =
+      pr && pr.state !== "open" ? `This pull request is ${pr.state === "merged" ? "already merged" : "closed"}.` : pr?.mergeableState === "dirty" ? "Pull Request is not mergeable" : undefined;
+    if (refused && pr?.state !== "merged") {
+      append(d.id, { type: "merge_decision", requestId, status: "failed", method: "squash", reason: refused });
+      return json(res, 200, { status: "failed", reason: refused });
+    }
+    if (pr?.state === "open") {
+      Object.assign(pr, { state: "merged", mergedAt: Date.now(), mergedBy: { login: "You" }, mergeableState: "unknown" });
+      if (pr.url === d.prUrl) d.prState = "merged";
+      syncPrs(d.id);
+      append(d.id, { type: "pr_merged", url: pr.url, number: pr.number });
+      broadcast({ t: "subscriptions", dorkId: d.id });
+      broadcast({ t: "dork", dorkId: d.id });
+      broadcast({ t: "dorks" });
+    }
+    append(d.id, { type: "merge_decision", requestId, status: "merged", method: "squash" });
+    return json(res, 200, { status: "merged" });
   };
 
   /** `POST /api/dorks/:id/approvals/:requestId`: Allow once, Always allow or Deny on a dork's self-change card. The mock applies nothing. */
@@ -3050,7 +3103,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|machine|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|machine|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch|\/github)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);

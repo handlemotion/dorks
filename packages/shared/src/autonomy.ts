@@ -36,6 +36,9 @@ export const subscriptionView = prRef.extend({
   mergeable: z.boolean().nullable(),
   ciFixAttempts: z.number().int(),
   state: z.enum(["open", "closed", "merged"]),
+  /** When it merged, and who merged it (a member's name for a merge made in Dorks, else the GitHub login). */
+  mergedAt: z.number().optional(),
+  mergedBy: z.string().optional(),
   /**
    * Several chats may subscribe to one PR; one of them is responsible for it (the lead): only its agent is woken about the PR.
    * The others watch it: they see its state and hear nothing. Absent from servers that predate it (every subscription led).

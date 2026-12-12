@@ -4,9 +4,9 @@ import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
-import { claudeModelChoices, type AgentModelChoice, type MachineType } from '@dorks/shared'
+import { claudeModelChoices, withLivePrs, type AgentModelChoice, type MachineType } from '@dorks/shared'
 import { ApiError, type Dork } from '@dorks/client'
-import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
+import { errorMessage, useBuilds, useConnection, useDork, useDorkEvents, useDorksClient, useSettings, useSubscriptions } from '@dorks/client/react'
 import { toast } from 'sonner'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
@@ -604,7 +604,10 @@ export function SessionChat({
   const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
-  const { blocks, problem } = splitProblem(view.blocks, dork.state)
+  // Merge cards read their pull request from the chat's subscription list: one read for the thread, kept current by the server's feed.
+  const prs = useSubscriptions(dork.id)
+  const liveBlocks = useMemo(() => withLivePrs(view.blocks, prs), [view.blocks, prs])
+  const { blocks, problem } = splitProblem(liveBlocks, dork.state)
   const lastBlockId = view.blocks.at(-1)?.id
   // Expanding an answer is a reading action. Keep its header in view until new transcript content arrives.
   const [followPausedAt, setFollowPausedAt] = useState<string>()

@@ -23,6 +23,8 @@ export type SubRow = {
   base_ref: string | null;
   head_sha: string | null;
   merged_at: number | null;
+  /** Who merged it: a member's name for a merge made in Dorks, else the GitHub login. */
+  merged_by?: string | null;
   /** The GitHub stack it is in and its place there (1: the bottom); null when it is in none. */
   stack_number: number | null;
   stack_position: number | null;
@@ -48,6 +50,9 @@ export type PrPatch = {
   mergeable?: boolean | null;
   state?: PrStateName;
   mergedAt?: number;
+  /** Who merged it. `mergedByMember`: a member merged it in Dorks, which GitHub records as the app's bot. */
+  mergedBy?: string;
+  mergedByMember?: boolean;
   /** Confirmed merge commit, only when the PR targets the repository's default branch. */
   mergeSha?: string;
   ci?: CiState;
@@ -58,8 +63,9 @@ export type PrPatch = {
   stack?: { number: number; position: number } | null;
 };
 
-type Fields = Pick<SubRow, "status" | "state" | "ci" | "review" | "mergeable" | "title" | "head_ref" | "base_ref" | "head_sha" | "merged_at" | "stack_number" | "stack_position">;
-const FIELDS: (keyof Fields)[] = ["status", "state", "ci", "review", "mergeable", "title", "head_ref", "base_ref", "head_sha", "merged_at", "stack_number", "stack_position"];
+type Fields = Pick<SubRow, "status" | "state" | "ci" | "review" | "mergeable" | "title" | "head_ref" | "base_ref" | "head_sha" | "merged_at" | "merged_by" | "stack_number" | "stack_position">;
+const FIELDS: (keyof Fields)[] = ["status", "state", "ci", "review", "mergeable", "title", "head_ref", "base_ref", "head_sha", "merged_at", "merged_by", "stack_number", "stack_position"];
+const isBot = (login: string | null | undefined) => !!login && login.endsWith("[bot]");
 
 /** A subscription's fields after a patch. A merge is final: a late or stale "open" never undoes it. */
 export function nextState(row: Fields, p: PrPatch, now = Date.now()): Fields {
@@ -76,6 +82,9 @@ export function nextState(row: Fields, p: PrPatch, now = Date.now()): Fields {
   if (p.state && !(n.state === "merged" && p.state !== "merged")) {
     n.state = p.state;
     if (p.state === "merged") n.merged_at = row.merged_at ?? p.mergedAt ?? now;
+    // The member who merged it in Dorks wins over the app's bot GitHub names for that merge; otherwise the first name stands.
+    const named = !!row.merged_by && !(isBot(row.merged_by) && !isBot(p.mergedBy));
+    if (p.state === "merged" && p.mergedBy && (p.mergedByMember || !named)) n.merged_by = p.mergedBy.slice(0, 100);
     n.status = p.state === "open" ? (row.status === "ended" ? "active" : row.status) : "ended";
   }
   if (p.ci && (p.ciHard || p.ci === "failing" || n.ci !== "failing")) n.ci = p.ci;
@@ -91,6 +100,7 @@ type Pr = {
   state?: string;
   merged?: boolean;
   merged_at?: string | null;
+  merged_by?: User;
   merge_commit_sha?: string | null;
   mergeable?: boolean | null;
   head?: { ref?: string; sha?: string };
@@ -129,6 +139,7 @@ export function patchOfPr(pr: Pr, rest = false): PrPatch {
     ...(typeof pr.mergeable === "boolean" ? { mergeable: pr.mergeable } : {}),
     state: merged ? "merged" : pr.state === "closed" ? "closed" : "open",
     ...(merged ? { mergedAt: ms(pr.merged_at) } : {}),
+    ...(merged && pr.merged_by?.login ? { mergedBy: pr.merged_by.login } : {}),
     ...(mergeSha ? { mergeSha } : {}),
     ...(rest ? { stack: stackOf(pr.stack) } : {}),
   };
@@ -261,6 +272,8 @@ export const subscriptionView = (r: SubRow): SubscriptionView => ({
   mergeable: r.mergeable === null ? null : r.mergeable === 1,
   ciFixAttempts: 0,
   state: r.state,
+  ...(r.state === "merged" && r.merged_at ? { mergedAt: r.merged_at } : {}),
+  ...(r.state === "merged" && r.merged_by ? { mergedBy: r.merged_by } : {}),
   ...(r.leading === undefined ? {} : { lead: r.leading === 1 }),
   ...(r.leading === 0 && r.lead_id ? { leadChat: { id: r.lead_id, ...(r.lead_title ? { title: r.lead_title } : {}) } } : {}),
 });
