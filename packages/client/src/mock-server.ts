@@ -107,6 +107,19 @@ const MOCK_SHOTS = [
   mockShot("Banner", 1600, 500, "#fecaca"),
   mockShot("Settings", 1440, 900, "#e9d5ff"),
 ];
+/**
+ * Site icons as the Worker keeps them (a link card's `iconId`): the front page of each of these sites answers with one, which an
+ * inline reference to any of its pages shows. Fetched once from the site; offline, a drawn letter stands in.
+ */
+const MOCK_SITE_ICONS: Record<string, { iconId: string; src: string; fill: string }> = {
+  "https://www.postgresql.org/": { iconId: "33333333333333333333333333333333", src: "https://www.postgresql.org/favicon.ico", fill: "#336791" },
+  "https://developers.cloudflare.com/": { iconId: "44444444444444444444444444444444", src: "https://developers.cloudflare.com/favicon.png", fill: "#f6821f" },
+  "https://playwright.dev/": { iconId: "55555555555555555555555555555555", src: "https://playwright.dev/img/playwright-logo.svg", fill: "#2ead33" },
+};
+const mockLetterIcon = (url: string, fill: string) =>
+  Buffer.from(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32"><rect width="32" height="32" rx="7" fill="${fill}"/><text x="16" y="23" font-family="system-ui,sans-serif" font-size="20" font-weight="600" text-anchor="middle" fill="#fff">${new URL(url).hostname.replace(/^www\./, "")[0]!.toUpperCase()}</text></svg>`,
+  );
 const MOCK_LINK_IMAGES: Record<string, string> = {
   "11111111111111111111111111111111": "https://opengraph.githubassets.com/c697728ff9e7afc375e1482d964237df803fbfde94ca518b2cf38891ea4821de/octocat/Hello-World/pull/1",
   "22222222222222222222222222222222": "https://developers.cloudflare.com/workers/og.png?v=ca5b365c81297410",
@@ -114,7 +127,20 @@ const MOCK_LINK_IMAGES: Record<string, string> = {
 /**
  * The answer to a prompt that asks for "links": the PR and docs as link cards, and a private page whose card is the fallback one; else
  * `otherwise`'s. "only the link": a message that is nothing but a card. "inline link": a card's link inside a sentence.
+ * "references": a sentence that names a worker (`worker`, its worker_share link), a pull request and an ordinary link inline.
  */
+/** A dork's answer about its workers: "references" names one with its pull request and a link, "workers" names them all; else nothing. */
+const mockCrewAnswer = (prompt: string, crew: { id: string; title: string; prUrl?: string }[]) => {
+  const opened = crew.find((w) => w.prUrl) ?? crew[0];
+  if (/\breferences\b/i.test(prompt)) return mockReferencesAnswer(opened && { link: workerAttachmentMarkdown(opened.id, opened.title), pr: opened.prUrl });
+  if (crew.length && /\bworkers\b/i.test(prompt)) return `Here's where they are: ${crew.map((w) => workerAttachmentMarkdown(w.id, w.title)).join(" and ")} are both still at it.`;
+  return undefined;
+};
+export const mockReferencesAnswer = (worker?: { link: string; pr?: string }) => {
+  const pr = worker?.pr ?? "https://github.com/acme/demo/pull/981";
+  const number = /\/pull\/(\d+)/.exec(pr)?.[1];
+  return `${worker ? `${worker.link} opened` : "I opened"} [#${number}](${pr}) for the invoices table, following the [Postgres guide to altering tables](https://www.postgresql.org/docs/current/ddl-alter.html). The same pattern is in vercel/next.js: https://github.com/vercel/next.js/pull/58000.`;
+};
 const MOCK_PR_LINK = "https://github.com/octocat/Hello-World/pull/1";
 const mockLinksAnswer = (prompt: string, otherwise: () => string) =>
   /\bonly the link\b/i.test(prompt)
@@ -1382,9 +1408,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const picture = /\b(screenshot|image)\b/i.test(prompt);
     // "screenshots" or "images": several pictures in a row, of different shapes (the thread lays them out as one row that scrolls sideways).
     const pictures = /\b(screenshots|images)\b/i.test(prompt);
-    // "workers": a dork with workers answers with each attached as a card (worker_share), the app drawing their live state.
+    // "workers": a dork with workers answers naming each inline (worker_share), the app drawing their faces and live state.
+    // "references": one sentence that names a worker, its pull request and an ordinary link.
     const crew = d.mode === "nerd" ? [...dorks.values()].filter((w) => w.parentId === d.id && !w.archived && !w.deleting) : [];
-    const attached = crew.length && /\bworkers\b/i.test(prompt) ? `Here's where they are:\n\n${crew.map((w) => workerAttachmentMarkdown(w.id, w.title)).join("\n\n")}` : undefined;
+    const attached = mockCrewAnswer(prompt, crew);
     // "links": the answer shows its PR, docs and a private staging page as link cards (link_share), the last one unreadable.
     const usual =
       attached ??
@@ -1399,7 +1426,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
                 : routine
                   ? "I can do that every morning at 8. Tap Add on the card and it's set."
                   : firstCrew
-                    ? "(pass)" // its "On it." ack and the two worker cards say it all (docs/modes.md, "The voice")
+                    ? "(pass)" // replaced, once its workers exist, by a sentence that names them (crewStarted)
                     : nerdReply(prompt, turn)
           : long
             ? `Done: ${prompt.slice(0, 60)}.\n\n## What I did\n\nI started by reading the reconnect handler and the queue it flushes, then traced how a box resumes from a pause. The box resumed before the bridge finished its handshake, so messages queued during a pause could reach the agent in that gap and be lost. I changed the reconnect to wait for the handshake before it flushes the queue, and added a backoff between attempts that grows up to 30 seconds so a slow Worker is not hammered.\n\n## How I checked it\n\nI ran the bridge tests, which pass, and added one that pauses a box with two queued messages and checks both arrive once after the resume. I also ran the web app against the mock server and sent messages across a pause to confirm nothing was dropped or duplicated.\n\n## Next\n\nThe PR is open: [the change](https://github.com/octocat/hello-world/pull/1). CI is running and I will fix anything it finds. Let me know if you want the backoff cap lower, or the same fix applied to the companion's local workers too.${shots}`
@@ -1452,7 +1479,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     later(tick * 4, () => alive() && streamSeq && rewrite(dorkId, streamSeq, { text: answer.slice(0, 45) })); // grows in place, same seq
     later(tick * 5, () => {
       if (!alive()) return;
-      append(dorkId, { type: "assistant_message", messageId: msg, text: answer });
+      // A dork's first turn hands its work to workers and says so, naming each inline (worker_share).
+      const said = answer === "(pass)" && firstCrew && !intro ? crewStarted(d) : answer;
+      append(dorkId, { type: "assistant_message", messageId: msg, text: said });
       if (routine) askRoutine(dorkId, prompt);
       fixOpenPrs(dorkId, prompt);
       if (/\bpr\b/i.test(prompt)) {
@@ -1509,22 +1538,29 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
    * Crews (docs/crew.md), scripted: a coordinator's first turn delegates to two workers; a worker's turn end reaches its coordinator
    * as a crew report, the way the server folds them.
    */
+  const startCrew = (d: MockDork): MockDork[] => {
+    if (d.mode !== "nerd" || [...dorks.values()].some((w) => w.parentId === d.id)) return [];
+    const repo = "acme/demo";
+    // Two kinds of task, so the member's roster gives them different models (docs/roster.md), as dork_create does.
+    // A dork asked for a "marathon" starts one worker on a turn that keeps running (runTurn), instead of the usual two.
+    const marathon = d.events.some((e) => e.type === "user_message" && /\bmarathon\b/i.test(e.text));
+    const tasks = marathon
+      ? ["Tighten the new session prompt spacing (a marathon of small edits)"]
+      : ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"];
+    return tasks.map((task) => {
+      const picked = rosterChoice({ message: task });
+      const id = addDork({ repo, message: task, provider: "claude", ...picked }, d);
+      later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));
+      return dorks.get(id)!;
+    });
+  };
+  /** What a dork says once its first turn handed the work out: a sentence that names each worker inline (worker_share). */
+  const crewStarted = (d: MockDork) => {
+    const started = startCrew(d);
+    return started.length ? `I put ${started.map((w) => workerAttachmentMarkdown(w.id, w.title)).join(" and ")} on it. I'll tell you what they find.` : "(pass)";
+  };
   const crewTurnEnded = (d: MockDork, answer: string) => {
-    if (d.mode === "nerd" && ![...dorks.values()].some((w) => w.parentId === d.id)) {
-      const repo = "acme/demo";
-      // Two kinds of task, so the member's roster gives them different models (docs/roster.md), as dork_create does.
-      // A dork asked for a "marathon" starts one worker on a turn that keeps running (runTurn), instead of the usual two.
-      const marathon = d.events.some((e) => e.type === "user_message" && /\bmarathon\b/i.test(e.text));
-      const tasks = marathon
-        ? ["Tighten the new session prompt spacing (a marathon of small edits)"]
-        : ["Add the invoices table and its migration, then open a pr", "Review the billing API's invoice totals and report what is off"];
-      for (const task of tasks) {
-        const picked = rosterChoice({ message: task });
-        const id = addDork({ repo, message: task, provider: "claude", ...picked }, d);
-        later(tick, () => startTurn(id, task, { id: d.id, title: d.title }));
-      }
-      return;
-    }
+    if (startCrew(d).length) return;
     const parent = d.parentId ? dorks.get(d.parentId) : undefined;
     if (!parent || parent.archived) return;
     // The billing worker stops on a question only the owner can answer, and says so with status_set.
@@ -2697,8 +2733,20 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "GET /api/links",
       async ({ url, res }) => {
-        const card = MOCK_LINK_CARDS[url.searchParams.get("url") ?? ""];
-        if (!card) return json(res, 200, mockFallbackCard(url.searchParams.get("url") ?? ""));
+        const asked = url.searchParams.get("url") ?? "";
+        // A site's front page: its icon, kept as an image (the letter when the site cannot be reached).
+        const site = MOCK_SITE_ICONS[asked];
+        if (site) {
+          if (!images.has(site.iconId)) {
+            const got = await fetch(site.src, { signal: AbortSignal.timeout(3000) })
+              .then(async (r) => (r.ok ? { type: r.headers.get("content-type") ?? "image/png", bytes: Buffer.from(await r.arrayBuffer()) } : undefined))
+              .catch(() => undefined);
+            images.set(site.iconId, got ?? { type: "image/svg+xml", bytes: mockLetterIcon(asked, site.fill) });
+          }
+          return json(res, 200, { ...mockFallbackCard(asked), iconId: site.iconId });
+        }
+        const card = MOCK_LINK_CARDS[asked];
+        if (!card) return json(res, 200, mockFallbackCard(asked));
         // The picture as a chat image, fetched once (offline: the card shows without it).
         if (!images.has(card.imageId))
           await fetch(MOCK_LINK_IMAGES[card.imageId]!)

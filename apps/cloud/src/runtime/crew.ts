@@ -880,7 +880,7 @@ export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string
     case "pr_status":
       return prStatus(env, scope, a);
     case "worker_share": {
-      // One of its workers (or, for a coordinator, any worker it can read), attached to its message as a card the app draws live.
+      // One of its workers (or, for a coordinator, any worker it can read), named in its message: a link the app draws inline as the worker's face and title, live.
       only(scope, "peer", "coordinator");
       const row = await member(env, scope, a.id, true);
       return { tool: "worker_share", id: row.id, title: row.title, markdown: workerAttachmentMarkdown(row.id, row.title) };

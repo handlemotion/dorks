@@ -39,7 +39,7 @@ import { EVENTS_READ_TIMEOUT_MS, listEvents } from "./events";
 import { addComment, changeComment, CommentError, deleteComment, listComments, replyComment } from "./comments";
 import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges, workspaceRoots, workspaceTree, writeWorkspaceFile } from "./files";
 import { getArtifact, listArtifacts } from "./brainArtifacts";
-import { claimImages, ImageError, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
+import { claimImages, ImageError, keepIcon, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
 import { linkCard, LinkError } from "./linkCards";
 import { searchMessages } from "./messageSearch";
 import { previewsOf, type Preview } from "./previews";
@@ -200,7 +200,9 @@ api.post("/images", async (c) => {
 /** A link card (src/runtime/linkCards.ts) for a link a dork shared: the page's title, description, image and domain, or the fallback card. */
 api.get("/links", async (c) => {
   try {
-    const { card } = await linkCard(renv(c), c.req.param("orgId")!, c.req.query("url") ?? "");
+    const env = renv(c);
+    const orgId = c.req.param("orgId")!;
+    const { card } = await linkCard(env, orgId, c.req.query("url") ?? "", { keepIcon: (src, bytes) => keepIcon(env, orgId, src, bytes) });
     return c.json(card, 200, { "cache-control": "private, max-age=3600" });
   } catch (e) {
     if (e instanceof LinkError) return fail(e.status, e.code, e.message);

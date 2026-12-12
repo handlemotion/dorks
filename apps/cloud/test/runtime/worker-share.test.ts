@@ -1,4 +1,4 @@
-// worker_share (src/runtime/crew.ts): a coordinator attaches one of its workers to its message as a card, through the same crew rpc
+// worker_share (src/runtime/crew.ts): a coordinator names one of its workers inline in its message, through the same crew rpc
 // the box's MCP and the Pi brain call. On an in-memory SQLite D1 with every migration.
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
@@ -36,7 +36,7 @@ beforeEach(() => {
 
 const share = (from: string, id: string) => crewOp(env as never, { id: from } as never, { tool: "worker_share", args: { id } });
 
-test("a coordinator's worker_share returns the line that attaches its worker as a card", async () => {
+test("a coordinator's worker_share returns the link that names its worker inline", async () => {
   assert.deepEqual(await share("n1", "w1"), { tool: "worker_share", id: "w1", title: "Fix [the] login\nflow", markdown: "[Fix the login flow](dorks-worker:w1)" });
 });
 

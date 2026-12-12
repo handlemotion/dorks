@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { CARD_TTL_MS, FAILED_TTL_MS, guardUrl, isPrivateIp, linkCard, LinkError, MAX_IMAGE_BYTES, parseMeta, unfurl, type UnfurlDeps } from "../../src/runtime/linkCards";
+import { CARD_TTL_MS, FAILED_TTL_MS, guardUrl, isPrivateIp, linkCard, LinkError, MAX_ICON_BYTES, MAX_IMAGE_BYTES, parseMeta, pngFromIco, unfurl, type UnfurlDeps } from "../../src/runtime/linkCards";
 
 const PUBLIC = "93.184.215.14";
 
@@ -257,5 +257,115 @@ describe("link cards: the org's cache", () => {
   it("refuses a URL that is not a web link", async () => {
     await expect(linkCard(fakeDb() as never, "org1", "javascript:alert(1)", { deps: web({}).deps })).rejects.toThrow(LinkError);
     await expect(linkCard(fakeDb() as never, "org1", "", { deps: web({}).deps })).rejects.toThrow(LinkError);
+  });
+});
+
+/** An ICO file holding these images (each a width and its bytes), as favicon.ico is laid out. */
+function ico(...entries: [width: number, bytes: Uint8Array][]): Uint8Array {
+  const out = new Uint8Array(6 + entries.length * 16 + entries.reduce((n, [, b]) => n + b.length, 0));
+  const v = new DataView(out.buffer);
+  v.setUint16(2, 1, true);
+  v.setUint16(4, entries.length, true);
+  let at = 6 + entries.length * 16;
+  entries.forEach(([width, bytes], i) => {
+    out[6 + i * 16] = width === 256 ? 0 : width;
+    v.setUint32(6 + i * 16 + 8, bytes.length, true);
+    v.setUint32(6 + i * 16 + 12, at, true);
+    out.set(bytes, at);
+    at += bytes.length;
+  });
+  return out;
+}
+const BMP = new Uint8Array([40, 0, 0, 0, 16, 0, 0, 0, 32, 0, 0, 0]);
+const BIG_PNG = new Uint8Array([...PNG, 1, 2, 3]);
+
+describe("link cards: the site's icon", () => {
+  const keptIcons = () => {
+    const kept: [string, Uint8Array][] = [];
+    return { kept, keepIcon: async (src: string, bytes: Uint8Array) => (kept.push([src, bytes]), "c".repeat(32)) };
+  };
+
+  it("reads the icon a page declares: a PNG icon before the touch icon, never SVG", () => {
+    const base = new URL("https://docs.example/guide/");
+    const icon = (head: string) => parseMeta(`<head><title>T</title>${head}</head>`, base).iconSrc;
+    expect(icon('<link rel="icon" type="image/svg+xml" href="/i.svg"><link rel="apple-touch-icon" href="/touch.png"><link rel="shortcut icon" href="/f.ico"><link rel="icon" href="i-32.png">')).toBe(
+      "https://docs.example/guide/i-32.png",
+    );
+    expect(icon('<link rel="shortcut icon" href="/f.ico"><link rel="apple-touch-icon" href="/touch.png">')).toBe("https://docs.example/touch.png");
+    expect(icon('<link rel="icon" href="/i.svg"><link rel="stylesheet" href="/a.png">')).toBeUndefined();
+    expect(icon('<link rel="icon" href="http://docs.example/i.png"><link rel="icon" href="https://10.0.0.1/i.png">')).toBeUndefined();
+  });
+
+  it("takes the largest PNG out of an ICO file, and nothing from one that holds only bitmaps", () => {
+    expect(pngFromIco(ico([16, BMP], [32, PNG], [256, BIG_PNG]))).toEqual(BIG_PNG);
+    expect(pngFromIco(ico([16, BMP]))).toBeUndefined();
+    expect(pngFromIco(PNG)).toBeUndefined();
+    expect(pngFromIco(new Uint8Array([0, 0, 1, 0, 9, 0]))).toBeUndefined();
+  });
+
+  it("a viewer's first read keeps the icon, once: the card names its id and the site is not asked again", async () => {
+    const db = fakeDb();
+    const { kept, keepIcon } = keptIcons();
+    const { deps, fetched } = web({
+      "https://docs.example/": () => html('<title>Docs</title><link rel="icon" href="/icon.png"><meta property="og:image" content="https://cdn.example/a.png">'),
+      "https://docs.example/icon.png": () => png(),
+    });
+    const { card } = await linkCard(db as never, "org1", "https://docs.example/", { keepIcon, deps, now: 1 });
+    expect(card).toEqual({ url: "https://docs.example/", domain: "docs.example", title: "Docs", iconId: "c".repeat(32), unfurled: true });
+    expect(kept).toEqual([["https://docs.example/icon.png", PNG]]);
+    expect((await linkCard(db as never, "org1", "https://docs.example/", { keepIcon, deps, now: 2 })).card.iconId).toBe("c".repeat(32));
+    // The viewer fetched the page and its icon, never the picture.
+    expect(fetched).toEqual(["https://docs.example/", "https://docs.example/icon.png"]);
+  });
+
+  it("falls back to /favicon.ico (its PNG), for a page that names no icon and for one that cannot be read", async () => {
+    for (const page of [() => html("<title>Docs</title>"), () => new Response("gone", { status: 404 })]) {
+      const { kept, keepIcon } = keptIcons();
+      const { deps } = web({ "https://docs.example/": page, "https://docs.example/favicon.ico": () => png("image/x-icon", ico([16, BMP], [32, PNG])) });
+      expect((await linkCard(fakeDb() as never, "org1", "https://docs.example/", { keepIcon, deps, now: 1 })).card.iconId).toBe("c".repeat(32));
+      expect(kept).toEqual([["https://docs.example/favicon.ico", PNG]]);
+    }
+  });
+
+  it("asks a site with no usable icon once, and guards the icon like the picture", async () => {
+    const page = () => html('<title>A</title><link rel="icon" href="https://cdn.example/i.png">');
+    const cases: Record<string, Response | (() => Response)>[] = [
+      { "https://a.example/": page },
+      { "https://a.example/": page, "https://cdn.example/i.png": redirect("http://169.254.169.254/latest/") },
+      { "https://a.example/": page, "https://cdn.example/i.png": () => png("image/svg+xml", "<svg/>") },
+      { "https://a.example/": page, "https://cdn.example/i.png": () => png("image/png", new Uint8Array(MAX_ICON_BYTES + 1)) },
+      { "https://a.example/": page, "https://cdn.example/i.png": () => png("image/x-icon", ico([16, BMP])) },
+    ];
+    for (const pages of cases) {
+      const db = fakeDb();
+      const { kept, keepIcon } = keptIcons();
+      const { deps, fetched } = web(pages);
+      const first = await linkCard(db as never, "org1", "https://a.example/", { keepIcon, deps, now: 1 });
+      expect(first.card).toEqual({ url: "https://a.example/", domain: "a.example", title: "A", unfurled: true });
+      expect(kept).toEqual([]);
+      const asked = fetched.length;
+      await linkCard(db as never, "org1", "https://a.example/", { keepIcon, deps, now: 2 });
+      expect(fetched).toHaveLength(asked);
+    }
+  });
+
+  it("gives a card kept before icons existed its icon on the next view, without reading the page again or changing its age", async () => {
+    const db = fakeDb();
+    const { deps, fetched } = web({ "https://docs.example/a": () => html("<title>A</title>"), "https://docs.example/favicon.ico": () => png() });
+    await linkCard(db as never, "org1", "https://docs.example/a", { deps, now: 5 });
+    const { keepIcon } = keptIcons();
+    expect((await linkCard(db as never, "org1", "https://docs.example/a", { keepIcon, deps, now: 9 })).card.iconId).toBe("c".repeat(32));
+    expect(fetched).toEqual(["https://docs.example/a", "https://docs.example/favicon.ico"]);
+    expect(db.rows.get("org1|https://docs.example/a")!.fetched_at).toBe(5);
+  });
+
+  it("a share that reads the page again keeps the icon it has", async () => {
+    const db = fakeDb();
+    const { keepIcon } = keptIcons();
+    const { deps, fetched } = web({ "https://docs.example/a": () => html('<title>A</title><link rel="icon" href="/icon.png">'), "https://docs.example/icon.png": () => png() });
+    await linkCard(db as never, "org1", "https://docs.example/a", { ...SHARE, keepIcon, deps, now: 1 });
+    const again = await linkCard(db as never, "org1", "https://docs.example/a", { ...SHARE, keepIcon, deps, now: 1 + CARD_TTL_MS });
+    expect(again.card.iconId).toBe("c".repeat(32));
+    expect(fetched).toEqual(["https://docs.example/a", "https://docs.example/icon.png", "https://docs.example/a"]);
   });
 });

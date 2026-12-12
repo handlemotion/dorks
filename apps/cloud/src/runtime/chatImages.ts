@@ -160,6 +160,23 @@ export async function keepImage(env: RuntimeEnv, orgId: string, dorkId: string, 
   return id;
 }
 
+/** Whose image a site's icon is: no session's, so none's end deletes it and the sweep of unclaimed uploads leaves it. */
+const ICON_OWNER = "link-icons";
+
+/**
+ * A site's icon the Worker fetched for a link card (linkCards.ts): kept as the org's, one per icon URL (its id is the URL's hash, so
+ * the icon a site serves today replaces yesterday's), served to members like any chat image. Resolves with its id.
+ */
+export async function keepIcon(env: RuntimeEnv, orgId: string, src: string, raw: Uint8Array): Promise<string> {
+  const { bytes, mime } = await storable(env, raw);
+  const hash = new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(`${orgId}\n${src}`)));
+  const id = [...hash.subarray(0, 16)].map((b) => b.toString(16).padStart(2, "0")).join("");
+  await env.DB.prepare("insert or replace into org_images (org_id, id, dork_id, import_id, mime, bytes, data, created_at) values (?, ?, ?, null, ?, ?, ?, ?)")
+    .bind(orgId, id, ICON_OWNER, mime, bytes.length, bytes, Date.now())
+    .run();
+  return id;
+}
+
 /** A screenshot in the session view (apps/server's SharedImage). */
 export type SharedImage = { id: string; caption?: string; width?: number; height?: number; createdAt: number };
 

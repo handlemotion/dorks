@@ -4,7 +4,9 @@
 // read) and its picture fetched and kept as one of the dork's chat images (`keep`: chatImages.ts keepImage), so viewers load it from Dorks
 // (`imageId`, GET .../images/:id), never from the third-party host. Members' GET /v1/orgs/:orgId/api/links?url= (the web's LinkCard)
 // only reads what was kept, whatever its age (a card shows the page as it was when shared); a link no one shared is read then, without
-// its picture.
+// its picture. A card also carries the site's icon (`iconId`): the page's declared icon, else /favicon.ico, fetched once per card and
+// kept as an org image (`keepIcon`: chatImages.ts keepIcon), for viewers too, so an inline reference to the site (the web's Reference)
+// shows it without the viewer asking the site.
 //
 // The Worker fetches URLs an agent or a member chose, so every fetch is guarded (`guardUrl`, `guardedFetch`): http(s) on the default
 // port only (https only for a picture), no credentials in the URL, no IP literal or name that is private, loopback, link-local or
@@ -26,6 +28,12 @@ export const MAX_REDIRECTS = 4;
 export const IMAGE_MS = 5_000;
 export const MAX_IMAGE_BYTES = 4 * 1024 * 1024;
 const IMAGE_TYPES = /^image\/(png|jpeg|webp|gif)\b/;
+/** A site's icon: small, and often an ICO file (only a PNG inside one is kept: `pngFromIco`). Never SVG. */
+export const MAX_ICON_BYTES = 256 * 1024;
+const ICON_TYPES = /^image\/(png|jpeg|webp|gif|x-icon|vnd\.microsoft\.icon)\b/;
+type Fetched = { types: RegExp; max: number; accept: string; what: string };
+const PICTURE: Fetched = { types: IMAGE_TYPES, max: MAX_IMAGE_BYTES, accept: "image/png,image/jpeg,image/webp,image/gif;q=0.9", what: "picture" };
+const ICON: Fetched = { types: ICON_TYPES, max: MAX_ICON_BYTES, accept: "image/png,image/x-icon,image/vnd.microsoft.icon,image/webp,image/jpeg,image/gif;q=0.9", what: "icon" };
 export const MAX_URL = 2000;
 /** How long a card is kept: a read page for a day, one that could not be read for an hour (it may come up, or the guard may change). */
 export const CARD_TTL_MS = 24 * 60 * 60 * 1000;
@@ -229,17 +237,17 @@ export async function fetchPage(start: URL, deps: UnfurlDeps, signal: AbortSigna
 }
 
 /** A card's picture (guardedFetch, https only): its bytes, at most MAX_IMAGE_BYTES of an image type chatImages.ts keeps. */
-export async function fetchImage(src: string, deps: UnfurlDeps, signal: AbortSignal): Promise<Uint8Array> {
+export async function fetchImage(src: string, deps: UnfurlDeps, signal: AbortSignal, kind: Fetched = PICTURE): Promise<Uint8Array> {
   const start = guardUrl(src);
-  if (start.protocol !== "https:") throw new Unreadable("a picture is read over https only");
-  const { res } = await guardedFetch(start, deps, signal, "image/png,image/jpeg,image/webp,image/gif;q=0.9");
-  if (!IMAGE_TYPES.test(typeOf(res))) {
+  if (start.protocol !== "https:") throw new Unreadable(`a ${kind.what} is read over https only`);
+  const { res } = await guardedFetch(start, deps, signal, kind.accept);
+  if (!kind.types.test(typeOf(res))) {
     drop(res);
-    throw new Unreadable(`the picture is not a PNG, JPEG, WebP or GIF (${typeOf(res).split(";")[0] || "no content type"})`);
+    throw new Unreadable(`the ${kind.what} is not a PNG, JPEG, WebP or GIF (${typeOf(res).split(";")[0] || "no content type"})`);
   }
-  if (Number(res.headers.get("content-length") ?? 0) > MAX_IMAGE_BYTES) {
+  if (Number(res.headers.get("content-length") ?? 0) > kind.max) {
     drop(res);
-    throw new Unreadable("the picture is too large");
+    throw new Unreadable(`the ${kind.what} is too large`);
   }
   const reader = res.body!.getReader();
   const chunks: Uint8Array[] = [];
@@ -248,15 +256,51 @@ export async function fetchImage(src: string, deps: UnfurlDeps, signal: AbortSig
     const { done, value } = await reader.read();
     if (done) break;
     size += value.length;
-    if (size > MAX_IMAGE_BYTES) {
+    if (size > kind.max) {
       void reader.cancel().catch(() => {});
-      throw new Unreadable("the picture is too large");
+      throw new Unreadable(`the ${kind.what} is too large`);
     }
     chunks.push(value);
   }
   const bytes = new Uint8Array(size);
   let at = 0;
   for (const c of chunks) (bytes.set(c, at), (at += c.length));
+  return bytes;
+}
+
+/**
+ * The largest PNG inside an ICO file (favicon.ico), or undefined when it holds only bitmaps: an ICO is a directory of images, each a
+ * PNG or a BMP without its file header, and only the first kind is an image chatImages.ts keeps.
+ */
+export function pngFromIco(b: Uint8Array): Uint8Array | undefined {
+  if (b.length < 6) return undefined;
+  const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
+  if (v.getUint16(0, true) !== 0 || v.getUint16(2, true) !== 1) return undefined;
+  const count = Math.min(v.getUint16(4, true), 64);
+  let best: { width: number; bytes: Uint8Array } | undefined;
+  for (let i = 0; i < count; i++) {
+    const at = 6 + i * 16;
+    if (at + 16 > b.length) break;
+    const width = b[at] || 256;
+    const size = v.getUint32(at + 8, true);
+    const offset = v.getUint32(at + 12, true);
+    if (size < 8 || offset + size > b.length) continue;
+    const bytes = b.subarray(offset, offset + size);
+    if (!PNG_MAGIC.every((x, k) => bytes[k] === x)) continue;
+    if (!best || width > best.width) best = { width, bytes };
+  }
+  return best?.bytes;
+}
+const PNG_MAGIC = [0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a];
+
+/** A site's icon (guardedFetch, https only), as an image chatImages.ts keeps: the file itself, or the PNG inside an ICO. */
+export async function fetchIcon(src: string, deps: UnfurlDeps, signal: AbortSignal): Promise<Uint8Array> {
+  const bytes = await fetchImage(src, deps, signal, ICON);
+  if (bytes.length >= 4 && bytes[0] === 0 && bytes[1] === 0 && bytes[2] === 1 && bytes[3] === 0) {
+    const png = pngFromIco(bytes);
+    if (!png) throw new Unreadable("the icon is an ICO file with no PNG in it");
+    return png;
+  }
   return bytes;
 }
 
@@ -321,8 +365,40 @@ function imageUrl(raw: string | undefined, base: URL): string | undefined {
   }
 }
 
+/**
+ * The icon a page declares (`<link rel="icon">`, `apple-touch-icon`): a PNG icon first, then the touch icon (a PNG too), then any
+ * other that is not SVG. Undefined when it declares none worth fetching; the site's /favicon.ico is tried then (`defaultIcon`).
+ */
+function iconUrl(head: string, base: URL): string | undefined {
+  let best: { src: string; score: number } | undefined;
+  for (const m of head.matchAll(/<link\b[^>]*>/gi)) {
+    const a = attributes(m[0]);
+    const rel = (a.rel ?? "").toLowerCase().split(/\s+/);
+    const touch = rel.includes("apple-touch-icon") || rel.includes("apple-touch-icon-precomposed");
+    if (!a.href || (!rel.includes("icon") && !touch)) continue;
+    const type = (a.type ?? "").toLowerCase();
+    const path = a.href.split(/[?#]/)[0]!.toLowerCase();
+    if (type.includes("svg") || path.endsWith(".svg")) continue;
+    const src = imageUrl(a.href, base);
+    if (!src) continue;
+    const score = touch ? 2 : type.includes("png") || path.endsWith(".png") ? 3 : 1;
+    if (!best || score > best.score) best = { src, score };
+  }
+  return best?.src;
+}
+
+/** Where a site's icon is when its page names none (or could not be read): /favicon.ico, over https on the default port. */
+function defaultIcon(page: string): string | undefined {
+  try {
+    const u = new URL(page);
+    return u.protocol === "https:" && !u.port && !u.username && !u.password ? `${u.origin}/favicon.ico` : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 /** The card's text and image from a page's HTML: Open Graph first, then Twitter, then the plain title and description. */
-export function parseMeta(html: string, base: URL): Pick<Kept, "title" | "description" | "imageSrc" | "siteName"> {
+export function parseMeta(html: string, base: URL): Pick<Kept, "title" | "description" | "imageSrc" | "siteName" | "iconSrc"> {
   const end = html.search(/<\/head\s*>/i);
   const head = end < 0 ? html : html.slice(0, end);
   const meta: Record<string, string> = {};
@@ -338,6 +414,7 @@ export function parseMeta(html: string, base: URL): Pick<Kept, "title" | "descri
     description: clean(pick("og:description", "twitter:description", "description"), 300),
     imageSrc: imageUrl(pick("og:image:secure_url", "og:image", "og:image:url", "twitter:image", "twitter:image:src", "image"), base),
     siteName: clean(pick("og:site_name", "application-name"), 100),
+    iconSrc: iconUrl(head, base),
   };
 }
 
@@ -345,8 +422,11 @@ export function parseMeta(html: string, base: URL): Pick<Kept, "title" | "descri
 
 export const domainOf = (url: URL) => url.hostname.replace(/^www\./, "").replace(/\.$/, "");
 
-/** A card as D1 keeps it: the picture's source URL beside its stored copy, and why a fallback card is one. Only `LinkCard` leaves. */
-export type Kept = LinkCard & { imageSrc?: string; reason?: string };
+/**
+ * A card as D1 keeps it: the picture's and the icon's source URLs beside their stored copies, whether the icon was asked for (once per
+ * read of the page: a site without one is not asked on every view), and why a fallback card is one. Only `LinkCard` leaves.
+ */
+export type Kept = LinkCard & { imageSrc?: string; iconSrc?: string; iconTried?: true; reason?: string };
 
 const strip = <T extends object>(o: T) => Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as T;
 
@@ -390,16 +470,22 @@ export type CardOptions = {
    * (chatImages.ts keepImage, as the dork's image) and resolves with its id. Absent: a viewer, who only reads.
    */
   keep?: (bytes: Uint8Array) => Promise<string>;
+  /**
+   * Stores the site's icon (chatImages.ts keepIcon, as the org's: one per icon URL) and resolves with its id. Viewers pass it too: an
+   * icon is fetched once per card, whoever reads it first. Absent: the card has no icon.
+   */
+  keepIcon?: (src: string, bytes: Uint8Array) => Promise<string>;
   deps?: UnfurlDeps;
   now?: number;
 };
 
-const shown = ({ reason: _reason, imageSrc: _src, ...card }: Kept, hash: string): LinkCard => ({ ...card, url: card.url + hash });
+const shown = ({ reason: _reason, imageSrc: _src, iconSrc: _icon, iconTried: _tried, ...card }: Kept, hash: string): LinkCard => ({ ...card, url: card.url + hash });
 
 /**
  * A link's card for this org, and why a fallback card is one (`reason`, for the agent's tool result; the app does not show it). A share
  * (`keep`) reads the page again when its card is stale and keeps its picture; a viewer reads what was kept, whatever its age, and the
- * page (without its picture) only when nothing was. Throws LinkError for a URL that is not an http(s) link.
+ * page (without its picture) only when nothing was. Either fetches the site's icon when the card has none and it was not asked for yet
+ * (`keepIcon`). Throws LinkError for a URL that is not an http(s) link.
  */
 export async function linkCard(env: RuntimeEnv, orgId: string, raw: string, opts: CardOptions = {}): Promise<{ card: LinkCard; reason?: string }> {
   const now = opts.now ?? Date.now();
@@ -421,18 +507,40 @@ export async function linkCard(env: RuntimeEnv, orgId: string, raw: string, opts
   const row = await env.DB.prepare("select card, unfurled, fetched_at from link_cards where org_id = ? and url = ?").bind(orgId, key).first<{ card: string; unfurled: number; fetched_at: number }>();
   let kept = row ? (JSON.parse(row.card) as Kept) : undefined;
   const fresh = row && now - row.fetched_at < (row.unfurled ? CARD_TTL_MS : FAILED_TTL_MS);
-  const keep = opts.keep;
-  if (kept && (!keep || (fresh && !(kept.imageSrc && !kept.imageId)))) return { card: shown(kept, url.hash), ...(kept.reason ? { reason: kept.reason } : {}) };
-  if (!kept || !fresh) kept = (({ card, reason }) => ({ ...card, ...(reason ? { reason } : {}) }))(await unfurl(target, opts.deps));
-  if (keep && kept.unfurled && kept.imageSrc && !kept.imageId) {
+  const { keep, keepIcon } = opts;
+  const deps = opts.deps ?? { fetch: (...a) => fetch(...a) };
+  const wantsPicture = (k: Kept) => !!keep && k.unfurled && !!k.imageSrc && !k.imageId;
+  const wantsIcon = (k: Kept) => !!keepIcon && !k.iconId && !k.iconTried;
+  if (kept && !wantsIcon(kept) && (!keep || (fresh && !wantsPicture(kept)))) return { card: shown(kept, url.hash), ...(kept.reason ? { reason: kept.reason } : {}) };
+  // When the page was read: a card that only gains its icon keeps its age.
+  let readAt = row?.fetched_at ?? now;
+  if (!kept || (keep && !fresh)) {
+    const before = kept;
+    kept = (({ card, reason }) => ({ ...card, ...(reason ? { reason } : {}) }))(await unfurl(target, opts.deps));
+    // The icon it already has stands while the page names the same one.
+    if (before?.iconId && before.iconSrc === kept.iconSrc) kept = { ...kept, iconId: before.iconId, iconTried: true };
+    readAt = now;
+  }
+  if (keep && wantsPicture(kept)) {
     // A picture that cannot be read or kept leaves the card without one; the card itself still stands.
-    const id = await fetchImage(kept.imageSrc, opts.deps ?? { fetch: (...a) => fetch(...a) }, AbortSignal.timeout(IMAGE_MS))
+    const id = await fetchImage(kept.imageSrc!, deps, AbortSignal.timeout(IMAGE_MS))
       .then(keep)
       .catch((e: unknown) => (console.warn("link cards: no picture", e instanceof Error ? e.message : e), undefined));
     if (id) kept = { ...kept, imageId: id };
+    readAt = now;
+  }
+  if (keepIcon && wantsIcon(kept)) {
+    // Asked for once: a site with no icon (or one that cannot be kept) is not asked again until its page is read again.
+    const src = kept.iconSrc ?? defaultIcon(kept.url);
+    const id = src
+      ? await fetchIcon(src, deps, AbortSignal.timeout(IMAGE_MS))
+          .then((bytes) => keepIcon(src, bytes))
+          .catch(() => undefined)
+      : undefined;
+    kept = { ...kept, ...(id ? { iconId: id } : {}), iconTried: true };
   }
   await env.DB.batch([
-    env.DB.prepare("insert or replace into link_cards (org_id, url, card, unfurled, fetched_at) values (?, ?, ?, ?, ?)").bind(orgId, key, JSON.stringify(kept), kept.unfurled ? 1 : 0, now),
+    env.DB.prepare("insert or replace into link_cards (org_id, url, card, unfurled, fetched_at) values (?, ?, ?, ?, ?)").bind(orgId, key, JSON.stringify(kept), kept.unfurled ? 1 : 0, readAt),
     env.DB.prepare("delete from link_cards where org_id = ? and fetched_at < ?").bind(orgId, now - SWEEP_MS),
   ]);
   return { card: shown(kept, url.hash), ...(kept.reason ? { reason: kept.reason } : {}) };

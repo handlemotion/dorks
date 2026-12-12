@@ -11,7 +11,7 @@
  * - Research: `research` runs a subagent on one question, a Pi sub-run inside this Durable Object with its own turn and time budget. It
  *   has no session row and no chat; its report returns to the script. A survey runs several with `Promise.all`.
  * - Artifacts: `artifact_save` keeps a document or a table, which the thread shows as a card (brainArtifacts.ts).
- * - Workers: `build_list`, `dork_create`, `dork_list`, `dork_send`, and `worker_share` to attach one to a message as a card. A worker is for a change to a repository that ends in a PR, nothing less,
+ * - Workers: `build_list`, `dork_create`, `dork_list`, `dork_send`, and `worker_share` to mention one inline in a message. A worker is for a change to a repository that ends in a PR, nothing less,
  *   unless the owner asks for one elsewhere: `target` puts it in a build (build_list), on the owner's own computer ('local') or in no project ('none').
  * - PR facts: `pr_status`, a PR as GitHub says it is now (crew.ts, prLive.ts): the only source the dork states PR facts from.
  * - The vault (docs/vault.md): `vault_list`, `vault_use` (the owner's Allow / Deny card, as for a box worker) and `vault_wait`, and
@@ -264,7 +264,7 @@ function crewTools(host: BrainHost): ToolRegistration[] {
     {
       name: "worker_share",
       description:
-        "Attach one of your workers to your reply as a card the user can open: its face with its live status, title, repository, PR with its CI, and last activity. Returns `markdown`, one line: put it in your reply, on a line of its own, where the card should be. Attach the worker whenever you report on it.",
+        "The link that names one of your workers in your reply: the user sees its face with its live status and its title inline in your sentence, and opens its chat from there. Returns `markdown`, one link: write it inside the sentence, never on a line of its own. Mention the worker inline in your sentence whenever you write about it.",
       parameters: obj({ id: str({ description: "The worker's id, from dork_create or dork_list" }) }),
       structuredOutputSchema: OBJECT,
       replay: "safe",

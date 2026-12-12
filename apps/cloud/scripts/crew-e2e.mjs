@@ -163,7 +163,7 @@ void runE2E("crew", async (h) => {
     );
     const got = (await ok(crew(nerd.id, "dork_get", { id: worker.id }), "dork_get")).result;
     assert.match(got.dork.lastAnswer.text, /PING/);
-    // worker_share: the line that attaches the worker to the nerd's message as a card.
+    // worker_share: the link that names the worker inline in the nerd's message.
     const shared = (await ok(crew(nerd.id, "worker_share", { id: worker.id }), "worker_share")).result;
     assert.equal(shared.markdown, "[" + shared.title + "](dorks-worker:" + worker.id + ")");
 

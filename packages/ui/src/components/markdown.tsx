@@ -13,8 +13,11 @@ type MarkdownImageProps = { src: string; alt: string }
 type MarkdownFileLinkProps = { path: string; text: string }
 /** A link card (`[text](https://… "dorks-link")`, @dorks/shared LINK_CARD): the link's URL and its text. */
 type MarkdownLinkCardProps = { url: string; text: string }
-/** A worker attachment (`[title](dorks-worker:<id>)`, @dorks/shared WORKER_ATTACHMENT): the worker's id and the link's words. */
-type MarkdownWorkerCardProps = { id: string; text: string }
+/**
+ * An inline reference (@dorks/shared references.ts): a web link (`https://…`) or a worker (`dorks-worker:<id>`, what worker_share
+ * returns) written as a link in a sentence, with the link's words.
+ */
+type MarkdownReferenceProps = { href: string; text: string }
 
 // Shiki is most of this component's weight and only draws the default code block: it loads with the first fence that uses it, so a
 // caller that brings its own code block (the app's Pierre-drawn ones) never loads it.
@@ -45,8 +48,8 @@ const FILE = "md-file"
 const LINK_CARD = "md-link-card"
 /** The title that makes a link a card (@dorks/shared `LINK_CARD`; this package does not depend on it). */
 const LINK_CARD_TITLE = "dorks-link"
-const WORKER_CARD = "md-worker-card"
-/** The scheme of a worker attachment's target (@dorks/shared `WORKER_ATTACHMENT`). */
+const REFERENCE = "md-ref"
+/** The scheme of a worker reference's target (@dorks/shared `WORKER_ATTACHMENT`). */
 const WORKER_SCHEME = "dorks-worker:"
 const workerOf = (prefix: string) => (href: string) => {
   const id = href.startsWith(prefix) ? href.slice(prefix.length) : ""
@@ -77,7 +80,7 @@ const PLUGINS: PluginConfig = {
 // Words checks image sources against its own allow-list (http(s) and relative). Agents also paste `data:image/` screenshots and ids
 // the app resolves, so every source is passed through as a fragment, which always passes, and the image component judges it.
 const SRC_PREFIX = "#md-src:"
-// A worker attachment's `dorks-worker:` target is kept too: the link hooks below turn it into a card or plain words, never a link.
+// A worker reference's `dorks-worker:` target is kept too: the link hooks below turn it into a reference or plain words, never a dead link.
 const workerTarget = workerOf(WORKER_SCHEME)
 const urlTransform = (url: string, key: "href" | "src") => {
   if (key === "src") return SRC_PREFIX + encodeURIComponent(url)
@@ -110,9 +113,12 @@ function filePath(href: string): string | undefined {
 const withAttrs = (attrs: string) => (html: string) => html.replace(/^<([a-z0-9]+)/, `<$1 ${attrs}`)
 const withClass = (className: string) => withAttrs(`class="${className}"`)
 
-// Links are blue, always (so they stand out in a message), underlined on hover, and open in a new tab: in the desktop app the shell
-// hands them to the default browser (boot.rs, `on_new_window`).
-const LINK = withAttrs('target="_blank" rel="noreferrer" class="wrap-anywhere font-medium text-link underline decoration-link/30 underline-offset-2 transition-colors hover:decoration-link"')
+// Links are quiet: the text's own colour a little dimmer, medium, underlined only on hover and focus. They open in a new tab: in the
+// desktop app the shell hands them to the default browser (boot.rs, `on_new_window`). Where the caller draws references (`reference`),
+// a web link is one of those instead, with its icon.
+const LINK = withAttrs(
+  'target="_blank" rel="noreferrer" class="wrap-anywhere rounded-[3px] font-medium text-[color-mix(in_oklab,currentColor_72%,transparent)] no-underline decoration-current/50 underline-offset-2 outline-none hover:underline focus-visible:underline"',
+)
 
 // Quiet type (DESIGN.md): headings are medium, never bold, and stay near the body size; hierarchy is size, colour and spacing.
 // Hooks return HTML strings: Words renders no React elements of its own.
@@ -147,33 +153,49 @@ const COMPONENTS: Components = {
   },
 }
 
-// A worker attachment where cards are not drawn reads as its words, never as a link that goes nowhere.
+// A worker reference where references are not drawn reads as its words, never as a link that goes nowhere.
 const workerWords = (rest: (html: string) => string) => (html: string) => (workerId(attr(html, "href")) ? `<span class="font-medium">${escapeHtml(linkText(html))}</span>` : rest(html))
 
 const linkText = (html: string) => decode(html.replace(/^<a[^>]*>|<\/a>$/g, "").replace(/<[^>]*>/g, "")).trim()
 
 // An agent's message (`fileLinks`): a link to a file on its box is a file island, which the caller draws and opens; other links as above.
-const fileLink = (html: string) => {
+const fileLink = (rest: (html: string) => string) => (html: string) => {
   const path = filePath(attr(html, "href"))
-  if (!path) return LINK(html)
+  if (!path) return rest(html)
   return island("span", FILE, { path, text: linkText(html) || path })
 }
 
-// A link titled `dorks-link` (a dork's link_share) is a link card island when the caller draws cards, and a `dorks-worker:` link (its
-// worker_share) a worker card island; any other link goes to `rest`.
+// A link titled `dorks-link` (a dork's link_share) is a link card island when the caller draws cards; any other link goes to `rest`.
 const linkCard = (rest: (html: string) => string) => (html: string) => {
   const href = attr(html, "href")
-  const worker = workerId(href)
-  if (worker) return island("span", WORKER_CARD, { id: worker, text: linkText(html) })
   if (attr(html, "title") !== LINK_CARD_TITLE || !/^https?:\/\//i.test(href)) return rest(html)
   return island("span", LINK_CARD, { url: href, text: linkText(html) })
 }
 
+// A web link or a worker (`dorks-worker:`) is a reference island when the caller draws references, inline in its sentence; an anchor,
+// mailto: and the like go to `rest`.
+const reference = (rest: (html: string) => string) => (html: string) => {
+  const href = attr(html, "href")
+  const worker = workerId(href)
+  if (worker) return island("span", REFERENCE, { href: WORKER_SCHEME + worker, text: linkText(html) })
+  if (!/^https?:\/\//i.test(href)) return rest(html)
+  return island("span", REFERENCE, { href, text: linkText(html) })
+}
+
 // Module-level, one per combination: Words compares hooks by identity, and a new set would reformat the whole message.
-const PLAIN_COMPONENTS: Components = { ...COMPONENTS, a: workerWords(LINK) }
-const FILE_COMPONENTS: Components = { ...COMPONENTS, a: workerWords(fileLink) }
-const CARD_COMPONENTS: Components = { ...COMPONENTS, a: linkCard(LINK) }
-const FILE_CARD_COMPONENTS: Components = { ...COMPONENTS, a: linkCard(fileLink) }
+const HOOKS = new Map<number, Components>()
+function components(file: boolean, card: boolean, ref: boolean): Components {
+  const key = Number(file) | (Number(card) << 1) | (Number(ref) << 2)
+  let set = HOOKS.get(key)
+  if (!set) {
+    let a = workerWords(LINK)
+    if (ref) a = reference(a)
+    if (file) a = fileLink(a)
+    if (card) a = linkCard(a)
+    HOOKS.set(key, (set = { ...COMPONENTS, a }))
+  }
+  return set
+}
 
 // The paragraph hook can see its images before or after the image hook has made them islands (it depends on the options): match both.
 const IMAGE_ISLANDS = new RegExp(`<img data-markdown="img"[^>]*>|<span data-words-island="${IMAGE}"[^>]*><span data-words-island-content></span><span data-words-island-fallback></span></span>`, "g")
@@ -231,8 +253,8 @@ type MarkdownProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children" | "da
   fileLink?: React.ComponentType<MarkdownFileLinkProps>
   /** Draws link cards (links titled `dorks-link`) instead of plain links. Pass a module-level component. */
   linkCard?: React.ComponentType<MarkdownLinkCardProps>
-  /** Draws worker attachments (`dorks-worker:` links) where link cards are drawn; without it they read as their words. Module-level. */
-  workerCard?: React.ComponentType<MarkdownWorkerCardProps>
+  /** Draws web links and workers (`dorks-worker:` links) inline in the sentence, with an icon; without it they are plain links and words. Module-level. */
+  reference?: React.ComponentType<MarkdownReferenceProps>
 }
 
 function Markdown({
@@ -243,7 +265,7 @@ function Markdown({
   image: Image = MarkdownImage,
   fileLink: FileLink,
   linkCard: LinkCard,
-  workerCard: WorkerCard,
+  reference: Reference,
   ...props
 }: MarkdownProps) {
   const islands = React.useMemo<ReactiveIslands>(
@@ -252,15 +274,15 @@ function Markdown({
       [IMAGE]: { inline: true, render: (d) => <Image src={str(d.src)} alt={str(d.alt)} /> },
       ...(FileLink ? { [FILE]: { inline: true, render: (d) => <FileLink path={str(d.path)} text={str(d.text)} /> } } : {}),
       ...(LinkCard ? { [LINK_CARD]: { inline: true, render: (d) => <LinkCard url={str(d.url)} text={str(d.text)} /> } } : {}),
-      ...(LinkCard ? { [WORKER_CARD]: { inline: true, render: (d) => (WorkerCard ? <WorkerCard id={str(d.id)} text={str(d.text)} /> : <span className="font-medium">{str(d.text)}</span>) } } : {}),
+      ...(Reference ? { [REFERENCE]: { inline: true, render: (d) => <Reference href={str(d.href)} text={str(d.text)} /> } } : {}),
     }),
-    [Code, Image, FileLink, LinkCard, WorkerCard],
+    [Code, Image, FileLink, LinkCard, Reference],
   )
   return (
     <Words
       data-slot="markdown"
       isAnimating={isAnimating}
-      components={LinkCard ? (FileLink ? FILE_CARD_COMPONENTS : CARD_COMPONENTS) : FileLink ? FILE_COMPONENTS : PLAIN_COMPONENTS}
+      components={components(!!FileLink, !!LinkCard, !!Reference)}
       plugins={PLUGINS}
       islands={islands}
       urlTransform={urlTransform}
@@ -274,4 +296,4 @@ function Markdown({
   )
 }
 
-export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps, type MarkdownLinkCardProps, type MarkdownWorkerCardProps }
+export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps, type MarkdownLinkCardProps, type MarkdownReferenceProps }
