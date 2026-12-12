@@ -1,8 +1,8 @@
-import { siApple, siLinux } from 'simple-icons'
+import { siApple, siUbuntu } from 'simple-icons'
 import { cn } from '@dorks/ui/cn'
 
 /**
- * The Linux (Tux) and Apple marks from simple-icons, drawn like a Lucide icon so they drop in wherever one goes: a 24-unit box with
+ * The Ubuntu (Circle of Friends) and Apple marks from simple-icons, drawn like a Lucide icon so they drop in wherever one goes: a 24-unit box with
  * the same 2-unit inset Lucide's strokes leave, filled in `currentColor`, sized by the surrounding `size-*` rules (16px in menus,
  * whole pixels, so they stay sharp). Where a new session runs (LocationMenu), Mac Workers in Settings and the usage menu use them.
  */
@@ -18,5 +18,5 @@ function brandMark(path: string, name: string) {
   return Mark
 }
 
-export const LinuxLogo = brandMark(siLinux.path, 'Linux')
+export const UbuntuLogo = brandMark(siUbuntu.path, 'Ubuntu')
 export const AppleLogo = brandMark(siApple.path, 'Apple')

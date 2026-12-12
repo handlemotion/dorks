@@ -3,6 +3,7 @@ import type { DorkMachine } from '@dorks/client'
 import { MACHINE_MEMORY_GB } from '@dorks/shared'
 import { dollars } from '../lib/chatSummary'
 import { sizeOf } from './builds/format'
+import { Dot } from './ChatSummary'
 
 /** What the in-box watcher or the bridge named as the reason, in plain words. */
 const REASONS: Record<string, string> = { low_memory: 'low memory', memory_pressure: 'memory pressure', oom_kill: 'out of memory', heavy_step: 'a heavy step' }
@@ -26,21 +27,34 @@ export function machineLines(machine: DorkMachine | undefined): { sizes: string[
   return { sizes, resizes: `${count} ${count === 1 ? 'resize' : 'resizes'}, last ${last.direction === 'grow' ? 'grew' : 'shrank'} for ${reasonWords(last.reason)}${took}` }
 }
 
-/** A worker's machine under its usage line: quiet text, nothing when the server answers nothing. */
-export function MachineSection({ dorkId }: { dorkId: string }) {
-  const lines = machineLines(useMachine(dorkId))
-  if (lines.sizes.length === 0 && !lines.resizes) return null
+/** "Small 4 GB": the size a box is on, short, for the summary line. */
+export const sizeShort = (size: DorkMachine['size']) => (size ? `${sizeOf(size).short.split(' · ')[0]} ${MACHINE_MEMORY_GB[size]} GB` : undefined)
+
+/**
+ * The machine segment of a worker's summary line: the size its box is on, with the time and cost on each size and its resizes in the
+ * tooltip. A Mac worker reads "Mac VM" and a local one "This Mac"; nothing when there is no size to name.
+ */
+export function MachineSegment({ dorkId, location, resizing }: { dorkId: string; location?: string; resizing?: { direction: string; to: DorkMachine['size'] } | null }) {
+  const machine = useMachine(dorkId)
+  if (location === 'mac') return <Segment>Mac VM</Segment>
+  if (location === 'local') return <Segment>This Mac</Segment>
+  const target = resizing ? sizeShort(resizing.to) : undefined
+  const label = target ? `${resizing!.direction === 'grow' ? 'Growing' : 'Shrinking'} to ${target.split(' ').slice(-2).join(' ')}…` : sizeShort(machine?.size ?? machine?.usage.at(-1)?.size ?? null)
+  if (!label) return null
+  const lines = machineLines(machine)
+  const detail = [...lines.sizes, ...(lines.resizes ? [lines.resizes] : [])].join('\n')
   return (
-    <section aria-label="Machine" data-testid="machine-usage" className="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 pb-2 text-[13px] text-muted-foreground tabular-nums">
-      <span className="font-medium text-foreground">Machine</span>
-      {[...lines.sizes, ...(lines.resizes ? [lines.resizes] : [])].map((line) => (
-        <span key={line} className="flex items-center gap-2">
-          <span aria-hidden className="text-muted-foreground/60">
-            ·
-          </span>
-          {line}
-        </span>
-      ))}
-    </section>
+    <Segment>
+      <span data-testid="machine-usage" title={detail || undefined} aria-label={detail ? `Machine: ${label}. ${detail.replace(/\n/g, '. ')}` : `Machine: ${label}`} className="cursor-default">
+      {label}
+      </span>
+    </Segment>
   )
 }
+
+const Segment = ({ children }: { children: React.ReactNode }) => (
+  <span className="flex items-center gap-2">
+    <Dot />
+    {children}
+  </span>
+)

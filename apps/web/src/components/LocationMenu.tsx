@@ -2,7 +2,7 @@ import { ChevronDownIcon, LaptopIcon } from 'lucide-react'
 import { DORK_LOCATIONS, LOCATION_NAMES, type DorkLocation } from '@dorks/shared'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroupButton } from '@dorks/ui/input-group'
-import { AppleLogo, LinuxLogo } from './OsLogos'
+import { AppleLogo, UbuntuLogo } from './OsLogos'
 
 // Where a new session runs: Linux, its own cloud sandbox (the default); Mac, a macOS VM on the workspace's Namespace account with Xcode and
 // simulators (docs/mac-workers.md); or Local, on the owner's computer with the CLIs installed there (docs/local-dorks.md). A choice
@@ -19,8 +19,8 @@ export interface LocationChoice {
 /** "this Mac" in the desktop app; the dev web app may run elsewhere. */
 export const HERE = typeof navigator !== 'undefined' && /Mac/.test(navigator.userAgent) ? 'this Mac' : 'this computer'
 
-/** Each location's mark: Tux for Linux, the Apple logo for Mac (OsLogos), a laptop for Local. */
-export const LOCATION_ICONS = { cloud: LinuxLogo, mac: AppleLogo, local: LaptopIcon } as const satisfies Record<DorkLocation, unknown>
+/** Each location's mark: the Ubuntu mark for cloud sandboxes, the Apple logo for Mac (OsLogos), a laptop for Local. */
+export const LOCATION_ICONS = { cloud: UbuntuLogo, mac: AppleLogo, local: LaptopIcon } as const satisfies Record<DorkLocation, unknown>
 
 export function LocationMenu({ choice, disabled }: { choice: LocationChoice; disabled?: boolean }) {
   const Icon = LOCATION_ICONS[choice.value]

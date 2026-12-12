@@ -8,7 +8,7 @@ import { screenChrome } from '../lib/screenKind'
 import type { DorkView } from './SessionChat'
 import { fullestUsed } from './UsageMenu'
 import { useSeconds } from './AgentStatus'
-import { MachineSection } from './MachineSection'
+import { MachineSegment } from './MachineSection'
 
 /**
  * The summary of an open worker, from its transcript: its title (else its first line) and what its turns used. It is the top of the
@@ -39,27 +39,26 @@ export function WorkerSummary({
   const since = running ? (runStart(blocks, dork.createdAt) ?? seen) : undefined
   if (phone || older || screenChrome(dork).kind !== 'worker') return null
   return (
-    <>
-      <ChatSummary heading={heading} stats={stats} used={used} since={since} />
-      <MachineSection dorkId={dork.id} />
-    </>
+    <ChatSummary heading={heading} stats={stats} used={used} since={since} machine={<MachineSegment dorkId={dork.id} location={dork.location} resizing={dork.resizing} />} />
   )
 }
 
 /**
  * The top of a worker's transcript: its short title as a large heading, then one muted line of what it has used (time worked,
- * tokens, cost, and a thin bar of the plan's fullest limit). No status word: the worker's face shows it.
+ * tokens, cost, the machine size, and a thin bar of the plan's fullest limit). No status word: the worker's face shows it.
  */
 export function ChatSummary({
   heading,
   stats,
   used,
   since,
+  machine,
 }: {
   heading: string
   stats: ChatStats
   /** The plan's fullest limit used, 0 to 1. */ used?: number
   /** When the running turn began (ms): the time ticks up from it while it runs. */ since?: number
+  /** The machine segment (MachineSegment), after the cost; it renders nothing when there is no size. */ machine?: React.ReactNode
 }) {
   const now = useSeconds(since !== undefined)
   const live = since === undefined ? 0 : Math.max(0, now - since)
@@ -77,6 +76,7 @@ export function ChatSummary({
               {p}
             </span>
           ))}
+          {machine}
           {share !== undefined && (
             <span className="flex items-center gap-2">
               <Dot />
@@ -99,7 +99,7 @@ export function ChatSummary({
   )
 }
 
-const Dot = () => (
+export const Dot = () => (
   <span aria-hidden className="text-muted-foreground/60">
     ·
   </span>
