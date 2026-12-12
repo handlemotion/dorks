@@ -51,6 +51,7 @@ import {
 import type { Attention, Dork, DorkMachine, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
 import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
+import { turnDiedMessage, turnRecoveredMessage, type TurnDeath } from "@dorks/shared";
 import type { DictationSettings } from "@dorks/shared/dictation";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
@@ -1593,6 +1594,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "status", state: "working" });
     // A message holding "[mock: fail]" ends its turn in error, to show a failed session (its red ball, pill, avatars and Details face).
     if (text.includes("[mock: fail]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "error" }));
+    // "[mock: died]" is a turn that ran out of memory: restarted once (a quiet line in the chat), then dead for good, in error with the reason.
+    if (text.includes("[mock: died]")) return dieMidTurn(dorkId);
     // "[mock: sleep]" ends it asleep instead, to show a sleeping session's grey faces.
     if (text.includes("[mock: sleep]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "sleeping" }));
     // "[mock: needs you]" ends it idle and waiting on the owner (status_set with needsYou), to show a dork that needs you.
@@ -1604,6 +1607,19 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         broadcast({ t: "dorks" });
       });
     runTurn(dorkId, text);
+  };
+
+  /** A turn that dies twice of the same cause (docs/turn-recovery.md): the bridge's restart line, then the error the Worker records. */
+  const dieMidTurn = (id: string) => {
+    const death: TurnDeath = { cause: "out_of_memory", kind: "typecheck", step: "npx tsc --noEmit", attempts: 0 };
+    later(tick * 2, () => append(id, { type: "turn_recovered", message: turnRecoveredMessage(death, 1, 2) }));
+    later(tick * 4, () => {
+      const message = turnDiedMessage({ ...death, attempts: 2 });
+      const d = dorks.get(id);
+      if (d) d.error = message;
+      append(id, { type: "agent_exited", message });
+      append(id, { type: "status", state: "error" });
+    });
   };
 
   /**

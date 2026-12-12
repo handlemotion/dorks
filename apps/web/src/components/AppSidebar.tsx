@@ -111,6 +111,7 @@ export function AppSidebar() {
     working: MOVING.has(d.state) || !!d.resizing,
     state: d.resizing && d.state !== 'error' ? 'working' : d.state,
     attention: d.needsAttention,
+    error: d.state === 'error' ? d.error : undefined,
     unread: d.unread,
     prs: prsOf(d),
     icon: isDork(d) ? d.icon : undefined,

@@ -227,6 +227,8 @@ export const clientEvent = z.discriminatedUnion("type", [
   }),
   z.object({ ...base, type: z.literal("rate_limited"), resetsAt: z.number().optional() }),
   z.object({ ...base, type: z.literal("agent_exited"), message: z.string() }),
+  // A turn died (its agent was killed, the machine restarted) and was restarted by itself (turnDeath.ts): a line in the chat, not an error.
+  z.object({ ...base, type: z.literal("turn_recovered"), message: z.string() }),
   // `error` is the typed form (absent on events stored before the taxonomy); `message` is always present for display.
   z.object({ ...base, type: z.literal("error"), message: z.string(), error: appError.optional() }),
 ]);

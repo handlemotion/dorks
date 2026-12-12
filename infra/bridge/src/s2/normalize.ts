@@ -1,5 +1,5 @@
 import { createNormalizer, type Normalized } from "@dorks/core/normalize";
-import { errorEvent, SILENT_REPLY, type ClientEventBody, type FromBridge } from "@dorks/shared";
+import { errorEvent, SILENT_REPLY, turnDiedMessage, turnRecoveredMessage, type ClientEventBody, type FromBridge } from "@dorks/shared";
 
 // Cloud sessions (S2Transport): the bridge turns the agent's stream into the client events the transcript holds, as the server does
 // for a Mac (apps/server/src/services/bridge.ts, applyEvent): the same normalizer (@dorks/core), the turn's final message named on
@@ -97,9 +97,12 @@ export class SessionNormalizer {
   /** The client events the server writes for a control frame (the bridge's stderr tail is already scrubbed of known secrets). */
   static noteFor(frame: Exclude<FromBridge, { t: "event" }>): ClientEventBody[] {
     if (frame.t === "agent_exited") {
+      // A turn that died and could not be restarted: the reason in plain words, the same line the session's error carries.
+      if (frame.death) return [{ type: "agent_exited", message: turnDiedMessage(frame.death) }];
       const why = frame.stderrTail.trim().split("\n").pop()?.trim().slice(0, 200);
-      return [{ type: "agent_exited", message: `agent exited (code ${frame.code ?? "?"})${why ? `: ${why}` : ""}` }];
+      return [{ type: "agent_exited", message: `agent exited (${frame.signal ?? `code ${frame.code ?? "?"}`})${why ? `: ${why}` : ""}` }];
     }
+    if (frame.t === "turn_recovered") return [{ type: "turn_recovered", message: turnRecoveredMessage(frame.death, frame.attempt, frame.max, frame.grewToGB) }];
     if (frame.t === "codex_issue") return [errorEvent({ code: "failed", message: frame.message })];
     if (frame.t === "condensed") return [{ type: "answer_condensed", messageId: frame.messageId, text: frame.text }];
     return [];

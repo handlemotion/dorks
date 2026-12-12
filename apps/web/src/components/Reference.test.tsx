@@ -76,4 +76,10 @@ describe('Reference: what a worker says on hover', () => {
     )
     expect(workerHover(undefined)).toBeUndefined()
   })
+
+  it('says why a failed worker stopped', () => {
+    expect(workerHover(worker({ state: 'error', error: 'The turn died: it ran out of memory during a typecheck. It was restarted twice and died again.' }))).toBe(
+      'Failed: The turn died: it ran out of memory during a typecheck. It was restarted twice and died again.',
+    )
+  })
 })

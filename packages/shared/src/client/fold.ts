@@ -499,12 +499,47 @@ const HANDLERS: Handlers = {
   },
   agent_exited(v, e) {
     endTasks(v);
+    endTools(v);
+    endDeadTurn(v, e);
     notice(v, e, "error", e.message);
+  },
+  turn_recovered(v, e) {
+    endTasks(v);
+    endTools(v);
+    notice(v, e, "info", e.message);
   },
   error(v, e) {
     notice(v, e, "error", e.message);
   },
 };
+
+/**
+ * The agent died under a turn: that turn ends here, failed, so its "Worked for" stops at the death instead of running on to the next
+ * message (hours later, when nobody noticed). Nothing when no turn was running (no work since the last turn's end).
+ */
+function endDeadTurn(v: DorkView, e: ClientEvent) {
+  let from: number | undefined;
+  let worked = false;
+  for (let k = v.blocks.length - 1; k >= 0; k--) {
+    const b = v.blocks[k];
+    if (b.kind === "turn") break;
+    if (b.kind === "tool" || b.kind === "assistant") ((worked = true), (from = b.at ?? from));
+    if (b.kind === "user") {
+      from = b.at ?? from;
+      break;
+    }
+  }
+  if (!worked) return;
+  const usage = v.liveUsage;
+  delete v.liveUsage;
+  v.blocks.push({ kind: "turn", id: `t${e.seq}`, outcome: "failed", finalId: undefined, durationMs: from === undefined ? 0 : Math.max(0, e.ts - from), at: e.ts, ...(usage ? { usage } : {}) });
+  v.lastOutcome = "failed";
+}
+
+/** A tool call still running when its agent died never gets a result: it ends as failed instead of spinning. */
+function endTools(v: DorkView) {
+  v.blocks = v.blocks.map((b) => (b.kind === "tool" && b.status === "running" ? { ...b, status: "error" } : b));
+}
 
 /** Marks every task still running as stopped: the agent that ran them is gone. */
 function endTasks(v: DorkView) {

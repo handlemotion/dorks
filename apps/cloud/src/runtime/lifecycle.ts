@@ -258,9 +258,21 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     else await sent;
     if (!patch.defer) patch.laps?.lap("send");
     console.log(`runtime ${id.slice(0, 8)}: ${row.state} --${input.t}--> ${r.state}${r.effects.length ? ` [${r.effects.join(", ")}]` : ""}`);
+    // A turn that did not finish is never silent: a worker that fails with work in hand tells its coordinator why (src/runtime/crew.ts).
+    if (r.state === "error" && row.state !== "error" && (row.state === "working" || !!row.queued)) reportDeathLater(env, id, patch.error ?? row.last_error ?? "");
     return r;
   }
   throw new Error(`runtime: session ${id} kept changing under ${input.t}`);
+}
+
+/** crew.ts reportDeath after the transition, kept alive with waitUntil. Imported when needed: crew.ts imports this file. */
+function reportDeathLater(env: RuntimeEnv, id: string, reason: string) {
+  const run = import("./crew").then(({ reportDeath }) => reportDeath(env, id, reason)).catch((e) => console.error("crew: death report failed", e instanceof Error ? e.message : e));
+  try {
+    waitUntil(run);
+  } catch {
+    // outside a Worker invocation (tests): the promise still runs
+  }
 }
 
 /**

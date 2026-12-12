@@ -6,6 +6,7 @@ import { agentCommand, filePath, MAX_AGENT_COMMANDS, MAX_FILE_PATHS } from "./me
 import { notifyKind, prRef } from "./autonomy.ts";
 import { buildService, buildVerification, MAX_BUILD_SERVICES } from "./builds.ts";
 import { checkpointedFrame, checkpointFrame, resizeConfig, restoreFrame } from "./resize.ts";
+import { turnDeath } from "./turnDeath.ts";
 import { DORK_MODES, dorkModeOf } from "./modes.ts";
 import type { CrewRole } from "./crew.ts";
 import { messageContext, parseMessageContext } from "./messageContext.ts";
@@ -89,6 +90,9 @@ export const toBridge = z.discriminatedUnion("t", [
     resumeSessionId: z.string().nullable(),
     // Grow on demand (resize.ts): whether this box may ask for a bigger machine, and between which sizes. Absent: never.
     resize: resizeConfig.optional(),
+    // The server holds this session as mid-turn, with no message on its way: a bridge that starts and has no turn running was restarted
+    // under one (turnDeath.ts), and carries it on instead of saying idle. Absent from an older server: never recovered at start.
+    working: z.boolean().optional(),
     // Set while the dork still carries its first message as a title: the bridge asks a small model for a short name for this
     // text (once per bridge process) and sends it back as a `title` frame. Absent once the title was generated or typed.
     nameFrom: z.string().optional(),
@@ -149,7 +153,11 @@ export const fromBridge = z.discriminatedUnion("t", [
   // or a Stop that found no turn. The Worker takes it as the stream's own turn_idle, so a session never stays working with nothing running.
   z.object({ t: z.literal("turn_idle") }),
   z.object({ t: z.literal("ack"), id: z.string() }), // user_message id received
-  z.object({ t: z.literal("agent_exited"), code: z.number().nullable(), stderrTail: z.string() }),
+  // `death`: the agent died in the middle of a turn and restarting it did not help (turnDeath.ts): why, in a form the server turns into
+  // the session's error. `signal`: what ended the process, when it was a signal.
+  z.object({ t: z.literal("agent_exited"), code: z.number().nullable(), stderrTail: z.string(), signal: z.string().max(20).optional(), death: turnDeath.optional() }),
+  // A turn died and the bridge restarted it (turnDeath.ts): `attempt` of `max`; `grewTo`: on a machine with that many GB.
+  z.object({ t: z.literal("turn_recovered"), death: turnDeath, attempt: z.number().int(), max: z.number().int(), grewToGB: z.number().optional() }),
   // `cid` is the cid of the `flush` command this answers (the same id the bridge acks). Optional for compatibility: a `flushed`
   // without it is accepted as the answer to the current flush, but a stale one can then end a later flush early.
   z.object({ t: z.literal("flushed"), cid: z.string().optional() }),

@@ -12,6 +12,8 @@ import {
   type SkillRef,
   type BuildVerification,
   type ToBridge,
+  type TurnDeath,
+  MACHINE_MEMORY_GB,
 } from "@dorks/shared";
 import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, chmodSync, closeSync, fsyncSync, mkdirSync, openSync, readFileSync, writeFileSync } from "node:fs";
@@ -36,6 +38,21 @@ import { prepareRepo, prepareWorkDir, SetupError } from "./git";
 import { Outbox } from "./outbox";
 import { continuationPrompt, type Checkpoint } from "./resize/checkpoint";
 import { ResizeCoordinator } from "./resize/coordinator";
+import {
+  diagnose,
+  machineProbes,
+  MAX_RECOVERIES,
+  nextStep,
+  readOpenTurn,
+  recordDeath,
+  recoveryPrompt,
+  stalled,
+  TurnJournal,
+  turnPath,
+  type Finding,
+  type OpenTurn,
+  type Probes,
+} from "./turn-recovery";
 import { previewMethods } from "./previews";
 import { TurnEvidence } from "./grounding";
 import { PrFactsLedger } from "./pr-facts";
@@ -53,7 +70,7 @@ import { acceptCondensed, condensePrompt, needsCondensing } from "./condense";
 import type { FinalAnswer } from "./s2/normalize";
 import { syncSkills } from "./skills";
 import { FileWatcher } from "./files";
-import { isIdle, Transcript } from "./transcript";
+import { isIdle, toolUses, Transcript } from "./transcript";
 import { Workspace } from "./workspace";
 import { SideChats } from "./side-chats";
 import type { CommandEntry, Transport } from "./transport";
@@ -103,6 +120,20 @@ export interface BridgeDeps {
   githubAccepts?: (token: string) => Promise<boolean>;
   /** Tests: the samples the resize watcher reads instead of /proc, and how long a held hook waits for the machine to stop. */
   resize?: { sampler?: ConstructorParameters<typeof ResizeCoordinator>[0]["sampler"]; hookWaitMs?: number };
+  /** Tests: what the turn journal reads from the machine, how many restarts a dead turn gets, and the stall limits. */
+  recovery?: { probes?: Partial<Probes>; max?: number; quietMs?: number; toolMs?: number; checkMs?: number; growWaitMs?: number };
+}
+
+/** How long a dead turn waits for the bigger machine it asked for before it is restarted where it is. */
+const GROW_WAIT_MS = 90_000;
+/** How often a running turn is checked for a hung agent. */
+const STALL_CHECK_MS = 60_000;
+
+/** The tool calls a line of the transcript answers (a user message's `tool_result` blocks). */
+function toolResults(raw: unknown): string[] {
+  const m = raw as { type?: unknown; message?: { content?: unknown } } | null;
+  if (m?.type !== "user" || !Array.isArray(m.message?.content)) return [];
+  return (m.message.content as { type?: unknown; tool_use_id?: unknown }[]).flatMap((b) => (b?.type === "tool_result" && typeof b.tool_use_id === "string" ? [b.tool_use_id] : []));
 }
 
 /** Thrown from start() when the backend says the box should be asleep: the process exits 0. */
@@ -127,6 +158,17 @@ export class Bridge {
   private turnText: string | null = null;
   /** No agent was started by this process yet: only its first one can be the one a resize restarted. */
   private firstAgent = true;
+  /** The running turn on disk (turn-recovery.ts): what survives the agent, this process and the machine. */
+  private turns: TurnJournal;
+  private readonly probes: Probes;
+  /** A turn the last bridge process left open: it died under it. Judged at the first configure. */
+  private interrupted: OpenTurn | null = null;
+  /** A dead turn waiting for the bigger machine it asked for, before it is restarted. */
+  private recovering: { turn: OpenTurn; death: TurnDeath; timer: ReturnType<typeof setTimeout> } | null = null;
+  /** When the agent last wrote anything, and the tool calls it has not had a result for: a turn with neither for too long is hung. */
+  private lastOutputAt = 0;
+  private toolsRunning = new Set<string>();
+  private stallTimer: ReturnType<typeof setInterval> | null = null;
   /** The build's services (services.ts): started on demand by the agent. */
   private services: Services;
   /** The build's Verification from configure (docs/services.md): the defaults for booting a candidate. */
@@ -198,6 +240,8 @@ export class Bridge {
     this.log = d.log;
     this.redactor = d.redactor;
     this.resize = new ResizeCoordinator({ transport: this.t, stateDir: this.cfg.stateDir, log: this.log, sampler: d.resize?.sampler, hookWaitMs: d.resize?.hookWaitMs });
+    this.probes = { ...machineProbes, ...d.recovery?.probes };
+    this.turns = new TurnJournal(turnPath(this.cfg.stateDir), this.probes);
     this.previews = new PreviewProxies(join(this.cfg.stateDir, "previews.json"), this.log);
     this.outbox = new Outbox(this.t, this.log, {
       batchMs: this.cfg.batchMs,
@@ -239,7 +283,10 @@ export class Bridge {
       verification: () => this.verificationSummary(),
       prodLike: () => Boolean(this.verificationSummary()?.data),
       live: this.live,
-      beforeBash: (command) => this.resize.gate.before(command),
+      beforeBash: (command) => {
+        this.turns.step(command); // what was running, should the turn die under it
+        return this.resize.gate.before(command);
+      },
       previews: () => [...this.shownPreviews],
       // A crew coordinator writes no code.
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
@@ -314,6 +361,8 @@ export class Bridge {
     await Promise.all([this.rpc.start(), this.mcpProxy.start(), this.previews.restore()]);
     this.found = this.resize.found();
     if (this.found?.sessionId) this.lastSessionId ??= this.found.sessionId;
+    this.interrupted = readOpenTurn(turnPath(this.cfg.stateDir));
+    if (this.interrupted?.sessionId) this.lastSessionId ??= this.interrupted.sessionId;
     await this.handshake(true);
     this.prs.start();
     this.unsubs.push(
@@ -331,9 +380,12 @@ export class Bridge {
       ),
     );
     this.hb = setInterval(() => {
-      this.t.heartbeat(!!this.agent?.alive && !this.agent.idle).catch((e) => this.t.isFatal(e) && this.fatal());
+      // A dead turn waiting for its bigger machine still counts as work: the box must not be left to its auto-stop.
+      this.t.heartbeat((!!this.agent?.alive && !this.agent.idle) || !!this.recovering).catch((e) => this.t.isFatal(e) && this.fatal());
     }, this.cfg.heartbeatMs);
     this.hb.unref();
+    this.stallTimer = setInterval(() => this.checkStall(), this.d.recovery?.checkMs ?? STALL_CHECK_MS);
+    this.stallTimer.unref();
   }
 
   /**
@@ -376,6 +428,8 @@ export class Bridge {
     this.closed = true;
     this.unsubs.splice(0).forEach((u) => u());
     if (this.hb) clearInterval(this.hb);
+    if (this.stallTimer) clearInterval(this.stallTimer);
+    if (this.recovering) clearTimeout(this.recovering.timer);
     this.resize.stop();
     await Promise.all([this.agent?.stop(2000), this.sideChats.stop()]);
     this.pipeline.flushDelta();
@@ -537,7 +591,7 @@ export class Bridge {
       this.persistWritten(id);
       // Folded into the running turn, what the turn was started for still decides its Stop.
       if (!midTurn) {
-        this.turnText = notify ? null : text;
+        this.openTurn(agent, notify ? null : text);
         this.hooks.noteTurn(notify?.kinds ?? []);
         this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
         this.turnEvidence.reset(text, !!notify); // a notification is other agents' words: claims
@@ -546,6 +600,12 @@ export class Bridge {
     }
     this.acked.add(id);
     this.pipeline.control({ t: "ack", id }, true);
+  }
+
+  /** A turn starts: journaled first, so a death in the middle of it is found by whoever survives (turn-recovery.ts). */
+  private openTurn(agent: AgentAdapter, text: string | null) {
+    this.turns.open({ text: text ?? undefined, sessionId: agent.sessionId ?? this.lastSessionId ?? undefined });
+    this.turnText = text;
   }
 
   private async interrupt(cid: string) {
@@ -584,6 +644,7 @@ export class Bridge {
       this.keepUnread([...this.unread, ...(await this.agent.interrupt().catch(() => []))]);
       await this.agent.waitIdle(this.cfg.flushInterruptWaitMs);
     }
+    this.turns.close(); // the box pauses on purpose: a turn still open here was stopped, not lost
     this.pipeline.flushDelta();
     await this.persistSession();
     this.pipeline.control({ t: "ack", id: cid });
@@ -606,9 +667,11 @@ export class Bridge {
    */
   private async checkpoint(cid: string, direction: "grow" | "shrink", to: Checkpoint["to"]) {
     const agent = this.agent;
-    const turn = !!agent?.alive && !agent.idle;
+    // A turn that died of memory and waits for this very resize has no agent, but it is still a turn to carry on.
+    const turn = (!!agent?.alive && !agent.idle) || !!this.recovering;
     try {
-      this.resize.checkpoint(direction, to, { turn, text: turn ? (this.turnText ?? undefined) : undefined, sessionId: agent?.sessionId ?? this.lastSessionId ?? undefined });
+      const text = this.turnText ?? this.recovering?.turn.text;
+      this.resize.checkpoint(direction, to, { turn, text: turn ? (text ?? undefined) : undefined, sessionId: agent?.sessionId ?? this.lastSessionId ?? undefined });
       this.pipeline.flushDelta();
       await this.persistSession();
     } catch (e) {
@@ -622,6 +685,7 @@ export class Bridge {
   private restore(cid: string, f: { resized: boolean; size: Checkpoint["to"] }) {
     this.resize.restore(f.resized, f.size);
     this.pipeline.control({ t: "ack", id: cid }, true);
+    this.retryInPlace(); // a dead turn that waited for this machine to move: it did not, so restart it here
     this.process();
   }
 
@@ -634,24 +698,136 @@ export class Bridge {
     const cp = this.found;
     this.found = null;
     if (!cp) return;
+    // The turn the old machine's bridge left open is this one: a resize is no death, but one asked for because the turn died of
+    // memory carries that death, and its count of restarts, across.
+    const prior = this.interrupted;
+    this.interrupted = null;
+    this.turns.close();
     if (!cp.turn) return void this.resize.clear();
+    const death = prior?.death;
+    const text = cp.text ?? prior?.text;
+    const grewToGB = MACHINE_MEMORY_GB[cp.to];
+    const prompt = death ? recoveryPrompt({ text, step: cp.step?.command ?? prior?.step }, death, { includeText: !resumed, grewToGB }) : continuationPrompt(cp, !resumed);
+    this.log("resize: continuing the turn on the new machine");
+    if (death) this.pipeline.control({ t: "turn_recovered", death, attempt: prior?.attempts ?? 1, max: this.maxRecoveries, grewToGB }, true);
+    this.carryOn(agent, prompt, { text, attempts: prior?.attempts ?? 0, death, step: death ? (cp.step?.command ?? prior?.step) : undefined }, () => this.resize.clear());
+  }
+
+  private get maxRecoveries() {
+    return this.d.recovery?.max ?? MAX_RECOVERIES;
+  }
+
+  /**
+   * Hands a turn that was cut short back to a fresh agent: `prompt` says what happened, written like a notification (the chat shows no
+   * bubble for it), ahead of ready and of any queued message. The turn is open in the journal again from here, with its restarts counted.
+   */
+  private carryOn(agent: AgentAdapter, prompt: string, turn: Pick<OpenTurn, "text" | "attempts" | "death" | "step">, done: () => void = () => {}) {
     this.continuing = this.carryingOn = true;
     this.hooks.noteTurn([]);
     this.prFacts.reset();
-    const prompt = continuationPrompt(cp, !resumed);
     this.turnEvidence.reset(prompt, true);
-    this.log("resize: continuing the turn on the new machine");
+    this.turnText = turn.text ?? null;
+    this.turns.close();
+    this.turns.open({ text: turn.text, sessionId: agent.sessionId ?? this.lastSessionId ?? undefined, attempts: turn.attempts, death: turn.death, step: turn.step });
     void agent
       .sendUserMessage(prompt)
       .catch(() => {
         this.carryingOn = false;
-        this.log("could not write the resize continuation to the agent");
+        this.log("could not write the continuation to the agent");
       })
       .finally(() => {
-        this.resize.clear();
+        done();
         this.continuing = false;
         if (!this.closed) this.process();
       });
+  }
+
+  // ------------------------------------------------------------------ a turn that died (turn-recovery.ts)
+  /**
+   * The turn the last bridge process died under, at this process's first configure. `working`: the Worker still holds the session as
+   * mid-turn, so nothing ended the turn on purpose (a pause or a Stop would have moved it on). Without a file of its own (an older
+   * bridge wrote none) a fresh bridge that is told a turn is running takes that turn for dead all the same.
+   */
+  private deadTurn(working: boolean | undefined, fresh: boolean): { turn: OpenTurn; death: TurnDeath } | null {
+    const left = this.interrupted;
+    this.interrupted = null;
+    if (working !== true) {
+      if (left) this.log("a turn was open when the last bridge stopped, but the worker is not mid-turn: it was stopped on purpose");
+      this.turns.close();
+      return null;
+    }
+    if (!left && !fresh) return null;
+    const turn = left ?? { v: 1 as const, at: this.probes.now(), bootId: null, oomKills: null, attempts: 0 };
+    this.turns.adopt(turn);
+    return { turn, death: diagnose(turn, { how: "restart" }, this.probes) };
+  }
+
+  /** The agent died or hung under a running turn, with this bridge alive: restart it, on a bigger machine when memory did it, or give up. */
+  private async turnDied(turn: OpenTurn, found: Finding, exit?: { code: number | null; stderrTail: string }) {
+    if (this.closed || this.recovering) return;
+    const death = diagnose(turn, found, this.probes);
+    this.carryingOn = false;
+    if (await this.recoverOrGiveUp(turn, death, exit)) return;
+    this.retryInPlace({ turn: this.turns.current ?? turn, death });
+  }
+
+  /**
+   * Decides about a dead turn before its agent is started again. True when there is nothing to start now: the turn was given up
+   * (`agent_exited` with the death, which fails the session with the reason), or a bigger machine is on its way and the turn is
+   * carried on there. False: restart the agent here and carry on.
+   */
+  private async recoverOrGiveUp(turn: OpenTurn, death: TurnDeath, exit?: { code: number | null; stderrTail: string }): Promise<boolean> {
+    const step = nextStep(death, { max: this.maxRecoveries, canGrow: this.resize.canGrow });
+    this.log("turn died:", death.cause, death.signal ?? "", death.kind ?? "", "after", death.attempts, "restart(s):", step); // never the command or the text
+    recordDeath(this.cfg.stateDir, { at: this.probes.now(), death, action: step, bootId: this.probes.bootId(), sessionId: turn.sessionId, stderrTail: exit?.stderrTail.slice(-500) });
+    if (step === "give_up") {
+      this.turns.close();
+      this.turnText = null;
+      this.pipeline.control({ t: "agent_exited", code: exit?.code ?? null, stderrTail: exit?.stderrTail ?? "", ...(death.signal ? { signal: death.signal } : {}), death }, true);
+      return true;
+    }
+    const next = this.turns.retry(death);
+    if (step !== "grow") return false;
+    // Memory killed it: the same machine would kill it again. The Worker's answer is a `checkpoint` command and a stop of this box;
+    // the bridge that starts on the bigger one finds the checkpoint and this journal, and carries the turn on there.
+    const reply = await this.resize.ask({ direction: "grow", reason: "oom_kill", detail: death.kind ?? death.step?.slice(0, 200), urgent: true }).catch(() => null);
+    if (reply?.action !== "resizing" || this.closed) return false;
+    this.log("turn died of memory: waiting for the bigger machine before restarting it");
+    const timer = setTimeout(() => this.retryInPlace(), this.d.recovery?.growWaitMs ?? GROW_WAIT_MS); // the machine never moved
+    timer.unref();
+    this.recovering = { turn: next, death, timer };
+    return true;
+  }
+
+  /** Restarts the agent on its session and has it carry the dead turn on. With no argument: the turn that waited for a grow. */
+  private retryInPlace(dead: { turn: OpenTurn; death: TurnDeath } | null = this.recovering) {
+    if (this.recovering) clearTimeout(this.recovering.timer);
+    this.recovering = null;
+    if (!dead || this.closed || !this.agentCtx || this.agent?.alive) return;
+    const resume = this.resumableSession(this.provider, this.agentCtx.env, dead.turn.sessionId ?? null);
+    this.startAgent(resume, []);
+    this.carryOnAfterDeath(this.agent!, resume !== null, dead.turn, dead.death);
+  }
+
+  private carryOnAfterDeath(agent: AgentAdapter, resumed: boolean, turn: OpenTurn, death: TurnDeath) {
+    this.log("restarting the dead turn, restart", turn.attempts, "of", this.maxRecoveries);
+    this.pipeline.control({ t: "turn_recovered", death, attempt: turn.attempts, max: this.maxRecoveries }, true);
+    this.carryOn(agent, recoveryPrompt(turn, death, { includeText: !resumed }), { text: turn.text, attempts: turn.attempts, death, step: turn.step });
+  }
+
+  /** A running turn whose agent wrote nothing for too long (turn-recovery.ts `stalled`): the agent is stopped and the turn restarted. */
+  private checkStall() {
+    const agent = this.agent;
+    const turn = this.turns.current;
+    if (!agent?.alive || agent.idle || !turn || this.recovering || this.resize.holding || this.continuing || this.closed) return;
+    const r = this.d.recovery;
+    if (!stalled({ now: this.probes.now(), lastOutputAt: this.lastOutputAt || turn.at, toolsRunning: this.toolsRunning.size, quietMs: r?.quietMs, toolMs: r?.toolMs })) return;
+    this.log("the agent wrote nothing for too long: stopping it");
+    this.agent = null;
+    void agent
+      .stop(2000)
+      .catch(() => {})
+      .then(() => this.turnDied(turn, { how: "stalled" }));
   }
 
   /** The CLI appends its transcript as it goes; make sure the OS has it (and the working tree) on disk before the box pauses. */
@@ -760,9 +936,25 @@ export class Bridge {
     this.dorkName = cfg.name;
     this.nameFrom = cfg.nameFrom ?? null;
     const resume = this.resumableSession(provider, env, cfg.resumeSessionId);
-    this.startAgent(resume, []);
+    const fresh = this.firstAgent;
     this.carryOnWithoutCheckpoint(cfg.resize?.carryOn);
-    this.continueAfterResize(this.agent!, resume !== null);
+    await this.startConfigured(cid, resume, cfg.working, fresh);
+  }
+
+  /**
+   * Starts the agent a configure asked for. A turn the last bridge process died under (the box restarted, or the bridge was
+   * killed) is carried on or given up with its reason, never a silent idle. A resize's own checkpoint comes first: that stop was
+   * planned.
+   */
+  private async startConfigured(cid: string, resume: string | null, working: boolean | undefined, fresh: boolean) {
+    const dead = this.found ? null : this.deadTurn(working, fresh);
+    if (dead && (await this.recoverOrGiveUp(dead.turn, dead.death))) {
+      this.pipeline.control({ t: "ack", id: cid }, true);
+      return;
+    }
+    this.startAgent(resume, []);
+    if (dead) this.carryOnAfterDeath(this.agent!, resume !== null, this.turns.current ?? dead.turn, dead.death);
+    else this.continueAfterResize(this.agent!, resume !== null);
     this.pipeline.control({ t: "ack", id: cid });
     this.process(); // messages that arrived before the agent was up, and interrupts deferred during configure
   }
@@ -866,6 +1058,20 @@ export class Bridge {
       onRaw: (raw) => {
         const sid = agent.sessionId;
         if (sid) this.lastSessionId = sid;
+        if (this.agent === agent) {
+          // What a hung agent lacks: output, and results for the tool calls it made.
+          this.lastOutputAt = this.probes.now();
+          for (const t of toolUses(raw)) this.toolsRunning.add(t.id);
+          for (const id of toolResults(raw)) this.toolsRunning.delete(id);
+          if (isIdle(raw)) {
+            this.toolsRunning.clear();
+            this.turns.close();
+          } else if (!agent.idle) {
+            // Also a turn the agent started by itself (a background task finished): it can die like any other.
+            if (!this.turns.current) this.turns.open({ text: this.turnText ?? undefined, sessionId: sid ?? undefined });
+            else if (sid) this.turns.session(sid);
+          }
+        }
         const clean = this.inputs.scrubDeep(raw); // a secure input never reaches the transcript
         this.pipeline.ingest(clean);
         this.turnEvidence.note(clean);
@@ -876,8 +1082,9 @@ export class Bridge {
           this.process();
         }
       },
-      onExit: ({ code, stderrTail, resumeMissing, pending }) => {
-        if (this.agent === agent) this.agent = null;
+      onExit: ({ code, signal, stderrTail, resumeMissing, pending }) => {
+        const current = this.agent === agent;
+        if (current) this.agent = null;
         if (resumeMissing) {
           // Raced the preflight (or the transcript was unreadable): retry once on a fresh session, replaying what it never answered.
           this.log("resume failed: no such conversation; starting a fresh session");
@@ -887,8 +1094,11 @@ export class Bridge {
           return;
         }
         this.carryingOn = false;
-        this.log("agent exited, code", code);
-        this.pipeline.control({ t: "agent_exited", code, stderrTail }, true);
+        this.log("agent exited, code", code, signal ?? "");
+        // Under a running turn: restart it and carry on (bounded), instead of failing the session on the first death.
+        const turn = current ? this.turns.current : null;
+        if (turn) return void this.turnDied(turn, { how: "exit", code, signal }, { code, stderrTail });
+        this.pipeline.control({ t: "agent_exited", code, stderrTail, ...(signal ? { signal } : {}) }, true);
       },
       onReady: () => {
         this.sayReady(agent);
@@ -921,6 +1131,8 @@ export class Bridge {
     const ctx = this.context(resume, host);
     const agent = PROVIDERS[this.provider].create(ctx);
     this.agent = agent;
+    this.lastOutputAt = this.probes.now();
+    this.toolsRunning.clear();
     this.watchFiles(dir);
     void this.hooks.turnBoundary(); // the verify gate judges each turn against the trees as they are now
     this.log("agent started", resume ? "(resuming a session)" : "(new session)");

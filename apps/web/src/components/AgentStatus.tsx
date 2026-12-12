@@ -105,6 +105,9 @@ export const dorkTyping = (state?: DorkState, live?: Live, outcome?: TurnOutcome
 }
 
 /** The line's text: the step the turn is on while it works, else what the worker is doing. A box changing size says that instead of a step. */
+/** The reason with what to do next. One that already says it (a start failure names its own retry) gets no second hint. */
+const withNextStep = (problem: string) => (/send a message/i.test(problem) ? problem : `${problem} Send a message to start it again.`)
+
 function statusLabel(o: { working: boolean; resizing: Resizing | null | undefined; tool: Parameters<typeof statusStep>[0]; running: number; fallback: string }): string {
   return (o.working && !o.resizing ? statusStep(o.tool, o.running) : undefined) ?? o.fallback
 }
@@ -184,10 +187,11 @@ export function AgentStatus({
           <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
         )}
       </div>
-      {/* Why it failed and what to do, kept on screen: a toast alone is gone before a reason like a missing token grant is read. */}
+      {/* Why it failed and what to do, kept on screen: a toast alone is gone before a reason like a missing token grant is read, or by
+          the time someone opens a worker whose turn died overnight. */}
       {described.failed && problem && (
         <p role="alert" data-testid="agent-problem" className="mt-1 max-w-[68ch] pl-[23px] text-sm text-pretty text-destructive select-text">
-          {problem}
+          {withNextStep(problem)}
         </p>
       )}
       {running.length > 0 && <SubagentStatus agents={running} now={now} onOpen={onOpenAgent} />}

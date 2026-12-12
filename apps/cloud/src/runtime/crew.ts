@@ -203,14 +203,15 @@ async function liveHeadlines(env: RuntimeEnv, orgId: string, subs: Map<string, S
 
 function crewDork(r: Row, scope: Scope, subs: Parameters<typeof prFields>[0] = [], live?: Live): CrewDork {
   const role = roleFor(scope, r);
+  const failure = startFailure(r) ?? (r.state === "error" && r.last_error ? r.last_error.slice(0, 500) : null);
   return {
     id: r.id,
     title: r.title,
     mode: r.mode === "nerd" ? "nerd" : "code",
     ...(role ? { role } : {}),
-    // A worker whose box never came up: in error with the reason, and settled (its queued first message cannot start a turn).
+    // In error with the reason Dorks recorded: its box never came up (settled: its queued first message cannot start a turn), or its turn died.
     state: shownState(r) as CrewDork["state"],
-    ...(startFailure(r) ? { error: startFailure(r)! } : {}),
+    ...(failure ? { error: failure } : {}),
     settled: settled(r) || !!startFailure(r),
     archived: !!r.archived,
     repo: r.repo ?? "",
@@ -1063,6 +1064,39 @@ export async function reportStartFailure(env: RuntimeEnv, sessionId: string, why
     throw e;
   }
   await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: `Could not start. ${clip(why).text}` }], `crew-report|${cid}`);
+}
+
+/**
+ * A worker failed with work in hand (lifecycle.ts dispatch: its turn died and could not be restarted, or its box was lost): its
+ * coordinator is told at once, with the reason, so it can act. There is no finished turn to report (reportTurn finds none), and
+ * without this the coordinator heard nothing. Once per failure. A box that never came up is reportStartFailure's to tell.
+ */
+export async function reportDeath(env: RuntimeEnv, sessionId: string, reason: string): Promise<void> {
+  const w = await env.DB.prepare("select * from runtime_sessions where id = ? and deleting = 0").bind(sessionId).first<Row>();
+  if (!w || w.archived || w.state !== "error" || startFailure(w)) return;
+  const nerd = await coordinatorOf(env, w);
+  if (!nerd || nerd.archived) return;
+  const cid = `rep-${(await hex(`${w.id}|died|${w.last_activity_at}`)).slice(0, 40)}`;
+  if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
+  const why = (reason || w.last_error || "It stopped without saying why.").slice(0, 600);
+  const where = w.repo ? ` · ${w.repo} @ ${w.branch}` : "";
+  const text = [
+    `<${NOTIFY_TAG} source="crew">`,
+    `## Your worker "${w.title}" (id ${w.id}) stopped with an error: its turn did not finish${where}`,
+    "",
+    `  > ${quote(why)}`,
+    "",
+    "This comes from Dorks, not from the worker: it gave no final answer. It is stopped in an error state, not asleep, and what it wrote so far is on its disk and branch.",
+    "Decide the next step for the goal: dork_send it a message to wake it and carry on (say what to check first, and to run heavy checks one at a time if it ran out of memory), start a new worker, or tell the user.",
+    `</${NOTIFY_TAG}>`,
+  ].join("\n");
+  try {
+    if (!(await notify(env, nerd, cid, text, "crew"))) return;
+  } catch (e) {
+    if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return; // a concurrent report won
+    throw e;
+  }
+  await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: `Stopped with an error: ${why}` }], `crew-report|${cid}`);
 }
 
 /** reportTurn after the response, kept alive with waitUntil (the bridge's state post does not wait on the nerd). */

@@ -158,7 +158,9 @@ const HANDLERS: Record<Input["t"], Handler> = {
   // folds them in as a side note the agent can skip), and the sleep timer can pause the box under it.
   turn_started: (c, { stay, go }) => (c.state === "idle" && !c.archived ? go("working", ["cancel_sleep", "cancel_pause"]) : stay()),
   sleep_due: (c, { stay }) => (c.state === "idle" && !c.queued ? stay(["pause_box"]) : stay()),
-  paused: (c, { stay, go }) => (AWAKE.includes(c.state) || c.state === "error" ? go("sleeping", STOPPED) : stay()),
+  // A failed dork stays failed when its box has paused: it reads "ran into a problem" with its reason until someone writes to it or wakes
+  // it, never "sleeping" (a turn that died is not one that finished). A message or a wake resumes the box from `error` as from asleep.
+  paused: (c, { stay, go }) => (AWAKE.includes(c.state) ? go("sleeping", STOPPED) : c.state === "error" ? stay(STOPPED) : stay()),
   bridge_lost: (c, { stay }) => (AWAKE.includes(c.state) ? stay(["arm_watchdog"]) : stay()),
   agent_exited: onFailure,
   op_failed: onFailure,

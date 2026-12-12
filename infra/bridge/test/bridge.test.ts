@@ -36,6 +36,7 @@ async function setup(
     connectError?: unknown;
     afterBridgeSeq?: number;
     githubAccepts?: (token: string) => Promise<boolean>;
+    recovery?: { max?: number };
   } = {},
 ) {
   const remote = makeRemote();
@@ -90,6 +91,7 @@ async function setup(
     selfCommand: [process.execPath, cli],
     onSleeping: opts.onSleeping,
     githubAccepts: opts.githubAccepts,
+    recovery: opts.recovery,
   });
   cleanup.push(() => bridge.stop(500));
   return { bridge, t, remote, work, state, report, logs, redactor, hostEnv };
@@ -463,8 +465,9 @@ describe("bridge with a fake claude CLI", () => {
     expect((init.raw as any).session_id).toBe("11111111-2222-3333-4444-555555555555");
   });
 
+  // A turn that dies is restarted first (turn-recovery.test.ts); with no restarts left the exit is reported as it is.
   it("agent_exited carries the exit code when the CLI dies", async () => {
-    const s = await setup();
+    const s = await setup({ recovery: { max: 0 } });
     await s.bridge.start();
     configure(s.t);
     await waitFor(() => s.t.of("ready").length, "ready");
@@ -474,7 +477,7 @@ describe("bridge with a fake claude CLI", () => {
   });
 
   it("stderr is never logged and secrets echoed there are scrubbed from the exit report", async () => {
-    const s = await setup({ env: { FAKE_CLAUDE_STDERR: "1" } });
+    const s = await setup({ env: { FAKE_CLAUDE_STDERR: "1" }, recovery: { max: 0 } });
     await s.bridge.start();
     configure(s.t);
     await waitFor(() => s.t.of("ready").length, "ready");

@@ -27,6 +27,8 @@ export interface AgentCapabilities {
 
 export interface ExitInfo {
   code: number | null;
+  /** The signal that ended the process (`SIGKILL` from the kernel's OOM killer, say), or null when it exited by itself. */
+  signal: string | null;
   stderrTail: string;
   /** Started on a saved session, died before it loaded, and the CLI said it has no such session. Nothing was forwarded for this run. */
   resumeMissing: boolean;
@@ -127,6 +129,8 @@ export class AgentProcess {
   private stderr = "";
   private buf = "";
   private closed = false;
+  /** The signal the process ended on, once it has. */
+  exitSignal: string | null = null;
 
   constructor(
     private o: {
@@ -155,7 +159,10 @@ export class AgentProcess {
       this.stderr = `spawn failed (${errTag(e)})`;
       this.close(null);
     });
-    this.child.on("close", (code) => this.close(code));
+    this.child.on("close", (code, signal) => {
+      this.exitSignal = signal;
+      this.close(code);
+    });
   }
 
   get stderrTail() {
@@ -277,10 +284,10 @@ export abstract class AgentBase implements AgentAdapter {
   }
 
   /** The process ended: reported unless it was asked to. */
-  protected exit(info: Omit<ExitInfo, "stderrTail" | "resumeMissing"> & Partial<ExitInfo>) {
+  protected exit(info: Omit<ExitInfo, "stderrTail" | "resumeMissing" | "signal"> & Partial<ExitInfo>) {
     if (this.exited) return;
     this.exited = true;
     this.wakeIdle();
-    if (!this.stopping) this.ctx.host.onExit({ resumeMissing: false, stderrTail: this.ctx.redactor.scrub(this.proc?.stderrTail ?? ""), ...info });
+    if (!this.stopping) this.ctx.host.onExit({ resumeMissing: false, signal: this.proc?.exitSignal ?? null, stderrTail: this.ctx.redactor.scrub(this.proc?.stderrTail ?? ""), ...info });
   }
 }

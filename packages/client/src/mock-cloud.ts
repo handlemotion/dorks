@@ -101,6 +101,8 @@ export interface MockOrgRuntime {
   orgId: string;
   name?: string;
   seed?: MockCloudPlace["seed"];
+  /** Every route of the org's UI API goes to the real Worker, not to a scripted mock server: its real workers and transcripts. */
+  live?: boolean;
 }
 
 /** Production-like testing's usage this month in the mock (`MOCK_VERIFICATION`): well within the allowance, near its limits, or past one (paused). */
@@ -273,7 +275,7 @@ export function mockCloud(opts: {
     else if (org[3] === "realtime") await realtime(req, res, org[2]!.slice("realtime/".length));
     // The Verification's and the vault's routes: to the real Worker, as the member (Settings › Verification and Vault, live). The
     // model roster stays on the place's mock server, so Settings › Models shows the roster its scripted crew picks from.
-    else if (/^api\/(prodlike|data-source|vault)(\/|$)/.test(org[2]!)) await worker(req, res, org[2]!, search);
+    else if (runtime.live || /^api\/(prodlike|data-source|vault)(\/|$)/.test(org[2]!)) await worker(req, res, org[2]!, search);
     else await forward(req, res, runtimePlace!.id, org[2]!, search);
     return true;
   };
