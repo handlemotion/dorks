@@ -1,0 +1,16 @@
+diff --git a/packages/harness-claude-code/test/sandbox-restart.test.ts b/packages/harness-claude-code/test/sandbox-restart.test.ts
+index c8564ce..9fb6a2f 100644
+--- a/packages/harness-claude-code/test/sandbox-restart.test.ts
++++ b/packages/harness-claude-code/test/sandbox-restart.test.ts
+@@ -419,8 +419,11 @@ describe.runIf(!!executable)('restart on a new sandbox: the real Agent SDK and t
+     expect(before.length).toBeGreaterThan(0);
+     const vm = (await api.getSandbox(nameOf(sessionId)))!;
+ 
++    const t1 = Date.now();
+     const b = await invocation(dataDir, api, model, { recover: true, crash: () => {} });
+     const state = await waitTurns(b.sessions, sessionId, 1);
++    const { execSync } = await import('node:child_process');
++    console.log('SPIKE R3 resume_ms', Date.now() - t1, 'log_bytes', execSync('du -sb ' + dataDir).toString().split('\t')[0], 'files', execSync('find ' + dataDir + ' -type f | wc -l').toString().trim(), 'model_requests', model.requests.length - from);
+     // The same VM, taken over: its old CLI killed by the higher fence's arm.
+     expect((await api.getSandbox(nameOf(sessionId)))!.sessionId).toBe(vm.sessionId);
+     for (const pid of before) expect(alive(pid)).toBe(false);
