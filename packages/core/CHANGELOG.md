@@ -1,5 +1,12 @@
 # @dorks/core
 
+## 0.3.2
+
+### Patch Changes
+
+- Updated dependencies [[`36b391e`](https://github.com/handlemotion/dorks/commit/36b391e31f2c11e218594aa5a806946f8bf2d3c3)]:
+  - @dorks/shared@0.12.1
+
 ## 0.3.1
 
 ### Patch Changes
