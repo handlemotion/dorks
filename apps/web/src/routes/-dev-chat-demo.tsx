@@ -27,6 +27,7 @@ import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
 import { currentStep, latestTasks, progressStore, progressTurns, subagents } from '../lib/progress'
 import { Composer, type AgentProvider, type ModelPicker } from '../components/ChatComposer'
+import type { Mentions } from '../components/ComposerMenu'
 import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
 import { composerPlaceholder, screenChrome } from '../lib/screenKind'
@@ -394,6 +395,17 @@ const DEMO_PEERS = { dewey: 'dork', 'api-dork': 'dork', 'demo-api': 'dork', 'dem
 
 /** The open dork as the thread's header reads it. */
 const DEWEY = { id: 'preview', title: 'Dewey', faceSeed: 'dewey', mode: 'nerd', state: 'working' } as unknown as DorkView
+
+/** Who the demo composer's `@` menu offers: two dorks and Dewey's crew. */
+const demoMentions: Mentions = {
+  people: [
+    { id: 'demo-dove', title: 'Dove', kind: 'dork', seed: 'dove' },
+    { id: 'preview', title: 'Dewey', kind: 'dork', seed: 'dewey' },
+    { id: 'demo-fix-login', title: 'Fix login', kind: 'worker', seed: 'fix-login', detail: 'web' },
+    { id: 'demo-invoices', title: 'Invoice export', kind: 'worker', seed: 'invoices', detail: 'api' },
+    { id: 'demo-flaky', title: 'Flaky e2e', kind: 'worker', seed: 'flaky', detail: 'web' },
+  ],
+}
 
 /** The sidebar's rows: a dork's thread (Dewey) beside other dorks, a worker's page beside other workers. */
 function sidebarChats(messages: boolean, stopped: boolean) {
@@ -1051,8 +1063,6 @@ export function Demo() {
   const [showNew, setShowNew] = useState(false)
   // The model menu's choice, as a session keeps it: Claude's known models, Opus at high effort to start.
   const [demoModel, setDemoModel] = useState<{ model?: string; effort?: string; fast: boolean }>({ model: 'opus', effort: 'high', fast: false })
-  /** The demo's second send: to a new worker from the dork's chat, to the dork from a worker's. */
-  const demoSecondary = (composer: string, send: () => void) => ({ label: composer === 'message' ? 'Send to worker' : `Send to ${DEWEY.title}`, onSend: () => send() })
 
   const demoPicker: ModelPicker = {
     choices: claudeModelChoices(undefined),
@@ -1234,7 +1244,8 @@ export function Demo() {
                       reply={reply}
                       onClearReply={() => setReply(undefined)}
                       pending={false}
-                      secondary={demoSecondary(chrome.composer, send)}
+                      mentions={demoMentions}
+                      sendTo={() => () => send()}
                       bare={chrome.composer === 'message'}
                       placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to queue, Alt Enter to send now')}
                       onStop={stopped ? undefined : stop}

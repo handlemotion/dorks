@@ -20,7 +20,6 @@ import {
   ListTodoIcon,
   LockIcon,
   MessageCircleQuestionMarkIcon,
-  MessageSquareIcon,
   NotebookTextIcon,
   PaletteIcon,
   PencilIcon,
@@ -41,16 +40,21 @@ import {
   ZapIcon,
   type LucideIcon,
 } from 'lucide-react'
-import { chatMention, type AgentCommand } from '@dorks/shared'
-import { useCallback, useEffect, useId, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
+import type { AgentCommand } from '@dorks/shared'
+import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useDorks, useDorksClient, useSkills } from '@dorks/client/react'
 import { Command, CommandGroup, CommandItem, CommandList } from '@dorks/ui/command'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
+import { DorkFace, WorkerFace } from './DorkFace'
+import { caretPoint } from '../lib/caretPoint'
+import { crewPeople, type MentionPerson } from '../lib/mentionTokens'
 
 // The composer's `/` and `@` menus (docs/architecture.md, "Mentions"): typing `/` at the start of a message offers the agent's skills
-// and commands, typing `@` after a space (or at the start) offers the other chats on the same build and the repository's files. A chat is
-// inserted as `@[title](dork:id)` (@dorks/shared chatMention): the agent reaches it by that id with its dork_* tools (docs/crew.md). The menu floats above the box, the text keeps
-// focus: arrows move, Enter or Tab picks, Escape closes. Picking replaces what was typed with `/name ` or `@path `.
+// and commands, typing `@` after a space (or at the start) offers the dorks, the workers of the chat's crew and on its build, and the
+// repository's files. A worker or dork goes in as a mention (lib/mentionTokens): the box shows `@title` as a chip, the draft keeps
+// `@[title](dork:id)` so the agent reaches it by that id with its dork_* tools (docs/crew.md). The menu is small and floats at the
+// caret, the text keeps focus: arrows move, Enter or Tab picks, Escape closes. Picking replaces what was typed with `/name `, `@title `
+// or `@path `.
 
 /** What the composer offers: the agent's commands (or the owner's skills before it has reported any) and a search over the repo's files. */
 export interface Mentions {
@@ -58,8 +62,8 @@ export interface Mentions {
   /** Names of the owner's installed skills: listed under Skills even when the agent does not say where a command comes from. */
   skills?: string[]
   searchFiles?: (query: string) => Promise<string[]>
-  /** The other live chats the agent can reach: the ones on the same build (docs/crew.md, "Threads"), newest activity first. */
-  chats?: { id: string; title: string; repo: string }[]
+  /** Who `@` offers to mention: the dorks, then the workers of the chat's crew and on its build (lib/mentionTokens crewPeople). */
+  people?: MentionPerson[]
 }
 
 /**
@@ -71,22 +75,12 @@ export function useMentions(provider: string, dorkId?: string, commands?: AgentC
   const installed = useSkills()
   const dorks = useDorks()
   const searchFiles = useCallback((q: string) => actions.searchFiles(dorkId!, q), [actions, dorkId])
-  // Cloud chats on the same build: the ones its agent can list and note. Nothing before the build is known.
-  const chats = useMemo(
-    () =>
-      buildId === undefined
-        ? []
-        : (dorks ?? [])
-            .filter((d) => d.id !== dorkId && !d.archived && d.location !== 'local' && (d.buildId ?? null) === buildId)
-            .sort((a, b) => (b.lastActivityAt ?? 0) - (a.lastActivityAt ?? 0))
-            .map((d) => ({ id: d.id, title: d.title, repo: d.repo })),
-    [dorks, dorkId, buildId],
-  )
+  const people = useMemo(() => crewPeople(dorks ?? [], dorkId, buildId), [dorks, dorkId, buildId])
   return useMemo(() => {
     const skills = (installed ?? []).map((s) => s.name)
     const offered = commands?.length ? commands : (installed ?? []).map((s) => ({ name: s.name, description: s.description }))
-    return { ...(provider === 'claude' || provider === 'codex' || provider === 'devin' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}), ...(chats.length ? { chats } : {}) }
-  }, [provider, dorkId, commands, installed, searchFiles, chats])
+    return { ...(provider === 'claude' || provider === 'codex' || provider === 'devin' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}), ...(people.length ? { people } : {}) }
+  }, [provider, dorkId, commands, installed, searchFiles, people])
 }
 
 /** `inline`: a `/` after the first word, where only skills apply (a command runs only as the message's first word). */
@@ -119,18 +113,27 @@ function matchCommands(commands: AgentCommand[], query: string) {
     .map((x) => x.c)
 }
 
-type Item = { value: string; insert: string; group: 'Skills' | 'Commands' | 'Chats' | 'Files'; name: string; detail: string }
+type Item = { value: string; insert: string; group: 'Skills' | 'Commands' | 'Dorks' | 'Workers' | 'Files'; name: string; detail: string; seed?: string }
 
-/** The chats whose title (or repo) matches: a title prefix first, then a match inside; at most 6. */
-function chatItems(chats: NonNullable<Mentions['chats']>, query: string): Item[] {
+/** The dorks and workers whose name (or a worker's repository) matches: a name prefix, a word in the name, then anywhere; at most 6 of each. */
+export function peopleItems(people: readonly MentionPerson[], query: string): Item[] {
   const q = query.toLowerCase()
-  const rank = (c: { title: string; repo: string }) => (!q || c.title.toLowerCase().startsWith(q) ? 0 : c.title.toLowerCase().includes(q) ? 1 : c.repo.toLowerCase().includes(q) ? 2 : -1)
-  return chats
-    .map((c, i) => ({ c, r: rank(c), i }))
+  const rank = (p: MentionPerson) => {
+    const name = p.title.toLowerCase()
+    if (!q || name.startsWith(q)) return 0
+    if (name.split(/\s+/).some((w) => w.startsWith(q))) return 1
+    return name.includes(q) || !!p.detail?.toLowerCase().includes(q) ? 2 : -1
+  }
+  const ranked = people
+    .map((p, i) => ({ p, r: rank(p), i }))
     .filter((x) => x.r >= 0)
     .sort((a, b) => a.r - b.r || a.i - b.i)
-    .slice(0, 6)
-    .map(({ c }) => ({ value: `chat:${c.id}`, insert: chatMention(c.id, c.title), group: 'Chats', name: c.title, detail: c.repo }))
+  const of = (kind: MentionPerson['kind']) =>
+    ranked
+      .filter((x) => x.p.kind === kind)
+      .slice(0, 6)
+      .map(({ p }): Item => ({ value: `${kind}:${p.id}`, insert: `@${p.title}`, group: kind === 'dork' ? 'Dorks' : 'Workers', name: p.title, detail: p.detail ?? '', seed: p.seed }))
+  return [...of('dork'), ...of('worker')]
 }
 
 const fileItems = (files: string[]): Item[] =>
@@ -183,7 +186,7 @@ const keyOf = (t: Trigger | null) => (t ? `${t.kind}:${t.start}` : null)
 function offeredTrigger(text: string, caret: number | null, mentions?: Mentions): Trigger | null {
   const found = caret === null ? null : triggerAt(text, Math.min(caret, text.length))
   if (!found) return null
-  return (found.kind === 'file' ? !!mentions?.searchFiles || !!mentions?.chats?.length : !!mentions?.commands?.length) ? found : null
+  return (found.kind === 'file' ? !!mentions?.searchFiles || !!mentions?.people?.length : !!mentions?.commands?.length) ? found : null
 }
 
 /** The text with the typed token replaced by the picked item and one space after it, and where the caret goes. */
@@ -225,10 +228,10 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
     () =>
       open && trigger
         ? trigger.kind === 'file'
-          ? [...chatItems(mentions?.chats ?? [], trigger.query), ...fileItems(files)]
+          ? [...peopleItems(mentions?.people ?? [], trigger.query), ...fileItems(files)]
           : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)
         : [],
-    [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions?.chats, mentions?.commands, skills],
+    [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions?.people, mentions?.commands, skills],
   )
 
   // The first row is active whenever the list changes under it.
@@ -245,7 +248,8 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
     setDismissed(keyOf(trigger))
     requestAnimationFrame(() => {
       const el = textRef.current
-      if (!el) return
+      // Typing that landed before this frame keeps its caret.
+      if (!el || el.value !== next) return
       el.focus()
       el.setSelectionRange(at, at)
     })
@@ -277,7 +281,9 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
 
   const listId = useId()
   const shown = open && menuShown(trigger, items.length, settled)
-  const menu = shown ? <ComposerMenuList listRef={listRef} id={listId} items={items} active={current?.value ?? ''} setActive={setActive} pick={pick} /> : null
+  const menu = shown ? (
+    <ComposerMenuList listRef={listRef} id={listId} items={items} active={current?.value ?? ''} setActive={setActive} pick={pick} textRef={textRef} start={trigger!.start} text={text} />
+  ) : null
   return {
     menu,
     track,
@@ -287,6 +293,38 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
     // The textarea is the combobox the menu belongs to.
     inputProps: { role: 'combobox', 'aria-expanded': !!menu, 'aria-controls': menu ? listId : undefined, 'aria-autocomplete': 'list' as const },
   }
+}
+
+/** The menu's width: room for a name and a short detail, never wider than the composer. */
+const MENU_WIDTH = 300
+
+type Anchor = { left: number; bottom: number; width: number }
+
+/**
+ * Where the menu sits, in px within the composer's form: its bottom edge above the line the typed `@` or `/` (`start`) is on,
+ * its left edge under that character, moved in so it stays inside the form. Measured before paint, again as the text or window changes.
+ */
+function useCaretAnchor(textRef: RefObject<HTMLTextAreaElement | null>, start: number, text: string) {
+  const [anchor, setAnchor] = useState<Anchor | null>(null)
+  useLayoutEffect(() => {
+    const el = textRef.current
+    const box = el?.closest('form') ?? el?.parentElement
+    if (!el || !box) return
+    const place = () => {
+      const form = box.getBoundingClientRect()
+      const field = el.getBoundingClientRect()
+      const caret = caretPoint(el, start)
+      const width = Math.min(MENU_WIDTH, form.width)
+      const left = Math.round(Math.max(0, Math.min(field.left - form.left + caret.left - 8, form.width - width)))
+      // 20px over the line's top: clear of the field's edge when the caret is on its first line.
+      const bottom = Math.round(form.bottom - (field.top + caret.top) + 20)
+      setAnchor((a) => (a && a.left === left && a.bottom === bottom && a.width === width ? a : { left, bottom, width }))
+    }
+    place()
+    window.addEventListener('resize', place)
+    return () => window.removeEventListener('resize', place)
+  }, [textRef, start, text])
+  return anchor
 }
 
 const ROW = 'h-8 gap-2 rounded-[6px] px-2 py-0 font-normal data-selected:bg-foreground/[0.05] transition-none [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
@@ -336,11 +374,14 @@ const COMMAND_ICON: Record<string, LucideIcon> = {
   btw: MessageCircleQuestionMarkIcon,
 }
 function ItemIcon({ item }: { item: Item }) {
-  const Icon = item.group === 'Files' ? FileIcon : item.group === 'Chats' ? MessageSquareIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)
+  // A dork's face on its ball, a worker's face alone, as the sidebar draws them.
+  if (item.group === 'Dorks') return <DorkFace state="awake" seed={item.seed} size={16} className="shrink-0" />
+  if (item.group === 'Workers') return <WorkerFace state="awake" id={item.seed} size={16} className="shrink-0" />
+  const Icon = item.group === 'Files' ? FileIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)
   return <Icon />
 }
 
-/** The dropdown look with the focused composer's border, since the menu belongs to the box being typed in; one height, so it never jumps as it filters. */
+/** The dropdown look with the focused composer's border, since the menu belongs to the box being typed in. */
 const POPUP = MENU_POPUP_CLASS.replace('border-border', 'border-ring')
 
 /** The menu itself: the app's dropdown look (hairline, soft shadow, 32px rows), titled groups, the active row filled. */
@@ -351,7 +392,14 @@ function ComposerMenuList({
   active,
   setActive,
   pick,
+  textRef,
+  start,
+  text,
 }: {
+  /** The field and where its `@` or `/` is: the menu sits there. */
+  textRef: RefObject<HTMLTextAreaElement | null>
+  start: number
+  text: string
   listRef: RefObject<HTMLDivElement | null>
   id: string
   items: Item[]
@@ -359,12 +407,14 @@ function ComposerMenuList({
   setActive: (value: string) => void
   pick: (item: Item) => void
 }) {
-  const groups = (['Skills', 'Commands', 'Chats', 'Files'] as const).map((g) => [g, items.filter((i) => i.group === g)] as const).filter(([, list]) => list.length > 0)
+  const anchor = useCaretAnchor(textRef, start, text)
+  const groups = (['Skills', 'Commands', 'Dorks', 'Workers', 'Files'] as const).map((g) => [g, items.filter((i) => i.group === g)] as const).filter(([, list]) => list.length > 0)
   return (
     // The text keeps focus: a press on the menu must not blur it.
-    <div data-testid="composer-menu" className="absolute inset-x-0 bottom-full z-50 mb-2" onMouseDown={(e) => e.preventDefault()}>
-      <Command shouldFilter={false} value={active} onValueChange={setActive} className={`${POPUP} h-72 gap-0 p-0`}>
-        <CommandList ref={listRef} id={id} className="h-full max-h-none p-1">
+    // At the caret, opening upward: it grows from the line being typed on and never covers it.
+    <div data-testid="composer-menu" className={`absolute z-50 ${anchor ? '' : 'invisible'}`} style={anchor ?? undefined} onMouseDown={(e) => e.preventDefault()}>
+      <Command shouldFilter={false} value={active} onValueChange={setActive} className={`${POPUP} gap-0 p-0`}>
+        <CommandList ref={listRef} id={id} className="max-h-64 p-1">
           {items.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">No matches</p>}
           {groups.map(([group, list]) => {
             return (
@@ -372,8 +422,18 @@ function ComposerMenuList({
                 {list.map((item) => (
                   <CommandItem key={item.value} value={item.value} onSelect={() => pick(item)} className={ROW}>
                     <ItemIcon item={item} />
-                    <span className={`shrink-0 truncate ${group === 'Files' ? 'max-w-[60%]' : 'max-w-[45%]'}`}>{item.name}</span>
-                    {item.detail && <span className={`min-w-0 flex-1 truncate text-muted-foreground ${group === 'Files' ? 'font-mono text-xs' : ''}`}>{item.detail}</span>}
+                    {item.seed ? (
+                      // A worker's long task gives way to the short name of its dork.
+                      <>
+                        <span className="min-w-0 flex-1 truncate">{item.name}</span>
+                        {item.detail && <span className="max-w-[40%] shrink-0 truncate text-muted-foreground">{item.detail}</span>}
+                      </>
+                    ) : (
+                      <>
+                        <span className={`shrink-0 truncate ${group === 'Files' ? 'max-w-[60%]' : 'max-w-[45%]'}`}>{item.name}</span>
+                        {item.detail && <span className={`min-w-0 flex-1 truncate text-muted-foreground ${group === 'Files' ? 'font-mono text-xs' : ''}`}>{item.detail}</span>}
+                      </>
+                    )}
                   </CommandItem>
                 ))}
               </CommandGroup>
