@@ -136,7 +136,7 @@ export function AgentStatus({
   onOpen?: () => void
   agents?: readonly Subagent[]
   onOpenAgent?: (id: string) => void
-  /** The server's error message, shown in a toast. */
+  /** The server's error message: said under the line while the worker is in error, and in a toast. */
   problem?: string
   /** The worker's face seed (its id): the line leads with its face alone, as the sidebar draws it. */
   seed?: string
@@ -184,6 +184,12 @@ export function AgentStatus({
           <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
         )}
       </div>
+      {/* Why it failed and what to do, kept on screen: a toast alone is gone before a reason like a missing token grant is read. */}
+      {described.failed && problem && (
+        <p role="alert" data-testid="agent-problem" className="mt-1 max-w-[68ch] pl-[23px] text-sm text-pretty text-destructive select-text">
+          {problem}
+        </p>
+      )}
       {running.length > 0 && <SubagentStatus agents={running} now={now} onOpen={onOpenAgent} />}
     </div>
   )

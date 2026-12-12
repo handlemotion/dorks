@@ -49,6 +49,27 @@ export interface RuntimeUsageView {
   }[];
 }
 
+/**
+ * The instance grant a Namespace token needs to run Mac workers (docs/mac-workers.md, "Namespace token"): the Compute calls core
+ * namespace.ts makes (create, get, list, destroy, refresh), its command service (exec: without it the VM is made and billed, and its
+ * setup is refused), the VNC link (dial_host), plus ssh and wait.
+ */
+export const NAMESPACE_TOKEN_GRANT = { resource_type: "instance", resource_id: "*", actions: ["create", "get", "list", "destroy", "refresh", "exec", "dial_host", "ssh", "wait"] } as const;
+
+/**
+ * The `nsc token create` arguments for a Mac-worker token. `--output token` prints `{"bearer_token": "..."}`, not the bare token
+ * (nsc's printTokenJSON): core's parseNamespaceToken reads it. A year is the longest Namespace allows; without --expires_in a token lasts a day.
+ */
+export function nscTokenCreateArgs(name: string): string[] {
+  return ["token", "create", "--name", name, "--expires_in", "365d", "--output", "token", "--grant", JSON.stringify(NAMESPACE_TOKEN_GRANT)];
+}
+
+/** The one-line command a member runs to make a Mac-worker token by hand (Settings shows it, the docs repeat it). */
+export const nscTokenCreateCommand = (name = "dorks-mac-workers") =>
+  `nsc ${nscTokenCreateArgs(name)
+    .map((a) => (/^[A-Za-z0-9_.-]+$/.test(a) ? a : `'${a}'`))
+    .join(" ")}`;
+
 /** A Mac worker's box on its way up, as the app shows it ("Mac · Booting"). */
 export const MAC_STAGES = ["requesting", "booting", "installing", "starting"] as const;
 export type MacStage = (typeof MAC_STAGES)[number];

@@ -139,7 +139,7 @@ async function main() {
       join(macHome, "nsc-calls.log") +
       '"\ncase "$1 $2" in\n  "auth check-login") exit 1 ;;\n  "login ") touch "' +
       join(macHome, "logged-in") +
-      '"; echo "Opened the browser" ;;\n  "token create") echo "' +
+      '"; echo "Opened the browser" ;;\n  "token create") printf \'{\\n  "bearer_token": "%s"\\n}\\n\' "' +
       TOKEN +
       '" ;;\nesac\n',
     { mode: 0o755 },

@@ -1545,6 +1545,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   };
 
   const startTurn = (dorkId: string, text: string, from?: { id: string; title: string }, cid?: string) => {
+    // A worker that could not start is tried again by a message: it is no longer in error.
+    delete dorks.get(dorkId)?.error;
     append(dorkId, { type: "user_message", text, ...(from ? { from } : {}), ...(cid ? { cid } : {}) });
     append(dorkId, { type: "status", state: "working" });
     // A message holding "[mock: fail]" ends its turn in error, to show a failed session (its red ball, pill, avatars and Details face).
@@ -1553,6 +1555,37 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (text.includes("[mock: sleep]")) return later(tick * 2, () => append(dorkId, { type: "status", state: "sleeping" }));
     runTurn(dorkId, text);
   };
+
+  /**
+   * A Mac worker's way up (docs/mac-workers.md): each boot step shows on its status line, then its first turn starts. A first message
+   * holding "[mock: boot]" stays at Booting macOS; "[mock: no exec]" fails at the setup, as a Namespace token without the instance
+   * "exec" action does: the worker is in error with the reason, and nothing is in its transcript (its bridge never connected).
+   */
+  const bootMac = (id: string, message: string) => {
+    const d = dorks.get(id)!;
+    const stage = (s: NonNullable<Dork["macStage"]>) => {
+      d.macStage = s;
+      touched(d);
+    };
+    stage("requesting");
+    later(tick, () => stage("booting"));
+    if (message.includes("[mock: boot]")) return;
+    later(tick * 3, () => stage("installing"));
+    if (message.includes("[mock: no exec]"))
+      return later(tick * 5, () => {
+        delete d.macStage;
+        d.error = MOCK_MAC_NO_EXEC;
+        append(id, { type: "status", state: "error" });
+      });
+    later(tick * 5, () => stage("starting"));
+    later(tick * 6, () => {
+      delete d.macStage;
+      startTurn(id, message);
+    });
+  };
+
+  /** A new worker's first turn: a Mac worker boots first. */
+  const begin = (id: string, message: string) => (dorks.get(id)?.location === "mac" ? bootMac(id, message) : later(tick, () => startTurn(id, message)));
 
   /** Starts the scripted build (the caller has checked that one may start). */
   const startBuild = () => {
@@ -1662,7 +1695,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const { parent, error } = workerParent(body.parentId, mode);
     if (error) return fail(res, "invalid", error);
     const id = addDork({ ...body, repo, message, provider }, parent);
-    later(tick, () => startTurn(id, message));
+    begin(id, message);
     const model = provider === "claude" ? str(body.model) || DEFAULT_CLAUDE_MODEL : undefined;
     return json(res, 200, { id, ...(model && model !== "default" ? { model } : {}) });
   };
@@ -3094,6 +3127,10 @@ function mockVerification(usage?: MockVerificationUsage): VerificationView {
 }
 
 /** Settings' Mac worker and simulator keys and what they make available (dorks-cloud settings.ts runtimeConnections). */
+/** What dorks-cloud says of a Mac whose setup Namespace refused (core describeNamespaceFailure): the token cannot run commands on it. */
+const MOCK_MAC_NO_EXEC =
+  'Namespace would not let Dorks run commands on the Mac (access denied (rid=0example0request0id0)): the token is missing the instance "exec" action. Connect a new token in Settings › Connections › Mac Workers (the page shows the command), then send a message to try again.';
+
 function runtimeKeys(namespace: boolean, runcloud: boolean): Pick<Settings, "namespaceKey" | "runcloudKey" | "mac" | "simulators"> {
   return {
     namespaceKey: namespace,

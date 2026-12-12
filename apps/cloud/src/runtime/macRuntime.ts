@@ -4,15 +4,18 @@
 // member's caps and the usage view read. The bridge on it is the one this Worker carries (bridgeAsset.ts), fetched by the VM's setup from
 // a short-lived signed URL, and it connects out to s2 and this Worker like a sandbox's bridge.
 import { Hono } from "hono";
-import { NamespaceError, namespaceMacBox, type MacStage } from "@dorks/core/namespace";
-import type { BoxProvider } from "./core";
+import { describeNamespaceFailure, NamespaceError, namespaceMacBox, type MacStage } from "@dorks/core/namespace";
+import { isBoxNotFound, type BoxProvider } from "./core";
 import type { RuntimeEnv } from "./env";
 import { workerBridge } from "./bridgeAsset";
 import { capsFor, checkCaps, endUsage, macCredentials, RuntimeCapError, sessionMember, startUsage, type RuntimesEnv } from "./runtimes";
 import { vncViewerUrl } from "./vnc";
 
-/** A Mac worker that cannot start (no Namespace account, a cap reached): the worker says why instead of retrying. */
+/** A Mac worker that cannot start (no Namespace account, a cap reached, a token Namespace refuses): the worker says why instead of retrying. */
 export class MacRefused extends Error {}
+
+/** A Mac start that failed in a way another try may get past (Namespace unreachable, a setup step that failed): the job retries, then says this. */
+export class MacStartFailed extends Error {}
 
 export const NO_NAMESPACE = "Mac workers run on your Namespace account: connect it in Settings › Connections.";
 
@@ -95,7 +98,7 @@ export async function macBoxFor(env: RuntimesEnv, orgId: string, sessionId?: str
             return opts.onAllocated ? opts.onAllocated(boxId) : true;
           },
         })
-        .catch((e: unknown) => Promise.reject(refusalOf(e, creds.billing) ?? e));
+        .catch((e: unknown) => Promise.reject(macStartError(e, creds.billing)));
     },
     async pause(boxId, isCurrent) {
       await inner.pause(boxId, isCurrent);
@@ -111,16 +114,18 @@ export async function macBoxFor(env: RuntimesEnv, orgId: string, sessionId?: str
 }
 
 /**
- * Namespace refusing the token (revoked, wrong format, no compute access) or the account (out of minutes or concurrency) ends the
- * start with a message to fix it, instead of the job retrying what cannot work.
+ * A failed Mac start in the member's words: why, and what to do (core describeNamespaceFailure). What another try cannot fix (a token
+ * Namespace refuses or that lacks an action, a quota, a region, a boot that timed out) is a MacRefused, so the job stops and the
+ * worker says it; the rest is a MacStartFailed the job retries before saying it. The first production Mac failed here: its token
+ * could create the VM but not run commands on it (no "exec" action), and the worker said nothing.
  */
-function refusalOf(e: unknown, billing: "byo" | "dorks-hosted"): MacRefused | null {
-  if (!(e instanceof NamespaceError)) return null;
-  const auth = e.status === 401 || e.status === 403 || e.code === "unauthenticated" || e.code === "permission_denied" || /invalid token/i.test(e.message);
-  const quota = e.status === 429 || e.code === "resource_exhausted";
-  if (!auth && !quota) return null;
-  const fix = billing === "byo" ? (auth ? "Connect a new token in Settings › Connections." : "Check the account's plan and running instances at cloud.namespace.so.") : "Try again later.";
-  return new MacRefused(`Namespace refused to start the Mac (${e.message.replace(/^namespace: /, "")}). ${fix}`);
+export function macStartError(e: unknown, billing: "byo" | "dorks-hosted"): unknown {
+  if (e instanceof MacRefused || e instanceof MacStartFailed) return e;
+  if (isBoxNotFound(e)) return new MacStartFailed("Namespace ended the Mac while it was starting. Send a message to try again on a new Mac.");
+  if (!(e instanceof NamespaceError)) return e;
+  const f = describeNamespaceFailure(e, billing === "byo");
+  const message = `${f.reason} ${f.action}`;
+  return f.final ? new MacRefused(message) : new MacStartFailed(message);
 }
 
 /** The bridge bundle for a Mac's setup, at the URL bridgeBundle signed: only this Worker's own bundle, and only while the URL is fresh. */

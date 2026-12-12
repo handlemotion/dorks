@@ -44,6 +44,7 @@ import { createRepository, OWNER_NAME, REPO_NAME, TEMPLATE_NAME } from "../githu
 import type { GithubAppEnv } from "../github/app";
 import { defaultBuildId } from "./builds";
 import { sessionCard } from "./chatCards";
+import { shownState, startFailure } from "./startFailure";
 import { runtimeEngine, SessionRefused } from "./engine";
 import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
@@ -207,8 +208,10 @@ function crewDork(r: Row, scope: Scope, subs: Parameters<typeof prFields>[0] = [
     title: r.title,
     mode: r.mode === "nerd" ? "nerd" : "code",
     ...(role ? { role } : {}),
-    state: r.state as CrewDork["state"],
-    settled: settled(r),
+    // A worker whose box never came up: in error with the reason, and settled (its queued first message cannot start a turn).
+    state: shownState(r) as CrewDork["state"],
+    ...(startFailure(r) ? { error: startFailure(r)! } : {}),
+    settled: settled(r) || !!startFailure(r),
     archived: !!r.archived,
     repo: r.repo ?? "",
     branch: r.branch ?? "",
@@ -1029,6 +1032,37 @@ async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEn
     throw e;
   }
   await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: clip(answer).text }], `crew-report|${cid}`);
+}
+
+/**
+ * A worker whose box never came up (jobs.ts, timers.ts): its coordinator is told why, once per failed attempt (`key`), instead of
+ * waiting on a first turn that cannot start. The worker's first message stays queued and is delivered if a later start works.
+ */
+export async function reportStartFailure(env: RuntimeEnv, sessionId: string, why: string, key: string): Promise<void> {
+  const w = await env.DB.prepare("select * from runtime_sessions where id = ? and deleting = 0").bind(sessionId).first<Row>();
+  if (!w || w.archived) return;
+  const nerd = await coordinatorOf(env, w);
+  if (!nerd || nerd.archived) return;
+  const cid = `rep-${(await hex(`${w.id}|start-failed|${key}`)).slice(0, 40)}`;
+  if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
+  const text = [
+    `<${NOTIFY_TAG} source="crew">`,
+    `## Your worker "${w.title}" (id ${w.id}) could not start${(w as { location?: string }).location === "mac" ? " on its Mac" : ""}`,
+    "",
+    `  > ${quote(why)}`,
+    "",
+    "Nothing ran: the worker has not read its first message. The message is kept, and is delivered if the worker starts later (dork_send to it tries again).",
+    "When the reason names a token, a setting, a limit or an account, only the user can fix it: tell them what it says and what to do in one or two plain lines, and do not start this work again until they have. Otherwise try once more, or start it on another target.",
+    `</${NOTIFY_TAG}>`,
+  ].join("\n");
+  try {
+    if (!(await notify(env, nerd, cid, text, "crew"))) return;
+  } catch (e) {
+    // A concurrent report of the same failure won the outbox insert.
+    if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
+    throw e;
+  }
+  await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: `Could not start. ${clip(why).text}` }], `crew-report|${cid}`);
 }
 
 /** reportTurn after the response, kept alive with waitUntil (the bridge's state post does not wait on the nerd). */

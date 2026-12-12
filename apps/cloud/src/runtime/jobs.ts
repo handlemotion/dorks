@@ -15,6 +15,7 @@ import { boxEnv } from "./boxEnv";
 import { workerBridge } from "./bridgeAsset";
 import { macBox, MacOffline } from "./macBox";
 import { clearMacStage, macBoxFor, MacRefused } from "./macRuntime";
+import { startFailed } from "./startFailure";
 import { releaseSessionSimulators } from "./simulators";
 import type { RuntimeEnv } from "./env";
 import { dispatch, getSession, publishChange, sendCommands, type BoxJob, type JobKind } from "./lifecycle";
@@ -121,6 +122,9 @@ function devSessionBoat(env: RuntimeEnv, base: typeof fetch | undefined): typeof
   return (input, init) => send((typeof input === "string" ? input : input instanceof URL ? input.href : input.url).replace(DEFAULT_BASE_URL, to), init);
 }
 
+/** The jobs that bring a box up: one that fails leaves a worker that could not start (startFailure.ts). */
+const STARTS = new Set<JobKind>(["create", "replace", "resume"]);
+
 const finish = (env: RuntimeEnv, id: string, error: string | null = null) => env.DB.prepare("update runtime_jobs set done_at = ?, error = ? where id = ?").bind(Date.now(), error, id).run();
 
 /** Runs one job. Throws to have the Queue retry it (a transient Boat failure); a refusal fails the session's operation instead. */
@@ -160,7 +164,9 @@ export async function runJob(env: RuntimeEnv, { jobId }: BoxJob, lastAttempt: bo
     console.error(`runtime job ${job.kind} ${job.session_id.slice(0, 8)} failed: ${message.slice(0, 200)}`);
     await finish(env, job.id, message.slice(0, 500));
     if (job.kind === "resize") await abandonResize(env, job.session_id, job.box_id);
-    await dispatch(env, job.session_id, { t: "op_failed" }, { error: message.slice(0, 500) }, job.gen);
+    const failed = await dispatch(env, job.session_id, { t: "op_failed" }, { error: message.slice(0, 500) }, job.gen);
+    // The box did not come up: a coordinator waiting on this worker's first turn is told why (startFailure.ts).
+    if (failed?.state === "error" && STARTS.has(job.kind)) await startFailed(env, job.session_id, message.slice(0, 500), job.id);
   }
 }
 

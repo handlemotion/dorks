@@ -48,6 +48,7 @@ import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
 import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
 import { connectedMac } from "./local";
+import { shownState, startFailure } from "./startFailure";
 import { DesktopError, desktopUrl } from "./desktop";
 import { selfChanges } from "./selfConfig";
 import { setViewing } from "./push";
@@ -125,7 +126,8 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   repo: r.repo,
   branch: r.branch,
   provider: r.provider,
-  state: r.state,
+  // A worker whose box never came up is in error until it is tried again, with the reason (startFailure.ts), not asleep.
+  state: shownState(r),
   archived: !!r.archived,
   preview: r.preview ?? undefined,
   previews,
@@ -159,7 +161,7 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   ...(r.needs_you ? { needsAttention: true, attention: { kind: "agent" as const, text: r.needs_you } } : {}),
   ...prFields(subs),
   ...(r.created_by ? { createdBy: { id: r.created_by, name: r.created_by_name ?? "" } } : {}),
-  ...(r.last_error && r.state === "error" ? { error: r.last_error } : {}),
+  ...(startFailure(r) ? { error: startFailure(r)! } : r.last_error && r.state === "error" ? { error: r.last_error } : {}),
   lastActivityAt: r.last_activity_at,
   createdAt: r.created_at,
 });

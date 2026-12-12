@@ -383,7 +383,9 @@ export interface CrewDork {
   /** For a worker: its coordinator and siblings. For a coordinator: `other` marks a session that is not one of its workers. */
   role?: "coordinator" | "worker" | "you" | "other";
   state: DorkState;
-  /** Done with its turn: idle, sleeping or error, and no message waiting for it. */
+  /** Why its machine did not start (state error): nothing ran, and its first message waits for a start that works. */
+  error?: string;
+  /** Done with its turn: idle, sleeping or error, and no message waiting for it; or it could not start. */
   settled: boolean;
   archived: boolean;
   repo: string;

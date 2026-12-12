@@ -35,6 +35,8 @@ export class NamespaceError extends Error {
     message: string,
     readonly status: number,
     readonly code: string,
+    /** The call that failed: a Compute or Command method ("CreateInstance", "RunCommandSync"), or this module's own "boot" and "setup". */
+    readonly method?: string,
   ) {
     super(message);
     this.name = "NamespaceError";
@@ -71,15 +73,30 @@ export interface DescribedInstance {
 /** Connect's error codes that mean the instance is gone. */
 const GONE = new Set(["not_found"]);
 
-/**
- * The instance grant a token needs to run Mac workers (docs/mac-workers.md, "Namespace token"): the Compute calls this module makes
- * (create, get, list, destroy, refresh) and the command service (exec), the VNC link (dial_host), plus ssh and wait.
- */
-export const NAMESPACE_TOKEN_GRANT = { resource_type: "instance", resource_id: "*", actions: ["create", "get", "list", "destroy", "refresh", "exec", "dial_host", "ssh", "wait"] } as const;
+// The grant, and the `nsc token create` line that asks for it, live in @dorks/shared (the app's Settings page shows the command).
+export { NAMESPACE_TOKEN_GRANT, nscTokenCreateArgs, nscTokenCreateCommand } from "@dorks/shared";
 
-/** The `nsc token create` arguments for a Mac-worker token (`--output token` prints the token alone). A year is the longest Namespace allows. */
-export function nscTokenCreateArgs(name: string): string[] {
-  return ["token", "create", "--name", name, "--expires_in", "365d", "--output", "token", "--grant", JSON.stringify(NAMESPACE_TOKEN_GRANT)];
+const TOKEN = /^[A-Za-z0-9._~+/=-]{1,4096}$/;
+
+/**
+ * The token in what a member pastes or `nsc token create` prints: the bare token, the JSON that `--output token` and `--token_file`
+ * write (`{"bearer_token": "nsrt_..."}`), or the table's last word ("Bearer Token: nsrt_..."). Null when there is none.
+ */
+export function parseNamespaceToken(raw: string): string | null {
+  const text = raw.trim();
+  if (!text) return null;
+  const open = text.indexOf("{");
+  const close = text.lastIndexOf("}");
+  if (open >= 0 || close >= 0) {
+    try {
+      const token = (JSON.parse(text.slice(Math.max(open, 0), close + 1)) as { bearer_token?: unknown }).bearer_token;
+      return typeof token === "string" && TOKEN.test(token.trim()) ? token.trim() : null;
+    } catch {
+      return null;
+    }
+  }
+  const last = text.split(/\s+/).at(-1) ?? "";
+  return TOKEN.test(last) ? last : null;
 }
 
 /** A thin Connect JSON client for the Compute and Command services. */
@@ -89,6 +106,7 @@ export function namespaceClient(opts: NamespaceOptions) {
   if (!/^[a-z0-9-]{1,32}$/.test(region)) throw new NamespaceError("namespace: invalid region", 400, "invalid_argument");
   const base = `https://${region}.compute.namespaceapis.com`;
   async function call<T>(url: string, body: unknown, timeoutMs = 30_000): Promise<T> {
+    const method = url.slice(url.lastIndexOf("/") + 1);
     let res: Response;
     try {
       res = await send(url, {
@@ -98,7 +116,7 @@ export function namespaceClient(opts: NamespaceOptions) {
         signal: AbortSignal.timeout(timeoutMs),
       });
     } catch (e) {
-      throw new NamespaceError(`namespace: ${e instanceof Error ? e.message : String(e)}`, 0, "unavailable");
+      throw new NamespaceError(`namespace: ${e instanceof Error ? e.message : String(e)}`, 0, "unavailable", method);
     }
     const text = await res.text();
     let json: unknown = null;
@@ -110,7 +128,10 @@ export function namespaceClient(opts: NamespaceOptions) {
     if (!res.ok) {
       const err = (json ?? {}) as { code?: string; message?: string };
       // Never the response body beyond Connect's own message: it may echo the request.
-      throw new NamespaceError(`namespace: ${(err.message ?? `HTTP ${res.status}`).slice(0, 300)}`, res.status, err.code ?? httpCode(res.status));
+      // A 404 that is not Connect's JSON ("404 page not found") is a method or a host that does not exist, never an instance that is gone:
+      // it must not read as not_found, or a wrong path would replace a healthy Mac.
+      const code = err.code ?? (json === null && res.status === 404 ? "unimplemented" : httpCode(res.status));
+      throw new NamespaceError(`namespace: ${(err.message ?? `HTTP ${res.status}`).slice(0, 300)}`, res.status, code, method);
     }
     return (json ?? {}) as T;
   }
@@ -172,6 +193,9 @@ const POLL_MS = 3_000;
  * the job's environment.
  */
 export const MAC_BOOTSTRAP = String.raw`set -euo pipefail
+# Namespace's command service starts a macOS command with PATH=/opt/nsc/bin alone (its "Run commands" page): the system's tools first.
+export PATH="/usr/bin:/bin:/usr/sbin:/sbin:${"$"}{PATH:-}"
+export HOME="${"$"}{HOME:-$(eval echo "~$(id -un)")}"
 D="$HOME/dorks"
 mkdir -p "$D/bin" "$D/state" "$D/skills" "$D/work" "$D/npm"
 chmod 700 "$D"
@@ -204,8 +228,91 @@ CLAUDE="$(command -v claude || true)"
 } > "$D/run-bridge.sh"
 chmod 700 "$D/run-bridge.sh"
 launchctl remove dorks.bridge 2>/dev/null || true
-launchctl submit -l dorks.bridge -- /bin/bash "$D/run-bridge.sh"
+# launchd keeps the bridge running. Where the command's user cannot submit a job, it runs detached instead, its output redirected so
+# the command service does not wait on it.
+if ! launchctl submit -l dorks.bridge -- /bin/bash "$D/run-bridge.sh" 2>"$D/launchctl.err"; then
+  nohup /bin/bash "$D/run-bridge.sh" >/dev/null 2>&1 &
+fi
 echo started`;
+
+/** The PATH the setup command starts with: macOS's own tools, then Namespace's (its command service gives `/opt/nsc/bin` alone). */
+export const MAC_SETUP_PATH = "/usr/bin:/bin:/usr/sbin:/sbin:/opt/nsc/bin";
+
+/** What a failed Mac start comes down to, in words for the member: why, and what to do about it. */
+export interface NamespaceFailure {
+  kind: "token" | "grant" | "quota" | "region" | "plan" | "config" | "boot" | "setup" | "unreachable" | "other";
+  /** Trying the same call again cannot work: something has to change first (a token, a plan, a region). */
+  final: boolean;
+  reason: string;
+  action: string;
+}
+
+/** The instance action (docs/mac-workers.md, "Namespace token") each call needs, and what the call does in the member's words. */
+const CALLS: Record<string, { does: string; action: string }> = {
+  CreateInstance: { does: "create the Mac", action: "create" },
+  DescribeInstance: { does: "read the Mac's status", action: "get" },
+  ListInstances: { does: "list its instances", action: "list" },
+  DestroyInstance: { does: "destroy the Mac", action: "destroy" },
+  ExtendInstance: { does: "extend the Mac's deadline", action: "refresh" },
+  RunCommandSync: { does: "run commands on the Mac", action: "exec" },
+  GetVNCConfig: { does: "open the Mac's screen", action: "dial_host" },
+};
+
+const WHERE = "Settings › Connections › Mac Workers";
+
+/** How Namespace words a token it does not accept (a malformed one is a 400, not a 401), one that lacks an action, and a region it has not. */
+const tokenRefused = (e: NamespaceError, said: string) =>
+  e.status === 401 || e.code === "unauthenticated" || /invalid token|token is malformed|invalid tenant credentials|token (has )?expired|revoked/i.test(said);
+const grantMissing = (e: NamespaceError, said: string) => e.status === 403 || e.code === "permission_denied" || /access denied|permission denied/i.test(said);
+const regionUnknown = (e: NamespaceError, said: string) => /region/i.test(said) && (e.code === "invalid_argument" || e.code === "not_found");
+
+/**
+ * Why a Namespace call failed and what fixes it. `own`: the workspace's own account (it can change the token, the region, the plan);
+ * otherwise Dorks' account, where the member can only try again.
+ */
+export function describeNamespaceFailure(e: NamespaceError, own = true): NamespaceFailure {
+  const said = e.message.replace(/^namespace: /, "");
+  const call = e.method ? CALLS[e.method] : undefined;
+  const fail = (kind: NamespaceFailure["kind"], final: boolean, reason: string, action: string): NamespaceFailure => ({
+    kind,
+    final,
+    reason,
+    action: own || !final ? action : "This Mac runs on Dorks' account: try again later, or connect your own Namespace account in Settings › Connections.",
+  });
+  // This module's own: the VM never reached RUNNING, or its setup script exited non-zero.
+  if (e.method === "boot") return fail("boot", true, "The Mac did not finish booting in time.", "Send a message to try again on a new Mac.");
+  if (e.method === "setup") return fail("setup", false, `The Mac booted, but setting it up failed: ${said}.`, "Send a message to try again on a new Mac.");
+  if (tokenRefused(e, said))
+    return fail(
+      "token",
+      true,
+      `Namespace did not accept the token (${said}): it expired, was revoked, or was not pasted whole. A token lasts a day unless it was made with --expires_in.`,
+      `Connect a new one in ${WHERE}, then send a message to try again.`,
+    );
+  if (grantMissing(e, said))
+    return fail(
+      "grant",
+      true,
+      call
+        ? `Namespace would not let Dorks ${call.does} (${said}): the token is missing the instance "${call.action}" action.`
+        : `Namespace refused the token (${said}): it is missing an instance action Mac workers need.`,
+      `Connect a new token in ${WHERE} (the page shows the command), then send a message to try again.`,
+    );
+  if (e.status === 429 || e.code === "resource_exhausted")
+    return fail(
+      "quota",
+      true,
+      `Namespace has no room for another Mac on this account (${said}).`,
+      "Let another Mac worker go to sleep, or raise the limits at cloud.namespace.so, then send a message to try again.",
+    );
+  if (regionUnknown(e, said)) return fail("region", true, `Namespace does not know this region (${said}).`, `Set the region to us or eu in ${WHERE}, then send a message to try again.`);
+  if (e.method === "CreateInstance" && e.code === "failed_precondition")
+    return fail("plan", true, `Namespace cannot start a Mac on this account (${said}).`, "Check that the plan includes macOS instances at cloud.namespace.so.");
+  if (e.method === "CreateInstance" && e.code === "invalid_argument") return fail("config", true, `Namespace rejected the Mac Dorks asked for (${said}).`, "This is a problem in Dorks: report it.");
+  if (e.status === 0 || e.code === "unavailable")
+    return fail("unreachable", false, `Dorks could not reach Namespace (${said}).`, `Check that the region in ${WHERE} is us or eu, then send a message to try again.`);
+  return fail("other", false, `Namespace could not start the Mac (${said}).`, "Send a message to try again.");
+}
 
 /**
  * The Namespace macOS provider (box.ts). `createFromSnapshot` ignores the snapshot: a Mac VM starts from Namespace's base image and is
@@ -230,8 +337,26 @@ export function namespaceMacBox(opts: NamespaceMacOptions): BoxProvider & { clie
       const status = d.metadata?.status;
       if (status === "RUNNING" && d.extendedMetadata?.commandServiceEndpoint) return d;
       if (status === "DESTROYED" || status === "DESTROYING" || status === "ERROR") throw new BoxNotFoundError(`namespace: instance ${status.toLowerCase()}`);
-      if (now() > until) throw new NamespaceError("namespace: the Mac did not finish booting in time", 504, "deadline_exceeded");
+      if (now() > until) throw new NamespaceError("namespace: the Mac did not finish booting in time", 504, "deadline_exceeded", "boot");
       await sleep(POLL_MS);
+    }
+  }
+
+  /**
+   * Runs MAC_BOOTSTRAP. A VM that just turned RUNNING may not answer its command service yet: a call that fails fast with a
+   * transport error or a 5xx is tried again for a minute. A refusal (the token lacks `exec`) or a slow failure is not.
+   */
+  async function setup(endpoint: string, instanceId: string, env: Record<string, string>) {
+    const started = now();
+    for (;;) {
+      const asked = now();
+      try {
+        return await client.runCommand(endpoint, instanceId, ["/bin/bash", "-c", MAC_BOOTSTRAP], env);
+      } catch (e) {
+        const warming = e instanceof NamespaceError && (e.status === 0 || e.status >= 500 || e.code === "unavailable") && e.code !== "deadline_exceeded";
+        if (!warming || now() - asked > 15_000 || now() - started > 60_000) throw e;
+        await sleep(POLL_MS);
+      }
     }
   }
 
@@ -270,13 +395,16 @@ export function namespaceMacBox(opts: NamespaceMacOptions): BoxProvider & { clie
       const d = await waitRunning(instanceId);
       await stage("installing");
       const boot = await opts.bootstrap();
-      const r = await client.runCommand(d.extendedMetadata!.commandServiceEndpoint!, instanceId, ["/bin/bash", "-c", MAC_BOOTSTRAP], {
+      const r = await setup(d.extendedMetadata!.commandServiceEndpoint!, instanceId, {
+        PATH: MAC_SETUP_PATH,
         ...o.env,
         DORKS_BRIDGE_URL: boot.bridgeUrl,
         ...(boot.bridgeSha256 ? { DORKS_BRIDGE_SHA256: boot.bridgeSha256 } : {}),
       });
-      if (r.exitCode !== 0)
-        throw new NamespaceError(`namespace: the Mac's setup failed (exit ${r.exitCode}): ${r.stderr.trim().split("\n").slice(-3).join(" ").slice(0, 300)}`, 502, "failed_precondition");
+      if (r.exitCode !== 0) {
+        const tail = (r.stderr.trim() || r.stdout.trim()).split("\n").slice(-3).join(" ").slice(0, 300);
+        throw new NamespaceError(`namespace: exit ${r.exitCode}${tail ? `, ${tail}` : ""}`, 502, "failed_precondition", "setup");
+      }
       await stage("starting");
       return { id };
     },

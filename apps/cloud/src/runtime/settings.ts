@@ -28,7 +28,7 @@ import { connectedMac } from "./local";
 import { ConnectError, connectStatus, isConnectProvider, startConnect } from "./connect";
 import { hostedOn, RUNCLOUD_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type RuntimesEnv } from "./runtimes";
 import { runcloudClient, RunCloudError } from "@dorks/core/runcloud";
-import { namespaceClient, NamespaceError } from "@dorks/core/namespace";
+import { describeNamespaceFailure, namespaceClient, NamespaceError, nscTokenCreateCommand, parseNamespaceToken } from "@dorks/core/namespace";
 import { isSharedAgent, namesOf, ownWorkspace, setSource, sourcesFor } from "./agentAccounts";
 import { dictationSettings } from "./dictation";
 
@@ -205,9 +205,12 @@ async function checkRuntimeKey(env: RuntimeEnv, k: "namespaceToken" | "runcloudK
     return null;
   } catch (e) {
     if (e instanceof RunCloudError && (e.status === 401 || e.status === 403)) return "Run Cloud refused this key. Create an API key in the run.cloud dashboard.";
-    if (e instanceof NamespaceError && (e.status === 401 || e.status === 403 || e.code === "unauthenticated" || e.code === "permission_denied"))
-      return "Namespace refused this token. Make one with nsc token create --name dorks --output token and an instance grant (see docs/mac-workers.md); it needs instance access.";
-    if (e instanceof NamespaceError && e.code === "invalid_argument") return "That is not a Namespace region (us or eu).";
+    if (e instanceof NamespaceError) {
+      // A malformed token is a 400 invalid_argument too ("invalid token format"): say token, not region.
+      const f = describeNamespaceFailure(e);
+      if (f.kind === "token" || f.kind === "grant") return `${f.reason} Make one with: ${nscTokenCreateCommand()}`;
+      if (f.kind === "region" || e.code === "invalid_argument") return "That is not a Namespace region (us or eu).";
+    }
     return `Could not check the key: ${e instanceof Error ? e.message : String(e)}`;
   }
 }
@@ -258,7 +261,15 @@ settingsApi.put(P, session, member, async (c) => {
   for (const [k, v] of writes) {
     if (typeof v !== "string" || new TextEncoder().encode(v).length > MAX_SECRET_BYTES) return fail(400, "invalid", `${k} must be a string`);
   }
-  // A Namespace token or Run Cloud key is tried before it is saved, so a typo is caught here rather than when a worker starts.
+  // What nsc prints is not the bare token: `--output token` and `--token_file` write {"bearer_token": "..."}. The token inside is saved.
+  for (const w of writes) {
+    if (w[0] !== "namespaceToken" || !(w[1] as string).trim()) continue;
+    const token = parseNamespaceToken(w[1] as string);
+    if (!token) return fail(400, "invalid", "That is not a Namespace token. Paste the token (it starts with nsrt_), or everything nsc token create printed.");
+    w[1] = token;
+  }
+  // A Namespace token or Run Cloud key is tried before it is saved, so a typo is caught here rather than when a worker starts. The
+  // check is one list call: it cannot tell whether the token may run commands on a Mac ("exec"), which a worker's start says if not.
   for (const [k, v] of writes) {
     const refused = (k === "namespaceToken" || k === "runcloudKey") && (v as string).trim() ? await checkRuntimeKey(renv(c), k, (v as string).trim(), patch.namespaceRegion) : null;
     if (refused) return fail(400, "invalid", refused);

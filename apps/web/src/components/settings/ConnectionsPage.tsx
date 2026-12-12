@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import type { AccountScope, AgentAccounts, AgentSource, ConnectFlow, ConnectProvider, Settings } from '@dorks/client'
 import { useDorksClient, useUsage } from '@dorks/client/react'
+import { nscTokenCreateCommand } from '@dorks/shared'
 import { MicIcon, SmartphoneIcon } from 'lucide-react'
 import { AppleLogo } from '../OsLogos'
 import { Button } from '@dorks/ui/button'
@@ -59,10 +60,11 @@ function Machines({ settings }: { settings: Settings }) {
           label="Namespace Token"
           help={
             <>
-              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Connect from your Mac, or paste a token from <code>nsc token create</code> (it needs a name, an instance grant and{' '}
-              <code>--output token</code>).
+              macOS VMs with Xcode on your Namespace account, about $0.06 a minute. Connect from your Mac, or run the command below and paste what it prints. The token needs every action in it:
+              without <code>exec</code> a Mac is created and then cannot be set up.
             </>
           }
+          command={nscTokenCreateCommand()}
           region
         />
         <MachineKey
@@ -144,6 +146,7 @@ function MachineKey({
   canConnect,
   label,
   help,
+  command,
   region,
 }: {
   icon: React.ComponentType<{ className?: string }>
@@ -157,6 +160,8 @@ function MachineKey({
   canConnect: boolean
   label: string
   help: ReactNode
+  /** The command that makes the credential by hand, shown to copy. */
+  command?: string
   /** Namespace's region beside the token (us when empty). */
   region?: boolean
 }) {
@@ -197,6 +202,11 @@ function MachineKey({
               }}
             >
               <p className="text-sm text-muted-foreground">{help}</p>
+              {command && (
+                <pre data-testid="machine-command" className="rounded-md bg-muted px-3 py-2 font-mono text-xs break-all whitespace-pre-wrap text-foreground select-all">
+                  {command}
+                </pre>
+              )}
               <ConnectFromMac provider={provider} available={canConnect} region={region ? where.trim() || undefined : undefined} />
               <Field>
                 <FieldLabel htmlFor={id}>{label}</FieldLabel>
