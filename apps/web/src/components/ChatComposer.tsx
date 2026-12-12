@@ -1459,11 +1459,7 @@ function MentionChips({ shown, ranges, chipsRef }: { shown: string; ranges: Ment
   for (const r of ranges) {
     parts.push(shown.slice(at, r.start))
     parts.push(
-      <mark
-        key={r.start}
-        data-testid="mention-chip"
-        className="rounded-[4px] bg-sky-500/14 text-transparent dark:bg-sky-400/20"
-      >
+      <mark key={r.start} data-testid="mention-chip" className="rounded-[4px] bg-sky-500/14 text-transparent dark:bg-sky-400/20">
         {shown.slice(r.start, r.end)}
       </mark>,
     )
