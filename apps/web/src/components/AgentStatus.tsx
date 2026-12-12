@@ -104,6 +104,11 @@ export const dorkTyping = (state?: DorkState, live?: Live, outcome?: TurnOutcome
   return !described.failed && !!described.moving
 }
 
+/** The line's text: the step the turn is on while it works, else what the worker is doing. A box changing size says that instead of a step. */
+function statusLabel(o: { working: boolean; resizing: Resizing | null | undefined; tool: Parameters<typeof statusStep>[0]; running: number; fallback: string }): string {
+  return (o.working && !o.resizing ? statusStep(o.tool, o.running) : undefined) ?? o.fallback
+}
+
 export function AgentStatus({
   state,
   live,
@@ -144,7 +149,7 @@ export function AgentStatus({
   useErrorToast(described.failed ? problem || described.label : undefined)
   const working = state === 'working' && !!described.moving && live !== 'offline' && live !== 'connecting'
   const running = agents.filter((agent) => agent.status === 'running')
-  const label = (working && !resizing ? statusStep(tool, running.length) : undefined) ?? described.label
+  const label = statusLabel({ working, resizing, tool, running: running.length, fallback: described.label })
   const { moving } = described
   const iconState = dorkIconState(state, { working: moving, live, attention, resizing: !!resizing })
   const canOpen = Boolean(onOpen && working)

@@ -2817,6 +2817,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
    * quiet line), `mock-grown` already sits on Default after one grow and answers the machine usage. Nothing steps them on.
    */
   function seedGrowingWorkers() {
+    if (!opts.builds) return;
     const now = Date.now();
     const make = (id: string, title: string, message: string) => {
       addDork({ repo: "acme/api", message, title, provider: "claude", buildId: "build-api" }, undefined, id);
@@ -2978,7 +2979,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return routeCustomize(c, path);
   };
 
-  if (opts.builds) seedGrowingWorkers();
+  seedGrowingWorkers();
 
   for (const s of opts.seed ?? []) {
     const id = addDork({ repo: s.repo, message: s.message, title: s.title, provider: "claude" });
