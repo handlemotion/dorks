@@ -297,14 +297,18 @@ export function subagents(blocks: readonly Block[]): Subagent[] {
     const b = blocks[i]
     if (b.kind !== 'tool' || !isAgentTool(b.name) || b.parentId) continue
     if (i < start && !(b.status === 'running' || (launchedInBackground(b) && b.task?.status === 'running'))) continue
-    out.push(subagent(b, blocks.slice(i + 1)))
+    const agent = subagent(b, blocks.slice(i + 1))
+    // From earlier work only what still runs: a call its turn ended without answering is history.
+    if (i < start && agent.status !== 'running') continue
+    out.push(agent)
   }
   return out
 }
 
-/** Whether a subagent call still runs: while its call runs, or launched in the background, as its task or (with none) the turn says. */
+/** Whether a subagent call still runs: while its call runs (within its turn), or launched in the background, as its task or (with none) the turn says. */
 function agentRunning(b: ProgressToolBlock, after: readonly Block[], child: ProgressToolBlock | undefined): boolean {
-  if (b.status === 'running') return true
+  // A call still open once its turn ended was cut off (its agent stopped or restarted): nothing will report it ending.
+  if (b.status === 'running') return !after.some((c) => c.kind === 'turn')
   if (!launchedInBackground(b)) return false
   return b.task ? b.task.status === 'running' : !after.some((c) => c.kind === 'turn') || !!child
 }

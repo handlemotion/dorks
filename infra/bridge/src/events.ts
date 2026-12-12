@@ -1,4 +1,4 @@
-import type { FromBridge } from "@dorks/shared";
+import { INTERRUPTED_CALL, type FromBridge } from "@dorks/shared";
 import type { Outbox } from "./outbox";
 
 type Json = Record<string, unknown>;
@@ -175,6 +175,8 @@ export class EventPipeline {
   private seq = 0;
   private delta: { raw: Json; text: string; key: string } | null = null;
   private timer: ReturnType<typeof setTimeout> | null = null;
+  /** Calls the agent started (its own and its subagents') that no result has answered yet. */
+  private open = new Set<string>();
 
   constructor(
     private outbox: Outbox,
@@ -211,8 +213,34 @@ export class EventPipeline {
       return;
     }
     this.flushDelta();
+    // A turn's result with calls still unanswered (a Stop, or a subagent cut off): they end with it, or the chat shows them running.
+    if (m.type === "result") this.closeOpenCalls();
+    this.track(m);
     this.emit(m);
     this.outbox.kick();
+  }
+
+  /**
+   * Answers every call still open as interrupted: the agent that made them ended (its turn's result, its process exiting or being
+   * replaced). Without it a subagent cut off this way reads running forever, since nothing else ever reports its end.
+   */
+  closeOpenCalls() {
+    if (!this.open.size) return;
+    this.flushDelta();
+    const content = [...this.open].map((id) => ({ type: "tool_result", tool_use_id: id, is_error: true, content: INTERRUPTED_CALL }));
+    this.open.clear();
+    this.emit({ type: "user", message: { role: "user", content } });
+    this.outbox.kick();
+  }
+
+  private track(m: Json) {
+    if (m.type !== "assistant" && m.type !== "user") return;
+    const content = obj(m.message)?.content;
+    if (!Array.isArray(content)) return;
+    for (const b of content.map(obj)) {
+      if (b?.type === "tool_use" && typeof b.id === "string") this.open.add(b.id);
+      if (b?.type === "tool_result" && typeof b.tool_use_id === "string") this.open.delete(b.tool_use_id);
+    }
   }
 
   /** Control frames keep their place in the stream: pending text goes out first. */

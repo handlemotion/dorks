@@ -75,6 +75,17 @@ it('keeps a background subagent from an earlier turn while its task runs', () =>
   expect(subagents(thread(bg('done')))).toEqual([])
 })
 
+// A subagent call its turn ended without answering (the agent restarted mid-turn) is not running, even with no result.
+it('does not show a subagent as running once its turn ended without its result', () => {
+  const cut: Block = { kind: 'tool', id: 'a1', name: 'Agent', summary: '', status: 'running', at: 1, input: { description: 'Explore local send path' } }
+  const child: Block = { kind: 'tool', id: 'c1', name: 'Bash', summary: 'rg send', status: 'running', parentId: 'a1' }
+  const open: Block[] = [{ kind: 'user', id: 'u1', text: 'go' }, cut, child]
+  expect(subagents(open).map((a) => a.status)).toEqual(['running'])
+  const ended: Block[] = [...open, { kind: 'turn', id: 't', outcome: 'failed', durationMs: 1, at: 2 }]
+  expect(subagents(ended).map((a) => [a.status, a.step])).toEqual([['done', undefined]])
+  expect(subagents([...ended, { kind: 'user', id: 'u2', text: 'after restart' }])).toEqual([])
+})
+
 it('names a message of only an image in Progress instead of leaving its work without a message', () => {
   const tool = (id: string) => ({ kind: 'tool', id, name: 'Read', input: {}, status: 'done' }) as unknown as Block
   const blocks = [

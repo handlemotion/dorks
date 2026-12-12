@@ -1,5 +1,5 @@
 import type { LivePr } from "../mergeCard.ts";
-import type { DorkState, ClientEvent, LocalKind, TurnOutcome, TurnUsage } from "../events.ts";
+import { INTERRUPTED_CALL, type DorkState, type ClientEvent, type LocalKind, type TurnOutcome, type TurnUsage } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField, InputLink } from "../inputs.ts";
 import type { VaultAction, VaultRequestItem } from "../vault.ts";
@@ -304,6 +304,8 @@ const HANDLERS: Handlers = {
     v.state = e.state;
     // A box that sleeps, restarts or fails takes its agent's tasks with it: none of them reports ending.
     if (e.state !== "working" && e.state !== "idle") endTasks(v);
+    // Not working (an idle agent, a restart that cut its turn short with no result): no call of its turns still runs.
+    if (e.state !== "working") endCalls(v);
   },
   turn_usage(v, e) {
     v.liveUsage = e.usage;
@@ -324,6 +326,8 @@ const HANDLERS: Handlers = {
       const i = findAssistant(v, e.finalMessageId!);
       if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "assistant" }>), streaming: false, final: true };
     }
+    // A call its turn ended without answering (a Stop, a subagent cut off) ran no further.
+    endCalls(v);
     // A turn that ends without saying what it spent keeps the last total it reported while it ran.
     const usage = e.usage ?? v.liveUsage;
     delete v.liveUsage;
@@ -544,6 +548,18 @@ function endTools(v: DorkView) {
 /** Marks every task still running as stopped: the agent that ran them is gone. */
 function endTasks(v: DorkView) {
   v.blocks = v.blocks.map((b) => (b.kind === "tool" && b.task?.status === "running" ? { ...b, task: { ...b.task, status: "stopped" } } : b));
+}
+
+/**
+ * Ends every call still running: its turn or its agent ended without answering it, and nothing will now. Only the calls of a
+ * background subagent whose task still runs carry on, since that agent outlives the turn.
+ */
+function endCalls(v: DorkView) {
+  if (!v.blocks.some((b) => b.kind === "tool" && b.status === "running")) return;
+  const live = new Set(v.blocks.flatMap((b) => (b.kind === "tool" && b.task?.status === "running" ? [b.id] : [])));
+  v.blocks = v.blocks.map((b) =>
+    b.kind === "tool" && b.status === "running" && !live.has(b.id) && !(b.parentId && live.has(b.parentId)) ? { ...b, status: "error", preview: b.preview ?? INTERRUPTED_CALL } : b,
+  );
 }
 
 function applyEvent(view: DorkView, e: ClientEvent) {
