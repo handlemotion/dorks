@@ -1,5 +1,6 @@
 import { PreviewCard as PreviewCardPrimitive } from "@base-ui/react/preview-card"
 import { cn } from "cn"
+import { LocalBoundary } from "../local-boundary"
 
 function HoverCard({ ...props }: PreviewCardPrimitive.Root.Props) {
   return <PreviewCardPrimitive.Root data-slot="hover-card" {...props} />
@@ -24,6 +25,7 @@ function HoverCardContent({
     "align" | "alignOffset" | "side" | "sideOffset"
   >) {
   return (
+    <LocalBoundary name="hover-card">
     <PreviewCardPrimitive.Portal data-slot="hover-card-portal">
       <PreviewCardPrimitive.Positioner
         align={align}
@@ -42,6 +44,7 @@ function HoverCardContent({
         />
       </PreviewCardPrimitive.Positioner>
     </PreviewCardPrimitive.Portal>
+    </LocalBoundary>
   )
 }
 

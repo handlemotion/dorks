@@ -18,6 +18,7 @@ import {
 } from "#lib/menu-fluid-hover";
 import { ChevronRightIcon, CheckIcon } from "lucide-react";
 import { ROW } from "#lib/row";
+import { LocalBoundary } from "../local-boundary"
 
 /** A menu row: the app's one row (`ROW`, the sidebar's), fading its colour as the fill springs between rows. */
 const MENU_ROW = cn(ROW, "cursor-default transition-[color] duration-150 ease-[cubic-bezier(0.23,1,0.32,1)] data-disabled:opacity-50 data-inset:pl-8 motion-reduce:transition-none");
@@ -63,6 +64,7 @@ function DropdownMenuContent({
     heldSelector: MENU_HELD_SELECTOR,
   });
   return (
+    <LocalBoundary name="menu">
     <MenuPrimitive.Portal>
       <MenuPrimitive.Positioner
         className="isolate z-50 outline-none"
@@ -94,6 +96,7 @@ function DropdownMenuContent({
         </MenuPrimitive.Popup>
       </MenuPrimitive.Positioner>
     </MenuPrimitive.Portal>
+    </LocalBoundary>
   );
 }
 

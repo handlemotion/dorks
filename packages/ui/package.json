@@ -16,6 +16,7 @@
     "./dork-loader": "./src/components/dork-loader.tsx",
     "./markdown": "./src/components/markdown.tsx",
     "./row": "./src/lib/row.ts",
+    "./local-boundary": "./src/components/local-boundary.tsx",
     "./*": "./src/components/ui/*.tsx",
     "./styles.css": "./src/styles.css"
   },
