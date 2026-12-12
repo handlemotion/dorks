@@ -761,14 +761,19 @@ export class Bridge {
     this.nameFrom = cfg.nameFrom ?? null;
     const resume = this.resumableSession(provider, env, cfg.resumeSessionId);
     this.startAgent(resume, []);
-    // No checkpoint of its own, but the Worker says the box was resized under a running turn (the old bridge could not save one):
-    // carry on all the same, without the step or the text only a checkpoint knows.
-    const carry = cfg.resize?.carryOn;
-    if (!this.found && carry && this.firstAgent) this.found = { v: 1, at: Date.now(), bootId: null, direction: carry.direction, to: carry.to, turn: true };
-    this.firstAgent = false;
+    this.carryOnWithoutCheckpoint(cfg.resize?.carryOn);
     this.continueAfterResize(this.agent!, resume !== null);
     this.pipeline.control({ t: "ack", id: cid });
     this.process(); // messages that arrived before the agent was up, and interrupts deferred during configure
+  }
+
+  /**
+   * No checkpoint of its own, but the Worker says the box was resized under a running turn (the old bridge could not save one):
+   * carry on all the same, without the step or the text only a checkpoint knows. Only for the first agent this process starts.
+   */
+  private carryOnWithoutCheckpoint(carry: Pick<Checkpoint, "direction" | "to"> | undefined) {
+    if (!this.found && carry && this.firstAgent) this.found = { v: 1, at: Date.now(), bootId: null, direction: carry.direction, to: carry.to, turn: true };
+    this.firstAgent = false;
   }
 
   /**
