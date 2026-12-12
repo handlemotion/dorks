@@ -2,7 +2,7 @@
 // fences a session's events stream for a (new) bridge, issues scoped short-lived tokens, and appends commands.
 
 import { orgLiveStreams, orgStreamPrefix, sessionStreams, tokenId, tokenPrefix, type OrgLiveStreams, type SessionStreams } from "./names.ts";
-import { byteLength } from "@dorks/shared/s2Records";
+import { byteLength, packBatches, type AppendRecord } from "@dorks/shared/s2Records";
 import { S2, S2Error, type StreamConfig } from "@dorks/shared/s2";
 
 export { NameError } from "./names.ts";
@@ -185,21 +185,39 @@ export class Realtime {
    * Appends one command for the session's bridge. `cid` is the caller's idempotency key: retries with the same cid may append
    * it twice, and the bridge skips the duplicate. Retries here are safe for that reason.
    */
-  async sendCommand(orgId: string, sessionId: string, cmd: { cid: string; body: string; by: string }) {
-    if (!/^[A-Za-z0-9_-]{8,64}$/.test(cmd.cid)) throw new RealtimeError(400, "invalid", "cid must be 8-64 characters of A-Z a-z 0-9 _ -");
-    if (byteLength(cmd.body) > MAX_COMMAND_BYTES) throw new RealtimeError(413, "too_large", "A command is at most 256 KiB");
+  sendCommand(orgId: string, sessionId: string, cmd: { cid: string; body: string; by: string }) {
+    return this.sendCommands(orgId, sessionId, [cmd]);
+  }
+
+  /**
+   * Appends several commands for the session's bridge in the order given: together as one append (s2 keeps a batch's order), or
+   * as one append after another when they exceed a batch. Resolves the first one's seq. The retry rules are sendCommand's.
+   */
+  async sendCommands(orgId: string, sessionId: string, cmds: { cid: string; body: string; by: string }[]) {
+    for (const cmd of cmds) {
+      if (!/^[A-Za-z0-9_-]{8,64}$/.test(cmd.cid)) throw new RealtimeError(400, "invalid", "cid must be 8-64 characters of A-Z a-z 0-9 _ -");
+      if (byteLength(cmd.body) > MAX_COMMAND_BYTES) throw new RealtimeError(413, "too_large", "A command is at most 256 KiB");
+    }
     const { commands } = sessionStreams(orgId, sessionId);
     const s2 = this.s2.withKey((await this.keyFor(orgId, sessionId)) ?? undefined);
-    const record = {
-      headers: [
-        ["id", cmd.cid],
-        ["by", cmd.by],
-      ] as [string, string][],
-      body: cmd.body,
-    };
+    const batches = packBatches(
+      cmds.map((cmd) => ({
+        headers: [
+          ["id", cmd.cid],
+          ["by", cmd.by],
+        ] as [string, string][],
+        body: cmd.body,
+      })),
+    );
+    let first: number | undefined;
+    for (const batch of batches) first ??= (await this.appendCommands(s2, commands, batch)).seq;
+    return { seq: first ?? -1 };
+  }
+
+  private async appendCommands(s2: S2, commands: string, records: AppendRecord[]) {
     for (let attempt = 1; ; attempt++) {
       try {
-        const ack = await s2.append(commands, [record]);
+        const ack = await s2.append(commands, records);
         return { seq: ack.start.seq_num };
       } catch (e) {
         if (e instanceof S2Error && e.code === "stream_not_found") throw new RealtimeError(404, "not_found", "No such worker");

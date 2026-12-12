@@ -33,7 +33,8 @@ const CODEX_DEFAULT_MODEL = "gpt-6-sol";
 import { runtimeEngine, SessionRefused } from "./engine";
 import { piBrainOn } from "./brainRef";
 import type { RuntimeEnv } from "./env";
-import { deleteSession, dispatch, getSession, messageCommand, publishChange, sendCommands, type SessionRow } from "./lifecycle";
+import { deleteSession, dispatch, getSession, messageCommand, nextQueued, publishChange, sendCommands, type Queued, type SessionRow } from "./lifecycle";
+import { laps, type Laps } from "./serverTiming";
 import { ChoiceError, claudeChoice, type AgentModelChoice } from "./sessionChoices";
 import { EVENTS_READ_TIMEOUT_MS, listEvents } from "./events";
 import { addComment, changeComment, CommentError, deleteComment, listComments, replyComment } from "./comments";
@@ -53,7 +54,7 @@ import { DesktopError, desktopUrl } from "./desktop";
 import { selfChanges } from "./selfConfig";
 import { setViewing } from "./push";
 
-type ApiEnv = AppEnv & { Variables: { role: string } };
+type ApiEnv = AppEnv & { Variables: { role: string; /** When the request reached the API, before its session and membership were read. */ startedAt: number } };
 export const sessionApi = new Hono<ApiEnv>();
 const renv = (c: Context<ApiEnv>) => c.env as RuntimeEnv;
 
@@ -426,18 +427,20 @@ function checkText(text: unknown): string | Response {
 }
 
 /**
- * Sends a message now: to the session's command stream (the bridge takes it), and the machine wakes or steers the session. null, or
- * the refusal. The frame carries its cid as `id` (packages/shared commandFrame): the bridge dedupes and acks by it. It is published
- * only if the machine accepts the message, in the same batch (lifecycle.ts outbox): a session archived meanwhile gets nothing.
+ * Sends a message now: the machine wakes or steers the session and the message goes to its command stream (the bridge takes it).
+ * null, or the refusal. The frame carries its cid as `id` (packages/shared commandFrame): the bridge dedupes and acks by it. It is
+ * accepted only if the machine accepts it, in the same batch (lifecycle.ts outbox): a session archived meanwhile gets nothing.
  * `cid`: the sending client's id for the message, its cid, so a retry of a send whose answer was lost is not sent twice, and the
- * transcript's echo names it (the client swaps its optimistic row for it). `defer`: the org feed hears of it after the response.
+ * transcript's echo names it (the client swaps its optimistic row for it). `already`: what the caller found in the outbox under
+ * that cid, when it looked. `defer`: answer once the message is in the outbox; its append to the stream, a sleeping box's wake
+ * and the org feed's invalidation go on after the response (lifecycle.ts Patch.defer). `seen`: the queue's head as just read.
  */
 async function deliverNow(
   env: RuntimeEnv,
   row: Row,
   text: string,
   who: { id: string; name: string } | null,
-  opts: { cid?: string; defer?: boolean; context?: MessageContext } = {},
+  opts: { cid?: string; already?: { session_id: string } | null; defer?: boolean; seen?: { next: Queued | null }; context?: MessageContext; laps?: Laps } = {},
 ): Promise<Response | null> {
   if (row.archived) return fail(409, "archived", "This worker is archived");
   if (!realtimeFromEnv(env)) return fail(412, "not_configured", "Realtime is not configured");
@@ -445,10 +448,16 @@ async function deliverNow(
   const prior = () => env.DB.prepare("select session_id from runtime_command_outbox where cid = ?").bind(cid).first<{ session_id: string }>();
   const sent = (p: { session_id: string } | null) => (p ? (p.session_id === row.id ? null : fail(409, "conflict", "That message id is taken")) : undefined);
   // Claimed before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
-  const [already] = await Promise.all([cid ? prior() : null, claimImages(env, row.org_id, row.id, text)]);
+  const [already] = await Promise.all([cid && opts.already === undefined ? prior() : (opts.already ?? null), claimImages(env, row.org_id, row.id, text)]);
+  opts.laps?.lap("claim");
   if (already) return sent(already) ?? null;
   try {
-    const r = await dispatch(env, row.id, { t: "user_message" }, { queued: true, command: messageCommand(text, who, { cid, context: opts.context }), read: true, deferPublish: opts.defer });
+    const r = await dispatch(
+      env,
+      row.id,
+      { t: "user_message" },
+      { queued: true, command: messageCommand(text, who, { cid, context: opts.context }), read: true, defer: opts.defer, seen: opts.seen && { row, next: opts.seen.next }, laps: opts.laps },
+    );
     if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
   } catch (error) {
     // The same send twice at once: the other one's outbox insert won.
@@ -489,17 +498,32 @@ async function deliverQuestionResponse(env: RuntimeEnv, row: Row, raw: unknown):
 /**
  * Sends a chat message immediately or delivers a question card response as a notification. `context` (optional): the sender's time
  * zone, locale and, when shared, coarse location (packages/shared messageContext.ts); a field it cannot read is dropped, never refused.
+ *
+ * It answers once the message is accepted: two round trips to D1, whatever the box is doing. The first reads the session, the
+ * outbox under the client's id and the queue's head together; the second is the transition's batch. A sleeping box wakes after
+ * the response, and the message reaches the agent when its bridge is back (the transcript's echo says so). `Server-Timing` names
+ * each step's cost (serverTiming.ts).
  */
 api.post("/dorks/:id/messages", async (c) => {
-  const row = await sessionOf(c);
-  if (!row) return noSession();
+  const timing = laps(c.get("startedAt"));
+  timing.lap("auth");
+  const env = renv(c);
   const body = await readJson<{ text?: string; questionResponse?: unknown; context?: unknown; cid?: unknown }>(c);
-  if (body.questionResponse !== undefined) return (await deliverQuestionResponse(renv(c), row, body.questionResponse)) ?? c.json({});
+  const cid = typeof body.cid === "string" && CLIENT_ID.test(body.cid) ? body.cid : undefined;
+  const [row, already, next] = await Promise.all([
+    sessionOf(c),
+    cid ? env.DB.prepare("select session_id from runtime_command_outbox where cid = ?").bind(cid).first<{ session_id: string }>() : null,
+    nextQueued(env, c.req.param("id")!),
+  ]);
+  timing.lap("read");
+  if (!row) return noSession();
+  if (body.questionResponse !== undefined) return (await deliverQuestionResponse(env, row, body.questionResponse)) ?? c.json({});
   const text = checkText(body.text);
   if (typeof text !== "string") return text;
-  if (body.cid !== undefined && (typeof body.cid !== "string" || !CLIENT_ID.test(body.cid))) return fail(400, "invalid", "cid must be 16-64 letters, digits, - or _");
+  if (body.cid !== undefined && cid === undefined) return fail(400, "invalid", "cid must be 16-64 letters, digits, - or _");
   const who = by(c);
-  return (await deliverNow(renv(c), row, text, { id: who.id, name: who.name }, { cid: body.cid, defer: true, context: parseMessageContext(body.context) })) ?? c.json({});
+  const refused = await deliverNow(env, row, text, { id: who.id, name: who.name }, { cid, already, defer: true, seen: { next }, context: parseMessageContext(body.context), laps: timing });
+  return refused ?? c.json({}, 200, { "server-timing": timing.header() });
 });
 
 // The queue (apps/server services/dorks.ts queueMessage, takeQueued, reorderQueue): messages for when the agent's current turn ends,
@@ -930,4 +954,8 @@ api.get("/dorks/:id/events", async (c) => {
   }
 });
 
-sessionApi.route("/v1/orgs/:orgId/api", new Hono<ApiEnv>().use("*", session, member).route("/", api));
+const started = createMiddleware<ApiEnv>(async (c, next) => {
+  c.set("startedAt", Date.now());
+  await next();
+});
+sessionApi.route("/v1/orgs/:orgId/api", new Hono<ApiEnv>().use("*", started, session, member).route("/", api));
