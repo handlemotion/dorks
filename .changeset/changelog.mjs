@@ -5,7 +5,8 @@
 //
 //     Pick a dork and New session starts a worker in it. ([#916](https://github.com/handlemotion/dorks/pull/916))
 //
-// A summary's first line is its title and the rest its sentences (docs/releasing.md). The pull request is looked up from the commit
+// A summary's first line is its title and the rest its sentences (docs/releasing.md); an optional `Headline: Composer` line becomes a
+// hidden `<!-- headline: Composer -->` after the title, which the release's title is built from. The pull request is looked up from the commit
 // that added the changeset, with @changesets/changelog-github's GitHub client (it needs GITHUB_TOKEN, as the release workflow has).
 import { createRequire } from "node:module";
 import { pathToFileURL } from "node:url";
@@ -17,7 +18,7 @@ const [{ getCommitInfo }, { default: base }] = await Promise.all([import(pathToF
 export default {
   getDependencyReleaseLine: base.getDependencyReleaseLine,
   getReleaseLine: async (changeset, _type, options) => {
-    const { title, body } = splitSummary(changeset.summary);
+    const { title, body, headline } = splitSummary(changeset.summary);
     const info = changeset.commit && options?.repo ? await getCommitInfo({ commit: changeset.commit, repo: options.repo }) : null;
     const pull = info?.pull?.markdownLink ? `(${info.pull.markdownLink})` : "";
     const text = [body, pull].filter(Boolean).join(" ");
@@ -25,6 +26,7 @@ export default {
       .split("\n")
       .map((line) => (line ? `  ${line}` : ""))
       .join("\n");
-    return text ? `\n\n- **${title}**\n\n${indented}\n` : `\n\n- **${title}**\n`;
+    const label = headline ? ` <!-- headline: ${headline} -->` : "";
+    return text ? `\n\n- **${title}**${label}\n\n${indented}\n` : `\n\n- **${title}**${label}\n`;
   },
 };

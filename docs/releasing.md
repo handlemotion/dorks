@@ -19,6 +19,7 @@ Every changeset and changelog entry follows one rule, because What's new in the 
 - **Load the humanizer skill first** (`~/.claude/skills/humanizer`) and write with it, so the note has no AI tells: no "not X but Y", no dashes, no stock words like seamless or robust, no inflated claims.
 - **The first line is a short plain title that names the change people will notice**, in the user's words: "Dorks are workspaces with their own Details panel", "⌘ Enter queues again right after you send". Never the area alone ("Sidebar", "Desktop sidebar") or an area label in front ("Sidebar: …"). No internal jargon, PR numbers, file or code names, and no full stop. Keep it under 65 characters: What's new shows at most two lines.
 - **Then a blank line and one or two plain sentences** on what changed and why it matters to the user. Name what they see and where; leave out how it was built.
+- **Then, for a new feature, a last line `Headline: <1-3 words>`** (optional for fixes): the short label that names this change in its release's title, like `Headline: Composer updates` or `Headline: Dork profiles`. Plain words, no punctuation.
 
 ```md
 ---
@@ -28,11 +29,13 @@ Every changeset and changelog entry follows one rule, because What's new in the 
 Dorks are workspaces with their own Details panel
 
 Pick a dork in the sidebar and New session starts workers in it, grouped by build and repository like your own sessions. A dork's chat and its Details now share one card.
+
+Headline: Dork workspaces
 ```
 
 `scripts/check-changesets.mjs` (the CI's Check changesets step) fails a changeset whose title is one or two generic words, starts with an area label, has a PR number or a file name, ends in punctuation or runs long, or that has no sentences, a dash or a stock word.
 
-**The release's title** is the line under `## x.y.z` in `apps/desktop/CHANGELOG.md`. The version step fills it with the first change's title, which is the first new feature when there is one (minor changes come first). Change it in the Release Dorks PR when another change matters more. What's new lists it, the site's changelog leads with it, and the GitHub release is named `Dorks <version>: <title>`. To fix a release that already shipped, edit its section in `CHANGELOG.md` (What's new and the site follow on their next build) and its GitHub release (`gh release edit desktop-v<version> --title … --notes-file …`).
+**The release's title** is the line under `## x.y.z` in `apps/desktop/CHANGELOG.md`. The version step builds it from the changes' `Headline:` labels: the top three new features, joined as `Composer updates, dictation on Teams & dork profiles` (60 characters at most; labels that do not fit are dropped), and the labels of fixes only when nothing is new. A release with no labels falls back to its first change's title. The labels sit in the changelog as hidden `<!-- headline: … -->` comments after each entry's title. Change the line in the Release Dorks PR when another change matters more. What's new lists it, the site's changelog leads with it, and the GitHub release is named `Dorks <version>: <title>`. To fix a release that already shipped, edit its section in `CHANGELOG.md` (What's new and the site follow on their next build) and its GitHub release (`gh release edit desktop-v<version> --title … --notes-file …`).
 
 ## npm packages
 

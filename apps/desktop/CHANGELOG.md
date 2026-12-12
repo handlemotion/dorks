@@ -2,19 +2,19 @@
 
 ## 0.55.0
 
-Send a message to a worker or a dork from the composer
+Composer updates, dictation on Teams & dork profiles
 
 ### New
 
-- **Send a message to a worker or a dork from the composer**
+- **Send a message to a worker or a dork from the composer** <!-- headline: Composer updates -->
 
   The composer now has one row of buttons under the text: attach, the model, the mic, and Send. In a dork's chat, Send to worker (⌘↵) starts a new worker under that dork with your text. In a worker's chat, Send to <dork> passes your text to its dork. While the agent works, Enter queues your message, and ⌥↵ sends it right away. The line under the composer with the machine, model and usage is gone. ([#1004](https://github.com/handlemotion/dorks/pull/1004))
 
-- **Dictation is included with Dorks Teams**
+- **Dictation is included with Dorks Teams** <!-- headline: dictation on Teams -->
 
   On a Teams workspace the mic works without a key. Settings › Connections says what your recordings run on: your plan, your own Google API key, or nothing yet. Your own key still works on any plan and is used first when you have saved one. ([#997](https://github.com/handlemotion/dorks/pull/997))
 
-- **Switch between dorks like browser profiles**
+- **Switch between dorks like browser profiles** <!-- headline: dork profiles -->
 
   The sidebar's foot now holds your account, a row of small balls for your personal profile and each dork, and a help button. Click one (or press Control and a number on a Mac, Alt elsewhere) to see that dork's workers, and the picked dork's chat sits at the top of the sidebar. ([#1003](https://github.com/handlemotion/dorks/pull/1003))
 

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { parseChangelog, releaseNotes, releaseTitle, splitSummary } from "./index.ts";
+import { parseChangelog, releaseHeadline, releaseNotes, releaseTitle, splitSummary, type Change } from "./index.ts";
 import { checkSummary } from "./rules.ts";
 
 const CHANGELOG = `# @dorks/desktop
@@ -46,6 +46,71 @@ describe("parseChangelog", () => {
 
   it("leaves the title out of the release notes", () => {
     expect(releaseNotes(CHANGELOG, "0.51.0")).toMatch(/^### New\n/);
+  });
+});
+
+const change = (headline: string | undefined, group: Change["group"] = "New"): Change => ({ title: `Title of ${headline ?? "x"}`, body: "", group, ...(headline ? { headline } : {}) });
+
+describe("releaseHeadline", () => {
+  it("joins the top three labels of what is new", () => {
+    expect(releaseHeadline([change("Composer updates"), change("dictation on Teams"), change("dork profiles"), change("Extra")])).toBe("Composer updates, dictation on Teams & dork profiles");
+    expect(releaseHeadline([change("Composer"), change("Dork profiles")])).toBe("Composer & Dork profiles");
+    expect(releaseHeadline([change("Composer")])).toBe("Composer");
+  });
+  it("names fixes only when nothing is new", () => {
+    expect(releaseHeadline([change("Composer"), change("Restarts", "Fixes and polish")])).toBe("Composer");
+    expect(releaseHeadline([change("Restarts", "Fixes and polish"), change("Dictation", "Fixes and polish")])).toBe("Restarts & Dictation");
+  });
+  it("drops labels from the end to stay short", () => {
+    expect(releaseHeadline([change("A very long label here"), change("Another long label here"), change("And a third long one")])!.length).toBeLessThanOrEqual(60);
+    expect(releaseHeadline([change("A very long label here"), change("Another long label here"), change("And a third long one")])).toBe("A very long label here & Another long label here");
+  });
+  it("falls back to the first change's title without labels", () => {
+    expect(releaseHeadline([change(undefined), change("Composer")])).toBe("Composer");
+    expect(releaseHeadline([change(undefined), change(undefined)])).toBe("Title of x");
+    expect(releaseHeadline([])).toBeUndefined();
+  });
+  it("reads labels from the changelog and hides them from the notes", () => {
+    const md = `## 0.55.0
+
+### New
+
+- **Send a message to a worker or a dork from the composer** <!-- headline: Composer updates -->
+
+  One row of buttons. ([#1004](https://github.com/handlemotion/dorks/pull/1004))
+
+- **Dictation is included with Dorks Teams** <!-- headline: dictation on Teams -->
+
+  The mic works without a key.
+
+- **Switch between dorks like browser profiles** <!-- headline: dork profiles -->
+
+  Small balls in the sidebar.
+
+### Fixes and polish
+
+- **A worker whose turn dies restarts it** <!-- headline: Restarts -->
+
+  It carries on.
+`;
+    expect(releaseTitle(md, "0.55.0")).toBe("Composer updates, dictation on Teams & dork profiles");
+    expect(parseChangelog(md)[0]!.changes[0]).toMatchObject({ pr: 1004, body: "One row of buttons.", headline: "Composer updates" });
+    expect(releaseNotes(md, "0.55.0")).not.toMatch(/headline/);
+  });
+  it("lets a curated title win", () => {
+    expect(releaseTitle("## 1.0.0\n\nMine\n\n### New\n\n- **Big thing** <!-- headline: Big -->\n", "1.0.0")).toBe("Mine");
+  });
+});
+
+describe("headline lines", () => {
+  const base = "Composer has one row of controls\n\nAttach, model, mic and Send sit in one row.";
+  it("splits the label off the summary", () => {
+    expect(splitSummary(`${base}\n\nHeadline: Composer updates`)).toEqual({ title: "Composer has one row of controls", body: "Attach, model, mic and Send sit in one row.", headline: "Composer updates" });
+    expect(checkSummary(`${base}\n\nHeadline: Composer updates`)).toEqual([]);
+    expect(checkSummary(base)).toEqual([]);
+  });
+  it.each(["Headline: ", "Headline: Composer, mic and Send", "Headline: One two three four", "Headline: Composer."])("flags %j", (line) => {
+    expect(checkSummary(`${base}\n\n${line}`).join("\n")).toMatch(/[Hh]eadline/);
   });
 });
 
