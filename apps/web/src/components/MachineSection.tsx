@@ -46,7 +46,7 @@ export function MachineSegment({ dorkId, location, resizing }: { dorkId: string;
   return (
     <Segment>
       <span data-testid="machine-usage" title={detail || undefined} aria-label={detail ? `Machine: ${label}. ${detail.replace(/\n/g, '. ')}` : `Machine: ${label}`} className="cursor-default">
-      {label}
+        {label}
       </span>
     </Segment>
   )

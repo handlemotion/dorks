@@ -38,9 +38,7 @@ export function WorkerSummary({
   if (!running && seen !== undefined) setSeen(undefined)
   const since = running ? (runStart(blocks, dork.createdAt) ?? seen) : undefined
   if (phone || older || screenChrome(dork).kind !== 'worker') return null
-  return (
-    <ChatSummary heading={heading} stats={stats} used={used} since={since} machine={<MachineSegment dorkId={dork.id} location={dork.location} resizing={dork.resizing} />} />
-  )
+  return <ChatSummary heading={heading} stats={stats} used={used} since={since} machine={<MachineSegment dorkId={dork.id} location={dork.location} resizing={dork.resizing} />} />
 }
 
 /**
