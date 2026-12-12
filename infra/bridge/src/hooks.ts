@@ -8,7 +8,7 @@ import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
 import { askReason, brevityReason, tellReason } from "./guidance";
-import { groundingCheck, type TurnItem } from "./grounding";
+import { groundingCheck, onlyDelegated, type TurnItem } from "./grounding";
 import { prFactsReason, type PrFactsDeps } from "./pr-facts";
 import { errTag, type Log } from "./redact";
 import type { RpcMethods } from "./rpc";
@@ -303,7 +303,9 @@ export class HookService {
    */
   private async messageReasons(message: string): Promise<{ kinds: string[]; text: string | null }> {
     const texting = this.d.brevity?.() ?? false;
-    const tooLong = texting ? brevityReason(message) : null;
+    // A turn that only handed the user's instruction to a worker ends on an acknowledgement: a few words (the ack budget).
+    const turn = texting ? this.d.grounding?.()?.turn() : undefined;
+    const tooLong = texting ? brevityReason(message, { ack: !!turn && onlyDelegated(turn) }) : null;
     const tells = texting ? tellReason(message) : null;
     // A closing "Want me to…?" about a step it could take itself (@dorks/shared askReason): the owner wants it done, not offered.
     const asks = texting ? askReason(message) : null;

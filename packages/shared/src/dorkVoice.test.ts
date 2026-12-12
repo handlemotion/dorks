@@ -191,3 +191,16 @@ describe("freshDorkName", () => {
     expect(freshDorkName(DORK_NAMES, () => 0)).toBe("Dove 2");
   });
 });
+
+describe("DORK_TEXTING: fewer, shorter messages", () => {
+  it("gives the budget, the ack, when to write and when to pass, each with its reason", () => {
+    expect(DORK_BUDGET).toEqual({ words: 30, ackWords: 6, bubbles: 2 });
+    expect(DORK_TEXTING).toContain(`at most ${DORK_BUDGET.ackWords}`);
+    expect(DORK_TEXTING).toMatch(/the user knows what they asked/);
+    expect(DORK_TEXTING).toMatch(/when a goal they asked for is done, has failed or needs them/);
+    expect(DORK_TEXTING).toMatch(/one message when the goal lands, unless they asked to follow along/);
+    expect(DORK_TEXTING).toMatch(/only when\s+it carries something the user must act on/);
+    expect(DORK_TEXTING).toMatch(/status nobody asked for/);
+    expect(DORK_TEXTING).toMatch(/confirms what the user already expects/);
+  });
+});

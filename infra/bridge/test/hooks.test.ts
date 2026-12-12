@@ -91,6 +91,23 @@ describe("Stop gate", () => {
     expect(await service(w.work).stop({ last_assistant_message: wall })).toBeNull();
   });
 
+  it("sends a nerd's restated acknowledgement back when the turn only delegated; a few words, or a turn that read something, stops", async () => {
+    const w = checkout();
+    const restated = "Sent the squircle badge change to the worker on the inbox page.";
+    const after = (tools: string[]) =>
+      service(w.work, {
+        skipShip: () => true,
+        brevity: () => true,
+        grounding: () => ({ turn: () => ({ ask: "make the badge a squircle", items: tools.map((tool) => ({ tool, input: "", output: "ok", claim: false })) }), ask: async () => null }),
+      });
+    const blocked = await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: restated });
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain("acknowledges an instruction you handed to a worker");
+    expect(await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: "Sent to the worker." })).toBeNull();
+    expect(await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: "(pass)" })).toBeNull();
+    expect(await after(["mcp__dorks__pr_status", "mcp__dorks__dork_send"]).stop({ last_assistant_message: restated })).toBeNull();
+  });
+
   it("sends a nerd's AI tells back once, naming them; a plain reply, or a worker's, stops", async () => {
     const w = checkout();
     const nerd = service(w.work, { brevity: () => true });

@@ -20,6 +20,12 @@ describe("brainPrompt", () => {
     expect(p).toContain(DORK_CREW);
     expect(p).toContain("tools.dork_send({ id, text })");
   });
+  it("says when to write, the ack and the pass once each (the shared texting rules), and lets an unverified detail be dropped", () => {
+    const p = brainPrompt("Andy");
+    for (const once of ["done, has failed or needs them", "one message when the goal lands", "Sent to the worker", "Never narrate your work"]) expect(p.split(once).length).toBe(2);
+    expect(p).not.toMatch(/A report that only shows progress gets exactly \(pass\)/);
+    expect(p).toMatch(/A detail you cannot check and the user does not need is left out/);
+  });
   it("keeps delegation and the texting voice", () => {
     const p = brainPrompt(null);
     expect(p).toContain("dork_create");
