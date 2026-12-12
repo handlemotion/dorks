@@ -46,9 +46,12 @@ export type SessionRow = {
   last_activity_at: number;
   /** Migration 0049: the member whose own subscriptions the agent may use (src/runtime/agentAccounts.ts); null: the workspace's. */
   account_user_id?: string | null;
+  /** Migration 0076 (src/runtime/resize.ts): the size the box is on, and a resize under way (JSON). */
+  machine_size?: string | null;
+  resizing?: string | null;
 };
 
-export type JobKind = "create" | "resume" | "pause" | "replace" | "destroy";
+export type JobKind = "create" | "resume" | "pause" | "replace" | "destroy" | "resize";
 export type BoxJob = { jobId: string };
 
 export const DEFAULT_SLEEP_MS = 5 * 60_000;
@@ -140,7 +143,9 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     const now = Date.now();
     const jobs = r.effects.flatMap((e) => (BOX_EFFECTS[e] ? [BOX_EFFECTS[e]!] : []));
     // cancel_pause (someone needs the box awake): a new generation supersedes a pause still queued or running (runtime/jobs.ts).
-    const cancelPause = r.effects.includes("cancel_pause");
+    // Not under a resize (src/runtime/resize.ts): its claim already cancelled any pause, and a new generation here would supersede
+    // the resize job with the box stopped. A message sent meanwhile waits in the outbox until the bridge is ready again.
+    const cancelPause = r.effects.includes("cancel_pause") && !row.resizing;
     const gen = row.op_gen + (jobs.length || cancelPause ? 1 : 0);
     const replacing = jobs.includes("replace");
     const mine = "(select last_op from runtime_sessions where id = ?) = ?";

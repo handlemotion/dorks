@@ -5,7 +5,7 @@
 // The spec (size, setup script, repos, services, names of build-time variables) decides the image; its hash is what an owner or admin
 // approves. Their edit approves itself. An agent never edits the build: it edits a draft, which only an owner or admin turns into it.
 import type { BuildRepo, BuildService, BuildSpec, BuildVarView, BuildView, DraftVar, DraftView, MachineType } from "@dorks/shared";
-import { draftChangesOf, VAR_NAME } from "@dorks/shared";
+import { draftChangesOf, MACHINE_TYPES, VAR_NAME } from "@dorks/shared";
 import { cleanName, draftInput, hashSpec, MAX_BUILDS, MAX_VARS, mergeChanges, mergeVars, parse, refuse, servicesOf, specInput, specOf, uniqueRepos, uniqueServices, varsDigest } from "./buildSpec";
 import type { RuntimeEnv } from "./env";
 import { sameBase } from "./baseSnapshotId";
@@ -40,6 +40,9 @@ export interface BuildRow {
   drift: Drift | null;
   /** Rebuild the image by itself when it drifts. */
   autoRefresh: boolean;
+  /** Grow on demand (src/runtime/resize.ts): on or off for the build's boxes, and the largest size they may reach (null: one size up). */
+  growOnDemand: boolean;
+  maxMachineType: MachineType | null;
   createdAt: number;
   updatedAt: number;
 }
@@ -79,6 +82,8 @@ const buildOf = (r: Record<string, unknown>): BuildRow => ({
   imageProvider: (r.image_provider as string | null) ?? null,
   drift: parseDrift(r.drift),
   autoRefresh: r.auto_refresh !== 0,
+  growOnDemand: r.grow_on_demand !== 0,
+  maxMachineType: MACHINE_TYPES.includes(r.max_machine_type as MachineType) ? (r.max_machine_type as MachineType) : null,
   createdAt: r.created_at as number,
   updatedAt: r.updated_at as number,
 });
@@ -172,6 +177,9 @@ export async function updateBuild(env: RuntimeEnv, orgId: string, buildId: strin
   const patch: Record<string, unknown> = {};
   if (input.name !== undefined) patch.name = cleanName(input.name);
   if (input.autoRefresh !== undefined && typeof input.autoRefresh !== "boolean") refuse("invalid", "autoRefresh must be true or false");
+  if (input.growOnDemand !== undefined && typeof input.growOnDemand !== "boolean") refuse("invalid", "growOnDemand must be true or false");
+  if (input.maxMachineType !== undefined && input.maxMachineType !== null && !MACHINE_TYPES.includes(input.maxMachineType as MachineType))
+    refuse("invalid", `maxMachineType must be one of ${MACHINE_TYPES.join(", ")}, or null for one size up`);
   const spec = parse(specInput, { machineType: input.machineType, setupScript: input.setupScript, repos: input.repos, services: input.services });
   if (spec.repos) uniqueRepos(spec.repos);
   if (spec.services) uniqueServices(spec.services);
@@ -194,6 +202,16 @@ export async function updateBuild(env: RuntimeEnv, orgId: string, buildId: strin
   if (typeof input.autoRefresh === "boolean")
     await env.DB.prepare("update builds set auto_refresh = ?, updated_at = ? where id = ?")
       .bind(input.autoRefresh ? 1 : 0, Date.now(), buildId)
+      .run();
+  // Grow on demand: outside the spec too (it changes how a box runs, not its image). A ceiling under the build's size means "no
+  // bigger than the build", which growPolicy (packages/core resize.ts) reads as off.
+  if (typeof input.growOnDemand === "boolean")
+    await env.DB.prepare("update builds set grow_on_demand = ?, updated_at = ? where id = ?")
+      .bind(input.growOnDemand ? 1 : 0, Date.now(), buildId)
+      .run();
+  if (input.maxMachineType !== undefined)
+    await env.DB.prepare("update builds set max_machine_type = ?, updated_at = ? where id = ?")
+      .bind(input.maxMachineType as string | null, Date.now(), buildId)
       .run();
   const keys = Object.keys(patch);
   if (keys.length)
@@ -397,6 +415,8 @@ export async function buildView(
     services: b.services,
     previewEnv: b.previewEnv,
     autoRefresh: b.autoRefresh,
+    growOnDemand: b.growOnDemand,
+    maxMachineType: b.maxMachineType,
     vars: vars.map((v): BuildVarView => ({ name: v.name, secret: v.secret, buildTime: v.buildTime, requested: !v.valueEnc, ...(!v.secret && v.name in plain ? { value: plain[v.name] } : {}) })),
     rev: b.rev,
     specHash: b.specHash,

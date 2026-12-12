@@ -73,8 +73,16 @@ const DEV_INPUTS = new Set<Input["t"]>(["wake_failed", "sleep_due", "agent_ready
 
 runtimeRoutes.post("/v1/dev/runtime/orgs/:orgId/sessions", devOnly, session, member, async (c) => {
   const orgId = c.req.param("orgId")!;
-  const body = (await c.req.json().catch(() => ({}))) as { title?: string; instructions?: string; repo?: string; model?: string; engine?: boolean };
-  const req = { instructions: body.instructions || "Say hello.", repo: body.repo, model: body.model, title: body.title ?? "", by: { id: c.get("userId"), name: c.get("user").name } };
+  const body = (await c.req.json().catch(() => ({}))) as { title?: string; instructions?: string; repo?: string; model?: string; engine?: boolean; buildId?: string };
+  const req = {
+    instructions: body.instructions || "Say hello.",
+    repo: body.repo,
+    model: body.model,
+    title: body.title ?? "",
+    by: { id: c.get("userId"), name: c.get("user").name },
+    // scripts/resize-e2e.mjs: a session on a build, so its box has a size to grow from.
+    ...(typeof body.buildId === "string" ? { buildId: body.buildId } : {}),
+  };
   try {
     // engine: through SessionEngine (its preflight refusals, as automations see them); otherwise startSession directly.
     if (body.engine) return c.json(await runtimeEngine(renv(c)).startSession(orgId, { ...req, mode: body.repo ? "code" : "chat" }));

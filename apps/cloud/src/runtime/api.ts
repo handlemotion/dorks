@@ -2,7 +2,20 @@
 // REST calls work against the Worker unchanged: /v1/orgs/:orgId/api/dorks*. Every member may use sessions (create, message,
 // interrupt, archive, delete), as on a team server (docs/cloud.md, "Roles"). Live updates and transcripts come from s2: the org
 // feed (src/realtime, live token) says what changed, a session's events stream holds what happened.
-import { claudeModelError, DEFAULT_CLAUDE_MODEL, isMacStage, MAX_DORKS, parseDorkLocation, parseMessageContext, questionNotification, questionSubmission, type MessageContext } from "@dorks/shared";
+import {
+  claudeModelError,
+  DEFAULT_CLAUDE_MODEL,
+  isMacStage,
+  MACHINE_TYPES,
+  MAX_DORKS,
+  parseDorkLocation,
+  parseMessageContext,
+  questionNotification,
+  questionSubmission,
+  type MachineType,
+  type MessageContext,
+} from "@dorks/shared";
+import { machineView, resizingOf } from "./resize";
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
 import { personalOwner } from "../github/member";
@@ -131,6 +144,9 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   mode: r.mode,
   location: r.location === "local" ? ("local" as const) : r.location === "mac" ? ("mac" as const) : ("cloud" as const),
   ...(r.location === "mac" && r.box_stage && (r.state === "creating" || r.state === "waking") && isMacStage(r.box_stage) ? { macStage: r.box_stage } : {}),
+  // The size its box is on, and a resize under way (src/runtime/resize.ts): the chat shows that as one quiet line.
+  ...(MACHINE_TYPES.includes(r.machine_size as MachineType) ? { machineSize: r.machine_size as MachineType } : {}),
+  ...(resizingOf(r) ? { resizing: resizingOf(r)! } : {}),
   parentId: r.parent_id ?? null,
   // The seed its face is drawn from (the New dork dialog's preview); absent: the face is drawn from its id.
   ...(r.face_seed ? { faceSeed: r.face_seed } : {}),
@@ -791,6 +807,13 @@ const commentFail = (e: unknown) => {
   throw e;
 };
 const writer = (c: Context<ApiEnv>) => ({ id: c.get("userId"), name: c.get("user").name });
+/** The worker's machine: the size it is on, how far it may grow, the time and Boat cost on each size, its resizes (src/runtime/resize.ts). */
+api.get("/dorks/:id/machine", async (c) => {
+  const row = await sessionOf(c);
+  if (!row) return noSession();
+  return c.json(await machineView(renv(c), row));
+});
+
 api.get("/dorks/:id/comments", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
