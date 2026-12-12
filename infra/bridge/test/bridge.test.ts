@@ -751,12 +751,14 @@ describe("autonomy: notify frames", () => {
   });
 
   it("goes into a running turn at once, behind a lead that says so, instead of waiting for the turn to end", async () => {
-    const s = await setup({ deltas: 200 }); // ~2 s of text: the turn is still running when the notify lands
+    // Two turns run back to back (the notify waits behind the first), so the turns are short: the test must fit its 5 s limit on a slow runner.
+    // The notify goes in once the first turn is streaming, which is what has to be true when it lands, not a guess at elapsed time.
+    const s = await setup({ deltas: 100 }); // ~1 s of text per turn
     await s.bridge.start();
     configure(s.t);
     await waitFor(() => s.t.of("ready").length, "ready");
     s.t.emit([msg("m1", "a long task")]);
-    await waitFor(() => s.t.of("ack").some((a) => a.id === "m1"), "message acked");
+    await waitFor(() => rawTypes(s.t).includes("stream_event"), "first turn streaming");
     s.t.emit([msg("m1", "a long task"), notify("n1")]);
     await waitFor(() => s.t.of("ack").some((a) => a.id === "n1"), "notify acked mid-turn");
     expect(rawTypes(s.t)).not.toContain("result"); // the first turn has not ended
