@@ -51,6 +51,7 @@ import {
 import type { Attention, Dork, DorkMachine, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
 import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
 import { freshDorkName } from "@dorks/shared/dorkVoice";
+import type { DictationSettings } from "@dorks/shared/dictation";
 import { mockAutomations } from "./mock-automations.ts";
 import { mockCloud, mockVerificationAllowance, type MockCloudPlace, type MockOrgRuntime, type MockVerificationUsage } from "./mock-cloud.ts";
 
@@ -250,8 +251,11 @@ export interface MockOptions {
   orgRuntime?: MockOrgRuntime;
   /** Offer Pi dorks (the Worker's PI_BRAIN): Settings.piAvailable, and POST /dorks takes provider "pi". */
   pi?: boolean;
-  /** Dictation starts connected (a key is "saved"); otherwise the mic opens its Connect dialog, which takes any key. */
-  dictation?: boolean;
+  /**
+   * Dictation (docs/dictation.md), on the scripted provider. true or "key": the reader's own key is saved. "plan": included with the
+   * workspace's plan. Otherwise not set up: the mic opens its Connect dialog, which takes any key.
+   */
+  dictation?: boolean | "key" | "plan";
 }
 
 type EventBody = Record<string, unknown> & { type: string };
@@ -754,7 +758,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     claudeModels: MOCK_MODELS,
     ...(opts.pi ? { piAvailable: true } : {}),
     // Dictation (docs/dictation.md) on the scripted provider: no key, no microphone and no network (apps/web lib/dictation/mock.ts).
-    dictation: { provider: "mock", connected: !!opts.dictation },
+    dictation: mockDictation(opts.dictation),
   };
 
   // A teammate on a Dorks Teams org's server (mock-cloud.ts): the team's subscriptions, theirs, and which one their sessions use.
@@ -2406,18 +2410,28 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return json(res, 200, memberSettings);
   };
 
-  /** `PUT /api/dictation/key` and `POST /api/dictation/session`, as the Worker answers them, for the scripted provider. */
+  /** The dictation routes as the Worker answers them, for the scripted provider: the key, a grant, and a plan recording's end. */
   const routeDictation = ({ method, body, res }: Ctx, what: string) => {
+    const d = settings.dictation!;
+    const plan = opts.dictation === "plan";
     if (what === "key" && method === "PUT") {
       if (typeof body.key !== "string") return fail(res, "invalid", "key is required");
-      settings.dictation = { provider: "mock", connected: !!body.key.trim() };
+      const connected = !!body.key.trim();
+      settings.dictation = { provider: "mock", connected, via: connected ? "key" : plan ? "plan" : "none" };
       broadcast({ t: "settings" });
       return json(res, 200, settings.dictation);
     }
     if (what === "session" && method === "POST") {
-      if (!settings.dictation?.connected) return fail(res, "not_configured", "Connect a Google API key in Settings › Connections to dictate.");
       const now = Date.now();
-      return json(res, 200, { provider: "mock", model: "mock", token: "mock", startBy: now + 60_000, expiresAt: now + 11 * 60_000, languages: [] });
+      const grant = { provider: "mock", model: "mock", token: "mock", startBy: now + 60_000, languages: [] };
+      if (d.connected) return json(res, 200, { ...grant, expiresAt: now + 11 * 60_000, via: "key" });
+      if (!plan) return fail(res, "not_configured", "Connect a Google API key in Settings › Connections to dictate.");
+      return json(res, 200, { ...grant, expiresAt: now + 5 * 60_000, via: "plan", maxSeconds: 300 });
+    }
+    // The Worker's one log line for a recording on the plan.
+    if (what === "session/end" && method === "POST") {
+      if (plan && !d.connected) console.log(`dictation: recording org=mock member=mock seconds=${Math.min(300, Math.max(0, Math.ceil(typeof body.seconds === "number" ? body.seconds : 300)))}`);
+      return json(res, 200, { ok: true });
     }
     return fail(res, "not_found", "Unknown route.");
   };
@@ -2995,7 +3009,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (vm) return routeVault(c, vm[1] && decodeURIComponent(vm[1]));
     if (path === "/api/roster") return routeRoster(c);
     if (path === "/api/member-settings") return routeMemberSettings(c);
-    const dm = /^\/api\/dictation\/(key|session)$/.exec(path);
+    const dm = /^\/api\/dictation\/(key|session|session\/end)$/.exec(path);
     if (dm) return routeDictation(c, dm[1]!);
     const mo = /^\/api\/mcp-servers\/([^/]+)\/oauth$/.exec(path);
     if (mo) return routeMcpOAuth(c, decodeURIComponent(mo[1]!));
@@ -3239,6 +3253,12 @@ function runtimeKeys(namespace: boolean, runcloud: boolean): Pick<Settings, "nam
     mac: namespace ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Namespace in Settings › Connections to run Mac workers." },
     simulators: runcloud ? { available: true, billing: "byo" } : { available: false, billing: null, reason: "Connect Run Cloud in Settings › Connections to give Linux workers an iOS simulator." },
   };
+}
+
+/** Settings' `dictation` for each of the mock's states (MockOptions.dictation), as the Worker answers it. */
+function mockDictation(state: MockOptions["dictation"]): DictationSettings {
+  if (state === "plan") return { provider: "mock", connected: false, via: "plan" };
+  return state ? { provider: "mock", connected: true, via: "key" } : { provider: "mock", connected: false, via: "none" };
 }
 
 /** `GET /api/usage`'s runtimes: a month with some Mac minutes, one Mac awake now. */

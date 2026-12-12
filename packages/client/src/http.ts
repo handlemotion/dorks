@@ -330,6 +330,8 @@ export function createApi(config: ApiConfig) {
     setDictationKey: (key: string) => request<DictationSettings>("PUT", "/api/dictation/key", { key }),
     /** A grant for one recording: the provider's short-lived token, with the member's languages as hints. */
     startDictation: (languages: readonly string[]) => request<DictationGrant>("POST", "/api/dictation/session", { languages }),
+    /** A recording on the plan is over, after this many seconds of listening. The server logs it; nothing is counted. */
+    endDictation: (seconds: number) => request<{ ok: boolean }>("POST", "/api/dictation/session/end", { seconds }),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */

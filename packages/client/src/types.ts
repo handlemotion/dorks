@@ -265,7 +265,10 @@ export interface Settings {
   devinReady?: boolean;
   /** A dork can run on Pi here: its brain in the cloud, on its member's own model credential, with no box or repository. Absent: not offered. */
   piAvailable?: boolean;
-  /** Dictation (docs/dictation.md): the speech-to-text provider on offer and whether the reader saved their own key. Absent: not offered (a local server, an older Worker). */
+  /**
+   * Dictation (docs/dictation.md): the speech-to-text provider on offer, whether the reader saved their own key and what their next
+   * recording runs on (`via`). Absent: not offered (a local server, an older Worker).
+   */
   dictation?: DictationSettings;
   /** Antigravity can start: signed in with Google (a personal workspace), or a Gemini API key. */
   antigravityReady?: boolean;

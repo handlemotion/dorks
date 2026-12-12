@@ -11,6 +11,7 @@ import { Input } from '@dorks/ui/input'
 import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
 import { DictationKeyDialog } from '../Dictation'
+import { dictationEngine, ENGINE_LABELS } from '../../lib/dictation/engine'
 import { usePending } from '../../lib/pending'
 import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
 import { SettingsDialogHeader } from './kit/dialog'
@@ -302,27 +303,35 @@ function OwnAccounts({ settings, own, account }: { settings: Settings; own: Agen
 }
 
 /**
- * Dictation (docs/dictation.md): the reader's own Google API key for saying a prompt instead of typing it, the same in every
- * workspace. Shown where the server offers dictation (`Settings.dictation`).
+ * Dictation (docs/dictation.md): what the reader's recordings run on. Included with the workspace's plan, their own Google API key
+ * (which wins, and is theirs in every workspace), or not set up. Shown where the server offers dictation
+ * (`Settings.dictation`).
  */
 function DictationAccount({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const [open, setOpen] = useState(false)
   const dictation = settings.dictation
   if (!dictation) return null
+  const engine = dictationEngine(dictation)
+  // Their own key is managed; on the plan nothing needs connecting, so the key is an offer; otherwise it is what connects.
+  const action = engine === 'key' ? 'Manage' : engine === 'plan' ? 'Use Your Key' : 'Connect'
   return (
     <>
       <SettingsRow
         icon={MicIcon}
         label="Dictation"
-        description={dictation.connected ? 'Connected with your Google API key' : 'Not connected'}
+        description={
+          <span data-testid="dictation-status" data-state={engine}>
+            {ENGINE_LABELS[engine]}
+          </span>
+        }
         control={
-          <Button size="sm" variant="outline" aria-label={dictation.connected ? 'Manage Dictation' : 'Connect Dictation'} onClick={() => setOpen(true)}>
-            {dictation.connected ? 'Manage' : 'Connect'}
+          <Button size="sm" variant="outline" aria-label={`${action} for Dictation`} onClick={() => setOpen(true)}>
+            {action}
           </Button>
         }
       />
-      <DictationKeyDialog open={open} onOpenChange={setOpen} connected={dictation.connected} saveKey={actions.setDictationKey} />
+      <DictationKeyDialog open={open} onOpenChange={setOpen} connected={dictation.connected} included={engine === 'plan'} saveKey={actions.setDictationKey} />
     </>
   )
 }

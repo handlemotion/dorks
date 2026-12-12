@@ -5,6 +5,7 @@ import {
   DictationFailed,
   EXPIRY_MARGIN_MS,
   LIMIT_NOTICE,
+  limitNotice,
   LOST_NOTICE,
   QUIET_MS,
   SETTLE_MS,
@@ -77,7 +78,7 @@ function dictate(o: { before?: string; after?: string; mic?: ReturnType<typeof f
   const provider = fakeProvider()
   const mic = o.mic ?? fakeMicrophone()
   const texts: string[] = []
-  const state = { outcome: undefined as DictationOutcome | undefined, listening: 0, grants: 0 }
+  const state = { outcome: undefined as DictationOutcome | undefined, listening: 0, grants: 0, ended: [] as [token: string, seconds: number][] }
   const controls = startDictation({
     before: o.before ?? '',
     after: o.after ?? '',
@@ -89,6 +90,7 @@ function dictate(o: { before?: string; after?: string; mic?: ReturnType<typeof f
     transport: provider.transport,
     onText: (t) => void texts.push(t),
     onListening: () => void state.listening++,
+    onGrantEnd: (grant, seconds) => void state.ended.push([grant.token, seconds]),
     onEnd: (outcome) => void (state.outcome = outcome),
   })
   return { provider, mic, texts, state, controls, text: () => texts.at(-1) }
@@ -331,5 +333,82 @@ describe('token expiry', () => {
     d.provider.on!.final('All of it.')
     d.provider.on!.closed('limit')
     expect(d.state.outcome).toEqual({ kind: 'accepted', text: 'All of it.', caret: 10, notice: LIMIT_NOTICE })
+  })
+})
+
+describe('the end of a recording, for whoever reports it', () => {
+  const onPlan =
+    (token: string, maxSeconds = 300) =>
+    async () =>
+      grantAt(Date.now(), { via: 'plan', token, maxSeconds, expiresAt: Date.now() + maxSeconds * 1000 })
+
+  it('reports how long it listened when it is accepted: up to Accept, not the wait for the last word', async () => {
+    const d = dictate({ grant: onPlan('rec-1') })
+    await settled()
+    await vi.advanceTimersByTimeAsync(42_000)
+    d.provider.on!.interim('still talking')
+    d.controls.accept()
+    expect(d.state.ended).toEqual([])
+    await vi.advanceTimersByTimeAsync(SETTLE_MS)
+    expect(d.state.outcome?.kind).toBe('accepted')
+    expect(d.state.ended).toEqual([['rec-1', 42]])
+  })
+
+  it('reports a cancelled recording too: what it heard was sent', async () => {
+    const d = dictate({ grant: onPlan('rec-2') })
+    await settled()
+    await vi.advanceTimersByTimeAsync(7_500)
+    d.controls.cancel()
+    expect(d.state.ended).toEqual([['rec-2', 7.5]])
+    // Once: nothing after the end reports it again.
+    d.controls.cancel()
+    d.controls.accept()
+    expect(d.state.ended).toHaveLength(1)
+  })
+
+  it('a grant whose stream never opened is reported as nothing heard, and the fresh one as itself', async () => {
+    let n = 0
+    const d = dictate({ grant: () => onPlan('rec-' + ++n)() })
+    d.provider.refuse = new Error('token refused')
+    await settled()
+    expect(d.state.ended).toEqual([['rec-1', 0]])
+    await vi.advanceTimersByTimeAsync(3_000)
+    d.controls.cancel()
+    expect(d.state.ended).toEqual([
+      ['rec-1', 0],
+      ['rec-2', 3],
+    ])
+  })
+
+  it('a start that fails for good reports every grant it took, heard or not', async () => {
+    let n = 0
+    const provider = fakeProvider()
+    const ended: string[] = []
+    const refusing = { ...provider, transport: async () => ({ open: async () => Promise.reject(new Error('down')) }) }
+    startDictation({
+      before: '',
+      after: '',
+      microphone: fakeMicrophone().microphone,
+      grant: () => onPlan('rec-' + ++n)(),
+      transport: refusing.transport,
+      onText: () => {},
+      onGrantEnd: (grant, seconds) => void ended.push(grant.token + ':' + seconds),
+      onEnd: () => {},
+    })
+    await settled()
+    expect(ended).toEqual(['rec-1:0', 'rec-2:0'])
+  })
+
+  it('stops at the length the grant gives it, and says that length', async () => {
+    const d = dictate({ grant: onPlan('rec-5', 300) })
+    await settled()
+    d.provider.on!.final('Five minutes of talking.')
+    await vi.advanceTimersByTimeAsync(300_000 - EXPIRY_MARGIN_MS)
+    expect(d.provider.finished).toBe(1)
+    await vi.advanceTimersByTimeAsync(QUIET_MS)
+    expect(d.state.outcome).toEqual({ kind: 'accepted', text: 'Five minutes of talking.', caret: 24, notice: 'Dictation stops after 5 minutes. Start it again to keep going.' })
+    expect(d.state.ended).toEqual([['rec-5', 295]])
+    expect(limitNotice()).toBe(LIMIT_NOTICE)
+    expect(limitNotice({ maxSeconds: 40 })).toBe('Dictation stops after 40 seconds. Start it again to keep going.')
   })
 })
