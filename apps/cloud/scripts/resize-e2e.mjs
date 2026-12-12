@@ -220,8 +220,12 @@ async function main() {
   check("a new build: Grow on Demand on, largest size one up", { machineType: setting.machineType, growOnDemand: setting.growOnDemand, maxMachineType: setting.maxMachineType });
 
   // --- a session on it: a real sandbox on the small size, and a turn that takes a while ---
-  const PROBE = "resize-probe-ok";
-  const instructions = `Use your Bash tool to run exactly this one command and wait for it to finish: sleep 45 && echo ${PROBE}\nThen reply with exactly the command's output and nothing else.`;
+  // The command prints a word neither it nor the prompt contains (it reads it from a file), so the word can only come from the command
+  // having run to its end. A plain `sleep 45 && echo` is refused by Claude Code itself, which made the agent improvise.
+  const PROBE = `probe-${randomBytes(4).toString("hex")}`;
+  writeFileSync(join(home, "resize-probe"), PROBE);
+  const COMMAND = `node -e "setTimeout(() => console.log(require('fs').readFileSync('${join(home, "resize-probe")}', 'utf8')), 45000)"`;
+  const instructions = `Use your Bash tool to run exactly this one command and wait for it to finish: ${COMMAND}\nThen reply with the command's output.`;
   const { id } = await ok(call("POST", `/v1/dev/runtime/orgs/${teamId}/sessions`, { token: alice.token, body: { instructions, buildId } }), "start");
   const view = async () => ok(call("GET", `/v1/dev/runtime/orgs/${teamId}/sessions/${id}`, { token: alice.token }), "session");
   const row = async () => (await view()).session;
@@ -253,7 +257,7 @@ async function main() {
       .map((e) => e.text.trim());
 
   startBridge(id);
-  await waitFor("the agent to start the command", () => events().some((e) => JSON.stringify(e).includes("sleep 45")), 180_000);
+  await waitFor("the agent to start the command", () => events().some((e) => JSON.stringify(e).includes("setTimeout")), 180_000);
   assert.equal((await row()).state, "working");
   const cfg = (await bridgeCall(id, "rpc", { op: "configure" })).body.result;
   assert.deepEqual(cfg.resize, { enabled: true, size: "small", min: "small", max: "default" }, JSON.stringify(cfg.resize));
@@ -331,7 +335,14 @@ async function main() {
         .slice(texts)
         .some((t) => t.toLowerCase().includes(QUEUED)),
     180_000,
-  );
+  ).catch((e) => {
+    // Say what the agent did answer and what the stream holds for the message: a lost message and a model that worded its
+    // answer differently look the same from the timeout alone.
+    const forMessage = items.filter((i) => JSON.stringify(i).includes("e2e-resize-msg-1")).map((i) => `${i.kind}:${String(i.body ?? "").slice(0, 160)}`);
+    throw new Error(
+      `${e.message}\nanswers since the resize: ${JSON.stringify(assistantText().slice(texts))}\nstream records for the message: ${JSON.stringify(forMessage)}\nbridge: ${bridgeLogs.join("").split("\n").slice(-12).join(" | ")}`,
+    );
+  });
   await waitFor("idle", async () => (await row()).state === "idle", 120_000);
   const end = await dork();
   assert.equal(end.error ?? null, null);
