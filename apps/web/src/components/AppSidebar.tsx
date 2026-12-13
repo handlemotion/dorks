@@ -62,13 +62,12 @@ function doneOf(chats: Chat[], archivedChats: Chat[], inScope: (c: Chat) => bool
 }
 
 /**
- * What the sidebar shows for the URL: the chat open in the main area, the picked dork (its own chat open, one of its workers, or New
- * session in it), the dorks for the profile bar, then the picked dork's sessions (else the owner's own) split into active and Done.
- */
-/**
- * What the sidebar shows. On the dorks page the URL picks the profile (a dork's chat or one of its workers open, or `parent` for a new
- * session in it; none: the owner's own). Every other page (Builds, Plugins, Settings) keeps the profile picked last (`remembered`, kept
- * across reloads), so opening one never switches back to the personal profile: only picking another one does.
+ * What the sidebar shows: the chat open in the main area, the picked dork, the dorks for the profile bar, then the picked dork's
+ * sessions split into active and Done. Every member has a dork (docs/modes.md, "Base dork"), so a dork is always picked once there is
+ * one. On the dorks page the URL picks it (a dork's chat or one of its workers open, or `parent` for a new session in it); with none
+ * there, and on every other page (Builds, Plugins, Settings), the one picked last (`remembered`, kept across reloads), else the
+ * primary (the first of `chats`). A remembered selection that is no dork (the old personal profile, a dork since deleted) falls back
+ * to the primary too. Sessions with no dork (an automation's, or ones made before every worker had a dork) show under the primary.
  */
 export function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Record<string, unknown>, at?: { pathname: string; remembered?: string }) {
   const dork = search.dork
@@ -79,14 +78,15 @@ export function sidebarScope(chats: Chat[], archivedChats: Chat[], search: Recor
   const parent = search.parent
   const inDork = !open && typeof parent === 'string' ? chats.find((c) => c.id === parent && isDork(c))?.id : undefined
   const fromUrl = open && isDork(open) ? open.id : (open?.parentId ?? inDork)
-  const keep = at && at.pathname !== '/dorks' && at.remembered && chats.some((c) => c.id === at.remembered && isDork(c)) ? at.remembered : undefined
-  const pickedDork = at && at.pathname !== '/dorks' ? keep : fromUrl
-  // The dorks for the profile bar, then the sessions by build and repository (docs/modes.md, "App"): the picked dork's workers, else the
-  // owner's own.
   const dorks = chats.filter(isDork)
-  const inScope = (c: Chat) => !isDork(c) && (pickedDork ? c.parentId === pickedDork : !c.parentId)
+  const primary = dorks[0]?.id
+  const keep = at?.remembered && dorks.some((c) => c.id === at.remembered) ? at.remembered : undefined
+  const pickedDork = (at && at.pathname !== '/dorks' ? undefined : fromUrl) ?? keep ?? primary
+  // The sessions by build and repository (docs/modes.md, "App"): the picked dork's workers, and under the primary those with no dork.
+  // With no dork at all yet (the list still loading its base dork), the sessions with none.
+  const inScope = (c: Chat) => !isDork(c) && (pickedDork ? c.parentId === pickedDork || (pickedDork === primary && !c.parentId) : !c.parentId)
   // Under a dork, active workers sit in their build and repository groups and resolved and archived ones in one Done group under them,
-  // newest first. The owner's own view has no Done group: their sessions all stay in their groups, and archived ones leave the sidebar.
+  // newest first.
   const sessions = chats.filter((c) => inScope(c) && !(pickedDork && isResolved(c)))
   const done = pickedDork ? doneOf(chats, archivedChats, inScope) : []
   return { selected, open, pickedDork, dorks, sessions, done }
@@ -100,7 +100,7 @@ export function AppSidebar() {
   const archive = useArchiveDork()
   const client = useDorksClient()
   const builds = useBuilds()
-  // The primary dork (marked by the server, else the oldest) leads the profiles, after the owner's own.
+  // The primary dork (marked by the server, else the oldest) leads the profiles.
   const primary = primaryDork(dorks)?.id
   // Newest first by creation, never by activity: rows stay where they are until the owner drags them (ChatList remembers that order).
   const toChat = (d: NonNullable<typeof dorks>[number]): Chat => ({
@@ -249,8 +249,7 @@ type SessionSearch = { parent?: string; repo?: string; buildId?: string | null; 
 type SessionAction = { search: SessionSearch; label: string }
 
 /**
- * The picked dork's own chat, as a nav row: its face in a ball and its name, selected while its chat is open. The personal profile
- * has none: its chat is New session.
+ * The picked dork's own chat, as a nav row: its face in a ball and its name, selected while its chat is open.
  */
 function DorkRow({ chat, to = '/dorks' as ChatRoute, active }: { chat: Chat; to?: ChatRoute; active: boolean }) {
   const { isMobile, setOpenMobile } = useSidebar()
@@ -316,7 +315,7 @@ function NewSessionLink({
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the picked dork's row (its chat), New session and
  * the app's pages, then the sessions grouped by build
  * or, for sessions on the base machine and this computer, by repository and location. With a dork picked (its chat or one of its
- * workers open), the groups list that dork's workers; otherwise the owner's own sessions, started without a dork.
+ * workers open, else the one picked last, else the primary), the groups list that dork's workers.
  * Each session group folds shut and remembers it,
  * each group reorderable and remembering its order; the account menu (the owner's avatar) at the foot. Rows are 30px, 2px apart, with one hover fill springing between them; groups are 16px apart. It sits
  * in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
@@ -375,6 +374,13 @@ export function AppSidebarView({
     if (pathname !== '/dorks' || !chatsLoaded || !launched) return
     if (last.dork !== pickedDork || last.chat !== selected) remember({ ...(pickedDork ? { dork: pickedDork } : {}), ...(selected ? { chat: selected } : {}) })
   }, [pathname, pickedDork, selected, chatsLoaded, launched, last, remember])
+  // New session always starts in a dork: a bare /dorks (a deleted chat, a launch with nothing to reopen) opens it in the picked one,
+  // once the launch has reopened what was open last.
+  const navigate = useNavigate()
+  const bare = pathname === '/dorks' && !(search as Record<string, unknown>).dork && !(search as Record<string, unknown>).parent
+  useEffect(() => {
+    if (bare && chatsLoaded && launched && pickedDork) void navigate({ to: '/dorks', search: (prev) => ({ ...prev, parent: pickedDork }), replace: true })
+  }, [bare, chatsLoaded, launched, pickedDork, navigate])
   const pickedChat = pickedDork ? dorks.find((d) => d.id === pickedDork) : undefined
   const [collapsed, toggle] = useCollapsedRepos()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })

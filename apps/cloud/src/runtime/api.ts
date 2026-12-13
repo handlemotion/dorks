@@ -45,6 +45,7 @@ import { linkCard, LinkError } from "./linkCards";
 import { searchMessages } from "./messageSearch";
 import { previewsOf, type Preview } from "./previews";
 import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
+import { ensureBaseDork, isLastDork, LAST_DORK } from "./baseDork";
 import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
 import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
@@ -225,9 +226,19 @@ api.get("/search", async (c) => {
 
 api.get("/dorks", async (c) => {
   const archived = c.req.query("archived") === "true" ? 1 : 0;
-  const { results } = await c.env.DB.prepare("select * from runtime_sessions where org_id = ? and archived = ? and deleting = 0 order by last_activity_at desc limit ?")
-    .bind(c.req.param("orgId")!, archived, LIST_LIMIT)
-    .all<Row>();
+  const me = c.get("userId");
+  const list = () =>
+    c.env.DB.prepare("select * from runtime_sessions where org_id = ? and archived = ? and deleting = 0 order by last_activity_at desc limit ?")
+      .bind(c.req.param("orgId")!, archived, LIST_LIMIT)
+      .all<Row>();
+  let { results } = await list();
+  // Every member has a dork (src/runtime/baseDork.ts): one with none gets their base dork here, on the app's first list, and a
+  // worker of theirs with no dork moves under their primary. Nothing to do (no extra query) once both hold.
+  const own = (r: Row) => r.created_by === me && !r.parent_id;
+  if (!archived && (!results.some((r) => own(r) && r.mode === "nerd") || results.some((r) => own(r) && r.mode !== "nerd"))) {
+    await ensureBaseDork(renv(c), c.req.param("orgId")!, { id: me, name: c.get("user").name });
+    ({ results } = await list());
+  }
   const ids = results.map((r) => r.id);
   const [subs, previews, primary] = await Promise.all([
     subscriptionsBySession(renv(c), ids),
@@ -308,6 +319,8 @@ api.post("/dorks", async (c) => {
   const mode = provider === "pi" ? "nerd" : b.mode === "chat" || b.mode === "code" || b.mode === "nerd" ? b.mode : b.repo ? "code" : "chat";
   // Under one of the member's own dorks (New session with a dork picked): its worker, as dork_create starts one (src/runtime/crew.ts).
   let parent: { id: string; title: string } | null = null;
+  // A worker always starts in a dork: with none named, in the member's primary (made first if they have none, src/runtime/baseDork.ts).
+  if (mode !== "nerd" && (b.parentId === undefined || b.parentId === null)) b.parentId = (await ensureBaseDork(renv(c), c.req.param("orgId")!, { id: c.get("userId"), name: c.get("user").name })).id;
   if (b.parentId !== undefined && b.parentId !== null) {
     if (typeof b.parentId !== "string" || mode === "nerd") return fail(400, "invalid", "parentId names a dork that a worker starts under");
     parent = await renv(c)
@@ -415,6 +428,7 @@ api.patch("/dorks/:id", async (c) => {
 api.delete("/dorks/:id", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
+  if (await isLastDork(renv(c), row)) return fail(409, "last_dork", LAST_DORK);
   await deleteSession(renv(c), row.id);
   return c.json({});
 });
@@ -824,6 +838,7 @@ api.post("/dorks/:id/archive", async (c) => {
   if (!row) return noSession();
   const { archived } = await readJson<{ archived: boolean }>(c);
   if (typeof archived !== "boolean") return fail(400, "invalid", "archived must be a boolean");
+  if (archived && (await isLastDork(renv(c), row))) return fail(409, "last_dork", LAST_DORK);
   await dispatch(renv(c), row.id, { t: archived ? "archive" : "unarchive" });
   return c.json({});
 });

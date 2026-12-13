@@ -531,8 +531,17 @@ export async function deleteSession(env: RuntimeEnv, id: string) {
     // Only the first delete queues the destruction: the job is inserted only if this call's own marker landed.
     env.DB.prepare("update runtime_sessions set deleting = 1, version = version + 1, op_gen = op_gen + 1, last_op = ? where id = ? and deleting = 0").bind(jobId, id),
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),
-    // A deleted nerd's threads stay: they come back to the sidebar instead of hiding inside a nerd that is gone.
-    env.DB.prepare("update runtime_sessions set parent_id = null, version = version + 1 where parent_id = ?").bind(id),
+    // A deleted dork's workers stay: they move to its owner's primary (else their oldest live dork), never to no dork at all
+    // (src/runtime/baseDork.ts adopts any left without one).
+    env.DB.prepare(
+      `update runtime_sessions set parent_id = coalesce(
+         (select p.dork_id from member_primary_dorks p join runtime_sessions g on g.id = ?1 join runtime_sessions d on d.id = p.dork_id
+          where p.org_id = g.org_id and p.user_id = g.created_by and d.id != g.id and d.archived = 0 and d.deleting = 0),
+         (select o.id from runtime_sessions o join runtime_sessions g on g.id = ?1
+          where o.org_id = g.org_id and o.created_by = g.created_by and o.mode = 'nerd' and o.parent_id is null and o.archived = 0 and o.deleting = 0 and o.id != g.id
+          order by o.created_at, o.id limit 1)),
+       version = version + 1 where parent_id = ?1`,
+    ).bind(id),
     env.DB.prepare("insert into runtime_jobs (id, session_id, kind, gen, box_id, created_at) select ?, ?, 'destroy', op_gen, box_id, ? from runtime_sessions where id = ? and last_op = ?").bind(
       jobId,
       id,
