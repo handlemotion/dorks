@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { Dork } from '@dorks/client'
-import { forwardTo, mentionedDorks, primaryLabel, sendAction } from './sendRouting'
+import { forwardTo, mentionedDorks, sendAction } from './sendRouting'
 
 const key = (over: Partial<Parameters<typeof sendAction>[0]> = {}) => ({ key: 'Enter', shiftKey: false, metaKey: false, ctrlKey: false, altKey: false, ...over })
 const idle = { busy: false, canQueue: true, secondary: true }
@@ -13,22 +13,28 @@ describe('sendAction', () => {
     expect(sendAction(key({ ctrlKey: true }), idle)).toBe('secondary')
   })
 
-  it('queues with Enter while the agent works, and steers with Alt Enter', () => {
-    expect(sendAction(key(), busy)).toBe('queue')
-    expect(sendAction(key({ altKey: true }), busy)).toBe('steer')
+  it('sends now with Enter while the agent works, and queues with Alt Enter', () => {
+    expect(sendAction(key(), busy)).toBe('send')
+    expect(sendAction(key({ altKey: true }), busy)).toBe('queue')
     expect(sendAction(key({ metaKey: true }), busy)).toBe('secondary')
-    expect(primaryLabel(busy)).toBe('Queue')
-    expect(primaryLabel(idle)).toBe('Send')
+    expect(sendAction(key({ ctrlKey: true }), busy)).toBe('secondary')
   })
 
-  it('without a secondary target, mod Enter is the primary', () => {
+  it('Alt Enter sends when nothing runs', () => {
+    expect(sendAction(key({ altKey: true }), idle)).toBe('send')
+  })
+
+  it('without a mention, mod Enter queues while the agent works and sends when idle', () => {
     expect(sendAction(key({ metaKey: true }), { ...idle, secondary: false })).toBe('send')
     expect(sendAction(key({ metaKey: true }), { ...busy, secondary: false })).toBe('queue')
+    expect(sendAction(key({ ctrlKey: true }), { ...busy, secondary: false })).toBe('queue')
   })
 
   it('sends now while busy when the chat cannot queue', () => {
-    expect(sendAction(key(), { busy: true, canQueue: false, secondary: false })).toBe('send')
-    expect(primaryLabel({ busy: true, canQueue: false })).toBe('Send')
+    const noQueue = { busy: true, canQueue: false, secondary: false }
+    expect(sendAction(key(), noQueue)).toBe('send')
+    expect(sendAction(key({ altKey: true }), noQueue)).toBe('send')
+    expect(sendAction(key({ metaKey: true }), noQueue)).toBe('send')
   })
 
   it('leaves Shift Enter, other keys and IME composition to the field', () => {

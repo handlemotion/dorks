@@ -51,16 +51,17 @@ type SendWith = (deliver: (message: string) => Promise<unknown>) => (images: Att
 
 /**
  * A turn is running or about to: the server says so, or a message just went out from here and the thread already shows the agent
- * starting (`shownState`) while the server's state is still on its way. Instant send frees the composer at once, so ⌘ Enter in that
- * moment queues like it does a second later, instead of steering because the session still reads idle.
+ * starting (`shownState`) while the server's state is still on its way. Instant send frees the composer at once, so ⌥ Enter in that
+ * moment queues like it does a second later, instead of sending a turn of its own because the session still reads idle.
  */
 export const turnUnderway = (state: DorkView['state'], awaitingReply: boolean, resizing?: DorkView['resizing']) =>
   awaitingReply || !!resizing || state === 'working' || state === 'creating' || state === 'waking'
 
 /**
- * Steering and the queue. While a turn is running (or about to), Enter sends now and steers it; ⌘ Enter (Ctrl Enter) queues the
- * message for when the turn ends. Queued messages show at the top of the composer, each with a grip to reorder it, Send now (which
- * stops the running turn so the message goes next), and Remove, which takes it back into the composer (`restore`) instead of
+ * Steering and the queue. While a turn is running (or about to), Enter sends now: the message goes into the running turn and the
+ * agent reads it at once. ⌥ Enter (Alt Enter), or ⌘ Enter without a mention, queues it for when the turn ends.
+ * Queued messages show at the top of the composer, each with a grip to reorder it, Send now (which stops the running turn so the
+ * message goes next), and Remove, which takes it back into the composer (`restore`) instead of
  * dropping it.
  */
 function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: boolean, sendWith: SendWith, restore: (text: string) => void) {
@@ -70,7 +71,7 @@ function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: bool
   const busy = canReply && turnUnderway(dork.state, awaitingReply, dork.resizing)
   const queue = dork.queue ?? []
   return {
-    placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to queue, ${ALT_KEY} Enter to send now`) : undefined,
+    placeholder: busy ? (phone ? 'Steer the agent or queue a message' : `Enter to send now, ${ALT_KEY} Enter to queue`) : undefined,
     onQueue: busy ? sendWith((message) => actions.queueMessage(dork.id, message)) : undefined,
     queued:
       queue.length > 0 ? (

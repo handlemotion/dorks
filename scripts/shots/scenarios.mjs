@@ -35,6 +35,26 @@ export const scenarios = [
     },
   },
   {
+    name: "composer-busy",
+    about: "A worker's composer mid-turn: Enter sends now (the message shows in the thread), ⌥ Enter queues (the row above the box)",
+    path: (ids) => `/dorks?dork=${ids.marathon}`,
+    ready: { has: "Reading the code before I change anything" },
+    // ⌥ Enter first: the mock agent ends its turn soon after a message reaches it, and a message to an idle agent is sent, not queued.
+    run: async (page, shot) => {
+      await page.waitFor({ label: "Enter to send now, Alt Enter to queue" }); // the placeholder while the agent works
+      await shot("busy");
+      await page.type("textarea", "Then write up what you found");
+      await page.press("Enter", { alt: true });
+      await page.waitFor("[data-queue]");
+      await page.settle();
+      await shot("queued");
+      await page.type("textarea", "Also check the retry path");
+      await page.press("Enter");
+      await page.waitFor({ has: "Also check the retry path" });
+      await shot("sent");
+    },
+  },
+  {
     name: "new-session",
     about: "New session: the prompt and its property pills",
     path: () => "/dorks",
