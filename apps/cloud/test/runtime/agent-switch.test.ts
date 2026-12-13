@@ -40,7 +40,8 @@ beforeEach(() => {
   );
 });
 
-const row = async () => (await getSession(env, "d1")) as never as Parameters<typeof dorkView>[0];
+// The session's row with the columns these tests read (the agent's session id is the bridge's, not part of the view's row type).
+const row = async () => (await getSession(env, "d1")) as never as Parameters<typeof dorkView>[0] & { agent_session_id: string | null };
 
 test("the same runtime: the pick is the session's model, its session is kept, and no switch is pending", async () => {
   const next = await modelChoiceFor(env, await row(), { model: "fable", effort: "medium" });
