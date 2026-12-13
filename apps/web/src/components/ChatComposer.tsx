@@ -423,13 +423,7 @@ function PrimaryButton({ label, busy, canQueue, pending, canSend, onStop }: { la
       : [[label, ['Enter']]]
   return (
     <Tip label={<KeyHints hints={hints} />}>
-      <button
-        type="submit"
-        data-testid="composer-primary"
-        className={`${PRIMARY} ${WITH_CHIP}`}
-        aria-label={label === 'Send' ? 'Send message' : label}
-        disabled={!canSend}
-      >
+      <button type="submit" data-testid="composer-primary" className={`${PRIMARY} ${WITH_CHIP}`} aria-label={label === 'Send' ? 'Send message' : label} disabled={!canSend}>
         {pending ? <LoaderCircleIcon className="animate-spin" /> : null}
         {label}
         <KeyChip primary />

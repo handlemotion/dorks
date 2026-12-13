@@ -141,7 +141,10 @@ test("a message sent while a turn runs goes to the agent at once, ahead of what 
   assert.deepEqual(outbox(), [{ cid: "message-0000000001", sent: 1 }]);
   // The queued message still waits for the turn to end.
   assert.deepEqual(
-    db.prepare("select id from runtime_queued_messages where session_id = 'd1'").all().map((q) => (q as { id: string }).id),
+    db
+      .prepare("select id from runtime_queued_messages where session_id = 'd1'")
+      .all()
+      .map((q) => (q as { id: string }).id),
     ["q1"],
   );
 });
