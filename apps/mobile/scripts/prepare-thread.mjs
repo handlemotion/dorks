@@ -52,6 +52,12 @@ try {
     const file = manifest[`src/routes/${route}.tsx?tsr-split=component`]?.file;
     if (file) markEager(file.slice("assets/".length));
   }
+  // Each chunk runs from a blob: URL, against which `new URL("file.js", import.meta.url)` (how Vite writes an asset's URL) throws. In a
+  // chunk the thread loads at startup that takes every chat down, so such a URL must be resolved lazily (a dynamic import).
+  for (const name of eager) {
+    const asset = /new URL\((["'`])[^"'`]+\1,\s*import\.meta\.url\)/.exec(chunks.get(name));
+    if (asset) throw new Error(`The session thread's startup chunk ${name} resolves ${asset[0]}, which throws in the iPhone app. Import that URL lazily.`);
+  }
   const inline = [...chunks].filter(([name]) => eager.has(name)).map(([name, code]) => `<script type="text/x-dorks-chunk" data-chunk="${name}">${code.replace(/<\/script/gi, "<\\/script")}</script>`);
   // Each lazy chunk is a case of its own, so the app's JavaScript engine makes a string of only the chunks a thread asks for.
   const lazy = [...chunks]
