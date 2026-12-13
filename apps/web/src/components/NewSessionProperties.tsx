@@ -28,7 +28,7 @@ export function NewSessionBall({ parent }: { parent?: ParentDork }) {
   )
 }
 
-/** The Dork property: which dork the session starts in (its face and name), or none; picking another reopens New session in it. */
+/** The Dork property: which dork the session starts in (its face and name); picking another reopens New session in it. */
 export function NewSessionDorkPill({ parent }: { parent?: ParentDork }) {
   const dorks = (useDorks(false) ?? []).filter(isDork)
   const navigate = useNavigate()
@@ -42,7 +42,6 @@ export function NewSessionDorkPill({ parent }: { parent?: ParentDork }) {
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="w-56">
         <DropdownMenuRadioGroup value={parent?.id ?? ''} onValueChange={(v) => pick(String(v))}>
-          <DropdownMenuRadioItem value="">No dork</DropdownMenuRadioItem>
           {dorks.map((d) => (
             <DropdownMenuRadioItem key={d.id} value={d.id}>
               <DorkFace state={faceRestState(d.state)} seed={faceSeedOf(d)} size={16} label="" />

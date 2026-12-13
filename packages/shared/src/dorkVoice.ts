@@ -368,6 +368,18 @@ export const DORK_NAMES = [
   "Hazel",
 ] as const;
 
+/** Names a member's base dork gets (the one every account starts with): birds, never Dove (the shots' and docs' sample dork). */
+export const BASE_DORK_NAMES = ["Wren", "Finch", "Robin", "Pip", "Lark", "Kestrel", "Heron", "Sparrow", "Swift", "Plover", "Ibis", "Tern"] as const;
+
+/** A bird name for a base dork that no dork in the org wears yet, picked at random; past the list, one with a number after it. */
+export function baseDorkName(taken: Iterable<string>, random: () => number = Math.random): string {
+  const used = new Set([...taken].map((t) => t.trim().toLowerCase()));
+  const free = BASE_DORK_NAMES.filter((n) => !used.has(n.toLowerCase()));
+  if (free.length) return free[Math.floor(random() * free.length)]!;
+  const base = BASE_DORK_NAMES[Math.floor(random() * BASE_DORK_NAMES.length)]!;
+  for (let i = 2; ; i++) if (!used.has(`${base} ${i}`.toLowerCase())) return `${base} ${i}`;
+}
+
 /** A short name the owner's other dorks do not wear yet (picked at random among those), else one with a number after it. */
 export function freshDorkName(taken: Iterable<string>, random: () => number = Math.random): string {
   const used = new Set([...taken].map((t) => t.trim().toLowerCase()));

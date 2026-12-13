@@ -4,7 +4,7 @@ import { MAX_DORKS } from "@dorks/shared";
 import type { RuntimeEnv } from "./env";
 
 /** A live top-level dork the member started: the ones that count toward the cap and can be primary. */
-const OWN_DORKS = "org_id = ? and created_by = ? and mode = 'nerd' and parent_id is null and archived = 0 and deleting = 0";
+export const OWN_DORKS = "org_id = ? and created_by = ? and mode = 'nerd' and parent_id is null and archived = 0 and deleting = 0";
 
 /**
  * The member's primary dork id, or null when they have no live dork. The stored one while it is live; else (first run, or the

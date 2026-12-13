@@ -12,24 +12,20 @@ import { DorkFace } from './DorkFace'
 import { DORK_ICON_LABEL, dorkIconState, ATTENTION_COLOR, type DorkIconState } from './DorkIcon'
 import { Keys } from './Keys'
 import { openNewDork } from './NewDorkDialog'
-import { PersonFilledIcon } from './PersonFilledIcon'
 import { Tip } from './Tip'
 
-/** Profiles shown in the bar before the rest move into the overflow menu (the personal one counts). */
+/** Profiles shown in the bar before the rest move into the overflow menu. */
 export const PROFILES_SHOWN = 7
 
 /** How much the ball under the pointer grows, and how far (px) from the pointer its neighbours still grow. */
 const MAGNIFY = 1.3
 const MAGNIFY_REACH = 64
 
-/** The personal profile's key in the bar: no dork picked. */
-export const PERSONAL = ''
-
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 /** ⌃1 to ⌃9 on a Mac (as Arc's spaces), Alt 1 to Alt 9 elsewhere, where Ctrl and a digit belong to the browser's tabs. */
 const SWITCH_MOD = MAC ? 'ctrl' : 'alt'
 
-/** The profile a key press picks: ⌃1–⌃9 on a Mac, Alt 1–9 elsewhere, counting the personal profile as 1. */
+/** The profile a key press picks: ⌃1–⌃9 on a Mac, Alt 1–9 elsewhere, the first dork (the primary) as 1. */
 export function profileForKey(all: string[], e: Pick<KeyboardEvent, 'code' | 'ctrlKey' | 'altKey' | 'metaKey' | 'shiftKey'>, mac = MAC): string | undefined {
   const mod = mac ? e.ctrlKey && !e.metaKey && !e.altKey : e.altKey && !e.metaKey && !e.ctrlKey
   if (!mod || e.shiftKey || !/^Digit[1-9]$/.test(e.code)) return undefined
@@ -37,7 +33,7 @@ export function profileForKey(all: string[], e: Pick<KeyboardEvent, 'code' | 'ct
 }
 
 /**
- * Which profiles the bar shows and which go into its overflow menu. `order` is every profile, the personal one first. Past
+ * Which profiles the bar shows and which go into its overflow menu. `order` is every dork, the primary first. Past
  * `PROFILES_SHOWN`, the first ones stay and the last place goes to the picked one when it would otherwise be hidden.
  */
 export function splitProfiles(order: string[], picked: string, max = PROFILES_SHOWN): { shown: string[]; hidden: string[] } {
@@ -59,8 +55,7 @@ function statusLabel(state: DorkIconState): string | undefined {
 const stateOf = (chat: Chat) => dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
 
 /**
- * The profiles at the sidebar's foot, as a browser's: the personal one (a filled person) and one per dork (its face in a ball), all
- * one size; the picked one sits on the sidebar's selection fill. A dork's face is its status (amber when it needs you, red when it
+ * The profiles at the sidebar's foot, as a browser's: one per dork (its face in a ball; every member has at least one), all one size; the picked one sits on the sidebar's selection fill. A dork's face is its status (amber when it needs you, red when it
  * failed, moving while it works). Hovering one names it, clicking it switches profile (the sidebar lists that dork's workers), right-clicking a dork opens its menu. ←/→ move
  * between them, ⌃1–⌃9 (Alt elsewhere) pick one from anywhere. A + after them starts a new dork; past seven profiles the rest
  * wait in a menu behind `…`.
@@ -72,15 +67,15 @@ export function ProfileSwitcher({ dorks, picked, orderKey, to = '/dorks' as Chat
   )
   const byId = new Map(dorks.map((d) => [d.id, d]))
   const ids = order.filter((id) => byId.has(id))
-  const all = [PERSONAL, ...ids]
-  const current = picked && byId.has(picked) ? picked : PERSONAL
+  const all = ids
+  const current = picked && byId.has(picked) ? picked : (ids[0] ?? '')
   const { shown, hidden } = splitProfiles(all, current)
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
   const bar = useRef<HTMLDivElement>(null)
   const go = (id: string) => {
     if (isMobile) setOpenMobile(false)
-    void navigate(id === PERSONAL ? { to: '/dorks', search: {} } : { to, search: { dork: id } })
+    void navigate({ to, search: { dork: id } })
   }
   const goRef = useRef(go)
   goRef.current = go
@@ -131,28 +126,11 @@ export function ProfileSwitcher({ dorks, picked, orderKey, to = '/dorks' as Chat
       onPointerLeave={() => magnify(null)}
       className={cn('flex min-w-0 items-center justify-center gap-0.5', className)}
     >
-      {shown.map((id) =>
-        id === PERSONAL ? (
-          <Tip
-            key="personal"
-            side="top"
-            label={
-              <span className="-ms-1 flex items-center gap-1">
-                <PersonFilledIcon className="size-3.5" />
-                Personal{shortcut(id)}
-              </span>
-            }
-          >
-            <Link to="/dorks" search={{}} activeOptions={{ exact: true, includeSearch: true }} onClick={() => isMobile && setOpenMobile(false)} {...item(current === PERSONAL, 'Personal')}>
-              <PersonFilledIcon className={cn('size-3.5', current === PERSONAL ? 'text-foreground' : 'text-muted-foreground')} />
-            </Link>
-          </Tip>
-        ) : (
-          <DorkProfile key={id} chat={byId.get(id)!} to={to} active={id === current} shortcut={shortcut(id)} onPick={() => isMobile && setOpenMobile(false)} />
-        ),
-      )}
+      {shown.map((id) => (
+        <DorkProfile key={id} chat={byId.get(id)!} to={to} active={id === current} shortcut={shortcut(id)} onPick={() => isMobile && setOpenMobile(false)} />
+      ))}
       {hidden.length > 0 ? (
-        <Overflow profiles={hidden.map((id) => (id === PERSONAL ? null : byId.get(id)!))} onPick={go} />
+        <Overflow profiles={hidden.map((id) => byId.get(id)!)} onPick={go} />
       ) : (
         <Tip side="top" label="New dork">
           <button
@@ -227,9 +205,9 @@ function DorkProfile({ chat, to, active, shortcut, onPick }: { chat: Chat; to: C
 }
 
 /** The profiles past the seventh, in a menu over the bar: each with its face and name, a status dot after it, then New dork. */
-function Overflow({ profiles, onPick }: { profiles: (Chat | null)[]; onPick: (id: string) => void }) {
+function Overflow({ profiles, onPick }: { profiles: Chat[]; onPick: (id: string) => void }) {
   // Something hidden in the menu needs a look: amber when a dork waits on the owner, else red when one failed.
-  const states = profiles.flatMap((c) => (c ? [stateOf(c)] : []))
+  const states = profiles.map(stateOf)
   const flag = states.some((s) => s === 'attention' || s === 'asking') ? ATTENTION_COLOR : states.includes('error') ? 'var(--destructive)' : undefined
   return (
     <DropdownMenu modal={false}>
@@ -246,20 +224,13 @@ function Overflow({ profiles, onPick }: { profiles: (Chat | null)[]; onPick: (id
       </Tip>
       <DropdownMenuContent side="top" align="center" sideOffset={6} className="w-60">
         <DropdownMenuGroup aria-label="More profiles">
-          {profiles.map((c) =>
-            c ? (
-              <DropdownMenuItem key={c.id} onClick={() => onPick(c.id)}>
-                <DorkFace state={stateOf(c)} seed={faceSeedOf(c)} size={16} />
-                <span className="min-w-0 flex-1 truncate">{c.title}</span>
-                {statusLabel(stateOf(c)) && <span className="text-xs text-muted-foreground">{statusLabel(stateOf(c)) === 'failed' ? 'Failed' : 'Needs you'}</span>}
-              </DropdownMenuItem>
-            ) : (
-              <DropdownMenuItem key="personal" onClick={() => onPick(PERSONAL)}>
-                <PersonFilledIcon />
-                Personal
-              </DropdownMenuItem>
-            ),
-          )}
+          {profiles.map((c) => (
+            <DropdownMenuItem key={c.id} onClick={() => onPick(c.id)}>
+              <DorkFace state={stateOf(c)} seed={faceSeedOf(c)} size={16} />
+              <span className="min-w-0 flex-1 truncate">{c.title}</span>
+              {statusLabel(stateOf(c)) && <span className="text-xs text-muted-foreground">{statusLabel(stateOf(c)) === 'failed' ? 'Failed' : 'Needs you'}</span>}
+            </DropdownMenuItem>
+          ))}
         </DropdownMenuGroup>
         <DropdownMenuSeparator />
         <DropdownMenuItem onClick={() => openNewDork()}>
