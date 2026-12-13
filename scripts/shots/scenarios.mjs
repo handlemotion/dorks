@@ -59,6 +59,22 @@ export const scenarios = [
     },
   },
   {
+    name: "relaunch",
+    about: "Juno picked in the profiles bar, then the app opened again at its bare start URL (a restart or an update's relaunch)",
+    path: (ids) => `/dorks?dork=${ids.juno}`,
+    ready: { has: "Keep the onboarding flow fast" },
+    run: async (page, shot, ids) => {
+      await page.settle();
+      // A launch loads index.html with no route: the app reopens the dork and chat it remembered.
+      const root = await page.eval(() => location.href.split("#")[0]);
+      await page.goto(root);
+      await page.waitFor({ has: "Keep the onboarding flow fast" });
+      const at = await page.eval(() => location.hash);
+      if (!at.includes(ids.juno)) throw new Error(`reopened on ${at}, not Juno`);
+      await shot();
+    },
+  },
+  {
     name: "pr",
     about: "A worker's pull request panel (checks, the merge button) beside its thread",
     path: (ids) => `/dorks?dork=${ids.pr}`,

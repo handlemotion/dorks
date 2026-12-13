@@ -1,4 +1,4 @@
-import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, PlusIcon } from 'lucide-react'
 import { primaryDork, type DorkLocation, type DorkState } from '@dorks/shared'
@@ -11,6 +11,8 @@ import { useSidebar } from '@dorks/ui/sidebar'
 import { toast } from 'sonner'
 import { useArchiveDork } from '../lib/archive'
 import { isDork } from '../lib/screenKind'
+import { lastOpenKey, parseLastOpen, restoreSearch, type LastOpen } from '../lib/lastOpen'
+import { useStoredValue } from '../lib/storedOrder'
 import { CountBadge } from './CountBadge'
 import { lastUsedBuild, sessionBuilds } from '../lib/lastEnvironment'
 import { AccountMenu } from './AccountMenu'
@@ -141,6 +143,7 @@ export function AppSidebar() {
         counts={{ '/builds': reviews }}
         sessionBuilds={builds}
         sessionGroupsKey={`dorks.session-groups.${place?.org?.id ?? 'home'}`}
+        lastOpenKey={lastOpenKey(place?.cloud?.user?.id, place?.org?.id)}
         lastBuildSearch={last ? { ...last, location: 'cloud' } : undefined}
         // In a team, the org's server answers with the GitHub accounts its Dorks GitHub App is installed on: the first stands in for a missing logo.
         switcher={<OrgSwitcher foot login={github?.login} owner={team ? github?.orgs[0] : null} />}
@@ -190,28 +193,24 @@ const PLACE_ORDER: Record<DorkLocation, number> = { cloud: 0, mac: 1, local: 2 }
 const COLLAPSED_KEY = 'dorks.collapsed-repos'
 
 /** The repository sections folded shut, remembered per browser. */
-/** The profile picked last (a dork's id; undefined: the personal one), kept in localStorage under `key`. */
-function useRememberedProfile(key: string): [string | undefined, (id: string | undefined) => void] {
-  const [id, setId] = useState<string | undefined>(() => {
-    try {
-      return localStorage.getItem(key) ?? undefined
-    } catch {
-      return undefined
-    }
-  })
-  const remember = useCallback(
-    (next: string | undefined) => {
-      setId(next)
-      try {
-        if (next) localStorage.setItem(key, next)
-        else localStorage.removeItem(key)
-      } catch {
-        // Not remembered.
-      }
-    },
-    [key],
-  )
-  return [id, remember]
+/**
+ * A launch (a cold start, a restart, an update's relaunch) lands on the bare dorks page: once the chats are listed, reopen the profile
+ * and chat that were open last (`restoreSearch`), unless the owner already went somewhere. True once that is settled.
+ */
+function useLaunchRestore(last: LastOpen, chats: Chat[], chatsLoaded: boolean): boolean {
+  const navigate = useNavigate()
+  const href = useLocation({ select: (l) => l.href })
+  const first = useRef(href)
+  const [launched, setLaunched] = useState(false)
+  const started = useRef(false)
+  useEffect(() => {
+    if (!chatsLoaded || started.current) return
+    started.current = true
+    const target = href === first.current && /^\/dorks\/?$/.test(href) ? restoreSearch(last, chats) : undefined
+    if (!target) return setLaunched(true)
+    void navigate({ to: '/dorks', search: target, replace: true }).finally(() => setLaunched(true))
+  }, [chatsLoaded, href, last, chats, navigate])
+  return launched
 }
 
 function useCollapsedRepos() {
@@ -338,6 +337,7 @@ export function AppSidebarView({
   switcher,
   sessionBuilds = [],
   sessionGroupsKey = `${orderKey}.session-groups`,
+  lastOpenKey: storedKey = `${orderKey}.last-open`,
   lastBuildSearch,
 }: {
   chats: Chat[]
@@ -346,6 +346,8 @@ export function AppSidebarView({
   chatsLoaded?: boolean
   sessionBuilds?: BuildView[]
   sessionGroupsKey?: string
+  /** Where the picked profile and the open chat are remembered (per account and org), for the next launch. */
+  lastOpenKey?: string
   lastBuildSearch?: SessionSearch
   /** The account button at the foot (OrgSwitcher with `foot`); a static one without it (demos). */
   switcher?: ReactNode
@@ -364,12 +366,15 @@ export function AppSidebarView({
   onArchive?: (id: string) => void
 }) {
   const { pathname, search } = useLocation()
-  const [remembered, remember] = useRememberedProfile(`${orderKey}.picked-ball`)
-  const { selected, open, pickedDork, dorks, sessions, done } = sidebarScope(chats, archivedChats, search as Record<string, unknown>, { pathname, remembered })
-  // The dorks page decides the profile; remember it for the other pages and the next launch (once the chats are there to check it against).
+  const [last, remember] = useStoredValue<LastOpen>(storedKey, parseLastOpen)
+  const { selected, open, pickedDork, dorks, sessions, done } = sidebarScope(chats, archivedChats, search as Record<string, unknown>, { pathname, remembered: last.dork })
+  const launched = useLaunchRestore(last, chats, chatsLoaded)
+  // The dorks page decides the profile and the chat; remember them for the other pages and the next launch (once the chats are there
+  // to check them against, and once the launch has reopened what was open last).
   useEffect(() => {
-    if (pathname === '/dorks' && chatsLoaded) remember(pickedDork)
-  }, [pathname, pickedDork, chatsLoaded, remember])
+    if (pathname !== '/dorks' || !chatsLoaded || !launched) return
+    if (last.dork !== pickedDork || last.chat !== selected) remember({ ...(pickedDork ? { dork: pickedDork } : {}), ...(selected ? { chat: selected } : {}) })
+  }, [pathname, pickedDork, selected, chatsLoaded, launched, last, remember])
   const pickedChat = pickedDork ? dorks.find((d) => d.id === pickedDork) : undefined
   const [collapsed, toggle] = useCollapsedRepos()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })
