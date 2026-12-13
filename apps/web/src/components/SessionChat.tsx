@@ -28,6 +28,7 @@ import { MODE_HINTS } from './ModeMenu'
 import { SEND_KEY } from './Reply'
 import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
+import { useModelSwitch } from './dorkModel'
 import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
 import { PhoneJump } from '../phone/jump'
@@ -406,7 +407,9 @@ function useSessionControls(dork: DorkView, canReply: boolean) {
       }),
   )
   const onStop = dork.state === 'working' && !stop.pending && canReply ? () => void stop.run(() => actions.interrupt(dork.id)) : undefined
-  return { picker, onStop }
+  // Any connected provider's model, as in the dork's Details: another runtime takes over from the next message (dorkModel.ts).
+  const switching = useModelSwitch(dork)
+  return { picker, onStop, switching }
 }
 
 const SIDE_CHAT_COMMAND = { name: 'btw', description: 'Ask a side question in a side chat' }
@@ -630,7 +633,7 @@ export function SessionChat({
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
   const controls = useSessionControls(dork, canReply)
-  const { picker, onStop } = controls
+  const { picker, onStop, switching } = controls
   const previews = useMemo(
     () => ({
       servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
@@ -738,6 +741,7 @@ export function SessionChat({
             disabled={dork.archived}
             agentLabel={dork.codexModel?.model}
             picker={picker}
+            {...switching}
             upload={actions.uploadImage}
             draftKey={dorkId}
             // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.

@@ -1895,6 +1895,25 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const setModel = ({ body, res }: Ctx, d: MockDork) => {
     const model = str(body.model) || undefined;
     const effort = str(body.effort) || undefined;
+    // Another runtime (dorks-cloud agentSwitch.ts): a connected one takes over from the next message, in a fresh session.
+    const provider = str(body.provider);
+    if (provider && provider !== d.provider) {
+      const connected: Record<string, boolean> = { claude: true, codex: !!settings.codexAccount, antigravity: !!settings.antigravityReady, devin: !!settings.devinReady };
+      if (!connected[provider]) return fail(res, "invalid", `${provider} is not connected`);
+      Object.assign(d, {
+        provider,
+        model,
+        effort,
+        fast: false,
+        agentModel: undefined,
+        agentEffort: undefined,
+        modelChoices: undefined,
+        codexModel: provider === "codex" && model ? { model, effort: effort ?? "high" } : undefined,
+        switchPending: true,
+      });
+      broadcast({ t: "dork", dorkId: d.id });
+      return json(res, 200, {});
+    }
     if (d.provider === "codex") return setCodexModel(model, effort, res, d);
     const fast = body.fast === true;
     const choice = MOCK_MODELS.find((c) => c.model === (model ?? "default"));

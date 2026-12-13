@@ -563,6 +563,16 @@ describe("SessionStart", () => {
     expect(ctx).toContain("- acme/other#3: CI passing, review approved, mergeable, STALLED after 2/2 CI fix attempts");
     expect(ctx).toContain("- acme/demo#4: CI unknown, review none, mergeability unknown");
   });
+
+  it("briefs a session that starts afresh with the handoff from the runtime it was moved from, never a resumed one", async () => {
+    const s = service(tmp("w-"), { handoff: () => "## Handoff\nUntil now you ran on Claude Code (Opus 5.5)." });
+    const call = (input: object) => s.svc.methods["hook.sessionStart"]!(input) as Promise<any>;
+    expect((await call({ source: "startup" })).hookSpecificOutput.additionalContext).toMatch(/\n\n## Handoff\nUntil now you ran on Claude Code/);
+    // The other agents ask for a new session's briefing with no source.
+    expect((await call({})).hookSpecificOutput.additionalContext).toContain("## Handoff");
+    expect((await call({ source: "resume" })).hookSpecificOutput.additionalContext).not.toContain("## Handoff");
+    expect((await service(tmp("w-")).start()).hookSpecificOutput.additionalContext).not.toContain("## Handoff");
+  });
 });
 
 describe("settings for `claude --settings`", () => {

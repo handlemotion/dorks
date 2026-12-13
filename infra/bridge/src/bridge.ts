@@ -190,6 +190,8 @@ export class Bridge {
   private userMcp: Record<string, unknown> = {};
   private agentKey = "";
   private lastSessionId: string | null = null;
+  /** configure's `handoff`: the dork was moved here from another runtime, and a new session is briefed with this (hooks.ts). */
+  private handoff: string | null = null;
   private latest: CommandEntry[] = [];
   private handled = new Set<string>(); // non-message command ids already processed (the subscription re-emits until the ack lands)
   private acked = new Set<string>(); // user_message ids whose ack this process has queued
@@ -281,6 +283,7 @@ export class Bridge {
       prStatus: prLookup(env, this.self[1], () => this.github.get()),
       services: () => this.services.summary(),
       verification: () => this.verificationSummary(),
+      handoff: () => this.handoff,
       prodLike: () => Boolean(this.verificationSummary()?.data),
       live: this.live,
       beforeBash: (command) => {
@@ -906,6 +909,7 @@ export class Bridge {
     prepared.catch(() => {}); // awaited below; marked handled meanwhile (stopForRestart can wait out a whole turn)
     const key = agentKeyOf(cfg, provider);
     this.resize.configure(cfg.resize);
+    this.handoff = cfg.handoff ?? null;
     if (this.agent?.alive && key === this.agentKey) {
       // Already running with this config (a reconnect re-sends configure): nothing to do but say so again.
       await prepared;
@@ -935,7 +939,7 @@ export class Bridge {
     this.role = crewRoleOf(cfg);
     this.dorkName = cfg.name;
     this.nameFrom = cfg.nameFrom ?? null;
-    const resume = this.resumableSession(provider, env, cfg.resumeSessionId);
+    const resume = this.resumableSession(provider, env, cfg.resumeSessionId, !!cfg.handoff);
     const fresh = this.firstAgent;
     this.carryOnWithoutCheckpoint(cfg.resize?.carryOn);
     await this.startConfigured(cid, resume, cfg.working, fresh);
@@ -1041,7 +1045,10 @@ export class Bridge {
    * The session to resume. The backend remembers a session id, but the box may have been recreated without its disk: resuming would
    * fail and the user's message with it. Only resume what is really on disk (for an agent whose transcripts the bridge can see).
    */
-  private resumableSession(provider: Provider, env: NodeJS.ProcessEnv, remembered: string | null): string | null {
+  private resumableSession(provider: Provider, env: NodeJS.ProcessEnv, remembered: string | null, moved = false): string | null {
+    // Moved from another runtime and not yet resumed there (the Worker forgot the old session, and sends a handoff): the session this
+    // process remembers is the old CLI's, which the new one cannot open. It starts afresh, briefed with the handoff.
+    if (moved && remembered === null) this.lastSessionId = null;
     const resume = this.lastSessionId ?? remembered;
     const transcripts = PROVIDERS[provider].transcripts;
     if (transcripts && resume && transcripts(env, resume).length === 0) {

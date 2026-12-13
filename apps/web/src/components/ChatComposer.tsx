@@ -521,6 +521,12 @@ function modelMenuState(provider: AgentProvider, picker: ModelPicker | undefined
   return { models, choices, active, label, fastOffered, fast }
 }
 
+/** The model the picker's trigger names: the short list's name for it ("Gemini Neon"), else the agent's own name or the chosen one's. */
+export function pickedModelName(provider: AgentProvider, picker: ModelPicker | undefined, catalog: Partial<Record<AgentProvider, AgentModelChoice[]>> = {}, agentLabel?: string) {
+  const { models, choices, active, label } = modelMenuState(provider, picker, agentLabel)
+  return curated(geminiKnown(provider, choices, catalog)).find(modelSelection(provider, models, choices, active))?.name ?? label
+}
+
 /** A model in the menu: an agent and one of its models (none: the agent's own default). The effort it starts at is `startingEffort`'s. */
 type ModelEntry = { key: string; provider: AgentProvider; model?: string; name: string; detail?: string }
 
@@ -725,12 +731,12 @@ function PickerTabs({ tabs, tab, onTab, connected }: { tabs: AgentProvider[]; ta
 }
 
 /** One model in the picker: its name (and logo in search results, where providers mix); hovered or reached by the arrows, the effort it runs at. */
-function ModelRow({ entry, current, effort, mark, disabled, onSelect }: { entry: ModelEntry; current: boolean; effort?: string; mark: boolean; disabled: boolean; onSelect: () => void }) {
+function ModelRow({ entry, current, effort, mark, onSelect }: { entry: ModelEntry; current: boolean; effort?: string; mark: boolean; onSelect: () => void }) {
   return (
-    <CommandItem value={entry.key} disabled={disabled} data-checked={current ? 'true' : undefined} onSelect={onSelect} className={REPO_ITEM} title={entry.model}>
+    <CommandItem value={entry.key} data-checked={current ? 'true' : undefined} onSelect={onSelect} className={REPO_ITEM} title={entry.model}>
       {mark && <ModelMark entry={entry} />}
       <span className="min-w-0 flex-1 truncate">{entry.name}</span>
-      {effort && !disabled && (
+      {effort && (
         <span
           className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground opacity-0 transition-opacity duration-100 group-hover/command-item:opacity-100 group-data-selected/command-item:opacity-100 motion-reduce:transition-none"
           data-row-effort
@@ -926,9 +932,8 @@ function modelSelection(provider: AgentProvider, models: ModelPicker | undefined
   return (e: ModelEntry) => e.provider === provider && (e.model === current || resolves(e))
 }
 
-/** Under a tab whose models cannot be picked: a Connect button for a provider not connected, or which provider this one runs on. */
-function TabNotice({ notice, tab, provider, onConnect }: { notice: 'connect' | 'other'; tab: AgentProvider; provider: AgentProvider; onConnect: () => void }) {
-  if (notice === 'other') return <p className="px-3 pb-2 text-xs text-muted-foreground">This one runs on {PROVIDER_NAMES[provider]}.</p>
+/** A provider that is not connected: its tab lists no models, only this Connect button (Settings › Connections). */
+function TabConnect({ tab, onConnect }: { tab: AgentProvider; onConnect: () => void }) {
   return (
     <div className="flex items-center gap-2 px-3 pb-2 text-xs text-muted-foreground" data-testid="picker-connect">
       <span className="min-w-0 flex-1">{PROVIDER_NAMES[tab]} isn’t connected.</span>
@@ -960,9 +965,10 @@ function PickerFooter({ models, fastOffered, fast, effort, disabled }: { models?
 }
 
 /**
- * The model picker: a search field, a tab per provider (one not connected shows its models greyed and a Connect button), the models of
- * the chosen tab (each with the effort it runs at on hover), and under them the effort as segments and fast mode. New sessions can switch
- * agents by choosing a model; running sessions offer models from the current agent. The dork's Details use it too (DorkProfile).
+ * The model picker: a search field, a tab per provider (one not connected shows a Connect button instead of its models), the models of
+ * the chosen tab (each with the effort it runs at on hover), and under them the effort as segments and fast mode. Only models that can be
+ * picked are listed. With `setProvider` (a new session, or a dork, which moves to another runtime from its next message: dorkModel.ts)
+ * any connected provider's model can be picked; without it (a running worker) only its own agent's, under its one tab.
  */
 export function ModelControls({
   provider,
@@ -1006,7 +1012,7 @@ export function ModelControls({
     pi: false,
   }
   const isCurrent = modelSelection(provider, models, choices, active)
-  // Only new sessions can switch agents.
+  // Another agent's model only where the agent can change (setProvider), and only a connected one.
   const canPick = (e: ModelEntry) => isCurrent(e) || (e.provider === provider ? !!models : !!setProvider && enabled[e.provider])
   const effortNow = effortChoice(provider, models, choices, catalog, active)
   // Codex is hidden where it cannot run at all (a cloud without it); a provider that is only not connected keeps its tab, greyed.
@@ -1016,12 +1022,12 @@ export function ModelControls({
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
   const { own, entries, pool } = menuEntries({ provider, setProvider, models, choices, short, catalog, q })
-  const tabs = [...new Set([...PICKER_PROVIDERS, provider])].filter(offered)
-  // Only a new session knows which providers are connected; a running one (or a dork) keeps its own and shows the others greyed.
-  const connected = (p: AgentProvider) => own || enabled[p]
-  // A running session lists every model its own agent reported; another provider's tab shows that provider's short list, greyed.
-  const rows = q ? entries : (own && tab !== provider ? short : pool).filter((e) => e.provider === tab)
-  const notice = q ? undefined : own ? (tab !== provider ? 'other' : undefined) : connected(tab) ? undefined : 'connect'
+  // A session that keeps its agent has that agent's tab alone; one that can switch has a tab per provider, connected or not.
+  const tabs = own ? [provider] : [...new Set([...PICKER_PROVIDERS, provider])].filter(offered)
+  const connected = (p: AgentProvider) => p === provider || enabled[p]
+  // Never a row that cannot be picked: a provider that is not connected shows Connect instead of its models.
+  const rows = (q ? entries : pool.filter((e) => e.provider === tab)).filter(canPick)
+  const connect = !q && !connected(tab)
   const known = { ...catalog, [provider]: choices }
   // The effort each row runs at: the chosen one for the model in use, else the one it would start at (an Antigravity slug names its own).
   const rowEffort = (e: ModelEntry) => (isCurrent(e) ? effortNow?.effort : e.provider === 'antigravity' ? GEMINI_EFFORT.exec(e.model ?? '')?.[2] : effortFor(e, known))
@@ -1056,16 +1062,16 @@ export function ModelControls({
             }}
           >
             <CommandMenuInput aria-label="Search models" autoFocus value={query} onValueChange={setQuery} placeholder="Search models…" />
-            {!q && <PickerTabs tabs={tabs} tab={tab} onTab={setTab} connected={connected} />}
+            {!q && tabs.length > 1 && <PickerTabs tabs={tabs} tab={tab} onTab={setTab} connected={connected} />}
             <CommandList className="max-h-72">
-              {!notice && <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">{q ? 'No models match.' : 'No models listed yet.'}</CommandEmpty>}
+              {!connect && <CommandEmpty className="px-3 py-3 text-left text-xs text-muted-foreground">{q ? 'No models match.' : 'No models listed yet.'}</CommandEmpty>}
               <CommandGroup className="p-1">
                 {rows.map((e) => (
-                  <ModelRow key={e.key} entry={e} current={isCurrent(e)} effort={rowEffort(e)} mark={!!q} disabled={!canPick(e)} onSelect={() => pick(e)} />
+                  <ModelRow key={e.key} entry={e} current={isCurrent(e)} effort={rowEffort(e)} mark={!!q} onSelect={() => pick(e)} />
                 ))}
               </CommandGroup>
             </CommandList>
-            {notice && <TabNotice notice={notice} tab={tab} provider={provider} onConnect={() => setOpen(false)} />}
+            {connect && <TabConnect tab={tab} onConnect={() => setOpen(false)} />}
             <PickerFooter models={provider === 'claude' ? models : undefined} fastOffered={fastOffered} fast={fast} effort={effortNow} disabled={disabled} />
           </Command>
         </PopoverContent>

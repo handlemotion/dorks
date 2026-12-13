@@ -264,7 +264,7 @@ try {
             trace(file);
           }
         };
-        if (scenario.run) await scenario.run(page, shot, ids, width);
+        if (scenario.run) await scenario.run(page, shot, ids, width, api);
         else await shot();
       } catch (e) {
         const file = join(out, `${scenario.name}-${width}-FAILED.png`);

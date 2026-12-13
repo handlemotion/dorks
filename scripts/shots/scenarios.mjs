@@ -5,7 +5,7 @@
 // Add one: { name, about, path: (ids) => '/route?…', ready: <target>, run?: async (page, shot, ids) => {…} }
 // A target is a CSS selector, { text: 'exact text' }, { has: 'part of a text' } or { label: 'aria-label, placeholder or title' }
 // or { before: 'aria-label' } (the control just before that one)
-// (scripts/shots/chrome.mjs, find). page has click, hover, type, press, waitFor and settle.
+// (scripts/shots/chrome.mjs, find). page has click, hover, type, press, waitFor and settle. run's last argument calls the mock's API.
 
 export const scenarios = [
   {
@@ -101,6 +101,36 @@ export const scenarios = [
     // The details panel shows beside the thread on wide windows only.
     widths: [1440],
     ready: { text: "Squash and merge" },
+  },
+  {
+    name: "dork-model",
+    about: "A dork's Details › Model picker: Anthropic's models, Google's Connect, then Gemini once Google is connected, and the line while the switch waits",
+    path: (ids) => `/dorks?dork=${ids.pip}`,
+    widths: [1440],
+    ready: "section[aria-label='Runs on'] button",
+    run: async (page, shot, ids, width, api) => {
+      const open = async (tab) => {
+        await page.click("section[aria-label='Runs on'] button");
+        await page.waitFor("[data-testid=model-picker]");
+        if (tab) await page.click(`[data-picker-tab=${tab}]`);
+        await page.settle();
+      };
+      await open();
+      await shot("anthropic");
+      await page.press("Escape");
+      await open("antigravity");
+      await page.waitFor("[data-testid=picker-connect]");
+      await shot("google-connect");
+      await page.press("Escape");
+      await api("PUT", "/api/settings", { antigravityToken: "mock" });
+      await page.settle();
+      await open("antigravity");
+      await page.waitFor({ text: "Gemini Neon" });
+      await shot("google");
+      await page.click({ text: "Gemini Neon" });
+      await page.waitFor({ has: "Switches to Gemini Neon on the next message" });
+      await shot("pending");
+    },
   },
   {
     name: "new-dork-dice",

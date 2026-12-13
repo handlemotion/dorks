@@ -88,6 +88,9 @@ export const toBridge = z.discriminatedUnion("t", [
     // null: a session with no starting repo (a machine-setup session, docs/builds.md): the agent starts in the work directory.
     repo: z.object({ fullName: z.string(), branch: z.string() }).nullable(),
     resumeSessionId: z.string().nullable(),
+    // Moved from another runtime (the Worker's agentSwitch.ts): a note on what came before (standing instructions, the recent
+    // conversation), for the briefing of a new session only; a resumed one already has it. Absent: no move, or an older server.
+    handoff: z.string().max(12000).optional(),
     // Grow on demand (resize.ts): whether this box may ask for a bigger machine, and between which sizes. Absent: never.
     resize: resizeConfig.optional(),
     // The server holds this session as mid-turn, with no message on its way: a bridge that starts and has no turn running was restarted
