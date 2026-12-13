@@ -45,7 +45,8 @@ Every member has at least one dork in each workspace; there is no profile withou
 or one from before this rule) gets a **base dork** the first time their app lists dorks (`GET /api/dorks`), or when they start a
 worker: `ensureBaseDork` in `apps/cloud/src/runtime/baseDork.ts`. It is named after a bird no dork in the org wears yet
 (`BASE_DORK_NAMES` in `@dorks/shared`: Wren, Finch, Robin, Pip, Lark, Kestrel, Heron, Sparrow, Swift, Plover, Ibis, Tern; never
-Dove), has a random face, and becomes the primary. It waits asleep with no box, so nothing boots until the owner first messages it.
+Dove), has a random face, and becomes the primary. It waits asleep with no box, so nothing boots until the owner first messages it. Until then the API shows it `idle` (`neverRan`), so
+the app draws it awake in its colour; grey is kept for dorks that worked and went to sleep.
 The insert is conditional, so two racing calls make one dork.
 
 - **Workers always have a dork.** `POST /api/dorks` starts a worker named with no `parentId` in the caller's primary. Workers from

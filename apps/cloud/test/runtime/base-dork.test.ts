@@ -6,7 +6,7 @@ import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { BASE_DORK_NAMES } from "@dorks/shared/dorkVoice";
 import { beforeEach, test } from "vite-plus/test";
-import { ensureBaseDork, isLastDork } from "../../src/runtime/baseDork.ts";
+import { ensureBaseDork, isLastDork, neverRan } from "../../src/runtime/baseDork.ts";
 import { primaryDorkId, setPrimaryDork } from "../../src/runtime/primaryDork.ts";
 
 const dir = decodeURIComponent(new URL("../../migrations/", import.meta.url).pathname);
@@ -56,6 +56,16 @@ test("a new member gets exactly one bird-named base dork with a face, and it is 
   assert.equal(b.id, dorks[0]!.id);
   assert.equal([a, b].filter((r) => r.created).length, 1);
   assert.equal(await primaryDorkId(env, "org1", "u1"), dorks[0]!.id);
+});
+
+test("a new base dork reads as never run (shown awake); one that worked and slept does not", async () => {
+  const { id } = await ensureBaseDork(env, "org1", { id: "u1" });
+  const row = () => db.prepare("select * from runtime_sessions where id = ?").get(id) as never;
+  assert.equal(neverRan(row()), true);
+  db.prepare("update runtime_sessions set last_activity_at = last_activity_at + 1000 where id = ?").run(id);
+  assert.equal(neverRan(row()), false);
+  db.prepare("update runtime_sessions set last_activity_at = created_at, box_id = 'b1' where id = ?").run(id);
+  assert.equal(neverRan(row()), false);
 });
 
 test("a base dork skips the bird names the org's dorks already wear", async () => {
