@@ -65,6 +65,7 @@ import type {
   VaultItemPatch,
   MemberSettings,
   DorkMachine,
+  Provider,
 } from "./types.ts";
 
 export interface ClientConfig extends ApiConfig {
@@ -858,9 +859,27 @@ export class DorksClient {
         () => this.api.setMode(id, mode),
       );
     },
-    chooseModel: async (id: string, model: string | null, effort: string | null, fast = false) => {
-      const chosen = (d: Dork): Dork => ({ ...d, model: model ?? undefined, effort: effort ?? undefined, fast });
-      await this.optimistic([[`dork:${id}`, ((d: Dork | null) => d && chosen(d)) as Apply]], () => this.api.chooseModel(id, model, effort, fast));
+    /**
+     * The session's model and effort; its next turn runs on them. Another `provider` moves a dork to that runtime: a fresh session there,
+     * briefed with a handoff, from its next message (`switchPending` until then).
+     */
+    chooseModel: async (id: string, model: string | null, effort: string | null, fast = false, provider?: Provider) => {
+      const chosen = (d: Dork): Dork => {
+        const next = { ...d, model: model ?? undefined, effort: effort ?? undefined, fast };
+        if (!provider || provider === d.provider) return next;
+        // A new runtime: the old agent's confirmed model, list and Codex pair are not this one's.
+        const { codexModel: _, ...rest } = next;
+        return {
+          ...rest,
+          provider,
+          agentModel: undefined,
+          agentEffort: undefined,
+          modelChoices: undefined,
+          switchPending: true,
+          ...(provider === "codex" && model ? { codexModel: { model, effort: effort ?? "high" } } : {}),
+        };
+      };
+      await this.optimistic([[`dork:${id}`, ((d: Dork | null) => d && chosen(d)) as Apply]], () => this.api.chooseModel(id, model, effort, fast, provider));
     },
     /** A fresh live-view URL of the dork's computer, absolute (the simulator answers with a path on the server). Minted per view. */
     desktopUrl: async (id: string, opts: DesktopOptions) => {

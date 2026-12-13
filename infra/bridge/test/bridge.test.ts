@@ -453,6 +453,25 @@ describe("bridge with a fake claude CLI", () => {
     await waitFor(() => t2.of("ready").length, "ready after restart");
   });
 
+  it("moved to another runtime (a handoff, no session to resume): the agent starts afresh, not on the session it ran before", async () => {
+    const s = await setup();
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    const first = await readReport(s.report);
+    s.t.emit([msg("m1", "hello")]);
+    await waitFor(() => s.t.events().some((e) => (e.raw as any).type === "result"), "first turn");
+    // A model change on the same runtime resumes; a move (the Worker forgot the session and sends a handoff) does not.
+    s.t.configureFrame = { ...s.t.configureFrame!, model: "haiku", resumeSessionId: null, handoff: "## Handoff\nUntil now you ran on Codex." };
+    configure(s.t, "cfg2");
+    const rep = await waitFor(async () => {
+      const r = await readReport(s.report);
+      return r.pid !== first.pid && r;
+    }, "restarted CLI");
+    expect(rep.argv).toEqual(expect.arrayContaining(["--model", "haiku"]));
+    expect(rep.argv).not.toContain("--resume");
+  });
+
   it("resumeSessionId is passed as --resume and the session id carries over", async () => {
     const s = await setup({ resume: "11111111-2222-3333-4444-555555555555" });
     await s.bridge.start();

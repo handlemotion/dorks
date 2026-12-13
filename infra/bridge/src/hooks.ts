@@ -143,6 +143,8 @@ export interface HookDeps {
   prStatus: (repo: string, branch: string, timeoutMs?: number) => Promise<BranchPrStatus | null>;
   /** The build's services and their state (services.ts), for the SessionStart context and the verify gate. */
   services?: () => ServiceSummary[];
+  /** The dork was moved here from another runtime (configure's `handoff`): what a new session is briefed with. */
+  handoff?: () => string | null;
   /** The Verification on this box (dorks-cloud sessions on Teams), for the SessionStart context; null: none. */
   verification?: () => VerificationSummary | null;
   /** The live-test record (verify.ts): what changed, what ran. Without it the gate is off. */
@@ -223,7 +225,7 @@ export class HookService {
         return out;
       }),
     "hook.postToolUse": (p) => this.run("post-tool-use", () => this.postToolUse(asInput(p))),
-    "hook.sessionStart": (p) => this.run("session-start", () => this.sessionStart()),
+    "hook.sessionStart": (p) => this.run("session-start", () => this.sessionStart(asInput(p))),
     // The gh shim, before a command that creates PRs: the same gate, for agents whose commands no PreToolUse hook sees (Codex).
     "hook.prGate": (p) =>
       this.run("pre-tool-use", async () => {
@@ -613,10 +615,14 @@ export class HookService {
   }
 
   // ------------------------------------------------------------------ SessionStart
-  private async sessionStart(): Promise<HookOutput> {
+  private async sessionStart(input: HookInput): Promise<HookOutput> {
     const subs = await this.d.prs.list();
     this.d.log("hook session-start: described", subs?.length ?? "no", "subscriptions");
-    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: sessionContext(subs, this.d.services?.() ?? [], this.d.verification?.() ?? null) } };
+    const context = sessionContext(subs, this.d.services?.() ?? [], this.d.verification?.() ?? null);
+    // A handoff from the runtime it ran on before goes to a session that starts afresh (Claude Code's `startup`; the other agents
+    // ask only for a new session or after a compaction, with no source), never to one resumed with its history.
+    const handoff = !input.source || input.source === "startup" ? this.d.handoff?.() : null;
+    return { hookSpecificOutput: { hookEventName: "SessionStart", additionalContext: handoff ? `${context}\n\n${handoff}` : context } };
   }
 }
 

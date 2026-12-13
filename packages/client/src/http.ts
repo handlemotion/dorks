@@ -85,6 +85,7 @@ import type {
   DictationGrant,
   DictationSettings,
   DorkMachine,
+  Provider,
 } from "./types.ts";
 
 /** A new comment thread on a running preview: where it points and the preview's port. */
@@ -253,7 +254,8 @@ export function createApi(config: ApiConfig) {
     /** Claude: `model` null for the agent's default, `effort` null for the model's default, `fast` for fast mode. */
     setPrimaryDork: (id: string) => request<object>("POST", `${dork(id)}/primary`),
     setMode: (id: string, mode: DorkMode) => request<object>("POST", `${dork(id)}/mode`, { mode }),
-    chooseModel: (id: string, model: string | null, effort: string | null, fast = false) => request<object>("POST", `${dork(id)}/model`, { model, effort, fast }),
+    chooseModel: (id: string, model: string | null, effort: string | null, fast = false, provider?: Provider) =>
+      request<object>("POST", `${dork(id)}/model`, { model, effort, fast, ...(provider ? { provider } : {}) }),
     chooseCodexModel: (id: string, model: string, effort: string) => request<object>("POST", `${dork(id)}/codex-model`, { model, effort }),
     /** Newest first with `before` (or neither); ascending with `after` (everything with seq > after). */
     events: (id: string, q: { before?: number; after?: number; limit?: number } = {}) => request<EventsPage>("GET", `${dork(id)}/events`, undefined, q),

@@ -213,11 +213,12 @@ bridgeRoutes.post("/v1/bridge/:id/state", bridgeAuth, async (c) => {
 export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provider?: Provider }, frames: Frame[], agentWorking?: unknown): Promise<{ deleted?: true }> {
   let changed = false;
   let consumedMessage = false;
+  let tookMessage = false;
   let preview: string | undefined;
   for (const f of frames) {
     // A resize of the box (src/runtime/resize.ts): the bridge saved its checkpoint, or is ready on the new machine.
     if (f.t === "checkpointed" || f.t === "ready") await resizeFrame(env, s, f);
-    if (f.t === "ack" && typeof f.id === "string" && !isWorkerCommand(f.id)) consumedMessage = true;
+    if (f.t === "ack" && typeof f.id === "string" && !isWorkerCommand(f.id)) consumedMessage = tookMessage = true;
     else if (f.t === "preview" && typeof f.text === "string") preview = f.text.slice(0, 280);
     else if (f.t === "session" && typeof f.sessionId === "string") {
       await env.DB.prepare("update runtime_sessions set agent_session_id = ?, agent_model = coalesce(?, agent_model), version = version + 1 where id = ?")
@@ -302,6 +303,11 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
     await env.DB.prepare("update runtime_sessions set needs_you = null, version = version + 1 where id = ? and needs_you is not null").bind(s.id).run();
     await dispatch(env, s.id, { t: "turn_started" }, { queued: false });
   }
+  // A move to another runtime (agentSwitch.ts) is done once the new one takes a message: the picker stops saying it is on its way.
+  if (tookMessage) {
+    const r = await env.DB.prepare("update runtime_sessions set switch_pending = 0, version = version + 1 where id = ? and switch_pending = 1").bind(s.id).run();
+    if (r.meta.changes) changed = true;
+  }
   // Older bridges send an empty heartbeat without agentWorking. Their authenticated heartbeat
   // plus the lifecycle's working state keeps an in-flight turn alive during rollout.
   if (agentWorking === true || (agentWorking === undefined && !frames.length))
@@ -354,11 +360,12 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
   if (op === "configure") {
     if (!CONFIGURABLE.has(s.state) || s.archived) return c.json({ result: null });
     const row = await env.DB.prepare(
-      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, created_by, parent_id, instructions from runtime_sessions where id = ?",
+      "select provider, mode, repo, branch, model, effort, fast, code_mode, agent_session_id, build_id, name_from, location, account_user_id, created_by, parent_id, instructions, handoff from runtime_sessions where id = ?",
     )
       .bind(s.id)
       .first<{
         instructions: string | null;
+        handoff: string | null;
         provider: string;
         mode: string;
         repo: string | null;
@@ -509,6 +516,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
         ...(verificationSetup ? { verificationSetup } : {}),
         ghToken: github.token,
         resumeSessionId: row?.agent_session_id ?? null,
+        // Moved here from another runtime (src/runtime/agentSwitch.ts): what its fresh session is briefed with. The bridge uses it only
+        // when it starts a new session, never on a resume.
+        ...(row?.handoff ? { handoff: row.handoff } : {}),
         // The session is mid-turn with no message on its way: a bridge that starts now was restarted under that turn, and carries it
         // on (infra/bridge turn-recovery.ts). After a pause or a Stop the state has moved on, and the turn is not brought back.
         working: s.state === "working" && !s.queued,

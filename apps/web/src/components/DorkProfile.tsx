@@ -13,6 +13,7 @@ import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, Di
 import { usePending } from '../lib/pending'
 import { fullestUsed } from './UsageMenu'
 import { ModelControls } from './ChatComposer'
+import { switchNote, useModelSwitch } from './dorkModel'
 import { AGENT_NAMES, claudePicker, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
 import { faceSeedOf, pickFaceSeed } from '../lib/faceSeed'
@@ -62,8 +63,9 @@ const VALUE_BUTTON =
   '-mr-1.5 flex min-w-0 shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-sm text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:bg-foreground/[0.05] data-popup-open:text-foreground'
 
 /**
- * What it runs on, as settings rows (label left, value right): the model, a menu for a Claude dork (its next turn runs on the pick; the
- * other agents pick theirs in the composer), and how much of the plan's usage is spent, with a thin bar.
+ * What it runs on, as settings rows (label left, value right): the model, the model picker (any connected provider's model: the same
+ * runtime's from its next turn, another runtime's from its next message, dorkModel.ts), and how much of the plan's usage is spent, with a
+ * thin bar. While a move to another runtime waits, one quiet line under "Model" says so.
  */
 function RunsOn({ dork }: { dork: DorkView }) {
   const usage = useUsage()
@@ -76,19 +78,30 @@ function RunsOn({ dork }: { dork: DorkView }) {
   // Any other model by the name people use and its effort (`Sol 6.2 · High`), as the worker cards show it, never the raw id.
   const named = workerModelLabel(dork.provider, model, dork.agentEffort ?? dork.effort ?? dork.codexModel?.effort)
   const label = current ? modelLabel(current) : (named ?? AGENT_NAMES[dork.provider])
-  // A Claude dork's model and effort are changed here, in the composer's model picker (ModelControls); its next turn runs on them.
-  const picker =
-    choices.length && !dork.archived
-      ? claudePicker(dork, settings?.claudeModels, (next, effort, fast) =>
-          actions.chooseModel(dork.id, next ?? null, effort ?? null, fast).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) })),
-        )
-      : undefined
+  const switching = useModelSwitch(dork)
+  const picker = switching
+    ? claudePicker(dork, settings?.claudeModels, (next, effort, fast) =>
+        actions.chooseModel(dork.id, next ?? null, effort ?? null, fast).catch((e: unknown) => toast.error('Could not change the model', { description: errorMessage(e) })),
+      )
+    : undefined
+  const note = switchNote(dork, picker, switching?.catalog)
   const percent = used === undefined ? undefined : Math.min(100, Math.round(used * 100))
   return (
     <ProfileSection title="Runs on">
-      <div className={PROFILE_ROW}>
-        <RowText label="Model" />
-        {picker ? <ModelControls provider={dork.provider} picker={picker} isNewSession={false} disabled={false} /> : <span className="min-w-0 truncate text-sm text-muted-foreground">{label}</span>}
+      <div>
+        <div className={PROFILE_ROW}>
+          <RowText label="Model" />
+          {picker && switching ? (
+            <ModelControls provider={dork.provider} picker={picker} {...switching} isNewSession={false} disabled={false} />
+          ) : (
+            <span className="min-w-0 truncate text-sm text-muted-foreground">{label}</span>
+          )}
+        </div>
+        {note && (
+          <p className="-mt-2 px-3.5 pb-3 text-xs text-muted-foreground" data-testid="model-switch-note">
+            {note}
+          </p>
+        )}
       </div>
       {percent !== undefined && (
         <div className={PROFILE_ROW}>

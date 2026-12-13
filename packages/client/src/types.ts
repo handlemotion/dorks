@@ -176,6 +176,8 @@ export interface Dork {
   agentEffort?: string;
   /** The models the agent offers this account, as it last reported them. */
   modelChoices?: AgentModelChoice[];
+  /** Moved to another runtime (`provider`), which takes over with its next message: the model picker says so. Absent once it has. */
+  switchPending?: boolean;
   /** The build its machine starts from (docs/builds.md); null: the base snapshot. Absent on older servers. */
   buildId?: string | null;
   /** Where it runs: a Linux sandbox (cloud), a Mac VM (docs/mac-workers.md), or the owner's computer (docs/local-dorks.md). Absent on older servers: cloud. */

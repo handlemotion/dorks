@@ -53,6 +53,7 @@ import { connectedMac } from "./local";
 import { shownState, startFailure } from "./startFailure";
 import { DesktopError, desktopUrl } from "./desktop";
 import { selfChanges } from "./selfConfig";
+import { SwitchError, switchRuntime } from "./agentSwitch";
 import { setViewing } from "./push";
 
 type ApiEnv = AppEnv & { Variables: { role: string; /** When the request reached the API, before its session and membership were read. */ startedAt: number } };
@@ -97,6 +98,9 @@ type Row = SessionRow & {
   // Migration 0072: the provider the guide preferred for its task but that was not connected (src/runtime/roster.ts).
   roster_prefers?: string | null;
   needs_you?: string | null;
+  // Migration 0079: a move to another runtime (src/runtime/agentSwitch.ts): its handoff, and that it waits for the next message.
+  handoff?: string | null;
+  switch_pending?: number;
 };
 
 const list = <T>(s: string | null | undefined): T[] | undefined => {
@@ -145,6 +149,8 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   agentModel: r.agent_model ?? undefined,
   agentEffort: r.agent_effort ?? undefined,
   modelChoices: list<AgentModelChoice>(r.model_choices),
+  // Moved to another runtime (agentSwitch.ts), which takes over with the next message: the picker says so under it.
+  ...(r.switch_pending ? { switchPending: true } : {}),
   buildId: r.build_id,
   mode: r.mode,
   location: r.location === "local" ? ("local" as const) : r.location === "mac" ? ("mac" as const) : ("cloud" as const),
@@ -749,13 +755,27 @@ export async function applyModelChoice(env: RuntimeEnv, row: Row, next: { model:
   return true;
 }
 
-/** {model, effort, fast}: the session's model (apps/server services/models.ts chooseModel); empty is the agent's default. */
+/**
+ * {model, effort, fast, provider?}: the session's model (apps/server services/models.ts chooseModel); empty is the agent's default. A
+ * `provider` other than its own moves it to that runtime (agentSwitch.ts): a fresh session there, briefed with a handoff.
+ */
 api.post("/dorks/:id/model", async (c) => {
   const row = await sessionOf(c);
   if (!row) return noSession();
   if (row.archived) return fail(409, "archived", "This worker is archived");
   const env = renv(c);
-  const b = await readJson<{ model: unknown; effort: unknown; fast: unknown }>(c);
+  const b = await readJson<{ model: unknown; effort: unknown; fast: unknown; provider: unknown }>(c);
+  if (b.provider !== undefined && b.provider !== null && b.provider !== row.provider) {
+    if (typeof b.provider !== "string") return fail(400, "invalid", "provider must be a string");
+    try {
+      await switchRuntime(env, row, b.provider, b);
+    } catch (e) {
+      if (e instanceof SwitchError) return fail(e.status, e.code, e.message);
+      if (e instanceof CodexError || e instanceof ChoiceError) return fail(400, "invalid", e.message);
+      throw e;
+    }
+    return c.json({});
+  }
   let next: { model: string | null; effort: string | null; fast: number };
   try {
     next = await modelChoiceFor(env, row, b);
