@@ -16,7 +16,7 @@ import { ModelControls } from './ChatComposer'
 import { AGENT_NAMES, claudePicker, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
 import { faceSeedOf, pickFaceSeed } from '../lib/faceSeed'
-import { DorkFace, facePalette } from './DorkFace'
+import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { FaceShuffle } from './NewDorkDialog'
 
@@ -145,7 +145,7 @@ function DorkIdentity({ dork }: { dork: DorkView }) {
           <DorkFace state={faceRestState(dork.state)} seed={face} size={64} />
         </PopoverTrigger>
         <PopoverContent align="center" sideOffset={6} className="flex w-auto flex-row items-center gap-2 p-2">
-          <FaceShuffle faceSeed={draft} size={36} testId="dork-face-draft" onReroll={() => setDraft((cur) => pickFaceSeed(dorks ?? [], facePalette(cur)))} />
+          <FaceShuffle faceSeed={draft} size={36} testId="dork-face-draft" onReroll={() => setDraft((cur) => pickFaceSeed(dorks ?? [], cur))} />
           <Button size="xs" variant="ghost" onClick={() => setPicking(false)}>
             Cancel
           </Button>

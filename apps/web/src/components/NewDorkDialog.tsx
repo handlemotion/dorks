@@ -8,7 +8,7 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Tabs, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ProviderIcon } from './ChatComposer'
-import { DorkFace, facePalette } from './DorkFace'
+import { DorkFace } from './DorkFace'
 import { pickFaceSeed } from '../lib/faceSeed'
 import { canStartDork, dorkSetupSteps } from '../lib/onboarding'
 import { SetupStatus } from './SetupStatus'
@@ -49,8 +49,8 @@ export function NewDorkDialogHost() {
 type Brain = 'claude' | 'pi'
 
 /**
- * A new dork as it is being named: its face (first one a colour few of your dorks wear; the dice keep to that and always change the
- * colour too), its name, its brain where Pi is offered, and whether it can start. New dork and first run's Meet your dork share it.
+ * A new dork as it is being named: its face (first one a colour few of your dorks wear; the dice pick any other colour, leaning to
+ * the less-worn ones, and a visibly different face), its name, its brain where Pi is offered, and whether it can start. New dork and first run's Meet your dork share it.
  */
 function useDorkDraft({ onCreated, defaultBrain = 'claude' }: { onCreated?: (id: string) => void; defaultBrain?: Brain }) {
   const { actions } = useDorksClient()
@@ -72,7 +72,7 @@ function useDorkDraft({ onCreated, defaultBrain = 'claude' }: { onCreated?: (id:
     name,
     setName,
     faceSeed,
-    reroll: () => setFaceSeed((cur) => pickFaceSeed(dorks ?? [], cur === undefined ? undefined : facePalette(cur))),
+    reroll: () => setFaceSeed((cur) => pickFaceSeed(dorks ?? [], cur)),
     brain,
     setBrain,
     pi,

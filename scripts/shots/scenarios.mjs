@@ -102,6 +102,22 @@ export const scenarios = [
     widths: [1440],
     ready: { text: "Squash and merge" },
   },
+  {
+    name: "new-dork-dice",
+    about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
+    path: (ids) => `/dorks?dork=${ids.juno}`,
+    ready: { label: "New dork" },
+    run: async (page, shot) => {
+      await page.click({ label: "New dork" });
+      await page.waitFor("[data-testid=new-dork-face] svg");
+      await shot("first");
+      for (let i = 1; i <= 8; i++) {
+        await page.click({ label: "Another face" });
+        await page.settle();
+        await shot(`roll-${i}`);
+      }
+    },
+  },
 ];
 
 /**
