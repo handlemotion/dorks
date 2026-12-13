@@ -23,6 +23,7 @@ import { ThreadPage } from "@/components/ThreadPage";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { dorkPagesOf, faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
 import { useWorkspace } from "@/lib/workspaces";
+import { useCurrentDork } from "@/lib/lastDork";
 import { type as size, useColors } from "@/lib/theme";
 
 /** How many threads stay loaded: the current one, its neighbours once it has settled, and the last ones visited. */
@@ -87,8 +88,8 @@ export default function Home() {
   // The current dork by id, so a page added or done elsewhere does not move it; a dork asked for (a link, New dork) that the list does
   // not have yet becomes current when it arrives.
   const { dork: asked } = useLocalSearchParams<{ dork?: string }>();
-  const { org, token } = useWorkspace();
-  const [currentId, setCurrentId] = useState<string>();
+  const { org, token, user } = useWorkspace();
+  const [currentId, setCurrentId] = useCurrentDork(user.id, org, pages);
   // A tapped notification's dork (src/lib/push.ts) counts as asked for too.
   const [wanted, setWanted] = useState<string | undefined>(() => asked ?? takePendingDork(org?.id));
   useEffect(() => setWanted(asked), [asked]);
