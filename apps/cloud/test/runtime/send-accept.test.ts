@@ -130,6 +130,25 @@ test("messages accepted back to back reach the stream in that order, even when t
   ]);
 });
 
+test("a message sent while a turn runs goes to the agent at once, ahead of what waits in the queue", async () => {
+  // Enter in the composer while the agent works: the message steers the running turn (the bridge writes it in mid-turn), it is not queued.
+  db.prepare("update runtime_sessions set state = 'working', queued = 0 where id = 'd1'").run();
+  db.prepare("insert into runtime_queued_messages (id, session_id, org_id, text, created_at, position) values ('q1', 'd1', 'org1', 'later', 0, 1)").run();
+  const r = await send("message-0000000001");
+  assert.equal(r?.state, "working");
+  assert.equal(r?.effects.includes("release_queue"), false);
+  assert.deepEqual(onStream(), ["message-0000000001"]);
+  assert.deepEqual(outbox(), [{ cid: "message-0000000001", sent: 1 }]);
+  // The queued message still waits for the turn to end.
+  assert.deepEqual(
+    db
+      .prepare("select id from runtime_queued_messages where session_id = 'd1'")
+      .all()
+      .map((q) => (q as { id: string }).id),
+    ["q1"],
+  );
+});
+
 test("the cron's resend appends a session's unsent commands oldest first", async () => {
   for (const [i, cid] of ["message-0000000001", "message-0000000002", "message-0000000003"].entries())
     db.prepare("insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at) values (?, 'd1', 'org1', '{}', 'u1', ?)").run(cid, i);

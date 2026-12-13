@@ -22,7 +22,7 @@ import { ImageLightbox, ImageTrigger } from './ImageLightbox'
 import { ReplyBanner, SEND_KEY } from './Reply'
 import { useComposerMenu, type Mentions } from './ComposerMenu'
 import { mentionRanges, showMentions, storeMentions, type MentionRange, type MentionTarget } from '../lib/mentionTokens'
-import { primaryLabel, sendAction, type SendAction, type SendContext } from '../lib/sendRouting'
+import { sendAction, type SendAction, type SendContext } from '../lib/sendRouting'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
@@ -321,15 +321,6 @@ export function AttachmentTile({ file, index, onRemove }: { file: Pending; index
   )
 }
 
-/** The main button: Stop while the agent works, else send (or create the session). */
-/** Enter sends (steering a running turn); ⌘ Enter (Ctrl Enter) queues for after the turn when `queue` is given; Shift Enter is a new line. */
-export function onEnter(e: KeyboardEvent<HTMLTextAreaElement>, send: () => void, onQueue: unknown, queue: () => void) {
-  if (e.key !== 'Enter' || e.shiftKey || e.nativeEvent.isComposing) return
-  e.preventDefault()
-  if ((e.metaKey || e.ctrlKey) && onQueue) queue()
-  else send()
-}
-
 /**
  * Queued messages head a muted frame the white box sits in, card on card like a fenced code block (the box overlaps the frame's
  * hairline on three sides): rows joined to the composer, not the reply banner's cards. Without a queue, just the box.
@@ -408,10 +399,10 @@ function SecondaryButton({ secondary, disabled, onClick }: { secondary: Secondar
 }
 
 /**
- * The primary: Stop while the agent works and the box is empty; Send (↵), or Queue (↵) while the agent works, its message waiting for the turn to end; ⌥↵ sends it now instead,
- * steering the turn. New session's says Create.
+ * The primary: Stop while the agent works and the box is empty; else Send (↵), which while the agent works sends now, into the
+ * running turn; ⌥↵ queues it for the end of the turn instead. New session's says Create.
  */
-function PrimaryButton({ label, busy, pending, canSend, onStop }: { label: string; busy: boolean; pending: boolean; canSend: boolean; onStop?: () => void }) {
+function PrimaryButton({ label, busy, canQueue, pending, canSend, onStop }: { label: string; busy: boolean; canQueue: boolean; pending: boolean; canSend: boolean; onStop?: () => void }) {
   // While the agent works and there is nothing to send, the same button stops it.
   if (onStop && !canSend) {
     return (
@@ -424,21 +415,15 @@ function PrimaryButton({ label, busy, pending, canSend, onStop }: { label: strin
     )
   }
   const hints: [string, string[]][] =
-    busy && label === 'Queue'
+    busy && canQueue
       ? [
-          ['Queue for after this turn', ['Enter']],
-          ['Send now', ['alt', 'Enter']],
+          ['Send now', ['Enter']],
+          ['Queue for after this turn', ['alt', 'Enter']],
         ]
       : [[label, ['Enter']]]
   return (
     <Tip label={<KeyHints hints={hints} />}>
-      <button
-        type="submit"
-        data-testid="composer-primary"
-        className={`${PRIMARY} ${WITH_CHIP}`}
-        aria-label={label === 'Queue' ? 'Queue message' : label === 'Send' ? 'Send message' : label}
-        disabled={!canSend}
-      >
+      <button type="submit" data-testid="composer-primary" className={`${PRIMARY} ${WITH_CHIP}`} aria-label={label === 'Send' ? 'Send message' : label} disabled={!canSend}>
         {pending ? <LoaderCircleIcon className="animate-spin" /> : null}
         {label}
         <KeyChip primary />
@@ -1194,7 +1179,7 @@ export function Composer({
   devinEnabled?: boolean
   /** Set while the agent is working: the main button becomes Stop (or Steer now, with something to send). */
   onStop?: () => void
-  /** ⌘ Enter (Ctrl Enter): queue the message for when the agent's turn ends, like `onSubmit` otherwise. Without it ⌘ Enter sends. */
+  /** ⌥ Enter (Alt Enter), and ⌘ Enter without a mention: queue the message for when the agent's turn ends. Given only while a turn runs. */
   onQueue?: (images: AttachedImage[]) => void | Promise<unknown>
   /** The queued messages, shown as rows in a frame joined to the top of the box. */
   queued?: ReactNode
@@ -1282,7 +1267,7 @@ export function Composer({
         autoComplete="off"
         onSubmit={(e) => {
           e.preventDefault()
-          send(routing.busy && routing.canQueue ? 'queue' : 'send')
+          send('send')
         }}
       >
         <input
@@ -1389,6 +1374,7 @@ export function Composer({
                   onStop={onStop}
                   primary={primary}
                   busy={routing.busy}
+                  canQueue={routing.canQueue}
                   pending={pending}
                   canSend={canSend}
                   send={send}
@@ -1474,7 +1460,7 @@ function MentionChips({ shown, ranges, chipsRef }: { shown: string; ranges: Ment
   )
 }
 
-/** Where Enter, ⌘ Enter and the two send buttons go (lib/sendRouting): queue while a turn runs, the secondary target with ⌘ Enter. */
+/** Where Enter, ⌥ Enter, ⌘ Enter and the two send buttons go (lib/sendRouting): Enter sends now, ⌥ Enter queues while a turn runs. */
 function useSendRouting(o: {
   onQueue?: (images: AttachedImage[]) => void | Promise<unknown>
   onStop?: () => void
@@ -1483,7 +1469,7 @@ function useSendRouting(o: {
   canSend: boolean
   submit: (handler?: (images: AttachedImage[]) => void | Promise<unknown>) => Promise<void>
 }) {
-  // The chat offers `onQueue` only while a turn runs; Enter and the primary button then queue.
+  // The chat offers `onQueue` only while a turn runs; ⌥ Enter then queues, and Enter and the primary button still send now.
   const routing = { busy: !!o.onQueue || !!o.onStop, canQueue: !!o.onQueue, secondary: !!o.secondary && !o.isNewSession }
   const send = (action: SendAction | null) => {
     if (!action || !o.canSend) return
@@ -1491,7 +1477,7 @@ function useSendRouting(o: {
     else if (action === 'secondary' && o.secondary) void o.submit(o.secondary.onSend)
     else void o.submit()
   }
-  return { routing, primary: o.isNewSession ? 'Create' : primaryLabel(routing), send }
+  return { routing, primary: o.isNewSession ? 'Create' : 'Send', send }
 }
 
 /** A key in the field that sends: what it does (sendAction), with the browser's own Enter kept from adding a line. */
@@ -1515,6 +1501,7 @@ function ComposerRow(p: {
   onStop?: () => void
   primary: string
   busy: boolean
+  canQueue: boolean
   pending: boolean
   canSend: boolean
   send: (action: SendAction) => void
@@ -1529,7 +1516,7 @@ function ComposerRow(p: {
       </div>
       {!p.micLeft && p.mic}
       {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
-      <PrimaryButton label={p.primary} busy={p.busy} pending={p.pending} canSend={p.canSend} onStop={p.onStop} />
+      <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} onStop={p.onStop} />
     </div>
   )
 }

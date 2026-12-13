@@ -1272,7 +1272,7 @@ export function Demo() {
                       mentions={demoMentions}
                       sendTo={() => () => send()}
                       bare={chrome.composer === 'message'}
-                      placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to queue, Alt Enter to send now')}
+                      placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to send now, Alt Enter to queue')}
                       onStop={stopped ? undefined : stop}
                     />
                   </ComposerSlot>

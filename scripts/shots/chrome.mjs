@@ -166,9 +166,11 @@ export async function launchChrome() {
             await s("Input.dispatchKeyEvent", { type: "keyUp", key: ch });
           }
         },
-        async press(key) {
+        /** A key, optionally with modifiers: press("Enter", { alt: true }). */
+        async press(key, mods = {}) {
           const codes = { Enter: 13, Escape: 27, Tab: 9, ArrowDown: 40, ArrowUp: 38, Backspace: 8 };
-          const base = { key, code: key, windowsVirtualKeyCode: codes[key], nativeVirtualKeyCode: codes[key] };
+          const modifiers = (mods.alt ? 1 : 0) | (mods.ctrl ? 2 : 0) | (mods.meta ? 4 : 0) | (mods.shift ? 8 : 0);
+          const base = { key, code: key, windowsVirtualKeyCode: codes[key], nativeVirtualKeyCode: codes[key], modifiers };
           await s("Input.dispatchKeyEvent", { type: "rawKeyDown", ...base, ...(key === "Enter" ? { text: "\r" } : {}) });
           if (key === "Enter") await s("Input.dispatchKeyEvent", { type: "char", ...base, text: "\r" });
           await s("Input.dispatchKeyEvent", { type: "keyUp", ...base });

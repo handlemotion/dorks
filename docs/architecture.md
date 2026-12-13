@@ -44,7 +44,7 @@ The connect fence makes an old bridge stop appending when its replacement comes 
 
 ### Mentions
 
-Typing `@` opens a small menu at the caret with the dorks, the workers of the chat's crew and on its build, then files. A picked worker or dork shows in the box as a chip (`@Fix login`) and is stored as `@[title](dork:id)`, so the agent can reach it by id. While the draft mentions one, the composer shows a second button, Send to <name> (⌘ Enter), which passes the text to that chat instead. Without a mention there is only Send. A file suggestion comes from the last indexed working tree, so suggestions still work while the box sleeps. Slash commands are provider-specific. See the [composer](../apps/web/src/components/ComposerMenu.tsx), [mention tokens](../apps/web/src/lib/mentionTokens.ts) and [skills](skills.md).
+Typing `@` opens a small menu at the caret with the dorks, the workers of the chat's crew and on its build, then files. A picked worker or dork shows in the box as a chip (`@Fix login`) and is stored as `@[title](dork:id)`, so the agent can reach it by id. While the draft mentions one, the composer shows a second button, Send to <name> (⌘ Enter), which passes the text to that chat instead. Without a mention there is only Send. While the agent works, Enter sends now: the message goes into the running turn and the agent reads it at once. ⌥ Enter (and ⌘ Enter without a mention) queues it for after the turn instead. A file suggestion comes from the last indexed working tree, so suggestions still work while the box sleeps. Slash commands are provider-specific. See the [composer](../apps/web/src/components/ComposerMenu.tsx), [mention tokens](../apps/web/src/lib/mentionTokens.ts) and [skills](skills.md).
 
 ### Files
 

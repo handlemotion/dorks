@@ -46,7 +46,10 @@ describe('pickFaceSeed', () => {
 
   it('still leans toward colours fewer dorks wear', () => {
     // Every dork in palette 0 or 1; rerolls from palette 2 should mostly land on the unworn ones.
-    const worn = Array.from({ length: 400 }, (_, i) => `w${i}`).filter((id) => facePalette(id) < 2).slice(0, 20).map((id) => ({ id }))
+    const worn = Array.from({ length: 400 }, (_, i) => `w${i}`)
+      .filter((id) => facePalette(id) < 2)
+      .slice(0, 20)
+      .map((id) => ({ id }))
     const start = Array.from({ length: 400 }, (_, i) => `s${i}`).find((s) => facePalette(s) === 2)!
     let worn01 = 0
     for (let i = 0; i < 200; i++) if (facePalette(pickFaceSeed(worn, start)) < 2) worn01++

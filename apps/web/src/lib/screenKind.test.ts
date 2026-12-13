@@ -22,7 +22,7 @@ describe('screenKind', () => {
   })
 
   it('messages a dork by name, even while it works, and lets a worker be steered', () => {
-    const steer = 'Enter to steer, ⌘ Enter to queue'
+    const steer = 'Enter to send now, ⌥ Enter to queue'
     expect(composerPlaceholder(screenChrome({ mode: 'nerd' }), 'Dewey', steer)).toBe('Message Dewey')
     expect(composerPlaceholder(screenChrome({ mode: 'nerd' }), 'Dewey', undefined)).toBe('Message Dewey')
     expect(composerPlaceholder(screenChrome({ mode: 'code', parentId: 'dewey' }), 'Fix the bridge', steer)).toBe(steer)
