@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.56.1
+
+Release titles
+
+### Fixes and polish
+
+- **Release titles name every feature, not just labelled ones** <!-- headline: Release titles -->
+
+  A change with no short label now gets one made from its title, and new features that people use come before fixes and release tooling in the title. ([#1013](https://github.com/handlemotion/dorks/pull/1013))
+
 ## 0.56.0
 
 Short release titles
