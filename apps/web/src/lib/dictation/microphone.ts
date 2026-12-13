@@ -2,8 +2,6 @@
 // PCMRecorder asks for the microphone, reads it on an AudioWorklet and keeps an analyser. The audio context is opened at 16 kHz so
 // the browser resamples. The microphone is asked for only here, when the member presses the mic, and let go of in `stop`.
 import { PCMRecorder } from '@speechmatics/browser-audio-input'
-// A file of its own, never inlined: the desktop app's CSP loads scripts from 'self' only.
-import workletUrl from '@speechmatics/browser-audio-input/pcm-audio-worklet.min.js?url&no-inline'
 import { DICTATION_RATE, levelOf, pcmChunker } from './pcm'
 import { DictationFailed, type Microphone } from './session'
 
@@ -12,6 +10,13 @@ const NO_MICROPHONE = 'No microphone found. Connect one and try again.'
 const UNSUPPORTED = 'This browser cannot record audio here.'
 
 /** getUserMedia's refusals (and the recorder's own failures) as the composer's lines. */
+/**
+ * The worklet's URL, a file of its own and never inlined: the desktop app's CSP loads scripts from 'self' only. Resolved only when the
+ * mic is pressed: Vite writes it as `new URL(file, import.meta.url)`, which throws where a chunk runs from a blob: URL (the iPhone
+ * app's thread, apps/mobile/scripts/prepare-thread.mjs), and at a module's top level that took the whole thread down.
+ */
+const workletUrl = () => import('@speechmatics/browser-audio-input/pcm-audio-worklet.min.js?url&no-inline').then((m) => m.default)
+
 export function microphoneProblem(e: unknown): DictationFailed {
   const name = (e as { name?: unknown } | null)?.name
   if (name === 'NotAllowedError' || name === 'SecurityError') return new DictationFailed('denied', DENIED)
@@ -34,7 +39,7 @@ export function browserMicrophone(): Microphone {
   const record = async (rate: number | undefined, onAudio: (pcm: Int16Array) => void) => {
     context = new AudioContext(rate ? { sampleRate: rate } : undefined)
     const chunks = pcmChunker(context.sampleRate, onAudio)
-    recorder = new PCMRecorder(workletUrl)
+    recorder = new PCMRecorder(await workletUrl())
     recorder.addEventListener('audio', (e) => chunks.push(e.data))
     await recorder.startRecording({ audioContext: context, recordingOptions: { channelCount: 1 } })
     pack = chunks
