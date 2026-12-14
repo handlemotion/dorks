@@ -17,7 +17,7 @@
 // {id, ok, result} or {id, ok: false, error}. Records written by s2 itself (fence, trim) are command records; readers skip them.
 
 import { questionResponse } from "./questions.ts";
-import type { ClientEvent } from "./events.ts";
+import type { ClientEvent, ForwardedFrom } from "./events.ts";
 
 export type AppendRecord = { headers?: [string, string][]; body?: string; timestamp?: number };
 export type SequencedRecord = AppendRecord & { seq_num: number; timestamp: number };
@@ -141,11 +141,35 @@ export type SessionItem =
 /** Each s2 record reserves this many transcript sequence numbers. */
 export const SEQ_PER_RECORD = 1000;
 
-type CommandBody = { t?: unknown; id?: unknown; text?: unknown; by?: { id?: unknown; name?: unknown }; from?: { id?: unknown; title?: unknown } } | null;
+type CommandBody = {
+  t?: unknown;
+  id?: unknown;
+  text?: unknown;
+  by?: { id?: unknown; name?: unknown };
+  from?: { id?: unknown; title?: unknown };
+  forwarded?: { by?: { id?: unknown; title?: unknown }; text?: unknown; note?: unknown };
+} | null;
 
-/** A `user_message` command as its transcript row: a person's (`by`), or a nerd's to its worker (`from`, docs/crew.md). */
+/**
+ * A forwarded message's frame (crew.ts dork_forward): `text` is what the worker's agent reads (the owner's words in their envelope,
+ * then the dork's note); `forwarded.text` is the owner's words alone, which the chat shows. Undefined for any other message.
+ */
+function forwardedOf(frame: NonNullable<CommandBody>): { text: string; forwarded: ForwardedFrom } | undefined {
+  const f = frame.forwarded;
+  if (!f || typeof f.text !== "string" || !f.by || typeof f.by.id !== "string") return undefined;
+  const note = typeof f.note === "string" && f.note.trim() ? f.note.trim() : undefined;
+  return { text: f.text, forwarded: { by: { id: f.by.id, title: typeof f.by.title === "string" ? f.by.title : "" }, ...(note ? { note } : {}) } };
+}
+
+/**
+ * A `user_message` command as its transcript row: a person's (`by`), a nerd's to its worker (`from`, docs/crew.md), or the owner's
+ * words a nerd forwarded to its worker (`forwarded`).
+ */
 function messageEcho(frame: CommandBody, seq: number, dorkId: string, ts: number): ClientEvent[] {
   if (frame?.t !== "user_message" || typeof frame.text !== "string") return [];
+  const fwd = forwardedOf(frame);
+  const cidOf = typeof frame.id === "string" ? frame.id : undefined;
+  if (fwd) return [{ type: "user_message", text: fwd.text, forwarded: fwd.forwarded, ...(cidOf ? { cid: cidOf } : {}), seq, dorkId, ts }];
   const by = frame.by && typeof frame.by.id === "string" ? { id: frame.by.id, name: typeof frame.by.name === "string" ? frame.by.name : "" } : undefined;
   const from = frame.from && typeof frame.from.id === "string" ? { id: frame.from.id, title: typeof frame.from.title === "string" ? frame.from.title : "" } : undefined;
   const cid = typeof frame.id === "string" ? frame.id : undefined;

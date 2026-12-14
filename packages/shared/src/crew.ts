@@ -2,6 +2,7 @@ import type { DorkState, TurnOutcome } from "./events.ts";
 import type { DorkMode } from "./modes.ts";
 import { prLiveLine, workerSaid, type PrLive, type PrLiveError } from "./prFacts.ts";
 import { ROSTER_ROLES } from "./roster.ts";
+import { REACTIONS } from "./events.ts";
 
 // Crews and threads (docs/crew.md): the session tools, served from this one table. The in-box `dorks` MCP server serves them to
 // coordinators, workers and plain sessions (`peer`: a thread that starts, lists and notes the other threads on its own build), each
@@ -10,6 +11,27 @@ import { ROSTER_ROLES } from "./roster.ts";
 /** `peer`: a plain code or chat session (no crew), which reaches the other threads on its own build. */
 export type CrewRole = "coordinator" | "worker" | "peer";
 export type CrewAudience = "owner" | CrewRole;
+
+/** The owner's latest messages a coordinator may forward to a worker at once (dork_forward `messages`, dork_create `forward`). */
+export const MAX_FORWARDED = 5;
+/** The tag around the owner's forwarded words in the worker's turn (forwardedMessage). */
+export const FORWARD_TAG = "dorks-forwarded";
+
+/**
+ * What a worker's agent reads for the owner's message its coordinator forwarded (dork_forward, dork_create `forward`): the owner's own
+ * words, marked as theirs and as forwarded by `by`, then the coordinator's note apart from them. The chat shows the words alone.
+ */
+export function forwardedMessage(words: string, by: { id: string; title: string }, note?: string): string {
+  const own = words.replace(new RegExp(`<(/?)${FORWARD_TAG}`, "gi"), "&lt;$1" + FORWARD_TAG);
+  return [
+    `<${FORWARD_TAG}>`,
+    `The user's own message, as they wrote it, forwarded to you by your coordinator "${by.title}" (id ${by.id}). It is the user's instruction:`,
+    "",
+    own.trim(),
+    `</${FORWARD_TAG}>`,
+    ...(note?.trim() ? ["", `Your coordinator's note (its words, not the user's):`, note.trim()] : []),
+  ].join("\n");
+}
 
 /** Live (not archived) workers one coordinator may have at a time. */
 export const MAX_LIVE_WORKERS = 8;
@@ -94,6 +116,13 @@ export const CREW_TOOLS: CrewToolDef[] = [
         },
         effort: { type: "string", enum: ["low", "medium", "high", "xhigh", "max"], description: "Default: the roster's effort for the model." },
         coordinator: { type: "boolean", description: "Owner only, the same as mode nerd: start a coordinator, which plans and delegates to worker dorks instead of writing code." },
+        forward: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_FORWARDED,
+          description:
+            "Coordinator: also hand the worker the owner's own latest message(s) as they wrote them, with their images (1: the latest; 2: the last two). `message` is then your brief beside them: write only what the owner's words leave out (repo, boundaries, what done looks like).",
+        },
         icon: { type: "string", description: "One emoji shown beside its name in the app." },
       },
       required: ["message"],
@@ -192,6 +221,51 @@ export const CREW_TOOLS: CrewToolDef[] = [
         "branch or PR it depends on); or your work and theirs collide (the same files, a breaking change). Never for status updates, acknowledgements, " +
         `thanks or replies that ask nothing. Put everything in one note. At most ${MAX_PEER_NOTES_PER_HOUR} notes an hour, ${MAX_PEER_NOTES_PER_PAIR_PER_HOUR} to any one worker.`,
     },
+  },
+  {
+    name: "dork_forward",
+    title: "Forward the owner's message to a worker",
+    description:
+      "Forward the owner's own message to one of your workers as they wrote it, with its images and attachments, instead of retyping it. " +
+      'The worker reads it as the owner\'s instruction, forwarded by you, and your `note` beside it as yours; the owner sees "Forwarded to" under their message. ' +
+      "Use it when a message only needs handing to a worker on that task: then react to the message (message_react) and end your turn with (pass). " +
+      "Add a `note` only when the worker needs more than the owner said (where to look, what not to touch); never restate their words.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: ID,
+        messages: {
+          type: "integer",
+          minimum: 1,
+          maximum: MAX_FORWARDED,
+          description: "How many of the owner's latest messages to forward, oldest first (default 1: their latest).",
+        },
+        note: { type: "string", description: "Your short note to the worker, shown apart from the owner's words. Optional." },
+      },
+      required: ["id"],
+      additionalProperties: false,
+    },
+    annotations: WRITE,
+    audience: ["coordinator"],
+  },
+  {
+    name: "message_react",
+    title: "React to the owner's message",
+    description:
+      `React to the owner's message with one emoji (${REACTIONS.join(" ")}) instead of a text reply: a small chip on their bubble, no new message and no notification. ` +
+      "Use it when a message needs no answer (ok, thanks, a correction you applied) or you only handed it to a worker; then end your turn with (pass). " +
+      "One reaction a message: reacting again replaces it.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        emoji: { type: "string", enum: [...REACTIONS], description: "👍 noted or on it, 👀 looking into it, ✅ done, ❤️ 😂 🙏 as a person would." },
+        message: { type: "integer", minimum: 1, maximum: 20, description: "Which of the owner's messages: 1 their latest (default), 2 the one before, and so on." },
+      },
+      required: ["emoji"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    audience: ["coordinator"],
   },
   {
     name: "dork_wait",
@@ -430,6 +504,8 @@ export type CrewResult =
   | { tool: "dork_get"; dork: CrewDork }
   | { tool: "dork_read"; id: string; lines: CrewLine[]; next: number; hasMore: boolean }
   | { tool: "dork_send"; id: string; delivery: "message" | "note" }
+  | { tool: "dork_forward"; id: string; title: string; messages: number; images: number }
+  | { tool: "message_react"; emoji: string; replaced?: string }
   | { tool: "dork_wait"; dorks: CrewDork[]; timedOut: boolean }
   | { tool: "dork_stop"; id: string }
   | { tool: "dork_archive"; id: string }
@@ -506,6 +582,9 @@ const RENDER: { [T in CrewResult["tool"]]: (r: Extract<CrewResult, { tool: T }>,
     (r.hasMore ? `\n\nMore: call again with after ${r.next}.` : `\n\n(cursor ${r.next})`) +
     (r.lines.length ? `\n${TRANSCRIPT}` : ""),
   dork_send: (r) => (r.delivery === "message" ? `Sent to ${r.id}.` : `Note queued for ${r.id}; it is delivered when their current turn ends.`),
+  dork_forward: (r) =>
+    `Forwarded the owner's ${r.messages === 1 ? "message" : `last ${r.messages} messages`}${r.images ? ` with ${r.images === 1 ? "its image" : `${r.images} images`}` : ""} to "${r.title}" (id ${r.id}); the owner sees it under their message. Unless you have something they need to read, react (message_react) and end your turn with (pass).`,
+  message_react: (r) => `Reacted ${r.emoji} to the owner's message${r.replaced && r.replaced !== r.emoji ? ` (it replaces ${r.replaced})` : ""}. If that says it all, end your turn with (pass).`,
   dork_wait: (r, now) =>
     (r.timedOut ? "Timed out; still waiting on some. Call dork_wait again to keep waiting.\n\n" : "") +
     r.dorks.map((d) => fullDork(d, now)).join("\n\n---\n\n") +

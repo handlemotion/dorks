@@ -29,18 +29,34 @@ export type TurnOutcome = z.infer<typeof turnOutcome>;
 
 const base = { seq: z.number().int(), dorkId: z.string(), ts: z.number() };
 
+/** Who forwarded the owner's message to a worker (a user_message's `forwarded`), and the note it added. */
+export const forwardedFrom = z.object({ by: z.object({ id: z.string(), title: z.string() }), note: z.string().optional() });
+export type ForwardedFrom = z.infer<typeof forwardedFrom>;
+
+/** The reactions a dork can leave on its owner's message (message_react): a small fixed set. */
+export const REACTIONS = ["👍", "❤️", "😂", "👀", "✅", "🙏"] as const;
+export type Reaction = (typeof REACTIONS)[number];
+export const isReaction = (v: unknown): v is Reaction => typeof v === "string" && (REACTIONS as readonly string[]).includes(v);
+
 export const clientEvent = z.discriminatedUnion("type", [
   // `from`: a message a coordinator dork sent its worker (docs/crew.md); absent for the owner's own messages.
   // `by`: the teammate who sent it on a team server (docs/cloud.md); absent for the local owner's own messages.
+  // `forwarded`: the owner's own words, which their dork (`by`) forwarded to this worker as they wrote them (dork_forward), with the
+  // dork's own `note` beside them. `text` is the owner's words alone.
   z.object({
     ...base,
     type: z.literal("user_message"),
     text: z.string(),
     from: z.object({ id: z.string(), title: z.string() }).optional(),
     by: z.object({ id: z.string(), name: z.string() }).optional(),
+    forwarded: forwardedFrom.optional(),
     // The command id it was sent with: a client that sent it with its own id (POST messages' `cid`) swaps its optimistic row for this one.
     cid: z.string().optional(),
   }),
+  // In a dork's own chat (docs/crew.md, "Forwarding and reactions"): it forwarded the owner's message `messageSeq` (its user_message's
+  // seq) to its worker `to`, or reacted to it with `emoji` (one reaction a message: a later one replaces it).
+  z.object({ ...base, type: z.literal("message_forwarded"), messageSeq: z.number(), to: z.object({ id: z.string(), title: z.string() }) }),
+  z.object({ ...base, type: z.literal("message_reaction"), messageSeq: z.number(), emoji: z.string() }),
   z.object({ ...base, type: z.literal("assistant_delta"), messageId: z.string(), text: z.string() }),
   z.object({ ...base, type: z.literal("assistant_message"), messageId: z.string(), text: z.string() }),
   z.object({

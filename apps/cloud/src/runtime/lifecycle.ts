@@ -426,6 +426,8 @@ export type StartInput = {
   faceSeed?: string | null;
   /** Who wrote the first message when an agent did (a nerd starting its worker): the worker's chat shows it as theirs. */
   from?: { id: string; title: string };
+  /** The owner's own words a nerd forwarded as the first message (crew.ts dork_create `forward`): `instructions` wraps them for the agent, the chat shows them as the owner's. */
+  forwarded?: { by: { id: string; title: string }; text: string; note?: string };
 };
 
 export class RuntimeNotConfigured extends Error {}
@@ -466,9 +468,11 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
   const typed = input.title?.trim();
   // A dork is named, never titled by its first message: one started without a name gets a short one its owner's dorks do not wear.
   const dorkName = !typed && mode === "nerd" ? freshDorkName(await dorkTitles(env, orgId, input.accountUser ?? by?.id)) : null;
-  const title = (typed || dorkName)?.slice(0, TITLE_MAX) ?? titleFromMessage(instructions);
+  // A forwarded first message is named after the owner's words, not the envelope the agent reads them in.
+  const shown = input.forwarded ? `${input.forwarded.text}\n\n${input.forwarded.note ?? ""}`.trim() : instructions;
+  const title = (typed || dorkName)?.slice(0, TITLE_MAX) ?? titleFromMessage(shown);
   // No typed title on a worker: the bridge names the session after its first message (configure's nameFrom, the `title` frame).
-  const nameFrom = typed || dorkName ? null : instructions.slice(0, 4000);
+  const nameFrom = typed || dorkName ? null : shown.slice(0, 4000);
   const branch = input.repo ? (input.branch ?? `agent/${id.slice(0, 8)}`) : null;
   // The attachments the first message names are the session's before its command exists, so the bridge finds them (get_image).
   await claimImages(env, orgId, id, instructions);
@@ -479,7 +483,12 @@ export async function startSession(env: RuntimeEnv, orgId: string, input: StartI
     // A CommandFrame (@dorks/shared): a message's id is its cid, the bridge's dedupe and ack key.
     await rt.sendCommand(orgId, id, {
       cid,
-      body: JSON.stringify({ t: "user_message", id: cid, text: instructions, ...(input.from ? { from: input.from } : by ? { by: { id: by.id, name: by.name ?? "" } } : {}) }),
+      body: JSON.stringify({
+        t: "user_message",
+        id: cid,
+        text: instructions,
+        ...(input.forwarded ? { forwarded: input.forwarded } : input.from ? { from: input.from } : by ? { by: { id: by.id, name: by.name ?? "" } } : {}),
+      }),
       by: by?.id ?? "automation",
     });
   }

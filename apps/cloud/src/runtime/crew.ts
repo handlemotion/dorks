@@ -26,6 +26,10 @@ import {
   type CrewLine,
   type CrewResult,
   type NotifyKind,
+  forwardedMessage,
+  isReaction,
+  MAX_FORWARDED,
+  REACTIONS,
   type PrLive,
   LOCAL_TARGET,
   MAC_TARGET,
@@ -400,12 +404,15 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
         rosterPrefers: null,
       };
   const { provider, model, effort } = choice;
+  // The owner's own words beside the brief (`forward`): the worker reads them as theirs, the brief as the nerd's note.
+  const fwd = coordinator && a.forward !== undefined && a.forward !== false ? await forwardable(env, me, a.forward, "forward", null, `create|${crypto.randomUUID()}`) : null;
   let id: string;
   try {
     ({ id } = await runtimeEngine(env).startSession(me.org_id, {
       mode: repo ? "code" : "chat",
       repo,
-      instructions: message,
+      instructions: fwd ? forwardedMessage(fwd.words, fwd.by, message) : message,
+      ...(fwd ? { forwarded: { by: fwd.by, text: fwd.words, note: message } } : {}),
       title: typeof a.title === "string" ? a.title.slice(0, 120) : "",
       provider,
       model,
@@ -434,6 +441,7 @@ async function create(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>)
   }
   await env.DB.prepare("update runtime_sessions set started_by_session = ? where id = ?").bind(me.id, id).run();
   const row = await env.DB.prepare("select title from runtime_sessions where id = ?").bind(id).first<{ title: string }>();
+  if (fwd) await forwardedCards(env, me, fwd.seqs, { id, title: row?.title ?? "" }, `create|${id}`);
   return {
     tool: "dork_create",
     id,
@@ -488,7 +496,7 @@ function line(e: ClientEvent, finals: Set<string>): CrewLine | null {
   const at = { seq: e.seq, at: e.ts };
   switch (e.type) {
     case "user_message":
-      return { ...at, kind: "user", text: (e.from ? `(from ${e.from.title}) ` : "") + e.text.slice(0, 4000) };
+      return { ...at, kind: "user", text: (e.from ? `(from ${e.from.title}) ` : e.forwarded ? `(forwarded by ${e.forwarded.by.title}) ` : "") + e.text.slice(0, 4000) };
     case "assistant_message":
       return { ...at, kind: finals.has(e.messageId) ? "answer" : "message", text: e.text.slice(0, finals.has(e.messageId) ? MAX_ANSWER_CHARS : 2000) };
     case "tool_use":
@@ -569,6 +577,89 @@ export function heldDigest(texts: readonly string[]): string {
     ...texts.map((t) => `- ${t}`),
     `</${NOTIFY_TAG}>`,
   ].join("\n");
+}
+
+// ---------------------------------------------------------------- forwarding and reactions (docs/crew.md)
+
+type OwnerMessage = Extract<ClientEvent, { type: "user_message" }>;
+
+/**
+ * The owner's latest messages in a nerd's own chat, newest first, and the events read for them: what it forwards or reacts to. A
+ * message a person sent (never one a nerd sent its worker, or one forwarded to it).
+ */
+async function ownerMessages(env: RuntimeEnv, me: Row, n: number): Promise<{ messages: OwnerMessage[]; events: ClientEvent[] }> {
+  const { events } = await listEvents(env, me.org_id, me.id, { limit: 500 }); // newest first
+  const messages = events.filter((e): e is OwnerMessage => e.type === "user_message" && !e.from && !e.forwarded).slice(0, n);
+  return { messages, events };
+}
+
+/** A count argument (dork_forward `messages`, dork_create `forward`, where `true` is 1), checked. */
+function countOf(v: unknown, name: string, max: number): number {
+  if (v === undefined || v === true) return 1;
+  if (typeof v !== "number" || !Number.isInteger(v) || v < 1 || v > max) throw new CrewError(400, "invalid", `${name} must be a whole number from 1 to ${max}`);
+  return v;
+}
+
+/**
+ * The owner's latest `n` messages as one forwarded message, oldest first: their words, with each attached image copied for the
+ * worker (an image is its session's: get_image), the seqs of the messages it came from and who forwards them.
+ */
+async function forwardable(env: RuntimeEnv, me: Row, n: unknown, name: string, to: string | null, key: string) {
+  const { messages } = await ownerMessages(env, me, countOf(n, name, MAX_FORWARDED));
+  if (!messages.length) throw new CrewError(404, "not_found", "The owner has sent you no message to forward");
+  const oldestFirst = [...messages].reverse();
+  const { text, copied } = await copyImages(env, me, to, key, oldestFirst.map((m) => m.text.trim()).join("\n\n"));
+  return { words: text, images: copied, seqs: oldestFirst.map((m) => m.seq), by: { id: me.id, title: me.title } };
+}
+
+/** "Forwarded to …" under each forwarded message in the nerd's own chat. */
+const forwardedCards = (env: RuntimeEnv, me: Row, seqs: number[], to: { id: string; title: string }, key: string) =>
+  sessionCard(
+    env,
+    me.id,
+    seqs.map((messageSeq) => ({ type: "message_forwarded", messageSeq, to })),
+    `forward|${key}`,
+  );
+
+/** The longest note a nerd may put beside the owner's forwarded words. */
+const MAX_FORWARD_NOTE = 4000;
+
+/**
+ * dork_forward: the owner's latest message (or messages) to one of the nerd's own workers, as they wrote it, with its images: a user
+ * message the worker reads as the owner's words forwarded by the nerd (forwardedMessage), with the nerd's note apart from them.
+ */
+async function forward(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {
+  only(scope, "coordinator");
+  const me = scope.me;
+  const to = await member(env, scope, a.id);
+  if (to.archived) throw new CrewError(409, "archived", "That worker is archived");
+  if (a.note !== undefined && typeof a.note !== "string") throw new CrewError(400, "invalid", "note must be text");
+  const note = typeof a.note === "string" ? a.note.trim() : "";
+  if (note.length > MAX_FORWARD_NOTE) throw new CrewError(400, "invalid", `A note is at most ${MAX_FORWARD_NOTE} characters`);
+  const cid = crypto.randomUUID().replaceAll("-", "");
+  // The images are copied as the worker's before its command exists, so its bridge finds them (get_image) as soon as it takes the message.
+  const fwd = await forwardable(env, me, a.messages, "messages", to.id, `fwd-${cid}`);
+  const text = forwardedMessage(fwd.words, fwd.by, note);
+  if (new TextEncoder().encode(text).length > MAX_MESSAGE_BYTES) throw new CrewError(400, "invalid", "Those messages are too long to forward together; forward fewer");
+  const frame = { t: "user_message", id: cid, text, forwarded: { by: fwd.by, text: fwd.words, ...(note ? { note } : {}) } };
+  const r = await dispatch(env, to.id, { t: "user_message" }, { queued: true, command: { cid, body: JSON.stringify(frame), by: "crew" } });
+  if (!r || r.rejected) throw new CrewError(409, "archived", "That worker cannot take messages now");
+  await forwardedCards(env, me, fwd.seqs, { id: to.id, title: to.title }, cid);
+  return { tool: "dork_forward", id: to.id, title: to.title, messages: fwd.seqs.length, images: fwd.images };
+}
+
+/** message_react: the nerd's reaction on one of the owner's messages in its own chat; a later one replaces it. */
+async function react(env: RuntimeEnv, scope: Scope, a: Record<string, unknown>): Promise<CrewResult> {
+  only(scope, "coordinator");
+  if (!isReaction(a.emoji)) throw new CrewError(400, "invalid", `emoji must be one of ${REACTIONS.join(" ")}`);
+  const k = countOf(a.message, "message", 20);
+  const { messages, events } = await ownerMessages(env, scope.me, k);
+  const target = messages[k - 1];
+  if (!target) throw new CrewError(404, "not_found", k === 1 ? "The owner has sent you no message to react to" : `The owner has not sent you ${k} messages`);
+  const before = events.find((e) => e.type === "message_reaction" && e.messageSeq === target.seq);
+  const ok = await sessionCard(env, scope.me.id, [{ type: "message_reaction", messageSeq: target.seq, emoji: a.emoji }], `react|${target.seq}|${crypto.randomUUID()}`);
+  if (!ok) throw new CrewError(409, "archived", "Your chat cannot take a reaction now");
+  return { tool: "message_react", emoji: a.emoji, ...(before?.type === "message_reaction" ? { replaced: before.emoji } : {}) };
 }
 
 /** A card in each chat: "Note from …" in theirs, "Note to …" in the sender's, each with the way to the other. */
@@ -865,6 +956,10 @@ export async function crewOp(env: RuntimeEnv, s: SessionRow, body: Record<string
       return read(env, scope, a);
     case "dork_send":
       return send(env, scope, a);
+    case "dork_forward":
+      return forward(env, scope, a);
+    case "message_react":
+      return react(env, scope, a);
     case "dork_wait":
       return wait(env, scope, a);
     case "dork_stop":
@@ -963,30 +1058,40 @@ const MAX_REPORT_IMAGES = 10;
  * ids, and `ids` lists every image line's id and caption so the nerd can forward one (its turn shows each line as "[Image N: caption]").
  */
 export async function reportImages(env: RuntimeEnv, w: { id: string; org_id: string }, nerd: { id: string }, cid: string, answer: string) {
-  const refs = [...answer.matchAll(ATTACHED)];
-  if (!refs.length) return { text: answer, ids: [] as { id: string; caption: string }[] };
+  const { text, ids } = await copyImages(env, w, nerd.id, cid, answer);
+  return { text, ids };
+}
+
+/**
+ * The images `from` holds that `text` names, copied as `to`'s (a report's to its nerd; the owner's forwarded message to a worker) under
+ * ids fixed by `key` (a retry copies nothing twice), and the text naming the copies. `to` null leaves each copy unclaimed, for the
+ * first message of a session not started yet to claim (lifecycle.ts startSession, claimImages). An image it cannot copy keeps its id.
+ */
+async function copyImages(env: RuntimeEnv, from: { id: string; org_id: string }, to: string | null, key: string, text: string) {
+  const refs = [...text.matchAll(ATTACHED)];
+  if (!refs.length) return { text, ids: [] as { id: string; caption: string }[], copied: 0 };
   const copies = new Map<string, string>();
   for (const orig of [...new Set(refs.map((m) => m[2]!))].slice(0, MAX_REPORT_IMAGES)) {
-    const id = (await hex(`${cid}|${orig}`)).slice(0, 32);
+    const id = (await hex(`${key}|${orig}`)).slice(0, 32);
     try {
       await env.DB.prepare(
         "insert or ignore into org_images (org_id, id, dork_id, import_id, mime, bytes, data, created_at, shared, caption, width, height) " +
           "select org_id, ?, ?, null, mime, bytes, data, ?, 0, caption, width, height from org_images where org_id = ? and id = ? and dork_id = ?",
       )
-        .bind(id, nerd.id, Date.now(), w.org_id, orig, w.id)
+        .bind(id, to, Date.now(), from.org_id, orig, from.id)
         .run();
-      if (await env.DB.prepare("select 1 from org_images where org_id = ? and id = ? and dork_id = ?").bind(w.org_id, id, nerd.id).first()) copies.set(orig, id);
+      if (await env.DB.prepare("select 1 from org_images where org_id = ? and id = ? and dork_id is ?").bind(from.org_id, id, to).first()) copies.set(orig, id);
     } catch (e) {
-      console.error("crew: could not copy a report image", e instanceof Error ? e.message : e);
+      console.error("crew: could not copy an image", e instanceof Error ? e.message : e);
     }
   }
   const ids: { id: string; caption: string }[] = [];
-  const text = answer.replace(ATTACHED, (all, caption: string, orig: string) => {
+  const out = text.replace(ATTACHED, (all, caption: string, orig: string) => {
     const id = copies.get(orig) ?? orig;
     if (!ids.some((x) => x.id === id)) ids.push({ id, caption: caption.trim() });
     return all.replace(orig, id);
   });
-  return { text, ids };
+  return { text: out, ids, copied: copies.size };
 }
 
 async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string; inputs: TurnInput[] | null }) {

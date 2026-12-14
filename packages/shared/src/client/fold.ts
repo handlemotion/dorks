@@ -1,5 +1,5 @@
 import type { LivePr } from "../mergeCard.ts";
-import { INTERRUPTED_CALL, type DorkState, type ClientEvent, type LocalKind, type TurnOutcome, type TurnUsage } from "../events.ts";
+import { INTERRUPTED_CALL, type DorkState, type ClientEvent, type ForwardedFrom, type LocalKind, type TurnOutcome, type TurnUsage } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField, InputLink } from "../inputs.ts";
 import type { VaultAction, VaultRequestItem } from "../vault.ts";
@@ -37,6 +37,11 @@ export type Block =
        */
       send?: "sending" | "sent" | "failed";
       /** What the UI keys its row by when it differs from `id`: the optimistic row's id, kept once the transcript's own replaces it. */ key?: string;
+      /** The owner's own words, forwarded to this worker by its dork (dork_forward), with the dork's note when it added one. */
+      forwarded?: ForwardedFrom;
+      /** In a dork's own chat: the workers it forwarded this message to (message_forwarded), and its reaction to it (message_reaction). */
+      forwardedTo?: { id: string; title: string }[];
+      reaction?: string;
     }
   /**
    * `final`: the server named this message the turn's final answer (`turn_complete.finalMessageId`). `at`: when it completed.
@@ -250,8 +255,29 @@ const HANDLERS: Handlers = {
       const card = v.blocks[i];
       if (card?.kind === "question" && card.questions.some((q) => !q.options)) v.blocks[i] = { ...card, status: "replied" };
     }
-    v.blocks.push({ kind: "user", id: `u${e.seq}`, text: e.text, at: e.ts, ...(e.from ? { from: e.from } : {}), ...(e.by ? { by: e.by } : {}) });
+    v.blocks.push({
+      kind: "user",
+      id: `u${e.seq}`,
+      text: e.text,
+      at: e.ts,
+      ...(e.from ? { from: e.from } : {}),
+      ...(e.by ? { by: e.by } : {}),
+      ...(e.forwarded ? { forwarded: e.forwarded } : {}),
+    });
+    // The dork's note beside the owner's forwarded words reads as the dork's own message, after them.
+    if (e.forwarded?.note) v.blocks.push({ kind: "user", id: `u${e.seq}n`, text: e.forwarded.note, at: e.ts, from: e.forwarded.by });
     v.lastOutcome = null;
+  },
+  message_forwarded(v, e) {
+    const i = findLast(v.blocks, (b) => b.kind === "user" && b.id === `u${e.messageSeq}`);
+    const b = v.blocks[i];
+    if (b?.kind !== "user" || b.forwardedTo?.some((w) => w.id === e.to.id)) return;
+    v.blocks[i] = { ...b, forwardedTo: [...(b.forwardedTo ?? []), e.to] };
+  },
+  message_reaction(v, e) {
+    const i = findLast(v.blocks, (b) => b.kind === "user" && b.id === `u${e.messageSeq}`);
+    const b = v.blocks[i];
+    if (b?.kind === "user") v.blocks[i] = { ...b, reaction: e.emoji };
   },
   assistant_delta(v, e) {
     const i = findAssistant(v, e.messageId);

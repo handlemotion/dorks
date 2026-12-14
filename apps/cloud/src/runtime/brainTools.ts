@@ -37,7 +37,8 @@ import type { WebSearchSource } from "agents/websearch";
 import { webSearchTool } from "agents/websearch/pi";
 import { MAX_SECRET_HOSTS, SECRET_REF, scrubSecrets, secretMasks, secretRef } from "@dorks/shared/inputs";
 import { siteAllowed } from "./secretSites.ts";
-import { DORK_TARGET } from "@dorks/shared/crew";
+import { DORK_TARGET, MAX_FORWARDED } from "@dorks/shared/crew";
+import { REACTIONS } from "@dorks/shared/events";
 
 /** A GitHub REST read (src/github/gate.ts `GateRead`, cut to what is used here). */
 export type RepoReader = (repo: string, path: string) => Promise<{ status: number; json: unknown; limitedUntil?: number; timeout?: true }>;
@@ -45,7 +46,7 @@ export type RepoReader = (repo: string, path: string) => Promise<{ status: numbe
 /** The Worker's AI binding, as the web tools take it (so this module needs no Worker types: the evals load it under node). */
 type AiBinding = Extract<WebFetchToolOptions, { binding: unknown }>["binding"];
 
-export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "pr_status" | "build_list" | "worker_share" | "repo_create" | "connect";
+export type CrewTool = "dork_create" | "dork_list" | "dork_send" | "dork_forward" | "message_react" | "pr_status" | "build_list" | "worker_share" | "repo_create" | "connect";
 
 export type BrainHost = {
   /** The dork's standing instructions (brainPrompt.ts), rendered before each request. */
@@ -201,6 +202,11 @@ function crewTools(host: BrainHost): ToolRegistration[] {
         role: opt(str({ description: "The kind of task: code, architecture, ui, creative, review, research, computer or specs (default: read from the message)" })),
         model: opt(str({ description: "The model the owner's guide calls for, by name (Opus 5.5) or id (default: picked from the guide)" })),
         effort: opt(str({ description: "low, medium, high or xhigh (default: the guide's effort for the model)" })),
+        forward: opt(
+          int({
+            description: `Also hand the worker the owner's own latest message(s) as they wrote them, with their images (1: the latest, at most ${MAX_FORWARDED}); message is then your brief beside them, only what their words leave out`,
+          }),
+        ),
       }),
       structuredOutputSchema: OBJECT,
       replay: "safe",
@@ -277,6 +283,29 @@ function crewTools(host: BrainHost): ToolRegistration[] {
       parameters: obj({ id: str(), text: str() }),
       structuredOutputSchema: OBJECT,
       execute: run("dork_send"),
+    },
+    {
+      name: "dork_forward",
+      description:
+        "Forward the owner's own message to one of your workers as they wrote it, with its images, instead of retyping it: the worker reads it as the owner's instruction forwarded by you, and the owner sees \"Forwarded to\" under their message. Use it when a message only needs handing to a worker on that task; then react (message_react) and reply with exactly (pass). Add a note only when the worker needs more than the owner said.",
+      parameters: obj({
+        id: str({ description: "The worker's id, from dork_create or dork_list" }),
+        messages: opt(int({ description: `How many of the owner's latest messages to forward (default 1, at most ${MAX_FORWARDED})` })),
+        note: opt(str({ description: "Your short note to the worker, shown apart from the owner's words" })),
+      }),
+      structuredOutputSchema: OBJECT,
+      execute: run("dork_forward"),
+    },
+    {
+      name: "message_react",
+      description: `React to the owner's message with one emoji (${REACTIONS.join(" ")}) instead of a text reply: a chip on their bubble, no new message, no notification. Use it when a message needs no answer (ok, thanks, a correction you applied) or you only forwarded it to a worker; then reply with exactly (pass). Reacting again replaces it.`,
+      parameters: obj({
+        emoji: oneOf([...REACTIONS]),
+        message: opt(int({ description: "Which of the owner's messages: 1 their latest (default), 2 the one before" })),
+      }),
+      structuredOutputSchema: OBJECT,
+      replay: "safe",
+      execute: run("message_react"),
     },
   ];
 }

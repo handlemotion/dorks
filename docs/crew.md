@@ -49,10 +49,12 @@ system prompt (`COORDINATOR_GUIDANCE`, `WORKER_GUIDANCE` in `infra/bridge/src/gu
 
 | Tool | Coordinator | Worker |
 |---|---|---|
-| `dork_create {message, repo?, title?, target?, role?, model?, effort?}` | a worker where `target` says (below; without `repo`, one in an empty directory), on the model and effort it names, checked against the owner's [model guide](roster.md), else the guide's pick for `role` (else the task) | no |
+| `dork_create {message, repo?, title?, target?, role?, model?, effort?, forward?}` | a worker where `target` says (below; without `repo`, one in an empty directory), on the model and effort it names, checked against the owner's [model guide](roster.md), else the guide's pick for `role` (else the task) | no |
 | `dork_list {archived?, query?, all?}` | its workers (`all`: the owner's other workers too, marked `[other]`) | its coordinator and sibling workers |
 | `dork_get {id}`, `dork_read {id, after?, limit?}` | its workers | no |
 | `dork_send {id, text}` | a user message to a worker | a note to its coordinator or a sibling |
+| `dork_forward {id, messages?, note?}` | the owner's own latest message(s) to a worker, as they wrote them, images included (below) | no |
+| `message_react {emoji, message?}` | a reaction on the owner's message in its own chat (below) | no |
 | `dork_wait {ids, mode: any\|all, timeoutSeconds}`, `dork_stop {id}`, `dork_archive {id, archived?}` | its workers | no |
 | `build_list` (the builds, and whether the owner's desktop is connected for `local`), `repo_list {query?}` | yes | no |
 | `repo_create {name, owner?, private?, description?, template?, confirmed?}` | a new GitHub repository as its member, only with `confirmed: true` after the user said yes to a card ([github](github.md#creating-repositories)) | no |
@@ -64,6 +66,23 @@ message. A dork writes to the owner when a goal is done, has failed or needs the
 second `---` bubble only for something to act on, pictures apart, one small list when needed) and acknowledges a delegated instruction
 in a few words (6); the Stop hook (`brevityReason` in `infra/bridge/src/guidance.ts`) sends a longer final answer back once to be cut, and the
 thread shows only the rewrite. A dork has no checkout, so the Stop hook's ship gate (unpushed work, a branch without a PR) skips it.
+
+### Forwarding and reactions
+
+A dork talks less by handing the owner's own message to a worker instead of retyping it, and by reacting instead of replying.
+
+- `dork_forward` (and `dork_create`'s `forward`, which starts a worker from the owner's message with `message` as the brief) takes the
+  owner's latest messages from the dork's transcript (people's `user_message`s, never one a dork sent or forwarded). Their images are
+  copied as the worker's (`copyImages` in `apps/cloud/src/runtime/crew.ts`: a session loads only its own images), so the worker sees the
+  real screenshot. The worker's command carries `text`, what its agent reads (`forwardedMessage` in `packages/shared/src/crew.ts`: the
+  owner's words inside `<dorks-forwarded>`, marked as theirs and as forwarded by the dork, then the dork's note apart), and
+  `forwarded: {by, text, note?}`, from which the transcript shows the owner's words alone as a forwarded message, and the note as the
+  dork's own message after it. The dork's chat gets a `message_forwarded {messageSeq, to}` card: "Forwarded to" under the owner's bubble.
+- `message_react` puts a `message_reaction {messageSeq, emoji}` card in the dork's own chat, one of 👍 ❤️ 😂 👀 ✅ 🙏 (`REACTIONS`),
+  on the owner's latest message or an earlier one by place. The transcript keeps the last one per message. It is no message: no bubble,
+  no unread, no push (`cardLine` in `push.ts` ignores it).
+
+Both cards go through `sessionCard`, like a note's.
 
 ## PR facts
 
