@@ -30,7 +30,12 @@ export type Block =
       at?: number;
       /** Sent by a coordinator dork (docs/crew.md). */ from?: { id: string; title: string };
       /** Sent by a teammate (docs/cloud.md). */ by?: { id: string; name: string };
-      /** A message this client is sending (`EventsFeed.send`): not in the transcript yet, or refused. */ send?: "sending" | "failed";
+      /**
+       * A message this client sent that the transcript does not carry yet (`EventsFeed.send`): "sending" until the server accepts it,
+       * "sent" once it has, "failed" when it refused it or never got it. The transcript's own row has none: the agent has read it (a
+       * cloud session's row is the echo the bridge writes once the message is in the agent's turn).
+       */
+      send?: "sending" | "sent" | "failed";
       /** What the UI keys its row by when it differs from `id`: the optimistic row's id, kept once the transcript's own replaces it. */ key?: string;
     }
   /**

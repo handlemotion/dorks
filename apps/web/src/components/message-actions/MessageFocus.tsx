@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as Rea
 import { createPortal } from 'react-dom'
 import { CopyIcon, FoldVerticalIcon, ReplyIcon, TextSelectIcon, ThumbsDownIcon, ThumbsUpIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { postToHost } from '../../phone/transport'
+import { DeliveryIcon, type Delivery } from './Delivery'
 
 /**
  * A message's actions in the iPhone app, as Messages has them: a long press (or the hidden Message actions button, for VoiceOver and a
@@ -76,7 +77,7 @@ type Actions = {
 }
 
 /** HoverActions in the phone thread: the message, held for its focus menu. */
-export function MessageFocus({ children, className, sentAt, ...actions }: Actions & { children: ReactNode; className?: string; sentAt?: Date }) {
+export function MessageFocus({ children, className, sentAt, delivery, ...actions }: Actions & { children: ReactNode; className?: string; sentAt?: Date; delivery?: Delivery }) {
   const root = useRef<HTMLDivElement>(null)
   const trigger = useRef<HTMLButtonElement>(null)
   const [open, setOpen] = useState<false | 'touch' | 'keyboard'>(false)
@@ -184,6 +185,7 @@ export function MessageFocus({ children, className, sentAt, ...actions }: Action
         <FocusMenu
           message={root.current}
           sentAt={sentAt}
+          delivery={delivery}
           keyboard={open === 'keyboard'}
           vote={vote}
           {...actions}
@@ -253,6 +255,7 @@ function bubbleRadius(message: HTMLElement) {
 function FocusMenu({
   message,
   sentAt,
+  delivery,
   keyboard,
   text,
   rate,
@@ -265,6 +268,7 @@ function FocusMenu({
 }: Omit<Actions, 'onVote'> & {
   message: HTMLElement
   sentAt?: Date
+  delivery?: Delivery
   keyboard: boolean
   vote: Vote
   onVote: (vote: Vote) => void
@@ -496,8 +500,9 @@ function FocusMenu({
           />
         )}
         {sentAt && (
-          <div className="border-t-8 border-black/[0.08] px-4 pt-2 pb-2.5 text-[13px] leading-[18px] tracking-[-0.08px] text-[rgb(60_60_67/0.6)] tabular-nums dark:border-black/30 dark:text-[rgb(235_235_245/0.6)]">
+          <div className="flex items-center gap-1 border-t-8 border-black/[0.08] px-4 pt-2 pb-2.5 text-[13px] leading-[18px] tracking-[-0.08px] text-[rgb(60_60_67/0.6)] tabular-nums dark:border-black/30 dark:text-[rgb(235_235_245/0.6)]">
             <time dateTime={sentAt.toISOString()}>{TIME.format(sentAt)}</time>
+            {delivery && <DeliveryIcon delivery={delivery} className="inline-flex shrink-0" />}
           </div>
         )}
       </div>

@@ -175,6 +175,8 @@ export async function launchChrome() {
           if (key === "Enter") await s("Input.dispatchKeyEvent", { type: "char", ...base, text: "\r" });
           await s("Input.dispatchKeyEvent", { type: "keyUp", ...base });
         },
+        /** A raw DevTools call on this page (Network.emulateNetworkConditions, say). */
+        cdp: (method, params) => s(method, params),
         async png() {
           const { data } = await s("Page.captureScreenshot", { format: "png", captureBeyondViewport: false });
           return Buffer.from(data, "base64");
