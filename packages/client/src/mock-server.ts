@@ -1388,6 +1388,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       );
       return;
     }
+    if (quietTurn(dorkId, d, prompt)) return;
     const routine = scriptedCards(dorkId, d, prompt);
     const turn = (turns.get(dorkId) ?? 0) + 1;
     turns.set(dorkId, turn);
@@ -1552,6 +1553,36 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         runTurn(dorkId, next.text);
       } else append(dorkId, { type: "status", state: "idle" });
     });
+  };
+
+  /**
+   * A dork's turn that says nothing (docs/crew.md, "Forwarding and reactions"): a message to it that says "pass this to" goes to its
+   * first worker as the owner wrote it (dork_forward), with a 👍; one that is only thanks or ok gets a ❤️ or a 👍. It ends on (pass).
+   */
+  const quietTurn = (dorkId: string, d: MockDork, prompt: string): boolean => {
+    if (d.mode !== "nerd") return false;
+    const worker = [...dorks.values()].find((w) => w.parentId === d.id && !w.archived && !w.deleting);
+    const forward = /\bpass this to\b/i.test(prompt) && !!worker;
+    const thanks = /^(ok|okay|thanks|thank you|great)\b[\s.!]*$/i.test(prompt.trim());
+    const owner = d.events.findLast((e): e is Extract<ClientEvent, { type: "user_message" }> => e.type === "user_message" && !e.from && !e.forwarded);
+    if ((!forward && !thanks) || !owner) return false;
+    later(tick, () => {
+      if (forward && worker) {
+        const call = `tool-${randomUUID().slice(0, 8)}`;
+        append(dorkId, { type: "tool_use", toolId: call, name: "mcp__dorks__dork_forward", summary: worker.title, input: { id: worker.id } });
+        append(dorkId, { type: "tool_result", toolId: call, ok: true, preview: `Forwarded the owner's message to "${worker.title}".` });
+        append(dorkId, { type: "message_forwarded", messageSeq: owner.seq, to: { id: worker.id, title: worker.title } });
+        append(worker.id, { type: "user_message", text: owner.text, forwarded: { by: { id: d.id, title: d.title } } });
+        append(worker.id, { type: "status", state: "working" });
+        runTurn(worker.id, owner.text);
+      }
+      append(dorkId, { type: "message_reaction", messageSeq: owner.seq, emoji: forward || !/thank/i.test(prompt) ? "👍" : "❤️" });
+      const msg = `msg-${randomUUID().slice(0, 8)}`;
+      append(dorkId, { type: "assistant_message", messageId: msg, text: "(pass)" });
+      append(dorkId, { type: "turn_complete", durationMs: tick, outcome: "done", finalMessageId: msg });
+      append(dorkId, { type: "status", state: "idle" });
+    });
+    return true;
   };
 
   /**
