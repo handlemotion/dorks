@@ -133,6 +133,23 @@ export const scenarios = [
     },
   },
   {
+    name: "build-drift",
+    about: "A build a merged lockfile left behind: Updating soon while the automatic rebuild waits, then Out of date once it failed",
+    path: () => "/builds?build=build-web",
+    widths: [1440],
+    ready: { has: "Use for new workers" },
+    run: async (page, shot, ids, width, api) => {
+      await api("PATCH", "/api/builds/build-web", { mockDrift: "waiting" });
+      await page.waitFor({ text: "Updating soon" });
+      await page.settle();
+      await shot("waiting");
+      await api("PATCH", "/api/builds/build-web", { mockDrift: "failed" });
+      await page.waitFor("[data-testid=auto-rebuild-failed]");
+      await page.settle();
+      await shot("failed");
+    },
+  },
+  {
     name: "sleeping-dorks",
     about: "Three sleeping dorks: their sidebar faces and profile balls in colour and awake, the grey asleep face only in the Details header",
     path: (ids) => `/dorks?dork=${ids.juno}`,

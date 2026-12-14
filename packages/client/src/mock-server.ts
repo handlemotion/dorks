@@ -3037,6 +3037,16 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (typeof body.growOnDemand === "boolean") build.growOnDemand = body.growOnDemand;
     if (body.maxMachineType !== undefined) build.maxMachineType = body.maxMachineType === null ? null : size(body.maxMachineType)!;
     if (typeof body.autoRefresh === "boolean") build.autoRefresh = body.autoRefresh;
+    // Screenshot scenarios only (build-drift): a lockfile merged since the image, with the automatic rebuild waiting or failed.
+    if ((body.mockDrift === "waiting" || body.mockDrift === "failed") && build.image) {
+      const now = Date.now();
+      build.autoRefresh = true;
+      build.image = { ...build.image, stale: true, staleReason: "pnpm-lock.yaml and Cargo.lock changed in 2 merged pull requests since this image was made." };
+      build.autoRebuild =
+        body.mockDrift === "waiting"
+          ? { state: "waiting", at: now + 8 * 60_000, error: null }
+          : { state: "failed", at: now + 52 * 60_000, error: "The automatic rebuild could not start: Boat is not connected. Connect it in Settings, then build again." };
+    }
     if (typeof body.name === "string" && body.name.trim()) build.name = body.name.trim();
     build.rev += 1;
     build.updatedAt = Date.now();

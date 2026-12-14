@@ -269,6 +269,11 @@ export interface BuildView {
   /** The current spec is the one the owner last approved. */
   approved: boolean;
   image: { name: string; at: number; stale: boolean; staleReason: string | null } | null;
+  /**
+   * The automatic rebuild a stale image waits for (servers that do: dorks-cloud): `waiting` until merges settle at `at`, `failed`
+   * with why while it backs off until `at`. Absent or null: none is coming (the toggle is off, the spec not approved, or not stale).
+   */
+  autoRebuild?: { state: "waiting" | "failed"; at: number; error: string | null } | null;
   lastRun: RunView | null;
   activeRun: RunView | null;
   drafts: DraftView[];
