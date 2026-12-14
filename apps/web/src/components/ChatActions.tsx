@@ -17,8 +17,8 @@ import {
   UserPlusIcon,
 } from 'lucide-react'
 import { toast } from 'sonner'
-import type { Dork } from '@dorks/client'
-import { useDork, useDorks, useDorksClient } from '@dorks/client/react'
+import { ApiError, type Dork } from '@dorks/client'
+import { useDork, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
 import { Checkbox } from '@dorks/ui/checkbox'
 import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
@@ -60,17 +60,11 @@ const MAC = SEND_KEY === '⌘'
 const RENAME_KEY = ['mod', 'alt', 'R']
 const DONE_KEY = ['mod', 'shift', 'E']
 
-const fail = (what: string) => (e: unknown) => toast.error(e instanceof Error ? e.message : `Could not ${what}`)
-
-/** Why the last dork stays (the Worker's LAST_DORK, apps/cloud src/runtime/baseDork.ts): every member keeps at least one. */
-const LAST_DORK = 'You need at least one dork, so your last one stays.'
-
-/** Whether `dork` is its owner's last live dork, which can be neither marked done nor deleted. */
-function useLastDork(dork: Dork | null | undefined) {
-  const all = useDorks(false)
-  if (!dork || !isDork(dork) || dork.archived) return false
-  return (all ?? []).filter((d) => isDork(d) && !d.archived && d.createdBy === dork.createdBy).length <= 1
-}
+/**
+ * A failed action's toast. The server alone decides that a dork is its owner's last one (409 `last_dork`, apps/cloud
+ * src/runtime/baseDork.ts): that refusal reads as a plain note, not an error, and no local count ever shows it first.
+ */
+const fail = (what: string) => (e: unknown) => (e instanceof ApiError && e.code === 'last_dork' ? toast(e.message) : toast.error(e instanceof Error ? e.message : `Could not ${what}`))
 
 /** Every action a chat has right now, by name; one that does not apply (no PR, no branch, the wrong state) is undefined. */
 function useChatActionSet(dork: Dork, link: () => string, at?: Point) {
@@ -80,13 +74,12 @@ function useChatActionSet(dork: Dork, link: () => string, at?: Point) {
   const prs = (dork.prs?.length ? dork.prs : dork.prUrl ? [{ url: dork.prUrl }] : []).filter((p) => p.url)
   const lead = prs.at(-1)
   const branch = dork.repo && dork.branch ? dork.branch : undefined
-  const last = useLastDork(dork)
 
   return {
     rename: { label: 'Rename', icon: PencilLineIcon, shortcut: RENAME_KEY, run: () => askChat('rename', dork) } as Action,
     markDone: (dork.archived
       ? { label: 'Restore', icon: ArchiveRestoreIcon, run: () => void archive(dork.id, false).catch(fail('restore the chat')) }
-      : { label: 'Mark done', icon: CheckIcon, shortcut: DONE_KEY, run: () => (last ? toast(LAST_DORK) : void archive(dork.id).catch(fail('mark it done'))) }) as Action,
+      : { label: 'Mark done', icon: CheckIcon, shortcut: DONE_KEY, run: () => void archive(dork.id).catch(fail('mark it done')) }) as Action,
     lifecycle: lifecycleAction(dork, actions),
     copy: [
       { label: 'Link', icon: LinkIcon, run: () => copyText(link(), 'Link copied') },
@@ -106,7 +99,7 @@ function useChatActionSet(dork: Dork, link: () => string, at?: Point) {
     markRead: dork.unread ? ({ label: 'Mark as read', icon: MailOpenIcon, run: () => void actions.markRead(dork.id).catch(fail('mark it read')) } as Action) : undefined,
     addPeople: people && at ? ({ label: 'Add people…', icon: UserPlusIcon, run: () => showPeopleMenu(at, dork) } as Action) : undefined,
     feedback: { label: 'Send feedback…', icon: MessageSquareWarningIcon, run: () => askChat('feedback', dork) } as Action,
-    delete: { label: 'Delete', icon: Trash2Icon, destructive: true, run: () => (last ? toast(LAST_DORK) : askChat('delete', dork)) } as Action,
+    delete: { label: 'Delete', icon: Trash2Icon, destructive: true, run: () => askChat('delete', dork) } as Action,
   }
 }
 
@@ -185,7 +178,6 @@ function ActionRow({ action, noShortcut }: { action: Action; noShortcut?: boolea
 /** The open chat's shortcuts the menus print: Rename (⌥⌘R) and Mark done (⇧⌘E). */
 export function useChatShortcuts(dork: Dork | null | undefined) {
   const archive = useArchiveDork()
-  const last = useLastDork(dork)
   useEffect(() => {
     if (!dork) return
     const onKey = (e: KeyboardEvent) => {
@@ -196,13 +188,12 @@ export function useChatShortcuts(dork: Dork | null | undefined) {
         askChat('rename', dork)
       } else if (e.code === 'KeyE' && e.shiftKey && !e.altKey && !dork.archived) {
         e.preventDefault()
-        if (last) toast(LAST_DORK)
-        else void archive(dork.id).catch(fail('mark it done'))
+        void archive(dork.id).catch(fail('mark it done'))
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dork, archive, last])
+  }, [dork, archive])
 }
 
 // ---- Rename, Delete and Send feedback: their dialogs, mounted once (ChatDialogsHost), so a menu that closes does not take them with it ----

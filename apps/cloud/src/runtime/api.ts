@@ -44,7 +44,7 @@ import { claimImages, ImageError, keepIcon, MAX_UPLOAD_BYTES, sharedImages, uplo
 import { linkCard, LinkError } from "./linkCards";
 import { searchMessages } from "./messageSearch";
 import { previewsOf, type Preview } from "./previews";
-import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
+import { primaryDorkId, promotePrimaryAfterRemoval, roomForDork, setPrimaryDork } from "./primaryDork";
 import { ensureBaseDork, isLastDork, LAST_DORK } from "./baseDork";
 import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
@@ -436,6 +436,7 @@ api.delete("/dorks/:id", async (c) => {
   if (!row) return noSession();
   if (await isLastDork(renv(c), row)) return fail(409, "last_dork", LAST_DORK);
   await deleteSession(renv(c), row.id);
+  await promotePrimaryAfterRemoval(renv(c), row);
   return c.json({});
 });
 
@@ -860,6 +861,7 @@ api.post("/dorks/:id/archive", async (c) => {
   if (typeof archived !== "boolean") return fail(400, "invalid", "archived must be a boolean");
   if (archived && (await isLastDork(renv(c), row))) return fail(409, "last_dork", LAST_DORK);
   await dispatch(renv(c), row.id, { t: archived ? "archive" : "unarchive" });
+  if (archived) await promotePrimaryAfterRemoval(renv(c), row);
   return c.json({});
 });
 

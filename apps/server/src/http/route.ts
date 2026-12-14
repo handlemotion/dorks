@@ -28,6 +28,7 @@ export const STATUS: Record<AppErrorCode, number> = {
   deleting: 409,
   conflict: 409,
   sleeping: 409,
+  last_dork: 409,
   onboarding_incomplete: 412,
   not_configured: 412,
   too_many_frames: 413,

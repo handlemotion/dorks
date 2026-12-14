@@ -54,7 +54,9 @@ The insert is conditional, so two racing calls make one dork.
   moved when their base dork is made. Deleting a dork moves its workers to the owner's primary. An automation's session with no
   dork shows under the primary in the sidebar.
 - **The last dork stays.** `POST /api/dorks/:id/archive` and `DELETE /api/dorks/:id` refuse a member's last live dork (409
-  `last_dork`, "You need at least one dork, so your last one stays."); the app's Mark done and Delete say the same line.
+  `last_dork`, "You need at least one dork, so your last one stays."); the app's Mark done and Delete show that line only when the
+  server refuses, never from a local count. Removing the primary makes the owner's oldest other live dork primary at once
+  (`promotePrimaryAfterRemoval` in `primaryDork.ts`).
 
 ## Choices
 
