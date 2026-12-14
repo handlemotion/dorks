@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.57.1
+
+Removing dorks & Sleeping dorks
+
+### Fixes and polish
+
+- **You can mark done or delete a dork while you have others** <!-- headline: Removing dorks -->
+
+  Mark done and Delete refused any dork with "You need at least one dork", even when you had several. Now only your last dork stays, and when you remove your primary dork, your oldest other dork becomes primary. ([#1025](https://github.com/handlemotion/dorks/pull/1025))
+
+- **Sleeping dorks keep their own colour** <!-- headline: Sleeping dorks -->
+
+  A dork that's asleep now shows its own colour and an open-eyed face in the sidebar, the profile balls, chat avatars and pickers, so you can tell sleeping dorks apart. The grey sleeping face shows only at the top of the dork's Details panel. ([#1024](https://github.com/handlemotion/dorks/pull/1024))
+
 ## 0.57.0
 
 Bird dorks, Switch dork models & Fresher faces
