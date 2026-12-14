@@ -14,7 +14,7 @@ export function ReactionChip({ emoji }: { emoji?: string }) {
       role="img"
       aria-label={`Reacted ${emoji}`}
       data-testid="reaction"
-      className="pointer-events-none absolute -bottom-3.5 -left-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-background px-1 text-[13px] leading-none shadow-sm ring-1 ring-border select-none"
+      className="pointer-events-none absolute -bottom-3.5 -left-2 flex h-6 min-w-6 items-center justify-center rounded-full bg-background px-1 text-[13px] leading-none ring-1 ring-border select-none"
     >
       {emoji}
     </span>
