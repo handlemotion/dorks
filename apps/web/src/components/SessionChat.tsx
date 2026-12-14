@@ -13,7 +13,7 @@ import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, Messa
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
 import type { ThreadAvatarOf } from './ThreadAvatar'
 import { AttentionPill, useAttention } from './AttentionPill'
-import { ChatMessages, OpenSession, PauseAnswerFollow, ReferenceHome, SendControls } from './ChatBlock'
+import { ChatMessages, OpenPullRequest, OpenSession, PauseAnswerFollow, ReferenceHome, SendControls } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
@@ -513,6 +513,7 @@ export function SessionChat({
   onOpenPreview,
   onSendSideChat,
   onOpenSession,
+  onOpenPr,
   loading: loadingMessages,
 }: {
   dork: DorkView
@@ -532,6 +533,8 @@ export function SessionChat({
   onOpenAgent?: (id: string) => void
   /** Opens a running preview (by URL) in Chat details; without it a preview card opens the page in a new tab. */
   onOpenPreview?: (url: string) => void
+  /** Opens a pull request you mentioned where the app shows PRs (false: it cannot here, and GitHub opens); without it, GitHub. */
+  onOpenPr?: (pr: { url: string; worker?: string }) => boolean
 }) {
   const dorkId = dork.id
   const phone = usePhoneThread()
@@ -663,23 +666,25 @@ export function SessionChat({
                   <ShownPreviews.Provider value={previews}>
                     <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
                       <OpenSession.Provider value={onOpenSession}>
-                        <ReferenceHome dorkId={dorkId} repo={dork.repo}>
-                          <SendControls.Provider value={sendControls}>
-                            <ChatMessages
-                              look={look}
-                              avatar={avatar}
-                              typing={typing}
-                              blocks={shown}
-                              all={blocks}
-                              imageUrl={localImageUrl(actions.imageUrl)}
-                              agent={agent}
-                              onOpenSteps={onOpenSteps}
-                              onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
-                              onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
-                              {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
-                            />
-                          </SendControls.Provider>
-                        </ReferenceHome>
+                        <OpenPullRequest.Provider value={onOpenPr}>
+                          <ReferenceHome dorkId={dorkId} repo={dork.repo}>
+                            <SendControls.Provider value={sendControls}>
+                              <ChatMessages
+                                look={look}
+                                avatar={avatar}
+                                typing={typing}
+                                blocks={shown}
+                                all={blocks}
+                                imageUrl={localImageUrl(actions.imageUrl)}
+                                agent={agent}
+                                onOpenSteps={onOpenSteps}
+                                onReply={canReply ? (quoted, draft) => setReply(draft ? { ...quoted, note: draft } : quoted) : undefined}
+                                onReplySend={canReply ? (quoted, answer) => run(() => send(withReply(quoted, answer))) : undefined}
+                                {...(canReply ? { onQuestionReply: answerQuestion, onCardReply: send } : {})}
+                              />
+                            </SendControls.Provider>
+                          </ReferenceHome>
+                        </OpenPullRequest.Provider>
                       </OpenSession.Provider>
                     </PauseAnswerFollow.Provider>
                   </ShownPreviews.Provider>

@@ -35,6 +35,41 @@ export const scenarios = [
     },
   },
   {
+    name: "mention-refs",
+    about: "The @ menu with Dorks, Workers, Pull requests and Repos; a draft with a PR chip and a repo chip; the sent message's references",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    ready: "textarea",
+    run: async (page, shot, ids, width) => {
+      await page.type("textarea", "Review ");
+      await page.type(null, "@");
+      await page.waitFor("[data-testid=composer-menu] [data-value^='pr:']");
+      await page.settle();
+      await shot("menu");
+      await page.click("[data-testid=composer-menu] [data-value^='pr:']");
+      await page.type(null, "against ");
+      await page.type(null, "@web");
+      await page.waitFor("[data-testid=composer-menu] [data-value='repo:acme/web']");
+      // The rows settle as the query grows letter by letter: click once they stop moving.
+      await page.settle();
+      await page.click("[data-testid=composer-menu] [data-value='repo:acme/web']");
+      await page.waitFor("[data-testid=mention-chip]");
+      await page.settle();
+      await shot("draft");
+      await page.press("Enter");
+      await page.waitFor("[data-testid=reference][data-kind=repo]");
+      await page.settle();
+      await shot("sent");
+      // The PR chip opens its tab in Chat details (shown beside the thread on wide windows only).
+      if (width < 1024) return;
+      await page.click({ text: "New tab" });
+      await page.waitFor({ label: "Search PRs, artifacts and tools" });
+      await page.click("[data-testid=reference][data-kind=github][href$='/pull/7']");
+      await page.waitFor({ text: "Squash and merge" });
+      await page.settle();
+      await shot("opened");
+    },
+  },
+  {
     name: "composer-busy",
     about: "A worker's composer mid-turn: Enter sends now (the message shows in the thread), ⌥ Enter queues (the row above the box)",
     path: (ids) => `/dorks?dork=${ids.marathon}`,
