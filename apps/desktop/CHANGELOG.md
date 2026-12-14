@@ -1,5 +1,37 @@
 # @dorks/desktop
 
+## 0.57.0
+
+Bird dorks, Switch dork models & Fresher faces
+
+### New
+
+- **Every account starts with a dork named after a bird** <!-- headline: Bird dorks -->
+
+  New accounts get a dork right away, named after a bird like Wren or Finch, with its own face. The Personal profile is gone, so your old sessions now sit under your main dork, and your last dork can't be deleted or archived. ([#1018](https://github.com/handlemotion/dorks/pull/1018))
+
+- **Pick any connected model for a dork, from any provider** <!-- headline: Switch dork models -->
+
+  The Model picker in a dork's Details and the model button in its chat now switch to any model you have connected. A model from the same provider takes over on the next turn. One from another provider, like Gemini on a Claude dork, starts there on the next message with a short note of your standing instructions and the recent conversation. Until then a line under the picker says the switch is coming, and a provider you haven't connected shows Connect instead of greyed models. ([#1023](https://github.com/handlemotion/dorks/pull/1023))
+
+### Fixes and polish
+
+- **The dice in New dork roll a different face every time** <!-- headline: Fresher faces -->
+
+  Each roll now picks any colour except the one on show, leaning toward colours your dorks wear least, and changes the glasses, eyes or mood too. Before, it could flip between the same two colours with a face that barely changed. ([#1021](https://github.com/handlemotion/dorks/pull/1021))
+
+- **Enter sends right away again while the agent works** <!-- headline: Enter sends now -->
+
+  While an agent is working, Enter puts your message straight into its running turn, so it reads it right away. ⌥ Enter (Alt Enter) queues the message for after the turn, and so does ⌘ Enter when the message mentions no one. ([#1022](https://github.com/handlemotion/dorks/pull/1022))
+
+- **A new account's first dork shows its colour from the start**
+
+  The dork you get when you sign up now looks awake, in its own colour, instead of a grey sleeping face. Dorks still turn grey when they go to sleep after working. ([#1020](https://github.com/handlemotion/dorks/pull/1020))
+
+- **Dorks reopens on the dork and chat you had open** <!-- headline: Reopen last dork -->
+
+  After a restart or an update, the app opens on the dork you picked in the sidebar and the chat you had open in it, remembered for each account and organization. The iPhone app reopens on your last dork too. If that dork was archived or deleted, you land on the usual start page. ([#1017](https://github.com/handlemotion/dorks/pull/1017))
+
 ## 0.56.1
 
 Release titles
