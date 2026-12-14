@@ -280,8 +280,8 @@ function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: C
 }
 
 /**
- * A dork's face in the sidebar (DorkFace): its own colours and mood, reading while it works, eyes closed and grey while it sleeps,
- * red on error. A dork's emoji sits on its lower right corner. A worker's row (a coding session of its own) wears its face alone,
+ * A dork's face in the sidebar (DorkFace): its own colours and mood, reading while it works, awake in its colour while it sleeps
+ * (only the Details header shows the grey asleep face), red on error. A dork's emoji sits on its lower right corner. A worker's row (a coding session of its own) wears its face alone,
  * without the ball (`fill="none"`, lib/screenKind.ts), as it does on its page.
  */
 export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; icon?: string; seed?: string; fill?: 'ball' | 'none' }) {
