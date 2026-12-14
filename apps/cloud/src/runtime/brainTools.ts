@@ -279,7 +279,7 @@ function crewTools(host: BrainHost): ToolRegistration[] {
     {
       name: "dork_send",
       description:
-        "Send one of your workers a message: it steers its turn, or starts a new one. For an ask that belongs to the task it is on or to code it just changed, while its conversation is short; independent work, or a worker that has run long, gets a new worker.",
+        "Send one of your workers a message: it steers its turn, or starts a new one. For an ask that belongs to the task it is on or to code it just changed, while its conversation is short; independent work, or a worker that has run long, gets a new worker. To hand a worker what the owner just wrote, forward it (dork_forward) instead of retyping it here.",
       parameters: obj({ id: str(), text: str() }),
       structuredOutputSchema: OBJECT,
       execute: run("dork_send"),

@@ -103,9 +103,38 @@ describe("Stop gate", () => {
     const blocked = await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: restated });
     expect(blocked.decision).toBe("block");
     expect(blocked.reason).toContain("acknowledges an instruction you handed to a worker");
-    expect(await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: "Sent to the worker." })).toBeNull();
-    expect(await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: "(pass)" })).toBeNull();
+    expect(await after(["mcp__dorks__dork_send", "mcp__dorks__message_react"]).stop({ last_assistant_message: "(pass)" })).toBeNull();
     expect(await after(["mcp__dorks__pr_status", "mcp__dorks__dork_send"]).stop({ last_assistant_message: restated })).toBeNull();
+  });
+
+  it("lets a forward and a reaction end on (pass); sends a bare ack in words back once, but not a new worker's model and effort", async () => {
+    const w = checkout();
+    const after = (tools: string[]) =>
+      service(w.work, {
+        skipShip: () => true,
+        brevity: () => true,
+        grounding: () => ({ turn: () => ({ ask: "pass this to whoever has billing", items: tools.map((tool) => ({ tool, input: "", output: "ok", claim: false })) }), ask: async () => null }),
+      });
+    const forwarded = ["mcp__dorks__dork_forward", "mcp__dorks__message_react"];
+    expect(await after(forwarded).stop({ last_assistant_message: "(pass)" })).toBeNull();
+    expect(await after(["mcp__dorks__message_react"]).stop({ last_assistant_message: "(pass)" })).toBeNull();
+    // A hand-over that ends silent with no reaction leaves the user without a sign it landed: sent back once.
+    const unseen = await after(["mcp__dorks__dork_forward"]).stop({ last_assistant_message: "(pass)" });
+    expect(unseen.reason).toContain("no sign it landed");
+    expect(await after(["mcp__dorks__dork_forward"]).stop({ last_assistant_message: "(pass)", stop_hook_active: true })).toBeNull();
+    // A restated ack after a forward is an acknowledgement too: the forward counts as handing over.
+    const restated = await after(forwarded).stop({ last_assistant_message: "Forwarded your screenshot of the Pay button to the billing worker." });
+    expect(restated.reason).toContain("acknowledges an instruction you handed to a worker");
+    for (const ack of ["Sent to the worker.", "On it."]) {
+      const blocked = await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: ack });
+      expect(blocked.decision).toBe("block");
+      expect(blocked.reason).toContain("only acknowledges");
+      expect(blocked.reason).toContain("message_react");
+      expect(await after(["mcp__dorks__dork_send"]).stop({ last_assistant_message: ack, stop_hook_active: true })).toBeNull();
+    }
+    expect(await after(["mcp__dorks__dork_create"]).stop({ last_assistant_message: "On it, Opus 5.5 at high." })).toBeNull();
+    // A worker's chat is not held to a dork's voice.
+    expect(await service(w.work, { skipShip: () => true }).stop({ last_assistant_message: "On it." })).toBeNull();
   });
 
   it("sends a nerd's AI tells back once, naming them; a plain reply, or a worker's, stops", async () => {

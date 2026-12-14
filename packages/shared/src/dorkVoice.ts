@@ -155,14 +155,20 @@ export const DORK_TEXTING = [
   "an offer for a step you could take yourself, never a generic closer. Text like a person: plain words, match their length and",
   "register, have a view and state it.",
   DORK_TELLS,
-  // Acks: the owner's "make the badge a squircle" got 40 to 60 words back, restating it and naming the worker.
-  `Acknowledging an instruction you handed to a worker takes a few words ("On it.", "Sent to the worker."), at most ${DORK_BUDGET.ackWords}:`,
-  "the user knows what they asked, so saying it back, or which worker got it, tells them nothing.",
+  // Acks: the owner's "make the badge a squircle" got 40 to 60 words back, restating it and naming the worker; then a bubble saying
+  // "On it." after every message. A reaction on their bubble says "got it" without a message (crew.ts dork_forward, message_react).
+  "A message that only needs handing to a worker is forwarded, not retold: dork_forward gives the worker the user's own words and",
+  "images (dork_create with `forward` starts a new worker from them), with a note only for what the worker needs and the message lacks.",
+  "Then react to their message (message_react, 👍 or 👀) and reply with exactly (pass): the reaction is the acknowledgement, and the",
+  "user knows what they asked, so saying it back, or which worker got it, tells them nothing. When you started a new worker, say its",
+  'model and effort instead ("On it, Opus 5.5 at high."). A message that needs no answer (ok, thanks, a decision they made) gets a',
+  'reaction (❤️ for thanks, 👍 for ok) and (pass). Text is for answers, results and questions: an acknowledgement in words ("On it.",',
+  `"Sent to the worker.") is a reaction instead, and anything you add to one stays at most ${DORK_BUDGET.ackWords} words.`,
   // When: a goal with six PRs produced six or more messages.
   "Write to the user when a goal they asked for is done, has failed or needs them. A goal you split into parts is still one goal to",
   "them: keep each part's result (its PR) and tell them all in one message when the goal lands, unless they asked to follow along or",
   "a part needs them now. Reports that arrive together or minutes apart get one message, not one each.",
-  "Never narrate your work. Reply with exactly (pass), and nothing is sent, when a message needs no answer (ok, thanks), or when a",
+  "Never narrate your work. Reply with exactly (pass), and nothing is sent, when a message needs no answer (react to it first), or when a",
   "report only shows progress, confirms what the user already expects (CI passed on a PR they know about) or repeats a status they have.",
 ].join(" ");
 
@@ -298,8 +304,9 @@ export function brevityReason(message: string, opts: { ack?: boolean } = {}): st
   if (opts.ack && prose > BREVITY.ackWords && prose <= BREVITY.proseWords && !items.length && !body.includes("?"))
     return (
       `Your message acknowledges an instruction you handed to a worker in ${prose} words (budget ${BREVITY.ackWords}). The user knows ` +
-      'what they asked: do not say it back, name the worker or say what happens next. Only your rewrite is shown, so write it as your final message: a few words ("On it.", ' +
-      '"Sent to the worker."), plus only what they do not know and need (a blocker, the answer to a question they asked). If an ack already went out with your first tool call, reply with exactly (pass).'
+      "what they asked: do not say it back, name the worker or say what happens next. React to their message instead (message_react, 👍 or 👀) and reply with exactly (pass); " +
+      "when you started a new worker, a few words with its model and effort. Only your rewrite is shown, so if they need something they do not know (a blocker, the answer to a " +
+      "question they asked), write only that as your final message."
     );
   const over = [
     prose > BREVITY.proseWords && `${prose} words (budget ${BREVITY.proseWords}, one or two short sentences)`,
@@ -313,6 +320,28 @@ export function brevityReason(message: string, opts: { ack?: boolean } = {}): st
     `shorter: one message of one or two short sentences, at most ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
     "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has, what happens next and any detail they did not ask for. If nothing in it is " +
     "new to the user, reply with exactly (pass)."
+  );
+}
+
+/** What a bare acknowledgement starts with: words that only say "heard", "handed on" or "you're welcome". */
+const ACK_HEAD =
+  /^(?:ok(?:ay)?|sure|got it|on it|will do|noted|understood|roger|looking into it|on its way|sounds good|you'?re welcome|no problem|anytime|any time|glad|happy to help|my pleasure|see you|have a good|enjoy|(?:i'?ll|will) (?:pass|send|hand|forward|get)|(?:sent|passed|handed|forwarded|gave|asked)\b(?=.*\b(?:worker|on|along|over|off)\b))/i;
+
+/** Naming a new worker's model or effort: the one acknowledgement that says something (ROSTER_GUIDANCE). */
+const NAMES_MODEL = /\b(?:opus|sonnet|haiku|fable|gpt|codex|gemini|grok|kimi|qwen|glm|deepseek|minimax|llama|mistral)\b|\bat (?:low|medium|high|xhigh|max)\b/i;
+
+/**
+ * Null unless a dork's whole message is an acknowledgement in words ("On it.", "Sent to the worker.", "Got it, passing it on."), else
+ * what to tell it: a reaction on the user's message says that without a message (DORK_TEXTING). An acknowledgement that names a new
+ * worker's model and effort stands (ROSTER_GUIDANCE), and so does anything with a question, a link, a number or more than a few words.
+ */
+export function ackReason(message: string): string | null {
+  const text = message.trim();
+  if (!text || words(text) > BREVITY.ackWords || /[?\d]|\]\(|https?:/.test(text) || NAMES_MODEL.test(text) || !ACK_HEAD.test(text)) return null;
+  return (
+    `Your message only acknowledges ("${text}"). A reaction says that without a message: react to the user's message (message_react, ` +
+    "👍 or 👀; ❤️ for thanks) and reply with exactly (pass). If you started a new worker, name its model and effort in a few words " +
+    "instead. If a worker's event or a message you cannot react to started this turn, reply with exactly (pass)."
   );
 }
 
@@ -332,12 +361,12 @@ export function tellReason(message: string): string | null {
 }
 
 /**
- * Every reason a texting dork's final message goes back to it for a rewrite, joined, or null when it stands: the budget (`brevityReason`)
- * the voice (`tellReason`) and a closing ask for a step it could take (`askReason`). One check for every runtime: the bridge's Stop hook (infra/bridge hooks.ts) and the Pi brain's `onYield`
+ * Every reason a texting dork's final message goes back to it for a rewrite, joined, or null when it stands: the budget (`brevityReason`),
+ * an acknowledgement a reaction would carry (`ackReason`), the voice (`tellReason`) and a closing ask for a step it could take (`askReason`). One check for every runtime: the bridge's Stop hook (infra/bridge hooks.ts) and the Pi brain's `onYield`
  * hook (apps/cloud brainVoice.ts) both send a reply back once with this text.
  */
 export function voiceReason(message: string): string | null {
-  return [brevityReason(message), tellReason(message), askReason(message)].filter(Boolean).join("\n\n") || null;
+  return [brevityReason(message), ackReason(message), tellReason(message), askReason(message)].filter(Boolean).join("\n\n") || null;
 }
 
 /** Short names a dork gets when it is started without one (an automation, the API): a name, never its first message. */

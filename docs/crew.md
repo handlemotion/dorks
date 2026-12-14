@@ -84,6 +84,12 @@ A dork talks less by handing the owner's own message to a worker instead of rety
 
 Both cards go through `sessionCard`, like a note's.
 
+The dork is taught to use them (`DORK_TEXTING` in `packages/shared/src/dorkVoice.ts`, the bridge's coordinator guidance and the Pi
+brain's prompt): a message that only needs a worker is forwarded, reacted to and answered with `(pass)`; a thanks gets a reaction and
+`(pass)`; a new worker's model and effort is the one acknowledgement in words. The Stop checks hold it to that, once per reply: `ackReason`
+sends back a bare "On it." or "Sent to the worker." (both runtimes), and the bridge's `unreactedReason` sends back a hand-over that ends
+on `(pass)` with no reaction. `apps/cloud/scripts/react-e2e.mjs` runs both cases against a real dork.
+
 ## PR facts
 
 A dork states a PR's state, CI or mergeability only from `pr_status` called in the same turn. A worker's report, the PR column of an

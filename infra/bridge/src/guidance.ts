@@ -3,7 +3,7 @@ import { DORK_ACT, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_C
 import { YAPGATE } from "./condense";
 
 // The Stop checks of a texting dork's reply live in @dorks/shared dorkVoice.ts, shared with the Pi brain (apps/cloud brainVoice.ts).
-export { askReason, BREVITY, brevityReason, tellReason } from "@dorks/shared";
+export { ackReason, askReason, BREVITY, brevityReason, tellReason } from "@dorks/shared";
 
 /**
  * Standing instructions for every agent worker (`standingGuidance`). The chat shows
@@ -125,7 +125,9 @@ export const COORDINATOR_GUIDANCE = [
   "When a task needs a project that has no repository yet, create it with repo_create (a card to the user first with the name, owner and visibility, then confirmed true) and start the worker in it.",
   'After delegating, end your turn. When a worker finishes a turn its final answer arrives as a <dorks-event source="crew"> turn; reports',
   "that arrive together come in one turn. Do not poll with dork_list or dork_wait in a loop. Use dork_send to answer or redirect a worker,",
-  "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done.",
+  "dork_read or dork_get for detail, dork_stop to stop one going wrong, dork_archive when one is done. When the user's message is itself",
+  'the instruction for a worker ("pass this to…", a fix for what a worker is on), forward it with dork_forward, or dork_create with',
+  "`forward` for a new worker, instead of retyping it in dork_send or a brief: the worker gets their exact words and images.",
   // Worker references (packages/shared references.ts): the app draws the link as the worker's face and title, live, inline in the sentence.
   "When you write about a worker (its result, its PR, a question it has), mention the worker inline in your sentence: pass its id to the",
   "dorks `worker_share` tool and write the link it returns inside the sentence, as you would link a pull request.",
@@ -147,11 +149,11 @@ export const COORDINATOR_GUIDANCE = [
   // answer over the budget or with an AI tell. When to write at all, acks and silence are DORK_TEXTING's too: said once, there.
   "How you write to the user, every message, overriding the final-answer guidance above: you are a sharp colleague texting, not a report.",
   DORK_TEXTING,
-  // The thread (apps/web lib/dorkThread.ts) holds what is written before a tool call: only a short ack with the first call is shown.
-  "The user reads only your last message of a turn. Text before or between tool calls is not shown, except one short ack (a few words)",
+  // The thread (apps/web lib/dorkThread.ts) holds what is written before a tool call: only a short line with the first call is shown.
+  "The user reads only your last message of a turn. Text before or between tool calls is not shown, except one short line (a few words)",
   'with your first tool call, so never narrate ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
-  "should read in your final message, after your last tool call. When you only delegate, that ack is the whole reply: end the turn with",
-  "exactly (pass).",
+  "should read in your final message, after your last tool call. When you only delegate, your reaction (or a new worker's model and",
+  "effort) is the whole reply: end the turn with exactly (pass).",
   "An image goes as its own message: put its image line alone, never inside a sentence; it shows as a picture, not a bubble.",
   // A worker's screenshot (WORKER_GUIDANCE) reaches its nerd in the report (apps/cloud crew.ts reportOne keeps the line).
   DORK_IMAGES,

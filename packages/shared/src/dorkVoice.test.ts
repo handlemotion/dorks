@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { askReason, DORK_ACT, DORK_CREW, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, DORK_NAMES, freshDorkName, voiceReason } from "./dorkVoice.ts";
+import { ackReason, askReason, DORK_ACT, DORK_CREW, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, DORK_NAMES, freshDorkName, voiceReason } from "./dorkVoice.ts";
 
 describe("voiceReason: the Stop checks every runtime runs", () => {
   it("lets a short plain reply and (pass) stand", () => {
@@ -13,6 +13,46 @@ describe("voiceReason: the Stop checks every runtime runs", () => {
     const r = voiceReason("Great question! " + "word ".repeat(80) + "That's the win.");
     expect(r).toMatch(/too long for the user/);
     expect(r).toMatch(/reads as AI-written/);
+  });
+});
+
+describe("ackReason: an acknowledgement a reaction would carry", () => {
+  it("sends a bare ack in words back, pointing at message_react and (pass)", () => {
+    for (const ack of [
+      "On it.",
+      "Sent to the worker.",
+      "Got it, passing it on.",
+      "Ok!",
+      "Noted.",
+      "Forwarded to the worker.",
+      "I'll pass it on.",
+      "Sounds good, see you tomorrow.",
+      "You're welcome!",
+      "Glad it helped.",
+    ]) {
+      const r = ackReason(ack);
+      expect(r, ack).toMatch(/only acknowledges/);
+      expect(r).toContain("message_react");
+      expect(r).toContain("exactly (pass)");
+    }
+  });
+
+  it("lets a new worker's model and effort, an answer, a question or (pass) stand", () => {
+    for (const ok of ["On it, Opus 5.5 at high.", "On it, Sonnet at medium.", "(pass)", "Done: PR #42 is merged.", "Sent it, want the draft too?", "Red.", "Merged.", ""])
+      expect(ackReason(ok), ok).toBeNull();
+    expect(ackReason("Sent the invoice to Ana.")).toBeNull();
+  });
+
+  it("runs in voiceReason, so the Pi brain sends it back too", () => {
+    expect(voiceReason("On it.")).toMatch(/only acknowledges/);
+    expect(voiceReason("On it, Opus 5.5 at high.")).toBeNull();
+  });
+});
+
+describe("DORK_TEXTING: forward and react, then (pass)", () => {
+  it("teaches forwarding, the reaction as the ack and (pass), and keeps the new worker's model and effort", () => {
+    for (const rule of ["dork_forward", "message_react", "dork_create with `forward`", "reply with exactly (pass)", '"On it, Opus 5.5 at high."', "Text is for answers, results and questions"])
+      expect(DORK_TEXTING).toContain(rule);
   });
 });
 
