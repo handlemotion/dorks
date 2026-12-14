@@ -76,7 +76,16 @@ export async function recentLines(env: RuntimeEnv, row: Pick<DorkRow, "id" | "or
   const events = [...page.events].sort((a, b) => a.seq - b.seq);
   const finals = new Set(events.flatMap((e) => (e.type === "turn_complete" && e.finalMessageId ? [e.finalMessageId] : [])));
   const lines = events.flatMap((e): HandoffLine[] => {
-    if (e.type === "user_message") return [{ who: "owner", text: (e.from ? `(from ${e.from.title}) ` : "") + e.text }];
+    if (e.type === "user_message")
+      return [
+        {
+          who: "owner",
+          text:
+            (e.from ? `(from ${e.from.title}) ` : e.forwarded ? `(forwarded by ${e.forwarded.by.title}) ` : "") +
+            e.text +
+            (e.forwarded?.note ? `\n(${e.forwarded.by.title}'s note) ${e.forwarded.note}` : ""),
+        },
+      ];
     if (e.type === "assistant_message" && finals.has(e.messageId)) return [{ who: "dork", text: e.text }];
     return [];
   });

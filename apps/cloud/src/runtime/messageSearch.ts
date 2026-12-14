@@ -52,7 +52,9 @@ export const deleteSessionMessages = (env: RuntimeEnv, sessionId: string) => env
 /** The text a user_message command carries (lifecycle.ts messageCommand), or null for any other command. */
 export function userMessageText(body: string): string | null {
   try {
-    const frame = JSON.parse(body) as { t?: unknown; text?: unknown };
+    const frame = JSON.parse(body) as { t?: unknown; text?: unknown; forwarded?: { text?: unknown } };
+    // A forwarded message is found by the owner's words, not the envelope the worker's agent reads them in (crew.ts dork_forward).
+    if (frame.t === "user_message" && typeof frame.forwarded?.text === "string") return frame.forwarded.text;
     return frame.t === "user_message" && typeof frame.text === "string" ? frame.text : null;
   } catch {
     return null;

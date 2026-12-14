@@ -28,7 +28,8 @@
     "./dictation": "./src/dictation.ts",
     "./inputs": "./src/inputs.ts",
     "./crew": "./src/crew.ts",
-    "./roster": "./src/roster.ts"
+    "./roster": "./src/roster.ts",
+    "./events": "./src/events.ts"
   },
   "publishConfig": {
     "exports": {
@@ -83,6 +84,10 @@
       "./roster": {
         "types": "./dist/roster.d.ts",
         "default": "./dist/roster.js"
+      },
+      "./events": {
+        "types": "./dist/events.d.ts",
+        "default": "./dist/events.js"
       },
       "./package.json": "./package.json"
     },

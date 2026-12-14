@@ -66,6 +66,8 @@ export interface SessionEngine {
       faceSeed?: string | null;
       /** The nerd that wrote its first message (src/runtime/crew.ts). */
       from?: { id: string; title: string };
+      /** The owner's own words a nerd forwarded as this first message (dork_create `forward`): `instructions` wraps them for the agent. */
+      forwarded?: { by: { id: string; title: string }; text: string; note?: string };
     },
   ): Promise<{ id: string }>;
   /** The org's sessions among `ids` (others, and deleted ones, are absent). */
