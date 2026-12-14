@@ -17,14 +17,7 @@ const rows = (q: string) => all(q).map((i) => `${i.group}: ${i.name}`)
 
 describe('the @ menu across sections', () => {
   it('lists dorks, workers, pull requests, then repositories', () => {
-    expect(rows('')).toEqual([
-      'Dorks: Dove',
-      'Workers: Fix login',
-      'Pull requests: #1234',
-      'Pull requests: #77',
-      'Repos: acme/web',
-      'Repos: acme/api',
-    ])
+    expect(rows('')).toEqual(['Dorks: Dove', 'Workers: Fix login', 'Pull requests: #1234', 'Pull requests: #77', 'Repos: acme/web', 'Repos: acme/api'])
   })
 
   it('filters every section with one query: a name, a PR title word or branch, a repository', () => {

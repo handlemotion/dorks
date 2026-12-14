@@ -323,12 +323,7 @@ export function useComposerMenu({
   const skills = useMemo(() => new Set(mentions?.skills ?? []), [mentions?.skills])
 
   const items = useMemo(
-    () =>
-      open && trigger
-        ? trigger.kind === 'file'
-          ? mentionItems(mentions, trigger.query, files)
-          : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)
-        : [],
+    () => (open && trigger ? (trigger.kind === 'file' ? mentionItems(mentions, trigger.query, files) : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)) : []),
     // `mentions` is one memoized object (useMentions), so it changes only when what it offers does.
     [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions, skills],
   )
