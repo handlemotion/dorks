@@ -51,13 +51,27 @@ export const canBuild = (b: BuildView, missing: string[]) => !b.activeRun && mis
 export function status(b: BuildView): { text: string; tone: Tone } {
   if (b.activeRun)
     return {
-      text: b.activeRun.status === 'queued' ? 'Waiting to build' : `${b.activeRun.kind === 'trial' ? 'Trying' : 'Building'}: ${STEP_NAMES[b.activeRun.step ?? ''] ?? 'starting'}`,
+      text:
+        b.activeRun.status === 'queued'
+          ? 'Waiting to build'
+          : `${b.activeRun.kind === 'trial' ? 'Trying' : b.activeRun.startedBy === 'auto' ? 'Rebuilding' : 'Building'}: ${STEP_NAMES[b.activeRun.step ?? ''] ?? 'starting'}`,
       tone: 'running',
     }
   if (!b.image && !b.approved) return { text: 'Waiting for your approval', tone: 'warning' }
   if (!b.image) return b.lastRun?.kind === 'image' && b.lastRun.status === 'failed' ? { text: 'Build failed', tone: 'danger' } : { text: 'Not built yet', tone: 'idle' }
-  if (b.image.stale) return { text: 'Out of date', tone: 'warning' }
+  // Drift the automatic rebuild will catch up with is not a problem to act on; out of date is (the toggle off, the spec not
+  // approved, another cause, or the automatic rebuild failed).
+  if (b.image.stale) return b.autoRebuild?.state === 'waiting' ? { text: 'Updating soon', tone: 'idle' } : { text: 'Out of date', tone: 'warning' }
   return { text: `Built ${ago(b.image.at)}`, tone: 'success' }
+}
+
+/** "in 8 minutes", "in about an hour", "in about a day": when the automatic rebuild starts or tries again. */
+export function inAbout(at: number, now = Date.now()) {
+  const min = Math.round((at - now) / 60_000)
+  if (min <= 1) return 'in a minute'
+  if (min < 50) return `in ${min} minutes`
+  const h = Math.round(min / 60)
+  return h <= 1 ? 'in about an hour' : h < 20 ? `in about ${h} hours` : 'in about a day'
 }
 
 export const firstLine = (s: string) => s.trim().split('\n')[0]

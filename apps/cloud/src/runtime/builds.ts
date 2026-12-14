@@ -15,7 +15,7 @@ import { MAX_SECRET_BYTES, openOrg, sealOrg } from "./secrets";
 import { removeBuildProduction, twinApproved } from "../prodlike/setup";
 import { parseBuildPreviewEnv, PreviewEnvSpecError, type BuildPreviewEnv } from "../prodlike/previewEnvSpec";
 import { MAX_BUILD_NAME_CHARS } from "@dorks/shared";
-import { driftReason, parseDrift, type Drift } from "./buildDrift";
+import { driftReason, parseDrift, refreshAt, type Drift } from "./buildDrift";
 
 export interface BuildRow {
   id: string;
@@ -38,8 +38,14 @@ export interface BuildRow {
   imageProvider: string | null;
   /** Setup files merged into a cloned branch since the image (buildDrift.ts), or null. */
   drift: Drift | null;
+  /** The latest drifting merge. */
+  driftAt: number | null;
   /** Rebuild the image by itself when it drifts. */
   autoRefresh: boolean;
+  /** The last automatic rebuild's try or failure, the failures in a row since the last good image, and the last one's reason. */
+  refreshAt: number | null;
+  refreshFailures: number;
+  refreshError: string | null;
   /** Grow on demand (src/runtime/resize.ts): on or off for the build's boxes, and the largest size they may reach (null: one size up). */
   growOnDemand: boolean;
   maxMachineType: MachineType | null;
@@ -81,7 +87,11 @@ const buildOf = (r: Record<string, unknown>): BuildRow => ({
   imageAt: (r.image_at as number | null) ?? null,
   imageProvider: (r.image_provider as string | null) ?? null,
   drift: parseDrift(r.drift),
+  driftAt: (r.drift_at as number | null) ?? null,
   autoRefresh: r.auto_refresh !== 0,
+  refreshAt: (r.refresh_at as number | null) ?? null,
+  refreshFailures: (r.refresh_failures as number | null) ?? 0,
+  refreshError: (r.refresh_error as string | null) ?? null,
   growOnDemand: r.grow_on_demand !== 0,
   maxMachineType: MACHINE_TYPES.includes(r.max_machine_type as MachineType) ? (r.max_machine_type as MachineType) : null,
   createdAt: r.created_at as number,
@@ -422,6 +432,7 @@ export async function buildView(
     specHash: b.specHash,
     approved: b.approvedHash === b.specHash,
     image: b.image && b.imageAt ? { name: b.image, at: b.imageAt, stale: !!stale, staleReason: stale } : null,
+    autoRebuild: autoRebuildOf(b, stale),
     lastRun: last ? runViewOf(last) : null,
     activeRun: active ? runViewOf(active) : null,
     drafts: (await draftsOf(env, b)).filter((d) => d.status === "submitted" || d.status === "editing"),
@@ -430,6 +441,17 @@ export async function buildView(
     createdAt: b.createdAt,
     updatedAt: b.updatedAt,
   };
+}
+
+/**
+ * The automatic rebuild a stale image is waiting for: only when drift is all that is stale (another cause needs a person), the toggle is
+ * on and the spec approved. `failed` while a failure's backoff runs (refreshDriftedBuilds, buildRuns.ts).
+ */
+function autoRebuildOf(b: BuildRow, stale: string | null): BuildView["autoRebuild"] {
+  if (!b.image || !b.drift || stale !== driftReason(b.drift) || !b.autoRefresh || b.approvedHash !== b.specHash) return null;
+  const at = refreshAt({ driftAt: b.driftAt, refreshAt: b.refreshAt, failures: b.refreshFailures });
+  if (at == null) return null;
+  return b.refreshFailures > 0 ? { state: "failed", at, error: b.refreshError } : { state: "waiting", at, error: null };
 }
 
 export async function listBuilds(env: RuntimeEnv, orgId: string, base: { snapshot: string; from?: string; provider: string } | null): Promise<(BuildView & { previewEnv: BuildPreviewEnv | null })[]> {

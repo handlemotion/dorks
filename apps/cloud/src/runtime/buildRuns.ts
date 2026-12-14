@@ -25,7 +25,7 @@ import { getSecret } from "./secrets";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 import { BoatAuthError, boatConnected, teamBoatFetch, teamBoatKey } from "./boatAuth";
 import { sessionCard } from "./chatCards";
-import { REFRESH_EVERY_MS, SETTLE_MS } from "./buildDrift";
+import { refreshDue } from "./buildDrift";
 
 export type BuildMessage = { buildRun: string } | { buildForget: string };
 
@@ -152,35 +152,43 @@ export async function startRun(env: RuntimeEnv, orgId: string, buildId: string, 
   return runViewOf((await getRun(env, id))!);
 }
 
+const REFRESH_BATCH = 10;
+
 /**
- * The minute cron: drifted builds whose owner left the refresh on, with an approved spec and no run in progress, once merges have
- * settled and at most once a day each, start an image run (`started_by` "auto"). A refusal (Boat disconnected, a value missing) is
- * logged and tried again a day later; the build's page keeps showing it out of date.
+ * The minute cron: drifted builds whose owner left the refresh on, with an approved spec and no run in progress, start an image run
+ * (`started_by` "auto") once merges have settled (refreshDue, buildDrift.ts). A healthy build has no other limit, so a merge later the
+ * same day rebuilds again. A refusal (Boat disconnected, a value missing) or a failed or cancelled automatic run counts a failure
+ * (refreshFailed): the next try waits an hour, three times, then a day. A successful image run clears the count.
  */
 export async function refreshDriftedBuilds(env: RuntimeEnv, now = Date.now()): Promise<number> {
   const { results } = await env.DB.prepare(
-    `select id, org_id from builds
+    `select id, org_id, drift_at, refresh_at, refresh_failures from builds
        where drift is not null and auto_refresh = 1 and image is not null and approved_hash = spec_hash
-         and drift_at < ? and (refresh_at is null or refresh_at < ?)
-         and not exists (select 1 from build_runs r where r.build_id = builds.id and r.status in ('queued', 'running'))
-       limit 10`,
-  )
-    .bind(now - SETTLE_MS, now - REFRESH_EVERY_MS)
-    .all<{ id: string; org_id: string }>();
+         and not exists (select 1 from build_runs r where r.build_id = builds.id and r.status in ('queued', 'running'))`,
+  ).all<{ id: string; org_id: string; drift_at: number | null; refresh_at: number | null; refresh_failures: number | null }>();
+  const due = results.filter((b) => refreshDue({ driftAt: b.drift_at, refreshAt: b.refresh_at, failures: b.refresh_failures ?? 0, running: false }, now));
   let started = 0;
-  for (const b of results) {
-    const { meta } = await env.DB.prepare("update builds set refresh_at = ? where id = ? and (refresh_at is null or refresh_at < ?)")
-      .bind(now, b.id, now - REFRESH_EVERY_MS)
-      .run();
+  for (const b of due.slice(0, REFRESH_BATCH)) {
+    // Claims this try: a second cron tick that read the same row finds refresh_at moved and skips it.
+    const { meta } = await env.DB.prepare("update builds set refresh_at = ? where id = ? and refresh_at is ?").bind(now, b.id, b.refresh_at).run();
     if (meta.changes !== 1) continue;
     try {
       await startRun(env, b.org_id, b.id, { kind: "image", by: "auto" });
       started++;
     } catch (e) {
-      console.error(`builds: refresh of ${b.id.slice(0, 8)} not started: ${e instanceof Error ? e.message.slice(0, 200) : e}`);
+      const message = e instanceof Error ? e.message : String(e);
+      // Another run started meanwhile (an owner's Rebuild): not a failure, and the cron looks again once it ends.
+      if (e instanceof BuildError && e.code === "conflict") continue;
+      console.error(`builds: refresh of ${b.id.slice(0, 8)} not started: ${message.slice(0, 200)}`);
+      await refreshFailed(env, b.id, `The automatic rebuild could not start: ${message}`);
     }
   }
   return started;
+}
+
+/** An automatic rebuild that could not start, failed or was cancelled: counted, so the cron backs off (retryDelay, buildDrift.ts). */
+async function refreshFailed(env: RuntimeEnv, buildId: string, why: string) {
+  await env.DB.prepare("update builds set refresh_failures = refresh_failures + 1, refresh_error = ?, refresh_at = ? where id = ?").bind(why.slice(0, 500), Date.now(), buildId).run();
 }
 
 /** Stops a queued or running run: its next message (sent now) kills the setup and deletes the sandbox. */
@@ -191,10 +199,14 @@ export async function cancelRun(env: RuntimeEnv, orgId: string, buildId: string,
     .bind(Date.now(), runId)
     .run();
   if (meta.changes === 1) {
+    // Cancelling an automatic rebuild holds the next one back like a failure, so it doesn't start again a minute later.
+    if (r && isAuto(r)) await refreshFailed(env, buildId, "The automatic rebuild was cancelled.");
     await sendRun(env, runId);
     await announceRun(env, runId);
   }
 }
+
+const isAuto = (r: RunRow) => r.kind === "image" && r.started_by === "auto";
 
 /** The stored (redacted) log from a byte offset, for the UI and the agent's machine_logs. */
 export async function runLog(env: RuntimeEnv, orgId: string, buildId: string, runId: string, after = 0) {
@@ -314,7 +326,10 @@ async function stepRun(env: RuntimeEnv, runId: string, lastAttempt: boolean) {
     }
     const message = e instanceof RunError ? e.message : boatBuildFailureMessage(e);
     console.error(`build run ${run.kind} ${runId.slice(0, 8)} failed: ${message.split("\n")[0].slice(0, 200)}`);
-    await env.DB.prepare("update build_runs set status = 'failed', error = ?, finished_at = ? where id = ? and status = 'running' and attempt = ?").bind(message, Date.now(), runId, run.attempt).run();
+    const { meta } = await env.DB.prepare("update build_runs set status = 'failed', error = ?, finished_at = ? where id = ? and status = 'running' and attempt = ?")
+      .bind(message, Date.now(), runId, run.attempt)
+      .run();
+    if (meta.changes === 1 && isAuto(run)) await refreshFailed(env, run.build_id, `The automatic rebuild failed: ${message}`);
     const now = await getRun(env, runId);
     if (now?.sandbox_id) await cleanUp(env, now);
   }
@@ -419,6 +434,12 @@ async function steps(c: Ctx) {
         env.DB.prepare("update builds set drift = null, drift_at = null where id = ? and drift_at <= ? and exists (select 1 from build_runs where id = ? and status = 'running' and attempt = ?)").bind(
           build.id,
           run.started_at ?? 0,
+          run.id,
+          run.attempt,
+        ),
+        // A good image ends any failure backoff (refreshDriftedBuilds).
+        env.DB.prepare("update builds set refresh_failures = 0, refresh_error = null where id = ? and exists (select 1 from build_runs where id = ? and status = 'running' and attempt = ?)").bind(
+          build.id,
           run.id,
           run.attempt,
         ),

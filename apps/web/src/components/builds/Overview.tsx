@@ -6,19 +6,30 @@ import { useDorksClient } from '@dorks/client/react'
 import { Switch } from '@dorks/ui/switch'
 import { SettingsGroup, SettingsGroupBody, SettingsRow } from '../settings/kit'
 import { usePending } from '../../lib/pending'
-import { sizeOf, status, TONE_TEXT, runStatus, runTook, missingVars } from './format'
+import { sizeOf, status, TONE_TEXT, runStatus, runTook, missingVars, inAbout } from './format'
 import { Dot, Facts } from './shared'
 
-/** Why the build can't be used as it is: out of date, a value missing, or the last run's error. */
+/** Why the build can't be used as it is: out of date (and when the automatic rebuild comes, or why it failed), a value missing, or the last run's error. */
 function Notices({ build }: { build: BuildView }) {
   const missing = missingVars(build)
-  const stale = build.image?.stale ? build.image.staleReason : null
+  const stale = build.image?.stale && !build.activeRun ? build.image.staleReason : null
+  const auto = stale ? build.autoRebuild : null
   const failed = !build.activeRun && build.lastRun?.status === 'failed' ? build.lastRun.error : null
   useErrorToast(failed)
   if (!stale && missing.length === 0 && !failed) return null
   return (
     <SettingsGroupBody>
-      {stale && <p>{stale.endsWith('.') ? stale : `${stale}.`}</p>}
+      {stale && (
+        <p>
+          {stale.endsWith('.') ? stale : `${stale}.`}
+          {auto?.state === 'waiting' && <span className="text-muted-foreground"> It rebuilds by itself {inAbout(auto.at)}.</span>}
+        </p>
+      )}
+      {auto?.state === 'failed' && (
+        <p data-testid="auto-rebuild-failed" className="text-amber-700 dark:text-amber-400">
+          {auto.error ?? 'The automatic rebuild failed.'} Next try {inAbout(auto.at)}.
+        </p>
+      )}
       {missing.length > 0 && <p className="text-amber-700 dark:text-amber-400">Fill in {missing.join(', ')} below to build.</p>}
       {failed && (
         <pre role="alert" className="font-mono text-xs whitespace-pre-wrap text-muted-foreground">
@@ -78,7 +89,7 @@ export function Overview({ build }: { build: BuildView }) {
           <SettingsRow
             label="Rebuild when setup files change"
             htmlFor="build-auto-refresh"
-            description="When a merged pull request changes a lockfile or toolchain file, rebuild the image (at most once a day)."
+            description="When a merged pull request changes a lockfile or toolchain file, rebuild the image."
             control={<Switch id="build-auto-refresh" checked={build.autoRefresh} disabled={pending} onCheckedChange={(on) => void run(() => actions.updateBuild(build.id, { autoRefresh: on }))} />}
           />
         )}

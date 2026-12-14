@@ -1,16 +1,45 @@
 // Keeping a build's image in step with its repositories (docs/builds.md, "Drift"). A build's image is a snapshot of its
 // repositories as they were cloned and set up. When a pull request merged into a branch a build clones changes a setup file (a lockfile,
 // a toolchain pin, a container file), the image installs yesterday's dependencies and every new session pays to catch up. The webhook
-// records that drift on the build; the minute cron (refreshDriftedBuilds, buildRuns.ts) rebuilds the image once merges settle, at most
-// once a day, when the owner left "Rebuild when setup files change" on and the build's spec is the one they approved (an image run of
-// it needs no new approval). An image run that started after the latest such merge clears the drift.
+// records that drift on the build; the minute cron (refreshDriftedBuilds, buildRuns.ts) rebuilds the image once merges settle and no run
+// is in progress, when the owner left "Rebuild when setup files change" on and the build's spec is the one they approved (an image run of
+// it needs no new approval). An image run that started after the latest such merge clears the drift; a merge during a run leaves it, so
+// one more rebuild follows. Only failures back off (refreshDue): an hour, three times, then a day.
 import type { BuildRepo } from "@dorks/shared";
 import { pullRequestFiles, type GithubAppEnv } from "../github/app";
 
 /** Merges this close together are one refresh: the cron waits this long after the latest. */
 export const SETTLE_MS = 10 * 60_000;
-/** A build is refreshed (or tried) at most this often. */
-export const REFRESH_EVERY_MS = 24 * 3600_000;
+/** After a failed or refused automatic rebuild, the next try waits this long, RETRY_SOON times in a row... */
+export const RETRY_MS = 3600_000;
+export const RETRY_SOON = 3;
+/** ...then this long, so a broken build can't loop. */
+export const RETRY_LATER_MS = 24 * 3600_000;
+
+/** How long after its last try a build that failed `failures` automatic rebuilds in a row waits. */
+export const retryDelay = (failures: number) => (failures <= 0 ? 0 : failures <= RETRY_SOON ? RETRY_MS : RETRY_LATER_MS);
+
+/** What the cron knows of a drifted build (the toggle on, the spec approved). `refreshAt`: its last automatic try or failure. */
+export interface RefreshState {
+  driftAt: number | null;
+  refreshAt: number | null;
+  failures: number;
+  /** An image or trial run is queued or running. */
+  running: boolean;
+}
+
+/** When the next automatic rebuild may start: merges settled, and after a failure its backoff. Null: nothing to rebuild. */
+export function refreshAt(s: Omit<RefreshState, "running">): number | null {
+  if (s.driftAt == null) return null;
+  const settled = s.driftAt + SETTLE_MS;
+  return s.failures > 0 && s.refreshAt != null ? Math.max(settled, s.refreshAt + retryDelay(s.failures)) : settled;
+}
+
+/** The cron starts an automatic rebuild now: drift settled, no run in progress, and no failure backoff pending. */
+export function refreshDue(s: RefreshState, now: number): boolean {
+  const at = refreshAt(s);
+  return !s.running && at != null && at <= now;
+}
 const MAX_LISTED = 20;
 
 const SETUP_NAMES = new Set([
