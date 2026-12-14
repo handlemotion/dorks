@@ -55,6 +55,77 @@ export const scenarios = [
     },
   },
   {
+    name: "send-status",
+    about:
+      "A message you send: its final colour at once with nothing beside it, then hovered while the server has not got it (clock), once it has (check), once the agent read it (double check), and one that failed",
+    path: (ids) => `/dorks?dork=${ids.pip}`,
+    widths: [1440],
+    ready: "nav[aria-label=App]",
+    run: async (page, shot, ids, width, api) => {
+      // A sleeping dork: the server takes a message at once, and the agent reads it once its box wakes (the mock's WAKE_MS later).
+      const { id } = await api("POST", "/api/dorks", { title: "Wren", mode: "nerd", faceSeed: "wren", message: "Rest a while [mock: sleep]" });
+      const end = Date.now() + 20000;
+      while ((await api("GET", "/api/dorks")).find((d) => d.id === id)?.state !== "sleeping") {
+        if (Date.now() > end) throw new Error("Wren never fell asleep");
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const root = await page.eval(() => location.href.split("#")[0]);
+      await page.goto(`${root}#/dorks?dork=${id}`);
+      await page.waitFor("textarea");
+      await page.settle();
+      const net = (conditions) => page.cdp("Network.emulateNetworkConditions", { offline: false, latency: 0, downloadThroughput: -1, uploadThroughput: -1, ...conditions });
+      await page.cdp("Network.enable");
+      const text = "Can you check the invoice totals before Friday?";
+      // The toolbar over a hovered message. Headless Chrome has no (hover: hover), so it is shown the way a keyboard shows it (focus
+      // inside the message, the same rail), then waits out its 150 ms fade.
+      const hovered = async () => {
+        await page.eval((t) => {
+          const h = [...document.querySelectorAll("[data-testid=hover-actions]")].find((e) => e.textContent.includes(t));
+          if (!h) return;
+          h.tabIndex = -1;
+          h.focus();
+        }, text);
+        await new Promise((r) => setTimeout(r, 400));
+      };
+      // This message's status, as its toolbar shows it.
+      const reaches = async (delivery, ms = 15000) => {
+        const end = Date.now() + ms;
+        const now = () =>
+          page.eval((t) => [...document.querySelectorAll("[data-testid=hover-actions]")].find((e) => e.textContent.includes(t))?.querySelector("[data-delivery]")?.dataset.delivery, text);
+        while ((await now()) !== delivery) {
+          if (Date.now() > end) throw new Error(`the message never reached ${delivery} (it is ${await now()})`);
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      };
+      // A slow network: the server has not answered yet.
+      await net({ latency: 4000 });
+      await page.type("textarea", text);
+      await page.press("Enter");
+      await page.waitFor({ text });
+      await page.mouse("mouseMoved", 700, 40);
+      await shot("just-sent");
+      await reaches("sending", 1000);
+      await hovered();
+      await shot("sending");
+      await net({});
+      await reaches("sent");
+      await hovered();
+      await shot("sent");
+      await reaches("read");
+      await hovered();
+      await shot("read");
+      // No network at all: the send fails, and only then does the message look different (Not Sent, Retry, Delete).
+      await net({ offline: true });
+      await page.type("textarea", "And the tax lines too");
+      await page.press("Enter");
+      await page.waitFor("[data-send-state=failed]", 15000);
+      await page.eval(() => document.activeElement?.blur());
+      await net({});
+      await page.mouse("mouseMoved", 700, 40);
+      await shot("failed");
+    },
+  },
+  {
     name: "new-session",
     about: "New session: the prompt and its property pills",
     path: () => "/dorks",

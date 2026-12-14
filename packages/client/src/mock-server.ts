@@ -445,6 +445,8 @@ function seedBuilds(builds: Map<string, BuildView>, on?: boolean) {
 export async function startMockServer(opts: MockOptions = {}): Promise<MockServer> {
   const token = opts.token ?? "mock-owner-token";
   const tick = opts.tick ?? 150;
+  /** How long a sleeping dork takes to wake for a message: its echo waits this long after the server took it. */
+  const WAKE_MS = Math.max(tick * 20, 3000);
   const dorks = new Map<string, MockDork>();
   /** A worker the owner starts in one of their dorks (the Worker's POST /dorks `parentId`): any session but a dork, under a live dork. */
   function workerParent(parentId: unknown, mode: string): { parent?: MockDork; error?: string } {
@@ -2005,7 +2007,14 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
         if (d.archived) return fail(res, "archived", "This worker is archived.");
         d.unread = false; // writing in a chat reads it
         // Like the cloud: the echo names the client's id for the message.
-        startTurn(d.id, text, undefined, typeof body.cid === "string" ? body.cid : undefined);
+        const cid = typeof body.cid === "string" ? body.cid : undefined;
+        // Like a sleeping box: the server has the message at once, and its echo (the agent read it) comes once the box is awake.
+        if (d.state === "sleeping") {
+          append(d.id, { type: "status", state: "waking" });
+          later(WAKE_MS, () => startTurn(d.id, text, undefined, cid));
+          return json(res, 200, {});
+        }
+        startTurn(d.id, text, undefined, cid);
         return json(res, 200, {});
       },
     ],

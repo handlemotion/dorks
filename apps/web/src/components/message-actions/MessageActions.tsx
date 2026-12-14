@@ -2,6 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { usePhoneThread } from '../../phone/context'
 import { Tip } from '../Tip'
+import { DeliveryIcon, type Delivery } from './Delivery'
 import { MessageFocus } from './MessageFocus'
 import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
 
@@ -185,17 +186,20 @@ export function HoverActions({
   children,
   className,
   sentAt,
+  delivery,
   ...actions
 }: Parameters<typeof MessageActions>[0] & {
   children: ReactNode
   className?: string
   /** When the message was sent: its clock time leads the toolbar. */
   sentAt?: Date
+  /** A message you sent: where it has got to, as an icon after its time (only while the toolbar shows). */
+  delivery?: Delivery
 }) {
   const phone = usePhoneThread()
   if (phone)
     return (
-      <MessageFocus className={className} sentAt={sentAt} {...actions}>
+      <MessageFocus className={className} sentAt={sentAt} delivery={delivery} {...actions}>
         {children}
       </MessageFocus>
     )
@@ -206,6 +210,15 @@ export function HoverActions({
       </time>
     </Tip>
   )
+  const lead =
+    time && delivery ? (
+      <span className="flex items-center gap-1">
+        {time}
+        <DeliveryIcon delivery={delivery} />
+      </span>
+    ) : (
+      time
+    )
   return (
     <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)}>
       {children}
@@ -213,7 +226,7 @@ export function HoverActions({
           leaving the message. `pb-1`, not a margin, so the 4px gap is part of the rail too. Pointer events only while shown, so it
           never takes hover from the message above. */}
       <div className="pointer-events-none absolute right-0 bottom-full left-0 z-10 flex justify-end pb-1 opacity-0 transition-opacity duration-150 ease-out group-focus-within/msg:pointer-events-auto group-focus-within/msg:opacity-100 group-hover/msg:pointer-events-auto group-hover/msg:opacity-100 motion-reduce:transition-none">
-        <MessageActions {...actions} lead={time} />
+        <MessageActions {...actions} lead={lead} />
       </div>
     </div>
   )

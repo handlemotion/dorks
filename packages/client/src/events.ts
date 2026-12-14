@@ -5,7 +5,7 @@ import type { SessionCursor } from "./cloud-live.ts";
 import type { Store } from "./store.ts";
 
 export interface EventsState {
-  /** The folded transcript, with not-yet-confirmed sends appended as user blocks (`send`: "sending" or "failed"). */
+  /** The folded transcript, with not-yet-confirmed sends appended as user blocks (`send`: "sending", "sent" or "failed"). */
   view: DorkView;
   /** A message went out and nothing of the agent's turn has come back yet: the thread shows the agent starting at once. */
   awaitingReply: boolean;
@@ -48,7 +48,8 @@ const EMPTY: EventsState = { view: emptyView(), awaitingReply: false, loading: t
 
 /**
  * A message the transcript does not carry yet: shown at once, sent one at a time in the order written, and kept (failed) when the
- * server refuses it, for Retry. `cid`: its client id, which the server's echo names (POST messages' `cid`); `text` what the bubble
+ * server refuses it, for Retry. `state`: "sending" until the server answers, then "sent" until the transcript's row (the agent has
+ * read it) replaces it. `cid`: its client id, which the server's echo names (POST messages' `cid`); `text` what the bubble
  * shows; `prepare` gives the text to send (after its attachments upload), `sent` is that text once known.
  */
 type Outgoing = {
@@ -56,7 +57,7 @@ type Outgoing = {
   cid?: string;
   text: string;
   at: number;
-  state?: "sending" | "failed";
+  state: "sending" | "sent" | "failed";
   prepare?: () => Promise<string>;
   sent?: string;
 };
@@ -253,7 +254,7 @@ export class EventsFeed implements Store<EventsState> {
    */
   show(text: string) {
     if (this.pending.some((p) => p.text === text)) return;
-    this.pending.push({ id: `pending-${this.pendingCounter++}`, text, at: Date.now() });
+    this.pending.push({ id: `pending-${this.pendingCounter++}`, text, at: Date.now(), state: "sent" });
     this.publish();
   }
 
@@ -305,6 +306,11 @@ export class EventsFeed implements Store<EventsState> {
         this.stopAwaiting();
         this.publish();
         throw e;
+      }
+      // The server has it: one check, until the transcript's row (the agent read it) replaces the row.
+      if (this.pending.includes(entry)) {
+        entry.state = "sent";
+        this.publish();
       }
       // The echo comes with the session's stream when one is followed (a cloud session); a local server's is read.
       if (!this.unfollow) this.requestTail();
@@ -467,7 +473,7 @@ export class EventsFeed implements Store<EventsState> {
   private publish() {
     let blocks = this.folded.blocks;
     if (this.keys.size) blocks = blocks.map((b) => (b.kind === "user" && this.keys.has(b.id) && b.key === undefined ? this.keyed(b) : b));
-    if (this.pending.length) blocks = [...blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, key: p.id, text: p.text, at: p.at, ...(p.state ? { send: p.state } : {}) }))];
+    if (this.pending.length) blocks = [...blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, key: p.id, text: p.text, at: p.at, send: p.state }))];
     const view: DorkView = blocks === this.folded.blocks ? this.folded : { ...this.folded, blocks };
     const awaitingReply = this.awaitingUntil > Date.now() && !this.pending.some((p) => p.state === "failed");
     this.state = { view, awaitingReply, loading: !this.started && !this.seeded && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };

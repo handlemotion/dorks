@@ -79,4 +79,33 @@ describe("a followed transcript", () => {
     expect(feed.getSnapshot().view.blocks[0]!.id).toBe("u1000");
     stop();
   });
+
+  it("moves a sent message from sending to sent on the server's answer, and to read when the agent's echo arrives", async () => {
+    const { feed, reads, sends, stop } = followed();
+    reads.shift()!.resolve({ events: [], hasMore: false });
+    await tick();
+    const mine = () => feed.getSnapshot().view.blocks.find((b) => b.kind === "user");
+    const sent = feed.send("hello");
+    expect(mine()).toMatchObject({ text: "hello", send: "sending" }); // clock: the server has not answered
+    await tick();
+    sends[0]!.resolve();
+    await sent;
+    expect(mine()).toMatchObject({ send: "sent" }); // one check: the server has it, the agent not yet
+    feed.ingest([user(1000, "hello", sends[0]!.cid)]); // the bridge wrote the echo: the agent read it
+    expect(mine()).toMatchObject({ id: "u1000", text: "hello" });
+    expect(mine()).not.toHaveProperty("send"); // two checks
+    stop();
+  });
+
+  it("marks a refused message failed, and only that one", async () => {
+    const { feed, reads, sends, stop } = followed();
+    reads.shift()!.resolve({ events: [], hasMore: false });
+    await tick();
+    const sent = feed.send("nope");
+    await tick();
+    sends[0]!.reject(new Error("offline"));
+    await sent.catch(() => {});
+    expect(feed.getSnapshot().view.blocks.find((b) => b.kind === "user")).toMatchObject({ send: "failed" });
+    stop();
+  });
 });
