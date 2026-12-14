@@ -1563,7 +1563,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (d.mode !== "nerd") return false;
     const worker = [...dorks.values()].find((w) => w.parentId === d.id && !w.archived && !w.deleting);
     const forward = /\bpass this to\b/i.test(prompt) && !!worker;
-    const thanks = /^(ok|okay|thanks|thank you|great)\b[\s.!]*$/i.test(prompt.trim());
+    // Thanks or ok, alone or with a short sign-off ("Thanks, that's all for today"): nothing in it to answer.
+    const thanks = /^(ok|okay|thanks|thank you|great)\b[^?]{0,40}$/i.test(prompt.trim());
     const owner = d.events.findLast((e): e is Extract<ClientEvent, { type: "user_message" }> => e.type === "user_message" && !e.from && !e.forwarded);
     if ((!forward && !thanks) || !owner) return false;
     later(tick, () => {
