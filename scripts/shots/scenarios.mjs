@@ -40,10 +40,19 @@ export const scenarios = [
     path: (ids) => `/dorks?dork=${ids.pr}`,
     ready: "textarea",
     run: async (page, shot, ids, width) => {
+      // `/` at the start still offers the agent's commands and skills.
+      await page.type("textarea", "/");
+      await page.waitFor("[data-testid=composer-menu] [data-value^='cmd:']");
+      await page.settle();
+      await shot("slash");
+      await page.press("Backspace");
       await page.type("textarea", "Review ");
       await page.type(null, "@");
       await page.waitFor("[data-testid=composer-menu] [data-value^='pr:']");
       await page.settle();
+      // With nothing typed after the @, the sections come in this order.
+      const order = await page.eval(() => [...document.querySelectorAll("[data-testid=composer-menu] [cmdk-group-heading]")].map((h) => h.textContent));
+      if (order.slice(0, 4).join(",") !== "Dorks,Workers,Pull requests,Repos") throw new Error(`sections: ${order}`);
       await shot("menu");
       await page.click("[data-testid=composer-menu] [data-value^='pr:']");
       await page.type(null, "against ");
