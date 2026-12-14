@@ -42,7 +42,7 @@ export function FaceLines() {
                   {(['ball', 'none'] as const).map((fill) => (
                     <div key={fill} className="flex items-center gap-3">
                       {SIZES.map((size) => (
-                        <DorkFace key={size} state={state} seed={code} traits={traits} fill={fill} size={size} />
+                        <DorkFace key={size} asleep state={state} seed={code} traits={traits} fill={fill} size={size} />
                       ))}
                     </div>
                   ))}

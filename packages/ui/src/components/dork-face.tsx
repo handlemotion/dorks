@@ -21,7 +21,8 @@ export const DORK_FACE_LABEL: Record<FaceState, string> = {
  * around them), white on a dark enough orb. Each dork has its own face, fixed by its id (`faceTraits`): its colours, glasses or
  * none, eyes close or apart, small or big, and a resting mood (`FaceMood`), which it may change. Its status shows on the orb:
  * - `working`: the whole face sways side to side and tilts, as if reading, while the orb's colours slowly swirl.
- * - `asleep`: every dork gets the same sleeping face (`SLEEPING`), eyes closed and looking down, on a plain grey orb.
+ * - `asleep`: every dork gets the same sleeping face (`SLEEPING`), eyes closed and looking down, on a plain grey orb, only where
+ *   the caller opts in (`asleep`: the Details header). Everywhere else an asleep dork keeps its colour and awake face.
  * - `error`: the orb turns red.
  * Colour is the dork's own; grey (asleep) and red (error) are the only colours that mean a status. Unread and attention show in its
  * row (ChatList), not on the face. In dark mode the orb's edge glows; in light mode it deepens into the orb's own colour.
@@ -152,7 +153,8 @@ function Orb({ ids, p, edge, bloom, grain, size, asleep }: { ids: OrbIds; p: Fac
 }
 
 export function DorkFace({
-  state,
+  state: status,
+  asleep: showAsleep,
   mood,
   seed,
   traits: fixed,
@@ -170,6 +172,9 @@ export function DorkFace({
   className,
 }: {
   state: DorkIconState
+  /** Draws `asleep` as asleep (grey orb, eyes closed). Off, an asleep dork wears its own colour and an awake face, so sleeping dorks
+   * stay told apart: only the dork's Details header and the empty states pass it. */
+  asleep?: boolean
   /** How it feels now, its own choice; without one, its resting mood. Asleep, its eyes close whatever it feels. */
   mood?: FaceMood
   /** The dork's id: the same id always draws the same face. */
@@ -199,6 +204,7 @@ export function DorkFace({
   inherit?: boolean
   className?: string
 }) {
+  const state: DorkIconState = status === "asleep" && !showAsleep ? "awake" : status
   const asleep = state === "asleep"
   const bare = fill === "none"
   const d = faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill, ink: inkOf, size, linePx, tone })
@@ -232,7 +238,7 @@ export function DorkFace({
   return (
     <span
       role="img"
-      aria-label={label ?? DORK_FACE_LABEL[state]}
+      aria-label={label ?? DORK_FACE_LABEL[status]}
       data-dork-face={state}
       data-fill={bare ? "none" : undefined}
       data-moving={d.moving || undefined}

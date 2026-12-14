@@ -1759,8 +1759,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (!liveDorks().length) {
       const title = baseDorkName([...dorks.values()].filter((d) => d.mode === "nerd").map((d) => d.title));
       const id = addDork({ title, mode: "nerd", faceSeed: randomUUID().slice(0, 8), repo: "", message: "", provider: "claude" });
-      // Shown awake, as the Worker shows a dork that has never run (src/runtime/baseDork.ts neverRan).
-      Object.assign(dorks.get(id)!, { state: "idle", events: [] });
+      Object.assign(dorks.get(id)!, { state: "sleeping", events: [] });
     }
     const primary = mockPrimary()!;
     for (const d of dorks.values()) if (!d.deleting && !d.parentId && d.mode !== "nerd") d.parentId = primary;

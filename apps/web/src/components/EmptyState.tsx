@@ -15,7 +15,7 @@ const PLAIN = { glasses: 'none', gap: 'mid', eyes: 'mid' } as const
 
 /** An empty state's face: the grey ball, feeling `face`. */
 export function EmptyFaceMark({ face, size = 56 }: { face: EmptyFace; size?: number }) {
-  return <DorkFace state={face === 'asleep' ? 'asleep' : 'awake'} mood={face === 'asleep' ? undefined : MOODS[face]} tone="grey" traits={PLAIN} size={size} />
+  return <DorkFace asleep state={face === 'asleep' ? 'asleep' : 'awake'} mood={face === 'asleep' ? undefined : MOODS[face]} tone="grey" traits={PLAIN} size={size} />
 }
 
 export const EMPTY_FACES: EmptyFace[] = ['asleep', 'sad', 'curious', 'calm', 'focused', 'happy']

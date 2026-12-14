@@ -54,11 +54,4 @@ export async function isLastDork(env: RuntimeEnv, row: { org_id: string; mode: s
   return (n?.n ?? 0) <= 1;
 }
 
-/**
- * A dork that has never run: asleep with no box and no activity since it was made (a base dork waiting for its first message). The app
- * shows it awake, in its colour, rather than the grey of a dork that worked and went to sleep; its first message boots it either way.
- */
-export const neverRan = (r: { mode: string; state: string; box_id?: string | null; created_at: number; last_activity_at: number }) =>
-  r.mode === "nerd" && r.state === "sleeping" && !r.box_id && r.last_activity_at === r.created_at;
-
 export const LAST_DORK = "You need at least one dork, so your last one stays.";

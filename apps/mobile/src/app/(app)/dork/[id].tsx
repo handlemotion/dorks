@@ -37,7 +37,7 @@ export default function DorkDetails() {
   return (
     <ScrollView style={[s.fill, { backgroundColor: c.background }]} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}>
       <View style={s.who}>
-        <DorkFace seed={faceSeedOf(dork)} state={state} size={88} label="" />
+        <DorkFace asleep seed={faceSeedOf(dork)} state={state} size={88} label="" />
         <Text accessibilityRole="header" numberOfLines={2} style={[s.name, { color: c.text }]}>
           {name}
         </Text>

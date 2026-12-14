@@ -45,7 +45,7 @@ import { linkCard, LinkError } from "./linkCards";
 import { searchMessages } from "./messageSearch";
 import { previewsOf, type Preview } from "./previews";
 import { primaryDorkId, roomForDork, setPrimaryDork } from "./primaryDork";
-import { ensureBaseDork, isLastDork, LAST_DORK, neverRan } from "./baseDork";
+import { ensureBaseDork, isLastDork, LAST_DORK } from "./baseDork";
 import { mintDebugId } from "./debugging";
 import { prFields, type SubRow } from "./prState";
 import { sessionSubscriptions, subscriptionsBySession } from "./prStore";
@@ -133,8 +133,7 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   branch: r.branch,
   provider: r.provider,
   // A worker whose box never came up is in error until it is tried again, with the reason (startFailure.ts), not asleep.
-  // A dork that has never run (a new base dork) reads awake, in its colour, not asleep (src/runtime/baseDork.ts).
-  state: neverRan(r) ? "idle" : shownState(r),
+  state: shownState(r),
   archived: !!r.archived,
   preview: r.preview ?? undefined,
   previews,

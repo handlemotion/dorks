@@ -133,6 +133,28 @@ export const scenarios = [
     },
   },
   {
+    name: "sleeping-dorks",
+    about: "Three sleeping dorks: their sidebar faces and profile balls in colour and awake, the grey asleep face only in the Details header",
+    path: (ids) => `/dorks?dork=${ids.juno}`,
+    widths: [1440],
+    ready: { has: "Keep the onboarding flow fast" },
+    run: async (page, shot, ids, width, api) => {
+      const names = ["Wren", "Finch", "Robin"];
+      const made = [];
+      for (const title of names) made.push((await api("POST", "/api/dorks", { title, mode: "nerd", faceSeed: title.toLowerCase(), message: "Rest a while [mock: sleep]" })).id);
+      const end = Date.now() + 20000;
+      while (!(await api("GET", "/api/dorks")).filter((d) => made.includes(d.id)).every((d) => d.state === "sleeping")) {
+        if (Date.now() > end) throw new Error("the dorks never fell asleep");
+        await new Promise((r) => setTimeout(r, 100));
+      }
+      const root = await page.eval(() => location.href.split("#")[0]);
+      await page.goto(`${root}#/dorks?dork=${made[0]}`);
+      await page.waitFor({ has: "Rest a while" });
+      await page.settle();
+      await shot();
+    },
+  },
+  {
     name: "new-dork-dice",
     about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
     path: (ids) => `/dorks?dork=${ids.juno}`,
