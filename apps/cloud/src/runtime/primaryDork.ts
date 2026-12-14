@@ -32,6 +32,22 @@ export async function setPrimaryDork(env: RuntimeEnv, orgId: string, userId: str
     .run();
 }
 
+/**
+ * After `dork` was marked done or deleted: when it was its owner's primary, their oldest other live dork becomes primary now, so home
+ * never opens a dork that is gone. Leaves it alone when it was not primary or the owner has no other live dork.
+ */
+export async function promotePrimaryAfterRemoval(env: RuntimeEnv, dork: { id: string; org_id: string; created_by?: string | null }) {
+  if (!dork.created_by) return null;
+  const stored = await env.DB.prepare("select dork_id from member_primary_dorks where org_id = ? and user_id = ?").bind(dork.org_id, dork.created_by).first<{ dork_id: string }>();
+  if (stored && stored.dork_id !== dork.id) return null;
+  const next = await env.DB.prepare(`select id from runtime_sessions where ${OWN_DORKS} and id != ? order by created_at, id limit 1`)
+    .bind(dork.org_id, dork.created_by, dork.id)
+    .first<{ id: string }>();
+  if (!next) return null;
+  await setPrimaryDork(env, dork.org_id, dork.created_by, next.id);
+  return next.id;
+}
+
 /** Whether the member may start another dork: a primary and at most MAX_SPECIALIST_DORKS live ones. */
 export async function roomForDork(env: RuntimeEnv, orgId: string, userId: string): Promise<boolean> {
   const n = await env.DB.prepare(`select count(*) as n from runtime_sessions where ${OWN_DORKS}`).bind(orgId, userId).first<{ n: number }>();

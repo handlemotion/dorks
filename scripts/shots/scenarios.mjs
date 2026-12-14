@@ -155,6 +155,41 @@ export const scenarios = [
     },
   },
   {
+    name: "dork-done",
+    about: "Mark done (⇧⌘E) on Pip, then Juno, of three dorks: each goes with no toast; on Dove, the last, the server refuses and the toast shows",
+    path: (ids) => `/dorks?dork=${ids.pip}`,
+    widths: [1440],
+    ready: "nav[aria-label=App]",
+    run: async (page, shot, ids, width, api) => {
+      const live = async () => (await api("GET", "/api/dorks")).filter((d) => d.mode === "nerd" && !d.parentId).map((d) => d.title);
+      const toasts = () => page.eval(() => [...document.querySelectorAll("[data-sonner-toast]")].map((t) => t.textContent));
+      const done = async (id, title) => {
+        await page.goto((await page.eval(() => location.href)).replace(/dork=[^&]*/, `dork=${id}`));
+        await page.waitFor("nav[aria-label=App]");
+        await page.settle();
+        await page.press("KeyE", { ctrl: true, meta: true, shift: true });
+        await page.settle();
+        await new Promise((r) => setTimeout(r, 800));
+        return { left: await live(), toasts: await toasts(), title };
+      };
+      await page.settle();
+      await shot("before");
+      for (const [id, title] of [
+        [ids.pip, "Pip"],
+        [ids.juno, "Juno"],
+      ]) {
+        const r = await done(id, title);
+        if (r.left.includes(title)) throw new Error(`${title} was not marked done: ${JSON.stringify(r)}`);
+        if (r.toasts.length) throw new Error(`a toast showed marking ${title} done: ${JSON.stringify(r.toasts)}`);
+      }
+      await shot("one-left");
+      const last = await done(ids.dove, "Dove");
+      if (!last.left.includes("Dove")) throw new Error("the last dork was marked done");
+      if (!last.toasts.some((t) => t.includes("You need at least one dork"))) throw new Error(`no refusal toast: ${JSON.stringify(last.toasts)}`);
+      await shot("last-refused");
+    },
+  },
+  {
     name: "new-dork-dice",
     about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
     path: (ids) => `/dorks?dork=${ids.juno}`,

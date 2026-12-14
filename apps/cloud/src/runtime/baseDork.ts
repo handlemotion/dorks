@@ -47,11 +47,17 @@ export async function adoptPersonalWorkers(env: RuntimeEnv, orgId: string, userI
   return res.meta.changes ?? 0;
 }
 
-/** Whether `row` is the member's last live dork: it can be neither archived nor deleted. */
-export async function isLastDork(env: RuntimeEnv, row: { org_id: string; mode: string; parent_id?: string | null; created_by?: string | null; archived: number | boolean }) {
-  if (row.mode !== "nerd" || row.parent_id || row.archived || !row.created_by) return false;
-  const n = await env.DB.prepare(`select count(*) as n from runtime_sessions where ${OWN_DORKS}`).bind(row.org_id, row.created_by).first<{ n: number }>();
-  return (n?.n ?? 0) <= 1;
+/**
+ * Whether `row` is its owner's last live dork: it can be neither archived nor deleted. Only then: a worker, a dork already done or
+ * being deleted, or one with no owner is never last, and any other live dork of the same owner lets it go.
+ */
+export async function isLastDork(
+  env: RuntimeEnv,
+  row: { id: string; org_id: string; mode: string; parent_id?: string | null; created_by?: string | null; archived: number | boolean; deleting?: number | boolean },
+) {
+  if (row.mode !== "nerd" || row.parent_id || row.archived || row.deleting || !row.created_by) return false;
+  const other = await env.DB.prepare(`select 1 as x from runtime_sessions where ${OWN_DORKS} and id != ? limit 1`).bind(row.org_id, row.created_by, row.id).first();
+  return !other;
 }
 
 export const LAST_DORK = "You need at least one dork, so your last one stays.";

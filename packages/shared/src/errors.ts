@@ -22,6 +22,8 @@ export const appError = z.discriminatedUnion("code", [
   z.object({ code: z.literal("deleting"), ...m }),
   z.object({ code: z.literal("conflict"), ...m }),
   z.object({ code: z.literal("sleeping"), ...m }),
+  // A member's last live dork, which stays (apps/cloud src/runtime/baseDork.ts).
+  z.object({ code: z.literal("last_dork"), ...m }),
   // Setup the user (or operator) has to finish.
   z.object({ code: z.literal("onboarding_incomplete"), ...m }),
   z.object({ code: z.literal("not_configured"), ...m }),
@@ -71,6 +73,7 @@ export function isRetryable(err: AppError): boolean {
     case "limit":
     case "archived":
     case "deleting":
+    case "last_dork":
     case "conflict":
     case "onboarding_incomplete":
     case "not_configured":

@@ -7,7 +7,7 @@ import { DatabaseSync } from "node:sqlite";
 import { BASE_DORK_NAMES } from "@dorks/shared/dorkVoice";
 import { beforeEach, test } from "vite-plus/test";
 import { ensureBaseDork, isLastDork } from "../../src/runtime/baseDork.ts";
-import { primaryDorkId, setPrimaryDork } from "../../src/runtime/primaryDork.ts";
+import { primaryDorkId, promotePrimaryAfterRemoval, setPrimaryDork } from "../../src/runtime/primaryDork.ts";
 
 const dir = decodeURIComponent(new URL("../../migrations/", import.meta.url).pathname);
 const files = readdirSync(dir)
@@ -111,4 +111,40 @@ test("the last dork can be neither archived nor deleted; one of two can", async 
   assert.equal(await isLastDork(env, row()), false);
   add("w", 3, { mode: "code", parent: "d1" });
   assert.equal(await isLastDork(env, db.prepare("select * from runtime_sessions where id = 'w'").get() as never), false);
+});
+
+const rowOf = (id: string) => db.prepare("select * from runtime_sessions where id = ?").get(id) as never;
+
+test("with 3 dorks, any one can go; with 1 it stays", async () => {
+  add("d1", 1);
+  add("d2", 2);
+  add("d3", 3);
+  // A teammate's dork and a worker count for nobody else's last dork.
+  add("theirs", 4, { by: "u2" });
+  add("w", 5, { mode: "code", parent: "d1" });
+  for (const id of ["d1", "d2", "d3"]) assert.equal(await isLastDork(env, rowOf(id)), false);
+  db.prepare("update runtime_sessions set archived = 1 where id = 'd2'").run();
+  db.prepare("update runtime_sessions set deleting = 1 where id = 'd3'").run();
+  assert.equal(await isLastDork(env, rowOf("d1")), true);
+  // A dork already done or being deleted is not the last one.
+  assert.equal(await isLastDork(env, rowOf("d2")), false);
+  assert.equal(await isLastDork(env, rowOf("d3")), false);
+});
+
+test("a dork with no owner is never last", async () => {
+  db.prepare("insert into runtime_sessions (id, org_id, title, state, mode, created_at, last_activity_at) values ('orphan', 'org1', 'o', 'idle', 'nerd', 1, 1)").run();
+  assert.equal(await isLastDork(env, rowOf("orphan")), false);
+});
+
+test("removing the primary promotes the oldest other live dork; removing another leaves it", async () => {
+  add("d1", 1);
+  add("d2", 2);
+  add("d3", 3);
+  await setPrimaryDork(env, "org1", "u1", "d2");
+  assert.equal(await promotePrimaryAfterRemoval(env, rowOf("d3")), null);
+  assert.equal(await primaryDorkId(env, "org1", "u1"), "d2");
+  // Promoted at once, even before the archive lands on the row.
+  assert.equal(await promotePrimaryAfterRemoval(env, rowOf("d2")), "d1");
+  const stored = db.prepare("select dork_id from member_primary_dorks where org_id = 'org1' and user_id = 'u1'").get() as { dork_id: string };
+  assert.equal(stored.dork_id, "d1");
 });
