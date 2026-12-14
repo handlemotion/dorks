@@ -107,7 +107,7 @@ describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
   });
   it("acknowledges in a few words, tells a goal once, and says each of those rules once", () => {
     expect(COORDINATOR_GUIDANCE).toContain(`at most ${BREVITY.ackWords}`);
-    expect(COORDINATOR_GUIDANCE).toMatch(/When you only delegate, that ack is the whole reply/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/When you only delegate, your reaction \(or a new worker's model and effort\) is the whole reply/);
     for (const once of ["done, has failed or needs them", "one message when the goal lands", "Sent to the worker", "status nobody asked for", "Never narrate your work"])
       expect(COORDINATOR_GUIDANCE.split(once).length).toBe(2);
     expect(COORDINATOR_GUIDANCE).not.toMatch(/Prefer silence to noise|Got a worker on the billing API|No retelling/);

@@ -67,6 +67,14 @@ describe("the brain's voice check (onYield)", () => {
     expect(r.shown).toEqual([long]);
   });
 
+  it("sends a bare ack in words back once, pointing at a reaction, and shows the (pass) that replaces it", async () => {
+    const r = await run(["On it.", "(pass)"]);
+    expect(r.settled.status).toBe("done");
+    expect(r.reasons).toHaveLength(1);
+    expect(r.reasons[0]).toMatch(/only acknowledges[\s\S]*message_react/);
+    expect(r.shown).toEqual(["(pass)"]);
+  });
+
   it("never sends (pass) back", async () => {
     const r = await run(["(pass)"]);
     expect(r.reasons).toEqual([]);

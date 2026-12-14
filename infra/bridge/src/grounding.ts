@@ -214,8 +214,10 @@ export function groundingReason(found: Unsupported[]): string | null {
 }
 
 /** Crew calls that hand work to a worker, and the ones that only look around before doing so. */
-const HANDS_OVER = /(?:^|__)dork_(?:create|send)$/;
-const LOOKS_AROUND = /(?:^|__)(?:dork_list|build_list|repo_list|worker_share|ToolSearch)$/;
+const HANDS_OVER = /(?:^|__)dork_(?:create|send|forward)$/;
+// A reaction (message_react) is the acknowledgement itself: a turn that forwards and reacts still only delegated.
+const LOOKS_AROUND = /(?:^|__)(?:dork_list|build_list|repo_list|worker_share|message_react|ToolSearch)$/;
+const REACTS = /(?:^|__)message_react$/;
 
 /**
  * Whether a turn only handed the user's instruction to a worker: they wrote it, and every call was a hand-over or a look around before
@@ -223,6 +225,16 @@ const LOOKS_AROUND = /(?:^|__)(?:dork_list|build_list|repo_list|worker_share|Too
  */
 export function onlyDelegated(turn: { ask: string; items: TurnItem[] }): boolean {
   return !!turn.ask && turn.items.some((i) => HANDS_OVER.test(i.tool) && !i.error) && turn.items.every((i) => !i.claim && (HANDS_OVER.test(i.tool) || LOOKS_AROUND.test(i.tool)));
+}
+
+/**
+ * A turn that only handed the user's message to a worker and ended silent, `(pass)` or nothing, without a reaction: the user sees no
+ * sign it landed. What to tell the dork, or null (a reaction, a message, or a turn that did more than hand over).
+ */
+export function unreactedReason(message: string, turn: { ask: string; items: TurnItem[] }): string | null {
+  const silent = !message.trim() || message.trim() === "(pass)";
+  if (!silent || !onlyDelegated(turn) || turn.items.some((i) => REACTS.test(i.tool) && !i.error)) return null;
+  return "You handed the user's message to a worker and ended silent, so they see no sign it landed. React to their message " + "(message_react, 👍 or 👀) and reply with exactly (pass).";
 }
 
 /** One call to the small model; null on any failure, a timeout or an unusable answer: the message goes out. */
