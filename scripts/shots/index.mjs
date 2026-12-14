@@ -226,8 +226,14 @@ try {
   ]);
   if (!dev) server = await serveBuild(webPort, mockPort);
   trace("servers up");
-  const api = async (method, path, body) => {
-    const res = await fetch(`http://127.0.0.1:${mockPort}${path}`, { method, headers: { authorization: `Bearer ${TOKEN}`, "content-type": "application/json" }, body: body && JSON.stringify(body) });
+  // A Buffer body goes as it is, as `type` (an image for POST /api/images); anything else as JSON.
+  const api = async (method, path, body, type = "application/json") => {
+    const raw = Buffer.isBuffer(body);
+    const res = await fetch(`http://127.0.0.1:${mockPort}${path}`, {
+      method,
+      headers: { authorization: `Bearer ${TOKEN}`, "content-type": raw ? type : "application/json" },
+      body: raw ? body : body && JSON.stringify(body),
+    });
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
     return res.json();
   };

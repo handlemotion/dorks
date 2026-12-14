@@ -287,6 +287,36 @@ export const scenarios = [
     },
   },
   {
+    name: "forwarding",
+    about: "A dork hands the owner's screenshot to a worker as they sent it (Forwarded to, and its 👍), hearts a thanks, then the worker's own chat (Forwarded by)",
+    path: (ids) => `/dorks?dork=${ids.dove}`,
+    ready: { has: "Ship invoices this week" },
+    run: async (page, shot, ids, width, api) => {
+      const svg =
+        '<svg xmlns="http://www.w3.org/2000/svg" width="780" height="520" viewBox="0 0 390 260"><rect width="390" height="260" fill="#f5f5f4"/>' +
+        '<text x="20" y="40" font-family="system-ui" font-size="18" font-weight="600" fill="#111">Invoice INV-2041</text>' +
+        '<text x="20" y="72" font-family="system-ui" font-size="13" fill="#555">Total due</text><text x="20" y="98" font-family="system-ui" font-size="24" font-weight="600" fill="#111">€1,284.00</text>' +
+        '<rect x="20" y="186" width="420" height="48" rx="12" fill="#2563eb"/><text x="190" y="216" font-family="system-ui" font-size="16" font-weight="600" fill="#fff">Pay now</text></svg>';
+      // Sent once: every width shoots the same mock.
+      ids.forwarded ??= (async () => {
+        const { id } = await api("POST", "/api/images", Buffer.from(svg), "image/svg+xml");
+        await api("POST", `/api/dorks/${ids.dove}/messages`, { text: `Pass this to whoever has billing: the Pay button runs off the screen on iPhone\n\n![iPhone](dorks-image:${id})` });
+        await page.waitFor("[data-testid=forwarded-to]");
+        await api("POST", `/api/dorks/${ids.dove}/messages`, { text: "Thanks!" });
+      })();
+      await ids.forwarded;
+      await page.waitFor({ label: "Reacted ❤️" });
+      await page.settle();
+      await shot("dork");
+      const to = await page.eval(() => document.querySelector("[data-testid=forwarded-to] [data-kind=worker]")?.textContent?.trim());
+      const worker = (await api("GET", "/api/dorks")).find((d) => d.parentId === ids.dove && d.title === to);
+      await page.goto((await page.eval(() => location.href)).replace(/dork=[^&]*/, `dork=${worker.id}`));
+      await page.waitFor("[data-testid=forwarded-by]");
+      await page.settle();
+      await shot("worker");
+    },
+  },
+  {
     name: "dork-done",
     about: "Mark done (⇧⌘E) on Pip, then Juno, of three dorks: each goes with no toast; on Dove, the last, the server refuses and the toast shows",
     path: (ids) => `/dorks?dork=${ids.pip}`,

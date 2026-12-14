@@ -42,6 +42,7 @@ import { screenKind, type ScreenKind, type ScreenOf } from '../lib/screenKind'
 import { openContextMenu } from '../lib/contextMenu'
 import { deliveryOf } from './message-actions/Delivery'
 import { HoverActions } from './message-actions/MessageActions'
+import { ForwardedBy, ForwardedTo, LooseReaction, ReactionChip, reactionRoom } from './MessageMarks'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
 import { RoutineCard } from './RoutineCard'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
@@ -1374,10 +1375,17 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
     <MessageScrollerItem messageId={block.id} className={ownRow(look, run)}>
       <Message align="end" className={sendLook(block.send)}>
         <MessageContent className="items-end">
+          <ForwardedBy forwarded={block.forwarded} />
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}
           {own.length > 0 && <OwnImages images={own} />}
+          <LooseReaction emoji={block.reaction} bubble={text} />
           {text && (
-            <HoverActions className="relative flex w-fit max-w-[80%] flex-col items-end self-end" text={text} sentAt={block.at ? new Date(block.at) : undefined} delivery={deliveryOf(block.send)}>
+            <HoverActions
+              className={`relative flex w-fit max-w-[80%] flex-col items-end self-end${reactionRoom(block.reaction)}`}
+              text={text}
+              sentAt={block.at ? new Date(block.at) : undefined}
+              delivery={deliveryOf(block.send)}
+            >
               {/* The wrapper takes the bubble's 80% cap, so it hugs the bubble and the toolbar sits at its corner. */}
               <Bubble align="end" className="max-w-full">
                 {/* Transcript: the composer's grey in light, white in dark (see packages/ui/README.md). Messages: the dork's colour with light text. */}
@@ -1391,8 +1399,10 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
                   <MentionedText text={text} />
                 </BubbleContent>
               </Bubble>
+              <ReactionChip emoji={block.reaction} />
             </HoverActions>
           )}
+          <ForwardedTo workers={block.forwardedTo} />
           <Failed id={block.id} send={block.send} />
         </MessageContent>
       </Message>
