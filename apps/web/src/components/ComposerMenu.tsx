@@ -1,5 +1,6 @@
 import {
   ActivityIcon,
+  BookMarkedIcon,
   BotIcon,
   BrainIcon,
   BugIcon,
@@ -13,6 +14,7 @@ import {
   FoldVerticalIcon,
   FolderPlusIcon,
   GaugeIcon,
+  GitPullRequestIcon,
   HistoryIcon,
   ImportIcon,
   LayersIcon,
@@ -42,19 +44,20 @@ import {
 } from 'lucide-react'
 import type { AgentCommand } from '@dorks/shared'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
-import { useDorks, useDorksClient, useSkills } from '@dorks/client/react'
+import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSkills } from '@dorks/client/react'
 import { Command, CommandGroup, CommandItem, CommandList } from '@dorks/ui/command'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { DorkFace, WorkerFace } from './DorkFace'
+import { PrIcon } from './PrStatus'
 import { caretPoint } from '../lib/caretPoint'
-import { crewPeople, type MentionPerson } from '../lib/mentionTokens'
+import { crewPeople, crewPrs, orgRepos, repoTarget, typedPr, type MentionPerson, type MentionPr, type MentionTarget } from '../lib/mentionTokens'
 
 // The composer's `/` and `@` menus (docs/architecture.md, "Mentions"): typing `/` at the start of a message offers the agent's skills
 // and commands, typing `@` after a space (or at the start) offers the dorks, the workers of the chat's crew and on its build, and the
 // repository's files. A worker or dork goes in as a mention (lib/mentionTokens): the box shows `@title` as a chip, the draft keeps
 // `@[title](dork:id)` so the agent reaches it by that id with its dork_* tools (docs/crew.md). The menu is small and floats at the
 // caret, the text keeps focus: arrows move, Enter or Tab picks, Escape closes. Picking replaces what was typed with `/name `, `@title `
-// or `@path `.
+// or `@path `. After the people come the crew's pull requests and the org's repositories, mentioned the same way (`@owner/name#12`).
 
 /** What the composer offers: the agent's commands (or the owner's skills before it has reported any) and a search over the repo's files. */
 export interface Mentions {
@@ -64,6 +67,12 @@ export interface Mentions {
   searchFiles?: (query: string) => Promise<string[]>
   /** Who `@` offers to mention: the dorks, then the workers of the chat's crew and on its build (lib/mentionTokens crewPeople). */
   people?: MentionPerson[]
+  /** The pull requests `@` offers: the crew's, open first (lib/mentionTokens crewPrs). */
+  prs?: MentionPr[]
+  /** The repositories `@` offers (owner/name): the chat's and its crew's, its builds', then the GitHub connection's. */
+  repos?: string[]
+  /** The chat's repository: a typed `#1234` is a pull request there. */
+  home?: string
 }
 
 /**
@@ -76,11 +85,23 @@ export function useMentions(provider: string, dorkId?: string, commands?: AgentC
   const dorks = useDorks()
   const searchFiles = useCallback((q: string) => actions.searchFiles(dorkId!, q), [actions, dorkId])
   const people = useMemo(() => crewPeople(dorks ?? [], dorkId, buildId), [dorks, dorkId, buildId])
+  const builds = useBuilds()
+  const connected = useGithubRepos()?.repos
+  const prs = useMemo(() => crewPrs(dorks ?? [], dorkId), [dorks, dorkId])
+  const repos = useMemo(() => orgRepos(dorks ?? [], dorkId, builds, connected), [dorks, dorkId, builds, connected])
+  const home = repos[0]
   return useMemo(() => {
     const skills = (installed ?? []).map((s) => s.name)
     const offered = commands?.length ? commands : (installed ?? []).map((s) => ({ name: s.name, description: s.description }))
-    return { ...(provider === 'claude' || provider === 'codex' || provider === 'devin' ? { commands: offered, skills } : {}), ...(dorkId ? { searchFiles } : {}), ...(people.length ? { people } : {}) }
-  }, [provider, dorkId, commands, installed, searchFiles, people])
+    return {
+      ...(provider === 'claude' || provider === 'codex' || provider === 'devin' ? { commands: offered, skills } : {}),
+      ...(dorkId ? { searchFiles } : {}),
+      ...(people.length ? { people } : {}),
+      prs,
+      repos,
+      ...(home ? { home } : {}),
+    }
+  }, [provider, dorkId, commands, installed, searchFiles, people, prs, repos, home])
 }
 
 /** `inline`: a `/` after the first word, where only skills apply (a command runs only as the message's first word). */
@@ -113,9 +134,14 @@ function matchCommands(commands: AgentCommand[], query: string) {
     .map((x) => x.c)
 }
 
-type Item = { value: string; insert: string; group: 'Skills' | 'Commands' | 'Dorks' | 'Workers' | 'Files'; name: string; detail: string; seed?: string }
+type Group = 'Skills' | 'Commands' | 'Dorks' | 'Workers' | 'Pull requests' | 'Repos' | 'Files'
+/** A row. `target`: what a pick mentions (the draft keeps its id or address); `label`: a pull request's title; `state`: its state. */
+type Item = { value: string; insert: string; group: Group; name: string; detail: string; seed?: string; target?: MentionTarget; label?: string; state?: MentionPr['state'] }
 
-/** The dorks and workers whose name (or a worker's repository) matches: a name prefix, a word in the name, then anywhere; at most 6 of each. */
+/** Rows per section before anything is typed after the `@`: all four sections fit at once, and typing reaches the rest. */
+const IDLE_ROWS = 2
+
+/** The dorks and workers whose name (or a worker's repository) matches: a name prefix, a word in the name, then anywhere; at most 6 of each (2 with nothing typed). */
 export function peopleItems(people: readonly MentionPerson[], query: string): Item[] {
   const q = query.toLowerCase()
   const rank = (p: MentionPerson) => {
@@ -131,9 +157,63 @@ export function peopleItems(people: readonly MentionPerson[], query: string): It
   const of = (kind: MentionPerson['kind']) =>
     ranked
       .filter((x) => x.p.kind === kind)
-      .slice(0, 6)
-      .map(({ p }): Item => ({ value: `${kind}:${p.id}`, insert: `@${p.title}`, group: kind === 'dork' ? 'Dorks' : 'Workers', name: p.title, detail: p.detail ?? '', seed: p.seed }))
+      .slice(0, q ? 6 : IDLE_ROWS)
+      .map(({ p }): Item => ({
+        value: `${kind}:${p.id}`,
+        insert: `@${p.title}`,
+        group: kind === 'dork' ? 'Dorks' : 'Workers',
+        name: p.title,
+        detail: p.detail ?? '',
+        seed: p.seed,
+        target: { id: p.id, title: p.title },
+      }))
   return [...of('dork'), ...of('worker')]
+}
+
+/** At most this many pull requests and repositories show for a query (IDLE_ROWS with none). */
+const REFERENCE_ROWS = 4
+
+/** Ranked matches: the best rank first, then the list's own order; -1 leaves one out. */
+const ranked = <T,>(list: readonly T[], rank: (t: T) => number) =>
+  list
+    .map((t, i) => ({ t, r: rank(t), i }))
+    .filter((x) => x.r >= 0)
+    .sort((a, b) => a.r - b.r || a.i - b.i)
+    .map((x) => x.t)
+
+const shortRepo = (repo: string) => repo.slice(repo.indexOf('/') + 1)
+
+/**
+ * The pull requests and repositories matching what was typed: a PR by its number, a word of its title, its branch or repository; a
+ * repository by its name, then anywhere in owner/name. A pasted PR address, `owner/name#12` or `#12` not in the list is offered first.
+ */
+export function referenceItems(prs: readonly MentionPr[], repos: readonly string[], query: string, home?: string): Item[] {
+  const q = query.toLowerCase().replace(/^#/, '')
+  const prRank = (p: MentionPr) => {
+    if (!q || String(p.number).startsWith(q) || p.title.toLowerCase() === q) return 0
+    const name = p.name?.toLowerCase() ?? ''
+    if (name.split(/\s+/).some((w) => w.startsWith(q))) return 1
+    return name.includes(q) || !!p.branch?.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) ? 2 : -1
+  }
+  const rows = q ? REFERENCE_ROWS : IDLE_ROWS
+  const typed = q ? typedPr(query, home) : undefined
+  // A typed PR comes first: the listed one (its state and title) when the menu has it, else as typed.
+  const named = typed && (prs.find((p) => p.url === typed.url) ?? typed)
+  const prRows = [...(named ? [named] : []), ...ranked(prs, prRank).filter((p) => p !== named)].slice(0, rows).map((p): Item => ({
+    value: `pr:${p.url}`,
+    insert: `@${p.title}`,
+    group: 'Pull requests',
+    name: `#${p.number}`,
+    label: p.name ?? '',
+    detail: shortRepo(p.repo),
+    target: { id: p.id, title: p.title, url: p.url },
+    ...(p.state ? { state: p.state } : {}),
+  }))
+  const repoRank = (r: string) => (!q || shortRepo(r).toLowerCase().startsWith(q) ? 0 : r.toLowerCase().includes(q) ? 1 : -1)
+  const repoRows = ranked(repos, repoRank)
+    .slice(0, rows)
+    .map((r): Item => ({ value: `repo:${r}`, insert: `@${r}`, group: 'Repos', name: r, detail: '', target: repoTarget(r) }))
+  return [...prRows, ...repoRows]
 }
 
 const fileItems = (files: string[]): Item[] =>
@@ -141,6 +221,12 @@ const fileItems = (files: string[]): Item[] =>
     const slash = p.lastIndexOf('/')
     return { value: `file:${p}`, insert: `@${p}`, group: 'Files', name: p.slice(slash + 1), detail: slash > 0 ? p.slice(0, slash) : '' }
   })
+
+/** What `@` offers for a query: the dorks and workers, the pull requests and repositories, then the files. */
+function mentionItems(mentions: Mentions | undefined, query: string, files: string[]): Item[] {
+  const { people = [], prs = [], repos = [], home } = mentions ?? {}
+  return [...peopleItems(people, query), ...referenceItems(prs, repos, query, home), ...fileItems(files)]
+}
 
 /** Skills first, then the other commands (none `inline`). */
 function commandItems(commands: AgentCommand[], query: string, skills: Set<string>, inline = false): Item[] {
@@ -186,7 +272,8 @@ const keyOf = (t: Trigger | null) => (t ? `${t.kind}:${t.start}` : null)
 function offeredTrigger(text: string, caret: number | null, mentions?: Mentions): Trigger | null {
   const found = caret === null ? null : triggerAt(text, Math.min(caret, text.length))
   if (!found) return null
-  return (found.kind === 'file' ? !!mentions?.searchFiles || !!mentions?.people?.length : !!mentions?.commands?.length) ? found : null
+  const mentionable = !!mentions?.searchFiles || !!mentions?.people?.length || !!mentions?.prs?.length || !!mentions?.repos?.length || !!mentions?.home
+  return (found.kind === 'file' ? mentionable : !!mentions?.commands?.length) ? found : null
 }
 
 /** The text with the typed token replaced by the picked item and one space after it, and where the caret goes. */
@@ -213,7 +300,18 @@ function keyAction(e: KeyboardEvent<HTMLTextAreaElement>): 'close' | 'up' | 'dow
  * The menu's state for one textarea. `onKeyDown` returns true when it handled the key (the composer then skips its own Enter);
  * `menu` is the element to render above the box, or null.
  */
-export function useComposerMenu({ text, setText, textRef, mentions }: { text: string; setText: (text: string) => void; textRef: RefObject<HTMLTextAreaElement | null>; mentions?: Mentions }) {
+export function useComposerMenu({
+  text,
+  setText,
+  textRef,
+  mentions,
+}: {
+  text: string
+  /** `picked`: the mention a pick put in, so the draft keeps its id or address even when the menu stops offering it. */
+  setText: (text: string, picked?: MentionTarget) => void
+  textRef: RefObject<HTMLTextAreaElement | null>
+  mentions?: Mentions
+}) {
   const [caret, setCaret] = useState<number | null>(null)
   const [dismissed, setDismissed] = useState<string | null>(null)
   const [active, setActive] = useState('')
@@ -225,13 +323,9 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
   const skills = useMemo(() => new Set(mentions?.skills ?? []), [mentions?.skills])
 
   const items = useMemo(
-    () =>
-      open && trigger
-        ? trigger.kind === 'file'
-          ? [...peopleItems(mentions?.people ?? [], trigger.query), ...fileItems(files)]
-          : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)
-        : [],
-    [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions?.people, mentions?.commands, skills],
+    () => (open && trigger ? (trigger.kind === 'file' ? mentionItems(mentions, trigger.query, files) : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)) : []),
+    // `mentions` is one memoized object (useMentions), so it changes only when what it offers does.
+    [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions, skills],
   )
 
   // The first row is active whenever the list changes under it.
@@ -243,7 +337,7 @@ export function useComposerMenu({ text, setText, textRef, mentions }: { text: st
   const pick = (item: Item) => {
     if (!trigger) return
     const { next, at } = insertItem(text, caret, trigger, item)
-    setText(next)
+    setText(next, item.target)
     setCaret(at)
     setDismissed(keyOf(trigger))
     requestAnimationFrame(() => {
@@ -377,6 +471,8 @@ function ItemIcon({ item }: { item: Item }) {
   // A dork's face on its ball, a worker's face alone, as the sidebar draws them.
   if (item.group === 'Dorks') return <DorkFace state="awake" seed={item.seed} size={16} className="shrink-0" />
   if (item.group === 'Workers') return <WorkerFace state="awake" id={item.seed} size={16} className="shrink-0" />
+  if (item.group === 'Pull requests') return item.state ? <PrIcon state={item.state} className="size-3.5 shrink-0" /> : <GitPullRequestIcon />
+  if (item.group === 'Repos') return <BookMarkedIcon />
   const Icon = item.group === 'Files' ? FileIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)
   return <Icon />
 }
@@ -408,13 +504,15 @@ function ComposerMenuList({
   pick: (item: Item) => void
 }) {
   const anchor = useCaretAnchor(textRef, start, text)
-  const groups = (['Skills', 'Commands', 'Dorks', 'Workers', 'Files'] as const).map((g) => [g, items.filter((i) => i.group === g)] as const).filter(([, list]) => list.length > 0)
+  const groups = (['Skills', 'Commands', 'Dorks', 'Workers', 'Pull requests', 'Repos', 'Files'] as const)
+    .map((g) => [g, items.filter((i) => i.group === g)] as const)
+    .filter(([, list]) => list.length > 0)
   return (
     // The text keeps focus: a press on the menu must not blur it.
     // At the caret, opening upward: it grows from the line being typed on and never covers it.
     <div data-testid="composer-menu" className={`absolute z-50 ${anchor ? '' : 'invisible'}`} style={anchor ?? undefined} onMouseDown={(e) => e.preventDefault()}>
       <Command shouldFilter={false} value={active} onValueChange={setActive} className={`${POPUP} gap-0 p-0`}>
-        <CommandList ref={listRef} id={id} className="max-h-64 p-1">
+        <CommandList ref={listRef} id={id} className="max-h-96 p-1">
           {items.length === 0 && <p className="px-2 py-1.5 text-xs text-muted-foreground">No matches</p>}
           {groups.map(([group, list]) => {
             return (
@@ -422,7 +520,14 @@ function ComposerMenuList({
                 {list.map((item) => (
                   <CommandItem key={item.value} value={item.value} onSelect={() => pick(item)} className={ROW}>
                     <ItemIcon item={item} />
-                    {item.seed ? (
+                    {item.group === 'Pull requests' ? (
+                      // The number, the title taking what is left, the repository's short name.
+                      <>
+                        <span className="shrink-0 text-muted-foreground tabular-nums">{item.name}</span>
+                        <span className="min-w-0 flex-1 truncate">{item.label}</span>
+                        <span className="max-w-[35%] shrink-0 truncate text-muted-foreground">{item.detail}</span>
+                      </>
+                    ) : item.seed || item.group === 'Repos' ? (
                       // A worker's long task gives way to the short name of its dork.
                       <>
                         <span className="min-w-0 flex-1 truncate">{item.name}</span>

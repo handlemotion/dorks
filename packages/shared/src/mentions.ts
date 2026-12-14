@@ -7,8 +7,55 @@ import { z } from "zod";
  * Another chat named in a message: `@[title](dork:id)`. The composer inserts it from the `@` menu; the agent reads the id for its
  * `dork_*` tools (docs/crew.md, "Threads"); a user bubble shows it as a link to that chat. Brackets in a title become parentheses.
  */
-export const chatMention = (id: string, title: string) => `@[${title.replace(/[[\]\n]/g, (c) => (c === "[" ? "(" : c === "]" ? ")" : " ")).trim() || "chat"}](dork:${id})`;
+export const chatMention = (id: string, title: string) => `@[${mentionWords(title) || "chat"}](dork:${id})`;
 const CHAT_MENTION = /@\[([^\]\n]{1,200})\]\(dork:([A-Za-z0-9_-]{1,64})\)/g;
+
+/** A mention's words as the stored form keeps them: brackets become parentheses, line breaks spaces. */
+const mentionWords = (title: string) => title.replace(/[[\]\n]/g, (c) => (c === "[" ? "(" : c === "]" ? ")" : " ")).trim();
+
+/** A repository's owner/name, as GitHub spells one. */
+const REPO_NAME = /^[A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+$/;
+export const isRepoName = (repo: string) => REPO_NAME.test(repo) && !repo.endsWith("/.") && !repo.endsWith("/..");
+
+/**
+ * A pull request or repository named in a message, in a chat mention's shape with its GitHub address as the target:
+ * `@[owner/name#1234](https://github.com/owner/name/pull/1234)` and `@[owner/name](https://github.com/owner/name)`. The words say
+ * which one in full (never a bare `#1234`), the address is where it lives; a user bubble draws it as an inline reference.
+ */
+export const prMention = (repo: string, number: number) => `@[${repo}#${number}](https://github.com/${repo}/pull/${number})`;
+export const repoMention = (repo: string) => `@[${repo}](https://github.com/${repo})`;
+
+/** What a GitHub mention points at: a pull request or a repository. */
+export type GithubMention = { kind: "pull"; repo: string; number: number; url: string } | { kind: "repo"; repo: string; url: string };
+
+const GITHUB_TARGET = /^https:\/\/github\.com\/([A-Za-z0-9](?:[A-Za-z0-9-]*[A-Za-z0-9])?\/[A-Za-z0-9._-]+?)(?:\/pull\/(\d{1,9}))?$/;
+
+/** A GitHub mention's target (`https://github.com/owner/name` or `…/pull/1234`); undefined for any other address. */
+export function githubMentionTarget(url: string): GithubMention | undefined {
+  const m = GITHUB_TARGET.exec(url);
+  if (!m || !isRepoName(m[1]!)) return undefined;
+  return m[2] ? { kind: "pull", repo: m[1]!, number: Number(m[2]), url } : { kind: "repo", repo: m[1]!, url };
+}
+
+const MENTION = /@\[([^\]\n]{1,200})\]\((?:dork:([A-Za-z0-9_-]{1,64})|(https:\/\/github\.com\/[A-Za-z0-9-]+\/[A-Za-z0-9._-]+(?:\/pull\/\d{1,9})?))\)/g;
+
+/** A message's text cut at all its mentions, in order: chats (`id`), and pull requests and repositories (`url`, `github`). */
+export function splitMentions(text: string): ({ text: string } | { id: string; title: string } | { url: string; title: string; github: GithubMention })[] {
+  const out: ({ text: string } | { id: string; title: string } | { url: string; title: string; github: GithubMention })[] = [];
+  let at = 0;
+  for (const m of text.matchAll(MENTION)) {
+    const github = m[3] ? githubMentionTarget(m[3]) : undefined;
+    if (!m[2] && !github) continue;
+    if (m.index > at) out.push({ text: text.slice(at, m.index) });
+    out.push(github ? { url: github.url, title: m[1]!, github } : { id: m[2]!, title: m[1]! });
+    at = m.index + m[0].length;
+  }
+  if (at < text.length) out.push({ text: text.slice(at) });
+  return out;
+}
+
+/** The stored form of a mention whose target is an address (a pull request or repository), with the words the box shows. */
+export const githubMention = (title: string, url: string) => `@[${mentionWords(title)}](${url})`;
 
 /** A message's text cut at its chat mentions, in order. */
 export function splitChatMentions(text: string): ({ text: string } | { id: string; title: string })[] {

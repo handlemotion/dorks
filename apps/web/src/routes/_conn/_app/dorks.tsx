@@ -33,7 +33,7 @@ import { resolveSharedImages } from '../../../components/ChatBlock'
 import { CrewDetails, requestWorker } from '../../../components/CrewDetails'
 import { OpenArtifact } from '../../../components/ArtifactCard'
 import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
-import { ChatDetails } from '../../../components/ChatDetails'
+import { ChatDetails, requestPullRequest } from '../../../components/ChatDetails'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
 import { requestAgent } from '../../../components/chat-details/AgentThread'
@@ -198,6 +198,28 @@ function workerOpener(dorkId: string, at: { hasDetails: boolean; phone: boolean 
   return (id: string) => {
     requestWorker(dorkId, id)
     setDetailsOpen(true)
+  }
+}
+
+/**
+ * Where a pull request mentioned in the thread opens: a worker's own tab in Chat details; from a dork's thread, the chat of the crew's
+ * worker that has it, on its PR tab. Undefined (GitHub opens) where neither can.
+ */
+function prOpener(dorkId: string, crew: boolean, inDetails: ((url: string) => void) | undefined, openWorker: ((id: string) => void) | undefined) {
+  if (!crew)
+    return (
+      inDetails &&
+      ((pr: { url: string }) => {
+        inDetails(pr.url)
+        return true
+      })
+    )
+  if (!openWorker) return undefined
+  return (pr: { url: string; worker?: string }) => {
+    if (!pr.worker || pr.worker === dorkId) return false
+    requestPullRequest(pr.worker, pr.url)
+    openWorker(pr.worker)
+    return true
   }
 }
 
@@ -708,6 +730,7 @@ function Thread({ dorkId }: { dorkId: string }) {
           setDetailsOpen(true)
         }
       : undefined
+  const openWorker = crew ? workerOpener(dorkId, { hasDetails, phone }, setDetailsOpen, (id) => void navigate({ search: { dork: id } })) : undefined
   const previewSession = { id: dorkId, agent: AGENT_NAMES[dork.provider], provider: dork.provider }
   const threadSection = (
     <ThreadBody
@@ -723,7 +746,13 @@ function Thread({ dorkId }: { dorkId: string }) {
       onOpenSteps={inDetails((keys: string[]) => progressStore.show(keys))}
       onOpenAgent={inDetails(requestAgent)}
       onOpenPreview={inDetails(requestPreview)}
-      onOpenSession={crew ? workerOpener(dorkId, { hasDetails, phone }, setDetailsOpen, (id) => void navigate({ search: { dork: id } })) : undefined}
+      onOpenSession={openWorker}
+      onOpenPr={prOpener(
+        dorkId,
+        crew,
+        inDetails((url: string) => requestPullRequest(dorkId, url)),
+        openWorker,
+      )}
     />
   )
   // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button. Chat details is the whole page
@@ -787,6 +816,7 @@ type ThreadBodyProps = {
   onOpenAgent: ComponentProps<typeof SessionChat>['onOpenAgent']
   onOpenPreview: ComponentProps<typeof SessionChat>['onOpenPreview']
   onOpenSession: ComponentProps<typeof SessionChat>['onOpenSession']
+  onOpenPr: ComponentProps<typeof SessionChat>['onOpenPr']
 }
 
 /** The thread: its header (not on the phone, whose top rail is native), the model form and the conversation. */

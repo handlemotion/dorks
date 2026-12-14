@@ -23,7 +23,7 @@ import {
   ARTIFACT_TOOL,
   CARD_TOOL,
   LINK_CARD,
-  splitChatMentions,
+  splitMentions,
   splitReferences,
   toBubbles,
   usageDetail,
@@ -79,7 +79,7 @@ import { reportRuns, runSummary } from '../lib/reportRuns'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
 import { LinkCard } from './LinkCard'
-import { Reference } from './Reference'
+import { MentionReference, Reference } from './Reference'
 import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
@@ -1169,7 +1169,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   )
 }
 
-export { OpenSession, ReferenceHome } from './Reference'
+export { OpenPullRequest, OpenSession, ReferenceHome } from './Reference'
 
 /** A quiet line in the middle of the thread: a notice, a stopped turn. */
 function ThreadNote({ id, error, children }: { id: string; error?: boolean; children: ReactNode }) {
@@ -1312,11 +1312,16 @@ function useStableImages(images: LightboxImage[]): LightboxImage[] {
   return same ? prev.current : images
 }
 
-/** A message's text with its chat mentions (`@[title](dork:id)`, the composer's `@` menu) shown as links to those chats. */
+/**
+ * A message's text with its mentions (the composer's `@` menu) as inline references: a chat (`@[title](dork:id)`) links to that chat,
+ * a pull request or repository (`@[owner/name#12](url)`) is its GitHub reference.
+ */
 function MentionedText({ text }: { text: string }) {
-  return splitChatMentions(text).flatMap((p, i) =>
+  return splitMentions(text).flatMap((p, i) =>
     'text' in p ? (
       splitReferences(p.text).map((r, n) => ('text' in r ? r.text : <Reference key={`${i}/${n}`} href={r.url} text={r.url} />))
+    ) : 'github' in p ? (
+      <MentionReference key={i} github={p.github} />
     ) : (
       <Reference key={i} href={WORKER_ATTACHMENT + p.id} text={p.title} />
     ),

@@ -21,7 +21,7 @@ import { Tip } from './Tip'
 import { ImageLightbox, ImageTrigger } from './ImageLightbox'
 import { ReplyBanner, SEND_KEY } from './Reply'
 import { useComposerMenu, type Mentions } from './ComposerMenu'
-import { mentionRanges, showMentions, storeMentions, type MentionRange, type MentionTarget } from '../lib/mentionTokens'
+import { mentionRanges, repoTarget, sendToTarget, showMentions, storeMentions, type MentionRange, type MentionTarget } from '../lib/mentionTokens'
 import { sendAction, type SendAction, type SendContext } from '../lib/sendRouting'
 import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
@@ -1411,11 +1411,14 @@ const FIELD_TEXT = 'px-3.5 pt-3.5 pb-4 text-base leading-5 md:text-[15px]'
  */
 function useMentionText(text: string, setText: (text: string) => void, mentions?: Mentions) {
   const people = mentions?.people
+  const prs = mentions?.prs
+  const repos = mentions?.repos
   const { shown, targets } = useMemo(() => showMentions(text), [text])
-  // The draft's own mentions first, so one keeps its id even when its chat is not offered here.
-  const known = useMemo(() => [...targets, ...(people ?? [])], [targets, people])
+  // The draft's own mentions first, so one keeps its id even when its chat is not offered here; then whom and what the menu offers.
+  const known = useMemo(() => [...targets, ...(people ?? []), ...(prs ?? []), ...(repos ?? []).map(repoTarget)], [targets, people, prs, repos])
   const ranges = useMemo(() => mentionRanges(shown, known), [shown, known])
-  const setShown = useCallback((next: string) => setText(storeMentions(next, known)), [setText, known])
+  // A pick from the menu is known at once, before the draft that holds it comes back (a typed PR the menu never listed).
+  const setShown = useCallback((next: string, picked?: MentionTarget) => setText(storeMentions(next, picked ? [picked, ...known] : known)), [setText, known])
   const chipsRef = useRef<HTMLDivElement>(null)
   const onKeyDown = (e: KeyboardEvent<HTMLTextAreaElement>) => {
     const el = e.currentTarget
@@ -1434,9 +1437,9 @@ function useMentionText(text: string, setText: (text: string) => void, mentions?
   return { shown, setShown, ranges, chipsRef, onKeyDown, syncScroll }
 }
 
-/** The second button for the first worker or dork the draft mentions, "Send to <name>"; none without a mention. */
+/** The second button for the first worker or dork the draft mentions, "Send to <name>"; none without one (a pull request or repository is no chat). */
 function mentionSend(ranges: MentionRange[], sendTo?: (target: MentionTarget) => SecondarySend['onSend']): SecondarySend | undefined {
-  const target = ranges[0]?.target
+  const target = sendToTarget(ranges)
   return target && sendTo ? { label: `Send to ${target.title}`, onSend: sendTo(target) } : undefined
 }
 

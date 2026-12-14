@@ -1,5 +1,5 @@
 import type { SideChatSummary, VerificationRun } from '@dorks/shared'
-import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react'
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
 import { ActivityIcon, MessageSquareIcon, BotIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
@@ -60,9 +60,19 @@ let handledAgent = 0
  * worker's own chat (CrewDetails), which mounts after the navigation.
  */
 const askedPr = new Map<string, string>()
+const askedPrListeners = new Set<() => void>()
+let askedPrVersion = 0
+/** Also while the panel shows: a pull request mentioned in the thread opens its tab at once. */
 export function requestPullRequest(sessionId: string, url: string) {
   askedPr.set(sessionId, url)
+  askedPrVersion++
+  for (const l of askedPrListeners) l()
 }
+const subscribeAskedPr = (l: () => void) => {
+  askedPrListeners.add(l)
+  return () => void askedPrListeners.delete(l)
+}
+const readAskedPr = () => askedPrVersion
 
 export function ChatDetails({
   data,
@@ -112,12 +122,13 @@ export function ChatDetails({
   // The Changes tab beside a PR: the checkout as it is now, not "no pull request yet".
   const changesLabel = prs.length ? 'Working changes' : undefined
   // A dork's Details asked for one of this session's PRs: its tab, opened or focused.
+  const asked = useSyncExternalStore(subscribeAskedPr, readAskedPr, readAskedPr)
   useEffect(() => {
     const url = sessionId && askedPr.get(sessionId)
     if (!url) return
     askedPr.delete(sessionId)
     open(`pr:${url}`)
-  }, [sessionId, open])
+  }, [sessionId, open, asked])
   // The agent just opened a pull request: bring its tab up. A chat that opens with one already open keeps the tab the owner was on.
   const seenHeadline = useRef(headline)
   useEffect(() => {

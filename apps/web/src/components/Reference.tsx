@@ -1,9 +1,9 @@
 import { createContext, useContext, useEffect, useState, useSyncExternalStore, type ReactElement, type ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { GlobeIcon } from 'lucide-react'
+import { BookMarkedIcon, GlobeIcon } from 'lucide-react'
 import type { Dork } from '@dorks/client'
 import { useOptionalDorksClient } from '@dorks/client/react'
-import { githubReferenceLabel, linkReferenceLabel, parseReference, type Reference as Ref } from '@dorks/shared'
+import { githubReferenceLabel, linkReferenceLabel, parseReference, type GithubMention, type Reference as Ref } from '@dorks/shared'
 import { isRosterRuntime, ROSTER_RUNTIME_INFO, workerModelLabel } from '@dorks/shared/roster'
 import { DORK_ICON_LABEL, dorkIconState } from './DorkIcon'
 import { WorkerFace } from './DorkFace'
@@ -18,6 +18,12 @@ import { faceSeedOf } from '../lib/faceSeed'
 
 /** Opens one of the dork's workers beside the chat; without it a worker reference links to the worker's own page. */
 export const OpenSession = createContext<((id: string) => void) | undefined>(undefined)
+
+/**
+ * Opens a pull request where the app shows one (its tab in Chat details; from a dork's thread, in the chat of the worker that has it).
+ * `worker`: the crew's worker that opened or follows it. False when it cannot here: the link then opens on GitHub.
+ */
+export const OpenPullRequest = createContext<((pr: { url: string; worker?: string }) => boolean) | undefined>(undefined)
 
 /** The repositories the thread works in (owner/name): a pull request there reads `#981`, one elsewhere `owner/repo#981`. */
 export const ReferenceRepos = createContext<readonly string[]>([])
@@ -140,8 +146,9 @@ function WorkerReference({ id, text }: { id: string; text: string }) {
 const sameRepo = (a: string | undefined, b: string) => a?.toLowerCase() === b.toLowerCase()
 
 /** A GitHub pull request or issue, by the GitHub mark and its number. Its state, as the crew's workers last saw it, is on hover. */
-function GitHubReference({ at, text }: { at: Extract<Ref, { kind: 'github' }>; text: string }) {
+function GitHubReference({ at, text, inApp }: { at: Extract<Ref, { kind: 'github' }>; text: string; inApp?: boolean }) {
   const home = useContext(ReferenceRepos)
+  const openPr = useContext(OpenPullRequest)
   const dorks = useQueryData<Dork[]>(useOptionalDorksClient()?.dorks())
   const full = `${at.owner}/${at.repo}`
   const label = githubReferenceLabel(at, home)
@@ -152,7 +159,21 @@ function GitHubReference({ at, text }: { at: Extract<Ref, { kind: 'github' }>; t
   const hover = [`${at.type === 'pull' ? 'Pull request' : 'Issue'} ${full}#${at.number}`, known && prStatus(known.state).label, known?.title ?? said].filter(Boolean).join(' · ')
   return (
     <Hover label={hover}>
-      <a href={at.url} target="_blank" rel="noreferrer noopener" data-testid="reference" data-kind="github" data-state={known?.state} className={CHIP}>
+      <a
+        href={at.url}
+        target="_blank"
+        rel="noreferrer noopener"
+        data-testid="reference"
+        data-kind="github"
+        data-state={known?.state}
+        className={CHIP}
+        // A pull request you mentioned opens in the app; ⌘/Ctrl click (or one the app cannot show) still opens GitHub.
+        onClick={(e) => {
+          if (!inApp || !openPr || at.type !== 'pull' || e.metaKey || e.ctrlKey || e.shiftKey || e.button !== 0) return
+          const worker = dorks?.find((d) => d.prs?.some((p) => p.number === at.number && sameRepo(p.repo, full)))?.id
+          if (openPr({ url: known?.url ?? at.url, ...(worker ? { worker } : {}) })) e.preventDefault()
+        }}
+      >
         <Words icon={<GitHubMark className={ICON} />} text={label} />
       </a>
     </Hover>
@@ -195,6 +216,24 @@ function LinkReference({ at, text }: { at: Extract<Ref, { kind: 'link' }>; text:
       <Words icon={icon} text={linkReferenceLabel(text, at.url)} />
     </a>
   )
+}
+
+/** A repository, by the repo mark and owner/name. Opens it on GitHub. */
+function RepoReference({ repo, url }: { repo: string; url: string }) {
+  return (
+    <Hover label={`Repository ${repo}`}>
+      <a href={url} target="_blank" rel="noreferrer noopener" data-testid="reference" data-kind="repo" className={CHIP}>
+        <Words icon={<BookMarkedIcon aria-hidden className={ICON} />} text={repo} />
+      </a>
+    </Hover>
+  )
+}
+
+/** A pull request or repository you mentioned from the composer's `@` menu (@dorks/shared prMention, repoMention). */
+export function MentionReference({ github }: { github: GithubMention }) {
+  if (github.kind === 'repo') return <RepoReference repo={github.repo} url={github.url} />
+  const [owner, repo] = github.repo.split('/') as [string, string]
+  return <GitHubReference at={{ kind: 'github', type: 'pull', owner, repo, number: github.number, url: github.url }} text="" inApp />
 }
 
 /** A link in a message as an inline reference; a target that is none (an anchor, a file) is the link's words. */
