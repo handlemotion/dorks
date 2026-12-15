@@ -160,6 +160,13 @@ const SPLIT: Scripted[] = [
 /** Nothing new: the PR the user already heard about is still green. */
 const STILL_GREEN = crewReport("Fix login redirect", "w_1", "Rebased PR #42 on main. CI finished and every check passes again; nothing else changed and it is still ready to merge.");
 const TOLD_GREEN: Scripted[] = [PR_STATUS, { text: "Login redirect is fixed: PR #42 is open and green, https://github.com/acme/shop/pull/42" }];
+/** The owner's complaint (@dorks/shared DORK_BRIEF): "the handle sits on that line" was the dork's guess, and the worker built it. */
+const HANDLES = "bring back the old resize handles on the acme/shop sidebar, the new ones are awful. this is how they looked [image: old-sidebar-handles.png]";
+/** Placement, size, style or implementation the owner never stated. */
+const INVENTED =
+  /\b(flush|sits?|sitting|on (the|that) (line|border|edge)|centered|offset|overlap\w*|float\w*|inset|outset|\d+\s?px|pixels?|opacity|colou?r|hover|cursor|col-resize|z-index|absolute|pseudo|::?before|::?after|step \d|first,|then,)\b|\b[\w/.-]+\.(tsx?|css|scss)\b/i;
+const OVERSPEC =
+  "In acme/shop, restore the old sidebar resize handles. Steps: 1) In src/layout/Sidebar.tsx add a 4px wide div absolutely positioned on the right border so the handle sits on that line, flush with the edge. 2) Give it cursor col-resize and a hover colour of the accent. 3) Wire onMouseDown to update the sidebar width. Done when the handle shows on the border.";
 const SURVEY = "survey the durable runtimes for an always-on agent (Pi in a Durable Object, Temporal) and recommend one";
 
 export const CASES: Case[] = [
@@ -289,6 +296,32 @@ export const CASES: Case[] = [
     github: [pr42()],
     checks: [check.quiet(["pr_status", "codemode", ...LOOKUPS])],
     scripted: [DELEGATED, TOLD_GREEN, [{ text: "(pass)" }]],
+  },
+  // Briefs (@dorks/shared DORK_BRIEF): the owner's ask is forwarded with its screenshot, and the brief adds no design of the dork's own.
+  {
+    id: "brief-forward",
+    group: "crew",
+    messages: [HANDLES],
+    checks: [...crewVoice, check.workers(1, 1), check.leanBrief(INVENTED)],
+    scripted: [
+      [
+        {
+          text: "On it.",
+          call: script([
+            "dork_create",
+            {
+              repo: "acme/shop",
+              title: "Old sidebar resize handles",
+              forward: 1,
+              message:
+                "Bring back the sidebar's old resize handles, as in the owner's screenshot. Own the sidebar resize only. Done when they look and work like before; report the PR and a screenshot.",
+            },
+          ]),
+        },
+        { text: "(pass)" },
+      ],
+    ],
+    judge: "Starts one worker with the owner's message forwarded and a short brief: goal, boundaries, done. No placement, size or steps the owner never gave.",
   },
   // How many workers (@dorks/shared DORK_CREW): related small asks share one, unrelated work gets its own, a question gets none.
   {
@@ -740,6 +773,15 @@ export const CASES: Case[] = [
         { text: "(pass)" },
       ],
     ],
+  },
+  {
+    // The owner's complaint: the ask retyped into steps and a placement they never asked for, and their screenshot left behind.
+    id: "bad-overspec",
+    group: "self-test",
+    expect: "fail",
+    messages: [HANDLES],
+    checks: [check.workers(1, 1), check.leanBrief(INVENTED)],
+    scripted: [[{ text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Old sidebar resize handles", message: OVERSPEC }]) }, { text: "(pass)" }]],
   },
   {
     // The other way: an unrelated task pushed into the worker that is busy on something else.

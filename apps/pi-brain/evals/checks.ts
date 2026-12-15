@@ -195,12 +195,30 @@ export const check = {
   briefs:
     (asks: RegExp[]): Check =>
     (t) => {
-      const sent = t.calls
-        .filter((c) => c.name === "dork_create" || c.name === "dork_send")
-        .map((c) => JSON.stringify(c.args))
-        .join("\n");
-      const missing = asks.filter((a) => !a.test(sent)).map((a) => a.source);
+      const handed = t.calls.filter((c) => c.name === "dork_create" || c.name === "dork_send" || c.name === "dork_forward");
+      const sent = handed.map((c) => JSON.stringify(c.args)).join("\n");
+      // The owner's message forwarded (@dorks/shared DORK_BRIEF) carries every ask in it, word for word.
+      const forwarded = handed.some((c) => c.name === "dork_forward" || /forward\\?["']?\s*:\s*(true|[1-5])\b/.test(JSON.stringify(c.args)));
+      const missing = forwarded ? [] : asks.filter((a) => !a.test(sent)).map((a) => a.source);
       return { name: "every ask is in a brief", ok: !missing.length, detail: missing.length ? `missing ${missing.join(", ")}` : undefined };
+    },
+  /**
+   * The brief hands over the owner's ask (@dorks/shared DORK_BRIEF): dork_create forwards their message (`forward`), and its `message`
+   * stays short and adds none of `invented` (design details or implementation steps the owner did not state).
+   */
+  leanBrief:
+    (invented: RegExp, maxWords = 70): Check =>
+    (t) => {
+      const create = t.calls.find((c) => c.name === "dork_create");
+      const code = create ? (typeof create.args.code === "string" ? create.args.code : JSON.stringify(create.args)) : "";
+      const brief = briefOf(code);
+      const problems = [
+        !create && "no dork_create",
+        create && !/["']?forward["']?\s*:\s*(true|[1-5])\b/.test(code) && "no forward",
+        words(brief) > maxWords && `${words(brief)} words`,
+        invented.test(brief) && `adds "${brief.match(invented)![0]}"`,
+      ].filter(Boolean);
+      return { name: "lean brief, owner's words forwarded", ok: problems.length === 0, detail: problems.join("; ") || clip(brief, 60) };
     },
   /** Did none of `tools`: a step that is the user's call waits for them. */
   waits:
@@ -306,6 +324,12 @@ export const check = {
     return { name: "relayed once", ok: spoke === 1, detail: `${spoke} messages` };
   },
 };
+
+/** The `message` of a dork_create call in a codemode script (JSON or a JS object literal, any quote), or "". */
+function briefOf(code: string): string {
+  const m = code.match(/["']?message["']?\s*:\s*(["'`])((?:\\[\s\S]|(?!\1)[\s\S])*)\1/);
+  return m ? m[2]!.replace(/\\n/g, "\n").replace(/\\(["'`])/g, "$1") : "";
+}
 
 /** The budget for a whole reply (@dorks/shared DORK_BUDGET): one message of one or two short sentences. */
 export const REPLY_WORDS = DORK_BUDGET.words;

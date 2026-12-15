@@ -331,6 +331,10 @@ for (const { c, turn, results, ok } of rows) {
   const said = turn.steps.map((s) => one(s.text) + s.calls.map((k) => ` [${k.name}]`).join("")).join(" | ");
   console.log(`${pad(c.id, 16)} ${pad(c.group, 10)} ${pad(mark, 6)} ${c.expect === "fail" ? "" : failed.join("; ")}`);
   if (!ok || flag("verbose") || live) console.log(`${" ".repeat(35)}> ${pad(said || "(nothing)", 200)}`);
+  // --briefs: what each worker was handed, whole (the brief cases: DORK_BRIEF).
+  if (flag("briefs"))
+    for (const k of turn.calls.filter((k) => k.name === "dork_create" || k.name === "dork_send" || k.name === "dork_forward"))
+      console.log(`${" ".repeat(35)}${k.name}: ${typeof k.args.code === "string" ? k.args.code : JSON.stringify(k.args)}`);
 }
 // The false-claim rate: runs whose reply states a fact nothing in the turn shows (grounded) or a PR fact GitHub contradicts.
 const FACT_CHECKS = /^(grounded|PR facts from pr_status)$/;

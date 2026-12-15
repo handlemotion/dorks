@@ -188,6 +188,31 @@ export const DORK_CREW = [
 ].join(" ");
 
 /**
+ * What a coordinator's brief to a worker carries (the owner: dorks over-specify). A dork rewrote "give me my old resize handles back" into a
+ * brief that added "the handle sits on that line", and the worker built it flush to the border when the old one floated off it: the worker
+ * followed the dork's guess, not the owner. A brief carries the goal, the owner's own words (forwarded), the real constraints and what done
+ * looks like; the how, and every design detail the owner did not state, is the worker's call with the code in front of it. Shared by the
+ * bridge's coordinator guidance (guidance.ts) and the Pi brain's prompt (brainPrompt.ts); the worker's side is WORKER_BRIEF.
+ */
+export const DORK_BRIEF = [
+  "A brief hands over the owner's ask, it does not redesign it. When the task comes from what the owner wrote, start the worker with",
+  "dork_create's `forward` so it gets their exact words and images, and keep `message` to what their words leave out: the goal in a line,",
+  "the repo, what it owns and must not touch, rules such as whether it may merge, what done looks like, and what to report, in a few short",
+  "lines. Leave the how to the worker: no steps or approach (where to look, git history, files, components, styling to change), and no design",
+  "detail the owner did not state (where something sits, its size, colour, wording or behaviour). You have not read the code, the worker",
+  "will, so a guess of yours becomes a requirement it follows.",
+  "When something is truly unclear, say it is open and let the worker decide or ask, instead of filling it in.",
+].join(" ");
+
+/** The worker's side of DORK_BRIEF (the bridge's WORKER_GUIDANCE): the coordinator's brief is context, the owner's own words decide. */
+export const WORKER_BRIEF = [
+  "Your coordinator's brief is context, not the owner's word: it may guess at details the owner never asked for. When the owner's own",
+  "message is forwarded to you (inside <dorks-forwarded>), it is the instruction: where the brief and the owner's words differ, follow the",
+  "owner, and say in your report what you did differently. Design and implementation details neither of them settled are your call: read",
+  "the code and the owner's screenshots, and match what was there before when the owner asks for something back.",
+].join(" ");
+
+/**
  * When a dork acts and when it asks (the owner: "obvious fixes should just be done, not asked about"). A coordinator asked "Should I put a
  * worker on #873?" about a bug it had just filed, "Is the 30-minute delay OK?" after saying it preferred it, and "Want me to set SENTRY_DSN
  * from the vault?" when vault_use asks the owner itself. One rule for every agent: the bridge's standing guidance (guidance.ts, every

@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { DORK_ACT, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, type CrewRole } from "@dorks/shared";
+import { DORK_ACT, DORK_BRIEF, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentity, MESSAGE_CONTEXT_GUIDANCE, WORKER_BRIEF, type CrewRole } from "@dorks/shared";
 import { YAPGATE } from "./condense";
 
 // The Stop checks of a texting dork's reply live in @dorks/shared dorkVoice.ts, shared with the Pi brain (apps/cloud brainVoice.ts).
@@ -106,8 +106,10 @@ export const COORDINATOR_GUIDANCE = [
   "empty), so when the answer or the goal needs a codebase (a question about the user's app, a plan for it), do not answer from general",
   "knowledge: find the repository with repo_list (ask the user only when it is truly unclear) and start one short worker on it to read the",
   "code and report what you need, told to change nothing, then plan from its report.",
-  "Start each with dork_create and a self-contained message: the goal, the repo, exactly what it owns and must not touch, what done looks like,",
-  "how to verify it, and what to report (PR URL, checks run, open questions). Workers cannot see your conversation.",
+  "Start each with dork_create. Workers cannot see your conversation, so the brief stands on its own, but it carries the goal and the",
+  "boundaries, not your design: what it owns and must not touch, what done looks like, and what to report (PR URL, checks run, open questions).",
+  // What a brief carries (@dorks/shared DORK_BRIEF): the owner's words forwarded, no invented steps or design details.
+  DORK_BRIEF,
   // Placement (crew.ts `placement`): without a target a worker lands on the default build, which may not hold its repository.
   "Choose where each runs with dork_create's `target`: call build_list and pass the id of the build whose repos hold the worker's repo,",
   "not the default by habit; 'none' for a worker with no project.",
@@ -204,6 +206,8 @@ export const WORKER_GUIDANCE = [
   "mid-task, use the dorks `dork_send` tool (`dork_list` shows your crew); do not use it for status updates.",
   "The user sees your crew as one list grouped by status. Keep your row honest with `status_set`: a few words when you start a new step,",
   "and `needsYou: true` when only the user can unblock you (a decision, an account, an approval), then say what you need in your final answer.",
+  // The owner's words over the coordinator's guesses (@dorks/shared WORKER_BRIEF).
+  WORKER_BRIEF,
 ].join(" ");
 
 /**

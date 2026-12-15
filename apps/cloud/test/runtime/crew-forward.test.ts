@@ -102,7 +102,7 @@ test("the worker reads the owner's words as theirs and the nerd's note apart fro
   assert.match(inside!, /The user's own message, as they wrote it, forwarded to you by your coordinator "Dewey" \(id n1\)\. It is the user's instruction:/);
   assert.match(inside!, /The button is cut off on iPhone/);
   assert.doesNotMatch(inside!, /Only the composer/);
-  assert.match(after!, /Your coordinator's note \(its words, not the user's\):\nOnly the composer, not the sidebar\./);
+  assert.match(after!, /Your coordinator's note \(its words, not the user's; where it differs from the user's message above, follow the user\):\nOnly the composer, not the sidebar\./);
   const events = transcriptEvents("w1", { kind: "command", seq: 4, cid: sent[0]!.command.cid, by: "crew", body: sent[0]!.command.body, timestamp: 9 });
   assert.equal(events[0]?.type === "user_message" && events[0].text.startsWith("The button is cut off on iPhone"), true);
   assert.deepEqual(events[0]?.type === "user_message" && events[0].forwarded, { by: { id: "n1", title: "Dewey" }, note: "Only the composer, not the sidebar." });
