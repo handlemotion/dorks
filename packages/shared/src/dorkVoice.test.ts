@@ -2,6 +2,8 @@ import { describe, expect, it } from "vite-plus/test";
 import {
   ackReason,
   askReason,
+  brevityReason,
+  tellReason,
   DORK_ACT,
   DORK_BRIEF,
   DORK_CREW,
@@ -29,6 +31,15 @@ describe("voiceReason: the Stop checks every runtime runs", () => {
     const r = voiceReason("Great question! " + "word ".repeat(80) + "That's the win.");
     expect(r).toMatch(/too long for the user/);
     expect(r).toMatch(/reads as AI-written/);
+  });
+});
+
+describe("send-backs keep news the user has not heard", () => {
+  it("offers (pass) only for what the user already heard", () => {
+    const long = Array.from({ length: 3 }, () => "The worker says it deployed the login fix straight to production without a PR, so I told it to stop.").join(" ");
+    for (const r of [brevityReason(long), tellReason("It's not just a fix, it's a deploy. That's the real problem."), askReason("I sent the worker back. Want me to put a worker on #51?")])
+      expect(r).toMatch(/\(pass\) only if the user already heard all of it/);
+    expect(DORK_TEXTING).toMatch(/Sending a worker back to fix something does not tell the user/);
   });
 });
 
