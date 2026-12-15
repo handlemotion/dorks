@@ -251,6 +251,7 @@ function ChatImageView({ src, alt, large, row, onRatio }: { src?: string | Blob;
  */
 function ImageRow({ images, large, end, ...rest }: { images: { key: string; src: string; alt: string }[]; large?: boolean; end?: boolean } & HTMLAttributes<HTMLDivElement>) {
   const ref = useRef<HTMLDivElement>(null)
+  // The column's width, never the lines' own (`contain: inline-size`): a window that narrows shrinks the album with it.
   const [width, setWidth] = useState(0)
   // Each image's width over its height, learnt when it loads; a screenshot's usual shape until then.
   const [ratios, setRatios] = useState<Record<string, number>>({})
@@ -268,22 +269,26 @@ function ImageRow({ images, large, end, ...rest }: { images: { key: string; src:
     large ? ALBUM_LARGE : ALBUM,
   )
   return (
-    <div {...rest} ref={ref} role="group" aria-label="Images" data-image-row className={`flex w-full min-w-0 flex-col gap-2 ${end ? 'items-end' : 'items-start'}`}>
+    <div {...rest} ref={ref} role="group" aria-label="Images" data-image-row className={`flex w-full min-w-0 flex-col gap-2 [contain:inline-size] ${end ? 'items-end' : 'items-start'}`}>
       {width > 0 &&
-        lines.map((line, l) => (
-          <div key={l} className="flex gap-2">
-            {line.items.map((n) => {
-              const image = images[n]!
-              const ratio = ratios[image.key] ?? 4 / 3
-              const onRatio = (r: number) => r > 0 && Number.isFinite(r) && r !== ratios[image.key] && setRatios((all) => ({ ...all, [image.key]: r }))
-              return (
-                <div key={image.key} className="shrink-0" style={{ width: Math.floor(ratio * line.height), height: Math.floor(line.height) }}>
-                  {large ? <AgentImage src={image.src} alt={image.alt} row onRatio={onRatio} /> : <ChatImage src={image.src} alt={image.alt} row onRatio={onRatio} />}
-                </div>
-              )
-            })}
-          </div>
-        ))}
+        lines.map((line, l) => {
+          const shapes = line.items.map((n) => ratios[images[n]!.key] ?? 4 / 3)
+          // Each image grows by its shape, so all of them come out the same height at whatever width the line really gets.
+          const full = line.height * shapes.reduce((sum, r) => sum + r, 0) + ALBUM_GAP * (line.items.length - 1)
+          return (
+            <div key={l} className="flex max-w-full gap-2" style={{ width: `min(100%, ${Math.floor(full)}px)` }}>
+              {line.items.map((n, i) => {
+                const image = images[n]!
+                const onRatio = (r: number) => r > 0 && Number.isFinite(r) && r !== ratios[image.key] && setRatios((all) => ({ ...all, [image.key]: r }))
+                return (
+                  <div key={image.key} className="min-w-0" style={{ flex: `${shapes[i]} 1 0%`, aspectRatio: shapes[i] }}>
+                    {large ? <AgentImage src={image.src} alt={image.alt} row onRatio={onRatio} /> : <ChatImage src={image.src} alt={image.alt} row onRatio={onRatio} />}
+                  </div>
+                )
+              })}
+            </div>
+          )
+        })}
     </div>
   )
 }

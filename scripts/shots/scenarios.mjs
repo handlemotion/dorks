@@ -317,6 +317,15 @@ export const scenarios = [
         }),
       );
       if (bad.length) throw new Error(`uneven or overflowing images: ${bad}`);
+      // A window that narrows takes the albums with it.
+      if (width > 600) {
+        await page.size(600, 900);
+        await new Promise((r) => setTimeout(r, 500));
+        const narrow = await page.eval(() => [...document.querySelectorAll("[data-image-row] img")].filter((i) => i.getBoundingClientRect().right > innerWidth).length);
+        await page.size(width, 900);
+        await new Promise((r) => setTimeout(r, 500));
+        if (narrow) throw new Error(`${narrow} images ran past a narrowed window`);
+      }
       // A trackpad scroll that starts over an image moves the thread, as it does anywhere else in it.
       const scroller = () =>
         page.eval(() => {
