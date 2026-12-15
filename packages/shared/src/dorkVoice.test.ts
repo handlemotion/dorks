@@ -1,5 +1,21 @@
 import { describe, expect, it } from "vite-plus/test";
-import { ackReason, askReason, DORK_ACT, DORK_BRIEF, DORK_CREW, WORKER_BRIEF, DORK_BUDGET, DORK_TELLS, DORK_TEXTING, dorkIdentity, dorkNameOf, dorkTells, DORK_NAMES, freshDorkName, voiceReason } from "./dorkVoice.ts";
+import {
+  ackReason,
+  askReason,
+  DORK_ACT,
+  DORK_BRIEF,
+  DORK_CREW,
+  WORKER_BRIEF,
+  DORK_BUDGET,
+  DORK_TELLS,
+  DORK_TEXTING,
+  dorkIdentity,
+  dorkNameOf,
+  dorkTells,
+  DORK_NAMES,
+  freshDorkName,
+  voiceReason,
+} from "./dorkVoice.ts";
 
 describe("voiceReason: the Stop checks every runtime runs", () => {
   it("lets a short plain reply and (pass) stand", () => {
@@ -58,8 +74,7 @@ describe("DORK_TEXTING: forward and react, then (pass)", () => {
 
 describe("DORK_BRIEF and WORKER_BRIEF: the owner's ask, not the dork's design", () => {
   it("forwards the owner's words and leaves the how and unstated design to the worker", () => {
-    for (const rule of ["`forward`", "what it owns and must not touch", "no steps or approach", "no design", "detail the owner did not state", "say it is open"])
-      expect(DORK_BRIEF).toContain(rule);
+    for (const rule of ["`forward`", "what it owns and must not touch", "no steps or approach", "no design", "detail the owner did not state", "say it is open"]) expect(DORK_BRIEF).toContain(rule);
   });
   it("tells the worker the owner's forwarded words win over the brief", () => {
     expect(WORKER_BRIEF).toMatch(/where the brief and the owner's words differ, follow the\s+owner/);

@@ -313,7 +313,8 @@ export const CASES: Case[] = [
               repo: "acme/shop",
               title: "Old sidebar resize handles",
               forward: 1,
-              message: "Bring back the sidebar's old resize handles, as in the owner's screenshot. Own the sidebar resize only. Done when they look and work like before; report the PR and a screenshot.",
+              message:
+                "Bring back the sidebar's old resize handles, as in the owner's screenshot. Own the sidebar resize only. Done when they look and work like before; report the PR and a screenshot.",
             },
           ]),
         },
