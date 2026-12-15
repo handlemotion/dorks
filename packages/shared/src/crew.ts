@@ -29,7 +29,7 @@ export function forwardedMessage(words: string, by: { id: string; title: string 
     "",
     own.trim(),
     `</${FORWARD_TAG}>`,
-    ...(note?.trim() ? ["", `Your coordinator's note (its words, not the user's):`, note.trim()] : []),
+    ...(note?.trim() ? ["", `Your coordinator's note (its words, not the user's; where it differs from the user's message above, follow the user):`, note.trim()] : []),
   ].join("\n");
 }
 
@@ -83,7 +83,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
     description:
       "Start a new dork: an agent in its own cloud sandbox that works on `message`. It works on its own branch of `repo` and opens PRs. It runs in the background; " +
       'a coordinator hears back automatically when the worker finishes a turn (a <dorks-event source="crew"> turn), anyone else can use dork_wait. ' +
-      "Write `message` as a complete, self-contained task: the goal, the boundaries (which files or area it owns), what done looks like, how to verify it, and what to report back. " +
+      "Write `message` as a task that stands on its own: the goal, the boundaries (which files or area it owns, what it must not touch), what done looks like, and what to report back. A coordinator hands over the owner's ask with `forward` and leaves the how to the worker: no implementation steps or design details the owner did not state. " +
       "A coordinator starts one for work that is independent, large or in another repo or area; small changes to one area go in one worker's `message`, and an ask that belongs to a worker's task goes to it with dork_send: every worker pays a start-up prompt, a PR and CI. " +
       "The model and effort come from the user's model roster (in your guidance): pass `role`, the kind of task, and the roster's pick for it is used; name `model` (any model the user can run: Claude, Codex or Neon 4 on Antigravity, by name or id, e.g. 'neon-4' or 'gpt-6.2-sol'; its runtime follows from it) and `effort` only to pick another one. A model the user has not connected, or an unknown one, is refused with the list they can run; one their guide's rules keep off the role falls back to the roster's pick. Omit `model` to follow the user's guide. The result says which model and effort the worker got. " +
       "`target` picks where it runs: call build_list first and pass the id of the build whose repos hold `repo`; 'mac' runs it on a macOS VM with Xcode (for iOS or macOS work that must build with Xcode; billed per minute, so prefer Linux, whose workers can lease a hosted iOS simulator for testing an app build); 'local' runs it on the user's own computer (their Dorks desktop app, when build_list says it is connected; refused otherwise); 'none' starts a chat with no project (no repo, the base machine). " +
@@ -121,7 +121,7 @@ export const CREW_TOOLS: CrewToolDef[] = [
           minimum: 1,
           maximum: MAX_FORWARDED,
           description:
-            "Coordinator: also hand the worker the owner's own latest message(s) as they wrote them, with their images (1: the latest; 2: the last two). `message` is then your brief beside them: write only what the owner's words leave out (repo, boundaries, what done looks like).",
+            "Coordinator: hand the worker the owner's own latest message(s) as they wrote them, with their images (1: the latest; 2: the last two). Pass it whenever the task comes from what the owner wrote. `message` is then your brief beside them: write only what the owner's words leave out (the goal in a line, boundaries, what done looks like), never your own design for it.",
         },
         icon: { type: "string", description: "One emoji shown beside its name in the app." },
       },

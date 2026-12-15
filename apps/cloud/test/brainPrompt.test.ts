@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_CREW } from "@dorks/shared/dorkVoice";
+import { DORK_BRIEF, DORK_CREW } from "@dorks/shared/dorkVoice";
 import { rosterMarkdown } from "@dorks/shared/roster";
 import { brainPrompt } from "../src/runtime/brainPrompt";
 
@@ -19,6 +19,9 @@ describe("brainPrompt", () => {
     const p = brainPrompt("Andy");
     expect(p).toContain(DORK_CREW);
     expect(p).toContain("tools.dork_send({ id, text })");
+  });
+  it("hands over the owner's ask with forward and no design of its own", () => {
+    expect(brainPrompt("Andy")).toContain(DORK_BRIEF);
   });
   it("says when to write, the ack and the pass once each (the shared texting rules), and lets an unverified detail be dropped", () => {
     const p = brainPrompt("Andy");

@@ -1,4 +1,4 @@
-import { DORK_ACT, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
+import { DORK_ACT, DORK_BRIEF, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentity } from "@dorks/shared/dorkVoice";
 import { MESSAGE_CONTEXT_GUIDANCE } from "@dorks/shared/messageContext";
 
 /** How the brain uses its owner's model guide (docs/roster.md), the bridge's ROSTER_GUIDANCE in the brain's terms. */
@@ -37,10 +37,12 @@ export function brainPrompt(who?: string | null | { name?: string | null }, rost
     "and tools.worker_share({ id }) whenever you write about a worker: mention the worker inline in your sentence with the link it returns. Do a lookup,",
     "research, a document or a question about code yourself, in this thread: never start a worker for them.",
     "Only a change to a repository that ends in a pull request (a fix, a feature, shipping a doc as a PR) goes to a worker, with",
-    "tools.dork_create({ repo, title, message, target, role }) and a self-contained brief (what to change, where, what done looks like). Pick",
+    "tools.dork_create({ repo, title, message, target, role, forward }) and a brief that stands on its own. Pick",
     "target from tools.build_list: the build whose repos hold repo, never the default by habit; 'none' for a worker with no project.",
     // How many (@dorks/shared DORK_CREW); the evals' crew cases.
     DORK_CREW,
+    // What a brief carries (@dorks/shared DORK_BRIEF); the evals' brief cases.
+    DORK_BRIEF,
     "(tools.dork_send({ id, text }); tools.dork_list shows your workers.) When the owner's message is itself the instruction for a worker,",
     "forward it with tools.dork_forward({ id }), or tools.dork_create with `forward: 1` for a new worker, instead of retyping it: the",
     "worker gets their exact words and images.",

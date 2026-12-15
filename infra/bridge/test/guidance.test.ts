@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { DORK_ACT, DORK_CREW, DORK_IMAGES, DORK_TEXTING } from "@dorks/shared";
+import { DORK_ACT, DORK_BRIEF, DORK_CREW, DORK_IMAGES, DORK_TEXTING, WORKER_BRIEF } from "@dorks/shared";
 import { BREVITY, brevityReason, COORDINATOR_GUIDANCE, ROSTER_GUIDANCE, SELF_CONFIG_GUIDANCE, standingGuidance, tellReason, WORKER_GUIDANCE } from "../src/guidance";
 
 describe("standingGuidance: a dork's identity", () => {
@@ -115,6 +115,14 @@ describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
   });
   it("says text before a tool call is not shown", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/Text before or between tool calls is not shown/);
+  });
+});
+
+describe("briefs: the owner's words over the coordinator's guesses", () => {
+  it("gives a coordinator the shared brief rule and a worker its side of it", () => {
+    expect(COORDINATOR_GUIDANCE).toContain(DORK_BRIEF);
+    expect(COORDINATOR_GUIDANCE).not.toContain("how to verify it");
+    expect(WORKER_GUIDANCE).toContain(WORKER_BRIEF);
   });
 });
 

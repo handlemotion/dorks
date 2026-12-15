@@ -90,6 +90,20 @@ brain's prompt): a message that only needs a worker is forwarded, reacted to and
 sends back a bare "On it." or "Sent to the worker." (both runtimes), and the bridge's `unreactedReason` sends back a hand-over that ends
 on `(pass)` with no reaction. `apps/cloud/scripts/react-e2e.mjs` runs both cases against a real dork.
 
+### Briefs
+
+A dork's brief hands over the owner's ask and does not redesign it (`DORK_BRIEF` in `packages/shared/src/dorkVoice.ts`, in the bridge's
+coordinator guidance and the Pi brain's prompt, and in `dork_create`'s description). When the task comes from what the owner wrote,
+the dork starts the worker with `forward`, and `message` carries only what their words leave out: the goal in a line, the repo, what
+the worker owns and must not touch, merge rules, what done looks like and what to report. Steps, files and design details the owner
+did not state are left to the worker, which reads the code. A dork once added "the handle sits on that line" to "bring back my old
+resize handles", and the worker built it flush to the border when the old one floated off it.
+
+The worker's side (`WORKER_BRIEF`, in the bridge's worker guidance, and the note's header in `forwardedMessage`): the brief is
+context, the owner's forwarded words are the instruction, and where they differ the worker follows the owner and says so in its
+report. The evals' `brief-forward` case (and `bad-overspec`, which must fail) check the brief: `forward` set, at most 70 words, no
+invented placement, size, style or files (`leanBrief` in `apps/pi-brain/evals/checks.ts`); `--briefs` prints every brief.
+
 ## PR facts
 
 A dork states a PR's state, CI or mergeability only from `pr_status` called in the same turn. A worker's report, the PR column of an

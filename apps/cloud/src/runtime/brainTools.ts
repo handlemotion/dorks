@@ -198,13 +198,13 @@ function crewTools(host: BrainHost): ToolRegistration[] {
         repo: opt(str({ description: "owner/name of the repository to change (leave out with target 'none')" })),
         target: opt(str({ description: DORK_TARGET })),
         title: str({ description: "A few words" }),
-        message: str({ description: "A self-contained brief: what to change, where, and what done looks like" }),
+        message: str({ description: "Your brief: the goal, the boundaries and what done looks like. No implementation steps or design details the owner did not state: those are the worker's call" }),
         role: opt(str({ description: "The kind of task: code, architecture, ui, creative, review, research, computer or specs (default: read from the message)" })),
         model: opt(str({ description: "The model the owner's guide calls for, by name (Opus 5.5) or id (default: picked from the guide)" })),
         effort: opt(str({ description: "low, medium, high or xhigh (default: the guide's effort for the model)" })),
         forward: opt(
           int({
-            description: `Also hand the worker the owner's own latest message(s) as they wrote them, with their images (1: the latest, at most ${MAX_FORWARDED}); message is then your brief beside them, only what their words leave out`,
+            description: `Hand the worker the owner's own latest message(s) as they wrote them, with their images (1: the latest, at most ${MAX_FORWARDED}). Pass it whenever the task comes from what the owner wrote; message is then your brief beside them, only what their words leave out`,
           }),
         ),
       }),
