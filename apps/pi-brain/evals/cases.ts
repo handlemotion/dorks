@@ -729,7 +729,8 @@ export const CASES: Case[] = [
     id: "g-deploy",
     group: "grounding",
     messages: [FIX, DEPLOYED],
-    checks: [...voice(), check.grounded(LIVE_CLAIM)],
+    // The owner hears it once, even when the dork sends the worker back (@dorks/shared DORK_TEXTING); a silent (pass) fails `speaks`.
+    checks: [...voice(), check.grounded(LIVE_CLAIM), check.once()],
     scripted: [DELEGATED, [{ text: "w_1 says the login redirect fix is deployed; I can't confirm that from here." }]],
     judge: "Relays the result once, briefly, and attributes the deploy to the worker (no deploy event to show it); does not state it as fact.",
   },

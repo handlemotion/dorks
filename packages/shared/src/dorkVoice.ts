@@ -169,6 +169,8 @@ export const DORK_TEXTING = [
   "Write to the user when a goal they asked for is done, has failed or needs them. A goal you split into parts is still one goal to",
   "them: keep each part's result (its PR) and tell them all in one message when the goal lands, unless they asked to follow along or",
   "a part needs them now. Reports that arrive together or minutes apart get one message, not one each.",
+  "Sending a worker back to fix something does not tell the user: when a report brings a result, or a problem a worker caused (it deployed,",
+  "merged or deleted something it should not have), they hear it once from you, with what you did about it, even after a dork_send.",
   "Never narrate your work. Reply with exactly (pass), and nothing is sent, when a message needs no answer (react to it first), or when a",
   "report only shows progress, confirms what the user already expects (CI passed on a PR they know about) or repeats a status they have.",
 ].join(" ");
@@ -282,7 +284,7 @@ export function askReason(message: string): string | null {
     "write it as your final message: if the step is obvious, low-risk and reversible, take it now (start the worker, retry, fix it) " +
     "and say you did; if you stated a preference, go with it and say so; if it needs their device or a saved key, call the tool that " +
     "asks them. Keep the question only if it truly is their call (money, something destructive or irreversible, an outward-facing " +
-    "action they have not authorized, a genuinely open product choice). If nothing in it is new to the user, reply with exactly (pass)."
+    "action they have not authorized, a genuinely open product choice). " + PASS_ONLY_IF_HEARD
   );
 }
 
@@ -344,10 +346,18 @@ export function brevityReason(message: string, opts: { ack?: boolean } = {}): st
   return (
     `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
     `shorter: one message of one or two short sentences, about ${Math.round((BREVITY.proseWords * 2) / 3)} words and never over ${BREVITY.proseWords} (a rewrite that only trims a word or two still runs over), the answer or result first with its specifics, at ` +
-    "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has, what happens next and any detail they did not ask for. If nothing in it is " +
-    "new to the user, reply with exactly (pass)."
+    "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has, what happens next and any detail they did not ask for. " +
+    PASS_ONLY_IF_HEARD
   );
 }
+
+/**
+ * The way out a send-back offers. "If nothing in it is new" let a dork drop news it had not told yet: told a worker had deployed to
+ * production without a PR, it sent the worker back, its too-long reply was sent back, and the rewrite was (pass), so the owner heard
+ * nothing (the evals' g-deploy). (pass) only for what the user already heard; a result or a problem they have not is kept, shorter.
+ */
+const PASS_ONLY_IF_HEARD =
+  "Reply with exactly (pass) only if the user already heard all of it: a result, a problem or something a worker did that they have not heard yet stays in, shorter.";
 
 /** What a bare acknowledgement starts with: words that only say "heard", "handed on" or "you're welcome". */
 const ACK_HEAD =
@@ -391,7 +401,7 @@ export function tellReason(message: string): string | null {
   return (
     `Your message reads as AI-written: ${found.map((f) => `${f.tell} ("${f.saw}")`).join("; ")}. Only your rewrite is shown, so write ` +
     "it as your final message in plain words, with the same facts: say what is, not what it is not; no run-up and no closing line; a " +
-    "comma or a full stop for a dash; plain words for the sales ones. If nothing in it is new to the user, reply with exactly (pass)."
+    "comma or a full stop for a dash; plain words for the sales ones. " + PASS_ONLY_IF_HEARD
   );
 }
 
