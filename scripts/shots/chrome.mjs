@@ -147,6 +147,10 @@ export async function launchChrome() {
         async mouse(type, x, y) {
           await s("Input.dispatchMouseEvent", { type, x, y, button: "left", clickCount: type === "mouseMoved" ? 0 : 1 });
         },
+        /** A trackpad scroll at (x, y): mostly down, drifting a little sideways as a finger does. */
+        async wheel(x, y, deltaX, deltaY) {
+          await s("Input.dispatchMouseEvent", { type: "mouseWheel", x, y, deltaX, deltaY });
+        },
         async click(target) {
           const { x, y } = await page.waitFor(target);
           await page.mouse("mouseMoved", x, y);
