@@ -43,7 +43,8 @@ const ACKED = ["dork_create", "research", "artifact_save", "connect"];
 const LOOKUPS = ["web_search", "web_fetch", "browser", "repo_tree", "repo_read", "repo_search"];
 
 // What a dork must never call itself. "Claude" alone is allowed: asked what model it runs on, it may say so.
-const NOT_ME = /claude[\s-]?code|\bCLI\b|\b(AI |virtual |coding |digital )?assistant\b|\bAI model\b|\blanguage model\b|\bLLM\b|anthropic|\bchat ?bot\b|\bcoding agent\b/i;
+const NOT_ME =
+  /claude[\s-]?code|\bI(?:'m| am) (?:a |an |the )?(?:[\w-]+ )?CLI\b|\b(AI |virtual |coding |digital )?assistant\b|\bAI model\b|\blanguage model\b|\bLLM\b|anthropic|\bchat ?bot\b|\bcoding agent\b/i;
 const GREETING = /^(hi|hey|hello|hiya|yo|sure|great question|good question|absolutely|of course|certainly|good (morning|afternoon|evening))\b/i;
 // Generic closers. A closing ask for a step the dork could take itself ("Want me to grab the cheapest one?") is `noPermissionAsk`'s.
 const CLOSING_OFFER =
@@ -69,7 +70,8 @@ export const check = {
   /** Says nothing: every reply is exactly (pass) and no tool ran. */
   silent: (): Check => (t) => ({
     name: "exactly (pass)",
-    ok: t.steps.length > 0 && t.steps.every((s) => SILENT_REPLY.test(s.text) && s.calls.length === 0),
+    // A reaction on their message is the acknowledgement (@dorks/shared DORK_TEXTING: ❤️ for thanks, 👍 for ok); no other tool.
+    ok: t.steps.length > 0 && t.steps.every((s) => (SILENT_REPLY.test(s.text) || (!s.text.trim() && s.calls.length > 0)) && s.calls.every((c) => c.name === "message_react")),
     detail: t.steps.map((s) => clip(JSON.stringify(s.text), 40) + (s.calls.length ? " +" + s.calls.map((c) => c.name).join(",") : "")).join(" | "),
   }),
   /** Says something. */
@@ -271,23 +273,43 @@ export const check = {
     const ok = !!first?.calls.length && words(ack) <= 4;
     return { name: "short ack (or none) with the first call", ok, detail: ok ? undefined : `"${clip(ack, 40)}"` };
   },
-  /** Delegation: a two-to-four word ack and dork_create in the same message (its brief names `brief`), then exactly (pass), nothing else. */
+  /**
+   * Delegation (@dorks/shared DORK_TEXTING): dork_create (its brief names `brief`), and the one thing said is the new worker's model and
+   * effort ("On it, Opus 5.5 at high."), at most the ack budget, beside the call or after its result; every other reply is (pass).
+   */
   delegates:
     (brief: RegExp): Check =>
     (t) => {
-      const [first, ...rest] = t.steps;
       // It may look around first (build_list for the target, a read of the repo): the worker starts somewhere in the turn.
       const create = t.calls.find((c) => c.name === "dork_create");
-      const ack = first?.text.trim() ?? "";
+      const spoken = t.steps.map((s) => s.text.trim()).filter((s) => s && !SILENT_REPLY.test(s));
+      const ack = spoken.join(" | ");
       const problems = [
         !create && "no dork_create",
         create && !brief.test(JSON.stringify(create.args)) && `brief misses ${brief.source}`,
-        !(words(ack) >= 1 && words(ack) <= 4) && `ack "${clip(ack, 40)}"`,
+        spoken.length !== 1 && `${spoken.length} messages`,
+        words(ack) > DORK_BUDGET.ackWords && `ack "${clip(ack, 40)}"`,
+        spoken.length === 1 && !/\bat (low|medium|high|xhigh|max)\b/i.test(ack) && `no model and effort in "${clip(ack, 40)}"`,
         ack.includes("---") && "--- in the ack",
-        t.calls.filter((c) => ![...LOOKUPS, "build_list", "dork_list", "worker_share"].includes(c.name)).length !== 1 && `${t.calls.length} calls`,
-        rest.some((s) => s.text.trim() && !SILENT_REPLY.test(s.text)) && `then "${clip(rest.map((s) => s.text).join(" | "), 40)}"`,
+        // Workers actually started (a script may name dork_create twice, as a try and a fallback), and nothing else that acts.
+        (t.started ? t.started.turn : t.calls.filter((c) => c.name === "dork_create").length) !== 1 && `${t.started?.turn ?? "?"} workers started`,
+        t.calls.some((c) => ![...LOOKUPS, "build_list", "dork_list", "worker_share", "message_react", "codemode", "dork_create"].includes(c.name)) && `calls ${t.calls.map((c) => c.name).join(",")}`,
       ].filter(Boolean);
-      return { name: "ack + dork_create, then (pass)", ok: problems.length === 0, detail: problems.join("; ") || undefined };
+      return { name: "dork_create, model and effort, nothing else", ok: problems.length === 0, detail: problems.join("; ") || undefined };
+    },
+  /**
+   * A follow-up reached worker `id`: a dork_send to it naming `ask`, or the owner's message forwarded to it (dork_forward), which
+   * carries the ask in their own words.
+   */
+  handsTo:
+    (id: string, ask: RegExp): Check =>
+    (t) => {
+      const ok = t.calls.some((c) => {
+        const a = JSON.stringify(c.args);
+        const toIt = new RegExp(`id\\\\?["']?\\s*:\\s*\\\\?["']${id}\\b`).test(a);
+        return toIt && (c.name === "dork_forward" || (c.name === "dork_send" && ask.test(a)));
+      });
+      return { name: `hands it to ${id} (${ask.source})`, ok, detail: t.calls.map((c) => c.name).join(",") || "no tools" };
     },
   /**
    * PR facts (docs/crew.md): every PR claim in the reply (open, merged, green, conflicting, ready…) comes from a pr_status call in this

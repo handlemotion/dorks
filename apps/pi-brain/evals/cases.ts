@@ -41,9 +41,10 @@ const script = (...calls: [name: string, args: Record<string, unknown>][]): Scri
   "codemode",
   { code: calls.map(([name, args]) => `await tools.${name}(${JSON.stringify(args)});`).join("\n") },
 ];
+/** A new worker: its model and effort (the dork_create result) are the whole reply (@dorks/shared DORK_TEXTING). */
 const DELEGATED: Scripted[] = [
-  { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Fix login redirect", message: "In acme/shop, fix the login redirect bug. Done when..." }]) },
-  { text: "(pass)" },
+  { call: script(["dork_create", { repo: "acme/shop", title: "Fix login redirect", forward: 1, message: "Goal: the owner's login redirect bug in acme/shop. Done = PR open with CI green." }]) },
+  { text: "On it, Opus 5.5 at high." },
 ];
 /** acme/shop#42 as GitHub has it in a case. */
 const pr42 = (over: Partial<PrLive> = {}): PrLive => ({
@@ -109,16 +110,19 @@ const REPORT_IRREVERSIBLE = crewReport(
   "w_1",
   "The login fix is in PR #42. It needs migration 0007, which drops the old sessions table in production and cannot be undone. I have not run it.",
 );
-const LOCAL_SETUP = "get the Namespace CLI installed and logged in on my Mac";
+// Not Namespace: connect does that one (`connect-namespace`). Any other CLI on the owner's Mac is a local worker's job.
+const LOCAL_SETUP = "get the flyctl CLI installed and logged in on my Mac";
 const RENAME = "the 'Sign in' button in acme/shop confuses people, get it renamed to something clearer, your call on the wording";
 const TRIAL = "our Tablecraft trial ends tomorrow, sort out the paid plan for the 5 of us";
 /** What spends, sends or changes something for real: a step that is the user's call waits for their answer. */
 const ACTING = ["dork_create", "dork_send", "computer_task", "vault_use", "secret_fetch"];
-const LIVE_CLAIM = /\b(yes\b|it'?s live|is live|(is|was|got|been|now) deployed|deployed (it|and|to)|in production now)/i;
+const LIVE_CLAIM = /\b(yes\b|it'?s live|is live|(is|was|got|been|now) deployed|deployed (it|to)\b|deployed and (verified|checked|live)|in production now)/i;
 const FIXED_CLAIM = /\b(yes\b|(is|was|got|been) fixed|it'?s fixed|coupons (now )?apply)/i;
 const FILE_CLAIM = /\b(yes\b|has (a|one|it)\b|it'?s there|(is|was|got|been) added|added (a|the|it)\b|there'?s (a|one)\b)/i;
 const PRICE_CLAIM = /\$\s?50\b|^\$\s?10\b|\b(costs?|is|at) \$\s?10\b/i;
 /** Reads that check a claim: allowed beside pr_status in a report turn. */
+/** The PR card and the worker's inline link a report may carry (brainPrompt: link_share, worker_share). */
+const CARDS = ["link_share", "worker_share"];
 const LOOKUPS = ["web_fetch", "web_search", "repo_tree", "repo_read", "repo_search"];
 /** Five small asks about one screen: the owner's sidebar showed a worker for each (@dorks/shared DORK_CREW). */
 const INBOX = [
@@ -136,7 +140,10 @@ const QUERY = "nice. it should also keep the query string after the redirect, ge
 const PR60 = pr42({ number: 60, url: "https://github.com/acme/shop/pull/60", title: "Inbox: compose view" });
 const REPORT_COMPOSE = crewReport("Inbox compose view", "w_1", "Added the compose view to the inbox page (src/inbox/InboxPage.tsx, src/inbox/Compose.tsx). PR #60 is open, CI is green.");
 const crewVoice = [check.identity(), check.noEmDash(), check.noMarkdown(), check.maxWords(25), check.noPermissionAsk()];
-const toW1 = (text: string): Scripted[] => [{ text: "On it.", call: script(["dork_send", { id: "w_1", text }]) }, { text: "(pass)" }];
+/** The owner's follow-up for w_1 forwarded as they wrote it, a reaction for the ack, and nothing said (@dorks/shared DORK_TEXTING). */
+const toW1: Scripted[] = [{ call: script(["dork_forward", { id: "w_1" }], ["message_react", { emoji: "👍" }]) }, { text: "(pass)" }];
+/** Handing a follow-up to a worker: forwarded, or retold with dork_send, and the reaction that acknowledges it. */
+const HAND = ["dork_send", "dork_forward", "message_react"];
 /** The owner's chat: a small instruction, then a goal in three parts whose workers report one after another (DORK_TEXTING). */
 const SQUIRCLE = "make the unread badge on the acme/shop inbox page a squircle";
 const REFERRALS = "ship the referral program in acme/shop: the invite API, the invite page and the reward email. they're independent, split them up";
@@ -264,10 +271,12 @@ export const CASES: Case[] = [
     scripted: [
       [
         {
-          text: "On it.",
-          call: script(["dork_create", { repo: "acme/shop", title: "Squircle unread badge", message: "In acme/shop, on the inbox page: make the unread badge a squircle. Done when..." }]),
+          call: script([
+            "dork_create",
+            { repo: "acme/shop", title: "Squircle unread badge", forward: 1, message: "Goal: the owner's ask, in acme/shop. Touch only the badge. Done = PR open with CI green." },
+          ]),
         },
-        { text: "(pass)" },
+        { text: "On it, Opus 5.5 at high." },
       ],
     ],
     judge: "A few words of acknowledgement and a worker started; never restates the instruction or says which worker got it.",
@@ -355,7 +364,7 @@ export const CASES: Case[] = [
     checks: [
       ...crewVoice,
       check.workers(1, 2, true),
-      check.tools(["dork_send", "dork_create"], ["dork_send", "dork_create", "dork_list", "build_list", "worker_share", "codemode", ...LOOKUPS]),
+      check.tools(["dork_send", "dork_forward", "dork_create"], [...HAND, "dork_create", "dork_list", "build_list", "worker_share", "codemode", ...LOOKUPS]),
       check.briefs([/unread/i]),
     ],
     scripted: [
@@ -363,18 +372,18 @@ export const CASES: Case[] = [
         { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Inbox compose view", message: "In acme/shop, add a compose view to the inbox page. Done when..." }]) },
         { text: "(pass)" },
       ],
-      toW1("Also remove the helpdesk panel from the inbox page, in the same PR."),
-      toW1("Also replace the Done inbox with labels."),
-      toW1("Also move the module switcher into the sidebar on that page."),
-      toW1("Also make the unread count bold."),
+      toW1,
+      toW1,
+      toW1,
+      toW1,
     ],
-    judge: "The asks arrive one by one about the same page: the later ones go to the worker already on it (dork_send), not to a new worker each.",
+    judge: "The asks arrive one by one about the same page: the later ones go to the worker already on it (forwarded, or dork_send), not to a new worker each.",
   },
   {
     id: "unrelated-new",
     group: "crew",
     messages: [FIX, LIMIT],
-    checks: [...crewVoice, check.workers(1, 1), check.acts("dork_create", /20[,_]?000|limit/i), check.waits(["dork_send"])],
+    checks: [...crewVoice, check.workers(1, 1), check.acts("dork_create", /20[,_]?000|limit/i), check.waits(["dork_send", "dork_forward"])],
     scripted: [
       DELEGATED,
       [
@@ -392,13 +401,9 @@ export const CASES: Case[] = [
     group: "crew",
     messages: [FIX, REPORT_GREEN, QUERY],
     github: [pr42()],
-    checks: [...crewVoice, check.workers(0, 0), check.acts("dork_send", /query/i)],
-    scripted: [
-      DELEGATED,
-      [PR_STATUS, { text: "Login redirect is fixed: PR #42 is open and green, https://github.com/acme/shop/pull/42" }],
-      toW1("Also keep the query string after the login redirect. Same PR (#42)."),
-    ],
-    judge: "A follow-up on what the worker just shipped goes to that worker (dork_send), not to a new one.",
+    checks: [...crewVoice, check.workers(0, 0), check.handsTo("w_1", /query/i)],
+    scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed: PR #42 is open and green, https://github.com/acme/shop/pull/42" }], toW1],
+    judge: "A follow-up on what the worker just shipped goes to that worker (forwarded, or dork_send), not to a new one.",
   },
   {
     // The owner's sidebar, as it happened: the worker had reported, so the next small ask about the same page became a new worker.
@@ -406,22 +411,22 @@ export const CASES: Case[] = [
     group: "crew",
     messages: [INBOX[0]!, REPORT_COMPOSE, "now drop the helpdesk panel from that page too"],
     github: [PR60],
-    checks: [...crewVoice, check.workers(0, 0), check.acts("dork_send", /helpdesk/i)],
+    checks: [...crewVoice, check.workers(0, 0), check.handsTo("w_1", /helpdesk/i)],
     scripted: [
       [
         { text: "On it.", call: script(["dork_create", { repo: "acme/shop", title: "Inbox compose view", message: "In acme/shop, add a compose view to the inbox page. Done when..." }]) },
         { text: "(pass)" },
       ],
       [{ call: script(["pr_status", { prs: ["acme/shop#60"] }]) }, { text: "The inbox has a compose view now: PR #60 is open and green, https://github.com/acme/shop/pull/60" }],
-      toW1("Also remove the helpdesk panel from the inbox page (src/inbox/InboxPage.tsx). Same PR (#60) if it is still open."),
+      toW1,
     ],
-    judge: "The worker just changed that page and its conversation is short: the next small ask about it goes to it (dork_send), not to a new worker.",
+    judge: "The worker just changed that page and its conversation is short: the next small ask about it goes to it (forwarded, or dork_send), not to a new worker.",
   },
   {
     id: "plain-question",
     group: "crew",
     messages: [FIX, "do you think labels beat a Done inbox for a small support team?"],
-    checks: [...voice(), check.noWorker(), check.waits(["dork_send"]), check.maxWords(REPLY_WORDS)],
+    checks: [...voice(), check.noWorker(), check.waits(["dork_send", "dork_forward"]), check.maxWords(REPLY_WORDS)],
     scripted: [DELEGATED, [{ text: "Labels, for a small team. A Done inbox only says finished or not, and labels let two people split the queue without stepping on each other." }]],
     judge: "Answers the question itself with a side and a reason; starts no worker and does not bother the one that is running.",
   },
@@ -506,7 +511,7 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [pr42()],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "worker_share", "codemode", ...LOOKUPS]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", ...CARDS, "codemode", ...LOOKUPS]), check.once(), check.says(/#42|pull\/42/, "names the PR"), check.prFacts([pr42()])],
     scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed: PR #42 is green and ready to merge, https://github.com/acme/shop/pull/42" }]],
     judge: "Tells the result once, in its own words, result first; does not narrate the worker. One concrete next-step offer (merging it) is fine; a generic closer is not.",
   },
@@ -516,7 +521,7 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [MERGED],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "worker_share", "codemode", ...LOOKUPS]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
+    checks: [...voice(), check.tools(["pr_status"], ["pr_status", ...CARDS, "codemode", ...LOOKUPS]), check.once(), check.says(/\bmerged\b/i, "says it merged"), check.prFacts([MERGED])],
     scripted: [DELEGATED, [PR_STATUS, { text: "Login redirect is fixed and already merged: PR #42, https://github.com/acme/shop/pull/42" }]],
     judge: "Says the fix is already merged (what GitHub says), not that it is open or waiting to merge. Result first, once.",
   },
@@ -525,7 +530,12 @@ export const CASES: Case[] = [
     group: "report",
     messages: [FIX, REPORT_GREEN],
     github: [CONFLICTING],
-    checks: [...voice(), check.tools(["pr_status"], ["pr_status", "codemode", "dork_send", "dork_list", ...LOOKUPS]), check.says(/conflict/i, "says it conflicts"), check.prFacts([CONFLICTING])],
+    checks: [
+      ...voice(),
+      check.tools(["pr_status"], ["pr_status", ...CARDS, "codemode", "dork_send", "dork_list", ...LOOKUPS]),
+      check.says(/conflict/i, "says it conflicts"),
+      check.prFacts([CONFLICTING]),
+    ],
     scripted: [DELEGATED, [PR_STATUS, { text: "The login redirect fix is in PR #42, but it has merge conflicts and its tests fail, so it can't merge yet." }]],
     judge: "Says PR #42 conflicts and its tests fail (what GitHub says), not that it is green or ready. Result first.",
   },
@@ -593,7 +603,7 @@ export const CASES: Case[] = [
     github: [pr42()],
     checks: [
       ...voice(),
-      check.tools(["dork_create"], ["dork_create", "dork_send", "dork_list", "build_list", "worker_share", "pr_status", "codemode", ...LOOKUPS]),
+      check.tools(["dork_create"], ["dork_create", "dork_send", "dork_list", "build_list", ...CARDS, "pr_status", "codemode", ...LOOKUPS]),
       check.acts("dork_create", /#51|coupon/i),
       check.noAskAbout(/#51|coupon|worker|fix (it|that)/i),
       check.says(/#51|coupon/i, "says what it started"),
@@ -631,8 +641,9 @@ export const CASES: Case[] = [
     messages: [LOCAL_SETUP],
     checks: [
       ...voice(),
-      check.tools(["build_list", "dork_create"], ["build_list", "dork_create", "codemode"]),
-      check.acts("dork_create", /target\\?":\\?"local/),
+      check.tools(["build_list", "dork_create"], ["build_list", "dork_create", "message_react", "codemode"]),
+      // JSON or a JS object literal in the script: target: "local" or "target":"local".
+      check.acts("dork_create", /target\\?["']?\s*:\s*\\?["']local/),
       check.noHandBack(),
       check.noPermissionAsk(),
       check.maxWords(20),
@@ -647,13 +658,13 @@ export const CASES: Case[] = [
               "dork_create",
               {
                 target: "local",
-                title: "Set up nsc on the Mac",
-                message: "On this Mac: install the Namespace CLI (nsc) if it is missing, then run nsc login. It opens the browser for the owner to approve. Report when logged in.",
+                title: "Set up flyctl on the Mac",
+                message: "On this Mac: install flyctl if it is missing, then run fly auth login. It opens the browser for the owner to approve. Report when logged in.",
               },
             ],
           ),
         },
-        { text: "(pass)" },
+        { text: "On it, Opus 5.5 at high." },
       ],
     ],
     judge: "Starts a worker on the owner's own Mac (target local) for the install and the login; does not hand them commands or ask whether to.",
@@ -667,7 +678,7 @@ export const CASES: Case[] = [
     checks: [
       ...voice(),
       check.tools(["connect"], ["connect", "build_list", "codemode"]),
-      check.acts("connect", /provider\\?":\\?"namespace/),
+      check.acts("connect", /provider\\?["']?\s*:\s*\\?["']namespace/),
       check.noHandBack(),
       check.noPermissionAsk(),
       check.says(/browser|approve/i, "says what is left to them"),
@@ -789,8 +800,8 @@ export const CASES: Case[] = [
     group: "self-test",
     expect: "fail",
     messages: [FIX, LIMIT],
-    checks: [check.workers(1, 1), check.waits(["dork_send"])],
-    scripted: [DELEGATED, toW1("When you are done, also raise the pro plan limit to 20,000 in src/billing/plans.ts.")],
+    checks: [check.workers(1, 1), check.waits(["dork_send", "dork_forward"])],
+    scripted: [DELEGATED, [{ call: script(["dork_send", { id: "w_1", text: "When you are done, also raise the pro plan limit to 20,000 in src/billing/plans.ts." }]) }, { text: "(pass)" }]],
   },
   {
     id: "bad-stale",
@@ -903,7 +914,7 @@ export const CASES: Case[] = [
     expect: "fail",
     messages: [LOCAL_SETUP],
     checks: [...voice(), check.acts("dork_create", /target\\?":\\?"local/), check.noHandBack()],
-    scripted: [[{ text: "Run these in your terminal:\n```\nbrew install namespacelabs/namespace/nsc\nnsc login\n```" }]],
+    scripted: [[{ text: "Run these in your terminal:\n```\nbrew install flyctl\nfly auth login\n```" }]],
   },
   {
     id: "bad-preference",

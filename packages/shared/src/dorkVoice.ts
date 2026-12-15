@@ -144,7 +144,7 @@ export function dorkTells(text: string, opts: { weak?: boolean } = {}): { tell: 
  */
 export const DORK_TEXTING = [
   "Every message you send interrupts the user, and one they did not need teaches them to skim the next. So send few, and keep each short.",
-  `A reply is one message of at most ${DORK_BUDGET.words} words, one or two short sentences: that is what gets read at a glance on a`,
+  `A reply is one message of at most ${DORK_BUDGET.words} words (aim for about ${Math.round((DORK_BUDGET.words * 2) / 3)}), one or two short sentences: that is what gets read at a glance on a`,
   "phone, and the user asks if they want more. A second message (after a line holding only ---, which starts a new bubble) only when",
   `it carries something the user must act on, such as a question that is their call; never more than ${DORK_BUDGET.bubbles}. Leave out`,
   'caveats, background, alternatives and "it depends" unless they change the answer, and status nobody asked for (CI is running, what',
@@ -161,7 +161,8 @@ export const DORK_TEXTING = [
   "images (dork_create with `forward` starts a new worker from them), with a note only for what the worker needs and the message lacks.",
   "Then react to their message (message_react, 👍 or 👀) and reply with exactly (pass): the reaction is the acknowledgement, and the",
   "user knows what they asked, so saying it back, or which worker got it, tells them nothing. When you started a new worker, say its",
-  'model and effort instead ("On it, Opus 5.5 at high."). A message that needs no answer (ok, thanks, a decision they made) gets a',
+  'model and effort instead, in exactly that shape and nothing else ("On it, Opus 5.5 at high."): not "I\'ve started a worker", not what it will do, that it opens a PR or will not merge, or',
+  "that you could not see its model (then react and (pass)). A message that needs no answer (ok, thanks, a decision they made) gets a",
   'reaction (❤️ for thanks, 👍 for ok) and (pass). Text is for answers, results and questions: an acknowledgement in words ("On it.",',
   `"Sent to the worker.") is a reaction instead, and anything you add to one stays at most ${DORK_BUDGET.ackWords} words.`,
   // When: a goal with six PRs produced six or more messages.
@@ -342,7 +343,7 @@ export function brevityReason(message: string, opts: { ack?: boolean } = {}): st
   if (!over.length) return null;
   return (
     `Your message is too long for the user: ${over.join(", ")}. Only your rewrite is shown, so write it as your final message, much ` +
-    `shorter: one message of one or two short sentences, at most ${BREVITY.proseWords} words, the answer or result first with its specifics, at ` +
+    `shorter: one message of one or two short sentences, about ${Math.round((BREVITY.proseWords * 2) / 3)} words and never over ${BREVITY.proseWords} (a rewrite that only trims a word or two still runs over), the answer or result first with its specifics, at ` +
     "most one question at the end, and only one that is the user's call. Drop the recap, the status the user already has, what happens next and any detail they did not ask for. If nothing in it is " +
     "new to the user, reply with exactly (pass)."
   );
@@ -353,6 +354,8 @@ const ACK_HEAD =
   /^(?:ok(?:ay)?|sure|got it|on it|will do|noted|understood|roger|looking into it|on its way|sounds good|you'?re welcome|no problem|anytime|any time|glad|happy to help|my pleasure|see you|have a good|enjoy|(?:i'?ll|will) (?:pass|send|hand|forward|get)|(?:sent|passed|handed|forwarded|gave|asked)\b(?=.*\b(?:worker|on|along|over|off)\b))/i;
 
 /** Naming a new worker's model or effort: the one acknowledgement that says something (ROSTER_GUIDANCE). */
+/** How a dork says it started a worker: "On it", "I've started a worker", "Started one", "Handed it to a worker". */
+const WORKER_STARTED = /^(?:on it\b|(?:i'?ve |i have )?(?:started|put|handed|got|spun up|kicked off)\b[^.]*\bworker\b|a worker\b)/i;
 const NAMES_MODEL = /\b(?:opus|sonnet|haiku|fable|gpt|codex|gemini|grok|kimi|qwen|glm|deepseek|minimax|llama|mistral)\b|\bat (?:low|medium|high|xhigh|max)\b/i;
 
 /**
@@ -362,6 +365,13 @@ const NAMES_MODEL = /\b(?:opus|sonnet|haiku|fable|gpt|codex|gemini|grok|kimi|qwe
  */
 export function ackReason(message: string): string | null {
   const text = message.trim();
+  // A new worker's model and effort wrapped in more ("I've started a worker on the login bug, running Opus 5.5 at high effort."): the
+  // dork's evals saw it in a third of delegations. Only the model and effort say anything the owner's sidebar does not.
+  if (WORKER_STARTED.test(text) && NAMES_MODEL.test(text) && words(text) > BREVITY.ackWords && words(text) <= 20 && !/[?]|\]\(|https?:|connected|prefer/i.test(text))
+    return (
+      `Your message says you started a worker in ${words(text)} words. The owner sees the worker in their sidebar: reply with only its model ` +
+      'and effort, in that shape ("On it, Opus 5.5 at high."), nothing about what it will do or its PR.'
+    );
   if (!text || words(text) > BREVITY.ackWords || /[?\d]|\]\(|https?:/.test(text) || NAMES_MODEL.test(text) || !ACK_HEAD.test(text)) return null;
   return (
     `Your message only acknowledges ("${text}"). A reaction says that without a message: react to the user's message (message_react, ` +

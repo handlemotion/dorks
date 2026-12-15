@@ -41,6 +41,10 @@ describe("prClaims", () => {
     expect(short("#827 and #828 are open.")).toEqual(["#827 open", "#828 open"]);
   });
 
+  it("reads none and neither as negations", () => {
+    expect(short("#61 and #62 are open and green; none have conflicts.")).toContain("#61 !conflicting");
+    expect(short("#61 and #62 are open; neither has conflicts.")).toContain("#62 !conflicting");
+  });
   it("reads negations", () => {
     expect(short("#7 isn't merged yet. No conflicts on #9.")).toEqual(["#7 !merged", "#9 !conflicting"]);
   });
