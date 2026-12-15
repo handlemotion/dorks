@@ -9,7 +9,12 @@ driver is `packages/core/src/boat.ts`, which `apps/cloud` imports from the works
 
 Cloud workers use the workspace's own Boat account. An owner or admin connects it with **Sign in with Boat** (Boat OAuth,
 `apps/cloud/src/runtime/boatAuth.ts`), or pastes a [Boat API key](https://docs.boat.dev/api-keys/scopes) and can select
-an organization wallet. The Worker refreshes the OAuth token once per org at a time and uses a pasted key as a fallback.
+an organization wallet. The Worker refreshes the OAuth token once per org at a time and uses a pasted key as a fallback. A refresh runs
+detached from the request that needed it and stores Boat's answer before anything else; an answer that never arrived is repeated with
+the same refresh token inside Boat's one-minute grace window (the cron's `sweepBoatRefreshes` does it when nobody else asks). Only
+Boat's `invalid_grant` disconnects; other failures keep the sign-in, back off and show on the Settings row. A refused sign-in is pushed
+to the owners and admins and noted in the primary dork's chat, and reconnecting wakes the workers and reruns the build runs that failed
+for want of Boat (`apps/cloud/src/runtime/boatNotice.ts`).
 Disconnecting revokes the OAuth grant at Boat. The retired Dorks Cloud credit account is used for cleanup of its existing boxes.
 
 ## Cost

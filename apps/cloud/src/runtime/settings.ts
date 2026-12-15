@@ -23,7 +23,9 @@ import { deleteSecret, getSecret, MAX_SECRET_BYTES, secretNames, SecretsUnavaila
 import { publishSettings } from "../realtime/index.ts";
 import { AntigravityError, ANTIGRAVITY_TOKEN, antigravityModels, cancelSignIn, finishSignIn, GEMINI_API_KEY, signInView, signOut, startSignIn } from "./antigravity";
 import * as codex from "./codex";
-import { authorizeUrl, BOAT_OAUTH, BoatAuthError, CALLBACK_PATH, connectWithCode, disconnectBoat, oauthConfigured, safeReturnTo, takeState, type BoatAuthEnv } from "./boatAuth";
+import { waitUntil } from "cloudflare:workers";
+import { authorizeUrl, BOAT_OAUTH, boatAuthStatus, BoatAuthError, CALLBACK_PATH, connectWithCode, disconnectBoat, oauthConfigured, safeReturnTo, takeState, type BoatAuthEnv } from "./boatAuth";
+import { retryAfterBoatReconnect } from "./boatNotice";
 import { connectedMac } from "./local";
 import { ConnectError, connectStatus, isConnectProvider, startConnect } from "./connect";
 import { hostedOn, RUNCLOUD_API_KEY, NAMESPACE_REGION, NAMESPACE_TOKEN, type RuntimesEnv } from "./runtimes";
@@ -136,7 +138,7 @@ async function teamAgents(env: RuntimeEnv, orgId: string, userId: string, has: S
 
 /** The Settings view (packages/client types.ts) of a cloud org, as `userId` reads it (a team's agents depend on the reader). */
 export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: string) {
-  const [names, gh, defaultBuild, base, codeMode, personal, dictation] = await Promise.all([
+  const [names, gh, defaultBuild, base, codeMode, personal, dictation, boatStatus] = await Promise.all([
     secretNames(env, orgId).catch((e) => (e instanceof SecretsUnavailable ? [] : Promise.reject(e))),
     env.DB.prepare("select account_login from github_installations where org_id = ? and suspended_at is null order by created_at limit 1").bind(orgId).first<{ account_login: string }>(),
     defaultBuildId(env, orgId),
@@ -145,6 +147,8 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     personalOwner(env, orgId),
     // Dictation (src/runtime/dictation.ts): whether the reader saved their own key (never the key) and what a recording runs on.
     userId ? dictationSettings(env, orgId, userId) : undefined,
+    // Boat's sign-in: the last refresh that failed and, once Boat refused the grant, why and when (src/runtime/boatAuth.ts).
+    boatAuthStatus(env as BoatAuthEnv, orgId),
   ]);
   const has = new Set(names.map((n) => n.name));
   const boatConnected = has.has(BOAT_OAUTH) || has.has("BOAT_API_KEY");
@@ -159,7 +163,7 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     // and Run Cloud accounts (Settings › Connections), or Dorks' where a hosted plan turns them on.
     ...runtimeConnections(env, orgId, has),
     // Settings › Boat: Sign in with Boat (Connect / Disconnect), with a pasted key as the fallback below it.
-    boatOAuth: { available: oauthConfigured(env), connected: has.has(BOAT_OAUTH), keySaved: has.has("BOAT_API_KEY") },
+    boatOAuth: { available: oauthConfigured(env), connected: has.has(BOAT_OAUTH), keySaved: has.has("BOAT_API_KEY"), ...boatStatus },
     github: gh ? { configured: true, login: gh.account_login } : { configured: false, login: null },
     boatOrg: null,
     boatEnvironment: null,
@@ -519,6 +523,8 @@ settingsApi.get(CALLBACK_PATH, async (c) => {
   }
   console.log(`boat oauth ${who.org_id.slice(0, 8)}: connected`);
   await publishSettings(renv(c), who.org_id);
+  // What failed while Boat was gone runs again, after the owner is on their way back.
+  waitUntil(retryAfterBoatReconnect(renv(c), who.org_id).catch((e) => console.error("boat reconnect: retry", e instanceof Error ? e.message : e)));
   if (!who.return_to) return page(200, "Boat is connected", "You can close this tab and go back to Dorks.");
   const to = back(who.return_to, "connected");
   return who.return_to.startsWith("dorks:") ? page(200, "Boat is connected", "Dorks didn’t open? Use the link below.", to) : c.redirect(to, 302);

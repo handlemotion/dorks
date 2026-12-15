@@ -307,7 +307,15 @@ export interface Settings {
    * has Boat's OAuth app, `connected` once the team signed in, `keySaved` when a pasted key is saved too (`boatKey` is either one).
    * Absent elsewhere (a local server, Dorks Cloud, older Workers).
    */
-  boatOAuth?: { available: boolean; connected: boolean; keySaved?: boolean } | null;
+  boatOAuth?: {
+    available: boolean;
+    connected: boolean;
+    keySaved?: boolean;
+    /** The last refresh of the sign-in that failed while it stayed connected (Boat down, a timeout): when, and what Boat answered. */
+    lastFailure?: { at: number; reason: string } | null;
+    /** Boat refused the sign-in itself (invalid_grant), so it was disconnected: when, and Boat's reason. Cleared by connecting again. */
+    revoked?: { at: number; reason: string } | null;
+  } | null;
   /** The workspace's own Namespace token is saved (Mac workers, docs/mac-workers.md). Absent on older servers. */
   namespaceKey?: boolean;
   /** The workspace's own Run Cloud key is saved (Linux workers' iOS simulators). Absent on older servers. */

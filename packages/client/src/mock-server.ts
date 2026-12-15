@@ -2812,6 +2812,43 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       },
     ],
     [
+      // Mock only (pnpm shots boat-revoked): a renewal of the Teams org's sign-in failed (still connected), then Boat refused it, as
+      // the Worker's refresh records them (boatAuth.ts).
+      "POST /api/boat/mock-failing",
+      ({ res }) => {
+        Object.assign(settings, {
+          boatKey: true,
+          boatOAuth: {
+            available: true,
+            connected: true,
+            keySaved: false,
+            revoked: null,
+            lastFailure: { at: Date.now() - 2 * 60_000, reason: "Boat sign-in: HTTP 503: temporarily_unavailable: Boat is busy" },
+          },
+        });
+        broadcast({ t: "settings" });
+        return json(res, 200, {});
+      },
+    ],
+    [
+      "POST /api/boat/mock-revoked",
+      ({ res }) => {
+        const at = Date.now() - 7 * 60_000;
+        Object.assign(settings, {
+          boatKey: false,
+          boatOAuth: {
+            available: true,
+            connected: false,
+            keySaved: false,
+            lastFailure: null,
+            revoked: { at, reason: "Boat refused Dorks' sign-in (HTTP 400: invalid_grant: The refresh token is wrong, expired, used or revoked): connect Boat again" },
+          },
+        });
+        broadcast({ t: "settings" });
+        return json(res, 200, {});
+      },
+    ],
+    [
       "DELETE /api/codex/sign-in",
       ({ res }) => {
         Object.assign(settings, { codexAccount: null, codexSignIn: { state: "signed_out" } });
