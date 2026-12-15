@@ -134,4 +134,11 @@ test('images sent together share one line at one height when it stays readable, 
     ],
   )
   assert.ok(lines.every((l) => l.height >= 60 && l.height <= 240))
+  // A wide column: the fifth wraps alone, no taller than the four above it.
+  const wide = albumLines([1.6, 0.46, 1, 3.2, 1.6], 616, { max: 240, min: 80 })
+  assert.deepEqual(
+    wide.map((l) => l.items),
+    [[0, 1, 2, 3], [4]],
+  )
+  assert.equal(wide[1]!.height, wide[0]!.height)
 })
