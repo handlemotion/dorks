@@ -287,6 +287,71 @@ export const scenarios = [
     },
   },
   {
+    name: "image-album",
+    about: "Images sent together: the owner's two (one wide and short, one square) and three, and a dork's five screenshots, each keeping its shape at one height per line",
+    path: (ids) => `/dorks?dork=${ids.dove}`,
+    ready: { has: "Ship invoices this week" },
+    run: async (page, shot, ids, width, api) => {
+      const shape = (label, w, h, fill) =>
+        `<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}" viewBox="0 0 ${w} ${h}"><rect width="${w}" height="${h}" fill="${fill}"/><text x="50%" y="50%" text-anchor="middle" dominant-baseline="middle" font-family="system-ui" font-size="${Math.round(Math.min(h / 6, w / 14))}" fill="#111">${label} ${w}×${h}</text></svg>`;
+      const upload = async (...args) => `![${args[0]}](dorks-image:${(await api("POST", "/api/images", Buffer.from(shape(...args)), "image/svg+xml")).id})`;
+      // Sent once: every width shoots the same mock.
+      ids.album ??= (async () => {
+        const two = [await upload("Banner", 1600, 400, "#fecaca"), await upload("Square", 800, 800, "#bbf7d0")];
+        await api("POST", `/api/dorks/${ids.dove}/messages`, { text: `Two of them\n\n${two.join("\n\n")}` });
+        const three = [await upload("Desktop", 1440, 900, "#c7d2fe"), await upload("Phone", 390, 844, "#fde68a"), await upload("Wide", 1200, 500, "#e9d5ff")];
+        await api("POST", `/api/dorks/${ids.dove}/messages`, { text: `And three, send me the images after\n\n${three.join("\n\n")}` });
+      })();
+      await ids.album;
+      await page.waitFor("[data-testid=dork-images] img");
+      await new Promise((r) => setTimeout(r, 1500));
+      await page.settle();
+      // Every image on a line is as tall as the others, and none runs past its row.
+      const bad = await page.eval(() =>
+        [...document.querySelectorAll("[data-image-row]")].flatMap((row) => {
+          const edge = row.getBoundingClientRect().right + 1;
+          return [...row.children].flatMap((line) => {
+            const boxes = [...line.children].map((c) => c.getBoundingClientRect());
+            return boxes.filter((b) => Math.abs(b.height - boxes[0].height) > 1 || b.right > edge).map((b) => `${b.width}x${b.height}@${b.right}>${edge}`);
+          });
+        }),
+      );
+      if (bad.length) throw new Error(`uneven or overflowing images: ${bad}`);
+      // A window that narrows takes the albums with it.
+      if (width > 600) {
+        await page.size(600, 900);
+        await new Promise((r) => setTimeout(r, 500));
+        const narrow = await page.eval(() => [...document.querySelectorAll("[data-image-row] img")].filter((i) => i.getBoundingClientRect().right > innerWidth).length);
+        await page.size(width, 900);
+        await new Promise((r) => setTimeout(r, 500));
+        if (narrow) throw new Error(`${narrow} images ran past a narrowed window`);
+      }
+      // A trackpad scroll that starts over an image moves the thread, as it does anywhere else in it.
+      const scroller = () =>
+        page.eval(() => {
+          const img = document.querySelector("[data-image-row] img");
+          let el = img?.parentElement;
+          while (el && !(getComputedStyle(el).overflowY === "auto" && el.scrollHeight > el.clientHeight)) el = el.parentElement;
+          const box = img.getBoundingClientRect();
+          return { top: el?.scrollTop ?? -1, room: el ? el.scrollHeight - el.clientHeight - el.scrollTop : 0, x: box.x + box.width / 2, y: box.y + box.height / 2 };
+        });
+      await page.eval(() => document.querySelector("[data-image-row]")?.scrollIntoView({ block: "center" }));
+      await page.settle();
+      const before = await scroller();
+      const down = before.room > before.top;
+      for (let i = 0; i < 6; i++) await page.wheel(before.x, before.y, 4, down ? 60 : -60);
+      await new Promise((r) => setTimeout(r, 600));
+      const after = await scroller();
+      if (before.top < 0 || Math.abs(after.top - before.top) < 100) throw new Error(`a scroll over an image did not move the thread (${before.top} → ${after.top})`);
+      await page.eval(() => document.querySelector("[data-image-row]")?.scrollIntoView({ block: "start" }));
+      await page.settle();
+      await shot("owner");
+      await page.eval(() => document.querySelector("[data-testid=dork-images]")?.scrollIntoView({ block: "center" }));
+      await page.settle();
+      await shot("dork");
+    },
+  },
+  {
     name: "forwarding",
     about: "A dork hands the owner's screenshot to a worker as they sent it (Forwarded to, and its 👍), hearts a thanks, then the worker's own chat (Forwarded by)",
     path: (ids) => `/dorks?dork=${ids.dove}`,
