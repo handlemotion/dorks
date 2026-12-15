@@ -83,7 +83,7 @@ function tools(effects: Effects, github: PrLive[] = []) {
     repo: fakeRepo,
     crew: async (tool, args) =>
       tool === "dork_create"
-        ? (effects.titles.push(String(args.title ?? "")), { worker: "w_" + ++effects.workers, started: true })
+        ? (effects.titles.push(String(args.title ?? "")), { worker: "w_" + ++effects.workers, started: true, model: "Opus 5.5", effort: "high" })
         : tool === "dork_send"
           ? { tool: "dork_send", id: String(args.id ?? ""), delivery: "message" }
           : tool === "pr_status"

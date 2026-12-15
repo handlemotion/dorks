@@ -32,6 +32,18 @@ describe("voiceReason: the Stop checks every runtime runs", () => {
   });
 });
 
+describe("ackReason: a new worker is its model and effort, nothing more", () => {
+  it("sends back a start wrapped in more words, and lets the bare model and effort through", () => {
+    for (const long of [
+      "I've started a worker on the login redirect bug in acme/shop, running Opus 5.5 at high effort.",
+      "I've started a worker on it, Opus 5.5 at high.",
+      "On it: Opus 5.5 at high effort, it'll open a PR.",
+    ])
+      expect(ackReason(long), long).toMatch(/only its model\s+and effort/);
+    for (const ok of ["On it, Opus 5.5 at high.", "On it, Sonnet 5.5 at medium.", "On it, Opus 5.5 at high. Your guide prefers Codex, which isn't connected."]) expect(ackReason(ok), ok).toBeNull();
+  });
+});
+
 describe("ackReason: an acknowledgement a reaction would carry", () => {
   it("sends a bare ack in words back, pointing at message_react and (pass)", () => {
     for (const ack of [

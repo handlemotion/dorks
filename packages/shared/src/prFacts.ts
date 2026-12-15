@@ -89,7 +89,7 @@ const READY_FOR_REVIEW = /\bready for review\b/i;
 const REPORTED = /\b(?:said|says|reported|reports|claimed|claims|thought|according to)\b/i;
 // So does a plan or a condition ("Want me to get the tests passing?", "once it is green", "if it merges cleanly").
 const HYPOTHETICAL = /\b(?:once|until|unless|as soon as|if|to get|to make|so (?:that|it)|should|will|would|could)\b|\?\s*$/i;
-const NEGATION = /(?:\b(?:not|no|never|without|nor|isn't|aren't|wasn't|weren't|hasn't|haven't|doesn't|don't|didn't|no longer|yet to be)|n't)\s+(?:\w+\s+){0,2}$/i;
+const NEGATION = /(?:\b(?:not|no|none|neither|never|without|nor|isn't|aren't|wasn't|weren't|hasn't|haven't|doesn't|don't|didn't|no longer|yet to be)|n't)\s+(?:\w+\s+){0,2}$/i;
 
 const REF =
   /https?:\/\/(?:www\.)?github\.com\/([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)\/pull\/(\d{1,9})(?!\d)|\b([A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+)#(\d{1,9})\b|(?<![\w/&])#(\d{1,9})\b|\b(?:PR|pull request)\s+#?(\d{1,9})\b/gi;
