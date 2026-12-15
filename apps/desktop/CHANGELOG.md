@@ -1,5 +1,57 @@
 # @dorks/desktop
 
+## 0.58.0
+
+Your words first, Forwarding & PR mentions
+
+### New
+
+- **Workers follow your words over their dork's guesses** <!-- headline: Your words first -->
+
+  Dorks now hand your message and screenshots to a worker as you wrote them, with a short note on the goal, the limits and what done looks like. They no longer add steps or design details you never asked for. If the note and your words disagree, the worker goes with yours. ([#1036](https://github.com/handlemotion/dorks/pull/1036))
+
+- **Dorks pass your message to a worker and react to it** <!-- headline: Forwarding -->
+
+  When a dork hands your message to a worker, the worker gets your own words and images, marked as forwarded, and the dork's chat shows which worker it went to. A dork can also put a small emoji on your bubble when a message needs no reply. ([#1032](https://github.com/handlemotion/dorks/pull/1032))
+
+- **Mention pull requests and repositories with @** <!-- headline: PR mentions -->
+
+  Typing @ now lists your crew's pull requests and your connected repositories below Dorks and Workers, and one query filters them all. You can also paste a PR link or type its number. The agent gets the exact owner/name#1234 and its link. In your sent message, the pull request opens in its side panel tab. ([#1031](https://github.com/handlemotion/dorks/pull/1031))
+
+### Fixes and polish
+
+- **A leftover image no longer towers over the row above it**
+
+  When images sent together wrap and one ends up alone on the last line, it now stays the same height as the line above it. ([#1038](https://github.com/handlemotion/dorks/pull/1038))
+
+- **Boat stays connected** <!-- headline: Steady Boat connection -->
+
+  Dorks no longer loses the team's Boat sign-in when an app closes in the middle of a token renewal or Boat has a brief error. If Boat does end the sign-in, owners and admins get a notification and a note in their dork's chat right away, Settings shows when and why, and workers that could not start are tried again once Boat is reconnected. ([#1041](https://github.com/handlemotion/dorks/pull/1041))
+
+- **Builds rebuild after every lockfile change** <!-- headline: Fresher builds -->
+
+  A build now rebuilds about ten minutes after each merged pull request that changes a lockfile or toolchain file, where before it rebuilt at most once a day. While it waits, its status says Updating soon; Out of date now means the automatic rebuild is off or failed. ([#1027](https://github.com/handlemotion/dorks/pull/1027))
+
+- **Dorks keep it short when they start a worker**
+
+  When a dork starts a worker, its reply is now just the model and effort, like "On it, Opus 5.5 at high." Longer replies get sent back to be cut, and dorks aim for about 20 words a message instead of running up against the 30-word limit. ([#1039](https://github.com/handlemotion/dorks/pull/1039))
+
+- **Dorks react to your message instead of replying "On it"**
+
+  When you hand a dork something for a worker or just say thanks, it puts a reaction on your message and stays quiet. Text replies are kept for answers, results and questions. ([#1035](https://github.com/handlemotion/dorks/pull/1035))
+
+- **Dorks tell you when a worker goes off plan**
+
+  When a worker reports a problem it caused, like deploying to production without a pull request, your dork now tells you once and says what it did about it. Before, it sometimes sent the worker back and said nothing to you. ([#1040](https://github.com/handlemotion/dorks/pull/1040))
+
+- **Images sent together line up at one height** <!-- headline: Image albums -->
+
+  When a message has several images, each one keeps its shape and they all sit at the same height. Nothing gets cropped or runs off the edge, and when there are too many for one line the rest wrap onto the next. Scrolling the chat with a trackpad no longer stops while the pointer is over an image. ([#1037](https://github.com/handlemotion/dorks/pull/1037))
+
+- **Sent messages keep their colour and show checks on hover** <!-- headline: Read checks -->
+
+  A message you send shows in its normal colour right away, never greyed while it goes. Hover it to see its status next to the time: a clock until the server has it, one check once it does, and two checks once the agent has read it. On iPhone the same icon sits next to the time in the long-press menu. A message that fails still shows Not Sent with Retry and Delete. ([#1028](https://github.com/handlemotion/dorks/pull/1028))
+
 ## 0.57.1
 
 Removing dorks & Sleeping dorks
