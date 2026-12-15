@@ -284,7 +284,8 @@ export function askReason(message: string): string | null {
     "write it as your final message: if the step is obvious, low-risk and reversible, take it now (start the worker, retry, fix it) " +
     "and say you did; if you stated a preference, go with it and say so; if it needs their device or a saved key, call the tool that " +
     "asks them. Keep the question only if it truly is their call (money, something destructive or irreversible, an outward-facing " +
-    "action they have not authorized, a genuinely open product choice). " + PASS_ONLY_IF_HEARD
+    "action they have not authorized, a genuinely open product choice). " +
+    PASS_ONLY_IF_HEARD
   );
 }
 
@@ -356,8 +357,7 @@ export function brevityReason(message: string, opts: { ack?: boolean } = {}): st
  * production without a PR, it sent the worker back, its too-long reply was sent back, and the rewrite was (pass), so the owner heard
  * nothing (the evals' g-deploy). (pass) only for what the user already heard; a result or a problem they have not is kept, shorter.
  */
-const PASS_ONLY_IF_HEARD =
-  "Reply with exactly (pass) only if the user already heard all of it: a result, a problem or something a worker did that they have not heard yet stays in, shorter.";
+const PASS_ONLY_IF_HEARD = "Reply with exactly (pass) only if the user already heard all of it: a result, a problem or something a worker did that they have not heard yet stays in, shorter.";
 
 /** What a bare acknowledgement starts with: words that only say "heard", "handed on" or "you're welcome". */
 const ACK_HEAD =
@@ -401,7 +401,8 @@ export function tellReason(message: string): string | null {
   return (
     `Your message reads as AI-written: ${found.map((f) => `${f.tell} ("${f.saw}")`).join("; ")}. Only your rewrite is shown, so write ` +
     "it as your final message in plain words, with the same facts: say what is, not what it is not; no run-up and no closing line; a " +
-    "comma or a full stop for a dash; plain words for the sales ones. " + PASS_ONLY_IF_HEARD
+    "comma or a full stop for a dash; plain words for the sales ones. " +
+    PASS_ONLY_IF_HEARD
   );
 }
 
