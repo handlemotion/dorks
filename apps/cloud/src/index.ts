@@ -32,6 +32,7 @@ import { prodlikeUsageSweep } from "./prodlike/limits";
 import { twinSweep } from "./prodlike/setup";
 import { expireImports } from "./runtime/imports";
 import { runtimeTick } from "./runtime/timers";
+import { sweepBoatRefreshes } from "./runtime/boatAuth";
 import { expireSignIns } from "./runtime/antigravity";
 import { expireDevinSignIns } from "./runtime/devinSignIn";
 import { expireSignIns as expireCodexSignIns } from "./runtime/codex";
@@ -396,6 +397,7 @@ export default withSentryLocal({
         expireCodexSignIns(env), // and Codex's (src/runtime/codex.ts)
         twinSweep(env, controller.scheduledTime), // hosted production-like data projects: retention after a downgrade, hourly usage (src/prodlike/setup.ts)
         sweepCandidateVerifications(env),
+        sweepBoatRefreshes(env), // Boat sign-in refreshes whose answer was lost, repeated inside Boat's grace minute (src/runtime/boatAuth.ts)
         sweepRuntimes(env), // Mac VMs and simulator leases that outlived their worker or deadline (src/runtime/simulators.ts)
         sentryAutomations(env).then((rows) => sentryWatchTick(env, rows)), // automations' Sentry triggers (src/automations/sentry.ts)
       ]);

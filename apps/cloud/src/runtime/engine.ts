@@ -7,7 +7,7 @@ import type { RuntimeEnv } from "./env";
 import { startSession, type StartInput } from "./lifecycle";
 import { getSecret } from "./secrets";
 import { credentialOrg } from "./agentAccounts";
-import { boatConnected } from "./boatAuth";
+import { boatAuthStatus, boatConnected } from "./boatAuth";
 import { checkCaps, macCredentials, RuntimeCapError } from "./runtimes";
 import { NO_NAMESPACE } from "./macRuntime";
 import { devinCredentials } from "./devin";
@@ -132,7 +132,10 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
     }
     return;
   }
-  if (!(await boatConnected(env, orgId))) throw new SessionRefused("The team has not connected Boat: an owner or admin connects it in Settings.", "boat");
+  if (!(await boatConnected(env, orgId))) {
+    const revoked = (await boatAuthStatus(env, orgId)).revoked;
+    throw new SessionRefused(revoked ? (await import("./boatNotice")).revokedText(revoked.reason, revoked.at) : "The team has not connected Boat: an owner or admin connects it in Settings.", "boat");
+  }
   // Dorks' published base snapshot once Boat is connected (src/runtime/baseSnapshot.ts): nothing to build or wait for.
   if (!(await teamBase(env, orgId))) throw new SessionRefused(NO_BASE, "boat");
 }

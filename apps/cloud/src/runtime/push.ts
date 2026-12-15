@@ -235,6 +235,29 @@ export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet
   return { sent, message };
 }
 
+/**
+ * A notice that is not a dork's turn (Boat ended the team's sign-in: boatNotice.ts) to these members' devices, unless they turned
+ * notifications off. Answers how many Expo accepted.
+ */
+export async function pushNotice(env: RuntimeEnv, userIds: string[], notice: Omit<PushMessage, "to" | "sound">, deps: Pick<PushDeps, "send"> = {}) {
+  const tokens: string[] = [];
+  for (const userId of new Set(userIds)) {
+    const prefs = await env.DB.prepare("select enabled from push_prefs where user_id = ?").bind(userId).first<{ enabled: number }>();
+    if (prefs && !prefs.enabled) continue;
+    tokens.push(...(await env.DB.prepare("select token from push_devices where user_id = ?").bind(userId).all<{ token: string }>()).results.map((d) => d.token));
+  }
+  if (!tokens.length) return 0;
+  const messages: PushMessage[] = tokens.map((to) => ({ to, ...notice, sound: "default" }));
+  const tickets = await (deps.send ?? expoSend)(env, messages);
+  let sent = 0;
+  for (const [i, t] of tickets.entries()) {
+    if (t.status === "ok") sent++;
+    else if (t.details?.error === "DeviceNotRegistered") await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
+    else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
+  }
+  return sent;
+}
+
 /** pushTurn after the response, kept alive with waitUntil; a push that fails is logged, never the turn's failure. */
 export function pushTurnLater(env: RuntimeEnv, sessionId: string, quiet?: boolean) {
   const run = pushTurn(env, sessionId, { quiet })

@@ -14,6 +14,15 @@ export function BoatAccount({ settings }: { settings: Settings }) {
   const [waiting, setWaiting] = useState(false)
   const { run, pending } = usePending()
   const oauth = settings.boatOAuth
+  const description = settings.boatKey
+    ? oauth?.connected && oauth.lastFailure
+      ? `Connected. Last renewal failed ${at(oauth.lastFailure.at)}: ${oauth.lastFailure.reason}`
+      : 'Connected'
+    : waiting
+      ? 'Finish signing in in your browser'
+      : oauth?.revoked
+        ? `Boat disconnected Dorks ${at(oauth.revoked.at)}: ${oauth.revoked.reason.replace(/^Boat refused Dorks' sign-in \((.*)\): connect Boat again$/, '$1')}`
+        : 'Not connected'
   const signIn = () =>
     void run(async () => {
       const state = await actions.signInBoat()
@@ -31,7 +40,7 @@ export function BoatAccount({ settings }: { settings: Settings }) {
     <SettingsGroup label="Sandbox provider">
       <SettingsRow
         label="Boat"
-        description={settings.boatKey ? 'Connected' : waiting ? 'Finish signing in in your browser' : 'Not connected'}
+        description={description}
         control={
           settings.boatKey ? (
             <Button size="sm" variant="outline" disabled={pending} onClick={disconnect}>
@@ -39,7 +48,7 @@ export function BoatAccount({ settings }: { settings: Settings }) {
             </Button>
           ) : oauth?.available ? (
             <Button size="sm" variant="outline" disabled={pending} onClick={signIn}>
-              {waiting ? 'Open sign-in again' : 'Connect'}
+              {waiting ? 'Open sign-in again' : oauth.revoked ? 'Reconnect' : 'Connect'}
             </Button>
           ) : (
             <Button size="sm" variant="outline" onClick={() => setManual(true)}>
@@ -52,6 +61,8 @@ export function BoatAccount({ settings }: { settings: Settings }) {
     </SettingsGroup>
   )
 }
+
+const at = (ms: number) => new Date(ms).toLocaleString(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' })
 
 function BoatKey({ org, onClose }: { org: string; onClose: () => void }) {
   const { actions } = useDorksClient()

@@ -182,6 +182,22 @@ export const scenarios = [
     ready: { text: "Connections" },
   },
   {
+    name: "boat-revoked",
+    about: "Settings › Machine's Boat row: a renewal that failed while still connected, then Boat refusing the sign-in (when, why, Reconnect)",
+    path: () => "/settings/machine",
+    ready: { text: "Boat" },
+    run: async (page, shot, ids, width, api) => {
+      await api("POST", "/api/boat/mock-failing");
+      await page.waitFor({ has: "Last renewal failed" });
+      await page.settle();
+      await shot("failing");
+      await api("POST", "/api/boat/mock-revoked");
+      await page.waitFor({ has: "Boat disconnected Dorks" });
+      await page.settle();
+      await shot("revoked");
+    },
+  },
+  {
     name: "sidebar",
     about: "The sidebar with several dorks and workers on two builds (opened from the menu button at phone width)",
     path: (ids) => `/dorks?dork=${ids.juno}`,
