@@ -310,7 +310,8 @@ export function albumLines(ratios: number[], width: number, { max, min }: { max:
     }
     line.push(n)
   }
-  if (line.length) lines.push({ items: line, height: Math.min(max, fit(line)) })
+  // A last line that cannot fill the width stays no taller than the line above it, so a leftover image never dwarfs the row.
+  if (line.length) lines.push({ items: line, height: Math.min(max, fit(line), lines.at(-1)?.height ?? max) })
   return lines
 }
 
