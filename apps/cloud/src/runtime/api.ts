@@ -485,7 +485,14 @@ async function deliverNow(
       env,
       row.id,
       { t: "user_message" },
-      { queued: true, command: messageCommand(text, who, { cid, context: opts.context, held: digest }), read: true, defer: opts.defer, seen: opts.seen && { row, next: opts.seen.next }, laps: opts.laps },
+      {
+        queued: true,
+        command: messageCommand(text, who, { cid, context: opts.context, held: digest }),
+        read: true,
+        defer: opts.defer,
+        seen: opts.seen && { row, next: opts.seen.next },
+        laps: opts.laps,
+      },
     );
     if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
   } catch (error) {

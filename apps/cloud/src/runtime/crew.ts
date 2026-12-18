@@ -538,7 +538,11 @@ async function notify(env: RuntimeEnv, to: Row, cid: string, text: string, by: s
   // Published only if the machine takes the notify (lifecycle.ts outbox).
   const r = await dispatch(env, to.id, { t: "notify" }, { queued: true, command: { cid, body: JSON.stringify({ t: "notify", id: cid, text: body, kinds: [], prs: [] }), by } });
   const sent = !!r && !r.rejected;
-  if (sent && held.length) await clearHeldReports(env, held.map((h) => h.cid));
+  if (sent && held.length)
+    await clearHeldReports(
+      env,
+      held.map((h) => h.cid),
+    );
   return sent;
 }
 
@@ -562,9 +566,7 @@ export type TurnInput = { type: "user_message"; fromCrew?: boolean } | { type: "
 export function quietTurn(inputs: readonly TurnInput[] | null, outcome: string | undefined, opts?: { userOpened?: boolean }): boolean {
   if (opts?.userOpened) return !inputs?.some((i) => i.type === "user_message" && i.fromCrew);
   if (!inputs?.length || (outcome ?? "done") !== "done") return false;
-  return inputs.every((i) =>
-    i.type === "user_message" ? i.fromCrew === false : i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k)),
-  );
+  return inputs.every((i) => (i.type === "user_message" ? i.fromCrew === false : i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k))));
 }
 
 /** At most this many held reports ride along with one wake; older ones beyond it are dropped from the digest (their cards stay). */

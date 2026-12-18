@@ -27,7 +27,7 @@ describe("cloud transcript rows", () => {
       seq: 3,
       timestamp: 9,
       cid: "c",
-      body: JSON.stringify({ t: "user_message", id: "c", text: "hi", by: { id: "u1", name: "Ada" }, held: "<dorks-event source=\"crew\">held</dorks-event>" }),
+      body: JSON.stringify({ t: "user_message", id: "c", text: "hi", by: { id: "u1", name: "Ada" }, held: '<dorks-event source="crew">held</dorks-event>' }),
     } as const;
     const [m] = transcriptEvents("d1", cmd);
     expect(m).toMatchObject({ type: "user_message", text: "hi", by: { id: "u1", name: "Ada" }, seq: 3000, ts: 9 });
