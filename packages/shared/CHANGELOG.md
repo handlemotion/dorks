@@ -1,5 +1,17 @@
 # @dorks/shared
 
+## 0.12.2
+
+### Patch Changes
+
+- **Dorks follow Gemini model guides and pick up edits immediately**
+
+  Model guides now recognize Helium, Hydrogen 4, and Carbon 4 on Antigravity, keep dorks on the models your guide names while they can run, and reload awake dorks as soon as you save or reset your guide in Settings. ([#1042](https://github.com/handlemotion/dorks/pull/1042))
+
+- **Workers you open no longer wake your dork on every message**
+
+  When you open a worker yourself or message a worker directly, your dork stays quiet instead of waking up to relay replies you already saw. Its reports wait until the next time you message the dork or another worker wakes it, so it stays caught up when you ask. ([#1043](https://github.com/handlemotion/dorks/pull/1043))
+
 ## 0.12.1
 
 ### Patch Changes
