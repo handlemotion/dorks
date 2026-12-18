@@ -584,8 +584,7 @@ export class Bridge {
       const midTurn = !!notify && !agent.idle;
       if (midTurn && !steering) return;
       const unread = notify ? [] : this.unread;
-      const withMeta = withContext(text, context);
-      const body = held ? `${withMeta}\n\n${held}` : withMeta;
+      const body = [withContext(text, context), held].filter(Boolean).join("\n\n");
       try {
         // The user's own message steers at once; a notification is read at the agent's next step.
         await agent.sendUserMessage(agentText(body, !agent.idle && steering, !!notify, unread), { fromUser: !notify });
@@ -595,18 +594,23 @@ export class Bridge {
       if (unread.length) this.keepUnread([]);
       this.written.add(id);
       this.persistWritten(id);
-      // Folded into the running turn, what the turn was started for still decides its Stop.
-      if (!midTurn) {
-        this.openTurn(agent, notify ? null : text);
-        this.hooks.noteTurn(notify?.kinds ?? []);
-        this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
-        this.turnEvidence.reset(text, !!notify); // a notification is other agents' words: claims
-        if (held) this.turnEvidence.steered(held); // held worker reports are claims, not evidence
-      } else this.turnEvidence.steered(held ? `${text}\n\n${held}` : text);
-      if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
+      this.recordDelivery(agent, text, notify, midTurn, held);
     }
     this.acked.add(id);
     this.pipeline.control({ t: "ack", id }, true);
+  }
+
+  /** Updates turn state and grounding evidence after a message or notify is written to the agent. */
+  private recordDelivery(agent: AgentAdapter, text: string, notify: { kinds: string[]; prs: PrRef[] } | undefined, midTurn: boolean, held: string | undefined) {
+    // Folded into the running turn, what the turn was started for still decides its Stop.
+    if (!midTurn) {
+      this.openTurn(agent, notify ? null : text);
+      this.hooks.noteTurn(notify?.kinds ?? []);
+      this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
+      this.turnEvidence.reset(text, !!notify); // a notification is other agents' words: claims
+      if (held) this.turnEvidence.steered(held); // held worker reports are claims, not evidence
+    } else this.turnEvidence.steered(held ? `${text}\n\n${held}` : text);
+    if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
   }
 
   /** A turn starts: journaled first, so a death in the middle of it is found by whoever survives (turn-recovery.ts). */

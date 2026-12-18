@@ -48,10 +48,10 @@ beforeEach(() => {
   } as never;
   db.prepare("insert into builds (id, org_id, name, machine_type, spec_hash, created_at, updated_at) values ('b1', 'org1', 'api', 'small', 'h', 0, 0)").run();
   const add = db.prepare(
-    "insert into runtime_sessions (id, org_id, title, state, box_id, box_provider, build_id, machine_size, mode, parent_id, repo, branch, created_at, last_activity_at, bridge_connected_at) values (?, 'org1', ?, ?, ?, 'teams', 'b1', 'small', ?, ?, ?, ?, 0, 0, 1)", // a bridge has connected: these boxes started
+    "insert into runtime_sessions (id, org_id, title, state, box_id, box_provider, build_id, machine_size, mode, parent_id, started_by_session, repo, branch, created_at, last_activity_at, bridge_connected_at) values (?, 'org1', ?, ?, ?, 'teams', 'b1', 'small', ?, ?, ?, ?, ?, 0, 0, 1)", // a bridge has connected: these boxes started
   );
-  add.run("n1", "Dove", "sleeping", "bx_nerd", "nerd", null, null, null);
-  add.run("w1", "Fix the login test", "working", "bx_worker", "connect", "n1", "acme/app", "agent/fix");
+  add.run("n1", "Dove", "sleeping", "bx_nerd", "nerd", null, null, null, null);
+  add.run("w1", "Fix the login test", "working", "bx_worker", "connect", "n1", "n1", "acme/app", "agent/fix");
 });
 
 test("a turn the bridge gave up fails the session with the reason, and the reason stays after the box is paused", async () => {
