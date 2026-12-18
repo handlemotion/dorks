@@ -24,6 +24,8 @@ DEV_PLAN=teams
 BOAT_API_URL=http://127.0.0.1:8789/api/v1
 BOAT_API_KEY=boat_fake_local
 BOAT_ORG=
+# Optional local HTTP control server (node container/entrypoint.mjs) for NerdContainer when dev.enable_containers is false.
+DEV_NERD_CONTAINER_URL=
 # Optional Boat OAuth app. Redirect URI: <BETTER_AUTH_URL>/v1/boat/callback.
 BOAT_OAUTH_CLIENT_ID=
 BOAT_OAUTH_CLIENT_SECRET=

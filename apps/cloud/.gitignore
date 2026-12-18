@@ -2,5 +2,6 @@
 !.dev.vars.example
 .wrangler/
 .bridge/
+container/.bridge/
 worker-configuration.d.ts
 wrangler.production.generated.json

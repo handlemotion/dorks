@@ -23,12 +23,15 @@ to that origin. Keep the Worker and sign-in site on the same site for browser-co
 
 ## Deploy your own Worker
 
-Use a deployment-specific Wrangler config with your account's D1 database ID, queue, R2 bucket, Email Service sender and Worker
-domain. Keep the binding names and migration history. Set `BETTER_AUTH_URL` to that Worker's HTTPS origin and `DORKS_WEB_ORIGIN`
-to your sign-in site's exact origin. Build the site with `PUBLIC_CLOUD_URL` pointing to the Worker. Set the companion's
-`DORKS_CLOUD_URL` and `DORKS_SITE_URL` to those origins. The iPhone dev app accepts `EXPO_PUBLIC_CLOUD_URL`. Store deployment
-secrets in Doppler and sync them to the Worker. Apply pending D1 migrations before deploying. Keep migrations compatible with the
-currently running Worker.
+Use a deployment-specific Wrangler config with your account's D1 database ID, queue, R2 buckets (`dorks-cloud-avatars` and
+`dorks-cloud-nerd-state`), Email Service sender, Cloudflare Containers (`NerdContainer`) and Worker domain. Create the
+`dorks-cloud-nerd-state` R2 bucket (`wrangler r2 bucket create dorks-cloud-nerd-state`) before the first deploy so coordinator
+dorks can persist session state across sleep/wake; `wrangler deploy` builds and pushes `container/Dockerfile` automatically
+(Docker is required for container builds, while `--dry-run` skips them). Keep the binding names and migration history. Set
+`BETTER_AUTH_URL` to that Worker's HTTPS origin and `DORKS_WEB_ORIGIN` to your sign-in site's exact origin. Build the site with
+`PUBLIC_CLOUD_URL` pointing to the Worker. Set the companion's `DORKS_CLOUD_URL` and `DORKS_SITE_URL` to those origins. The
+iPhone dev app accepts `EXPO_PUBLIC_CLOUD_URL`. Store deployment secrets in Doppler and sync them to the Worker. Apply pending
+D1 migrations before deploying. Keep migrations compatible with the currently running Worker.
 
 Set local-only flags (`DEV`, `DEV_PASSWORD_SIGNIN`, `DEV_PLAN`) only for local development. The example's fake Boat endpoint
 and credentials are for smoke tests. For hosted runs, configure a snapshot in the org or set `BOAT_BASE_SHARE` on your Worker

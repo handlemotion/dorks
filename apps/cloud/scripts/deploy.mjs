@@ -47,7 +47,7 @@ try {
   const useConfig = ["--config", configPath];
   if (!dryRun) wrangler(["d1", "migrations", "apply", "DB", "--remote", ...useConfig]);
   if (verify) await serveReleaseBundle(useConfig);
-  else wrangler(["deploy", ...useConfig, ...(dryRun ? ["--dry-run"] : [])]);
+  else wrangler(["deploy", ...useConfig, ...(dryRun ? ["--dry-run", "--containers-rollout=none"] : [])]);
 } finally {
   rmSync(file);
 }
@@ -58,7 +58,7 @@ async function serveReleaseBundle(releaseConfig) {
   const scratch = mkdtempSync(join(tmpdir(), "dorks-worker-verification-"));
   const outdir = join(scratch, "bundle");
   try {
-    wrangler(["deploy", ...releaseConfig, "--dry-run", "--outdir", outdir]);
+    wrangler(["deploy", ...releaseConfig, "--dry-run", "--containers-rollout=none", "--outdir", outdir]);
     const files = readdirSync(outdir).sort();
     const entries = files.filter((name) => /\.m?js$/.test(name));
     if (entries.length !== 1) throw new Error("The release must produce one Worker entry point");

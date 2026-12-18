@@ -32,6 +32,27 @@ test("anything else is refused: another port, host, path, scheme, state, no code
     );
 });
 
+test("agy acp --login (https callback): accepts matching callback URL or bare authorization code and refuses wrong host/state/error", () => {
+  const httpsConsent =
+    "https://accounts.google.com/o/oauth2/auth?access_type=offline&client_id=x.apps.googleusercontent.com" +
+    "&redirect_uri=https%3A%2F%2Fantigravity.google%2Foauth-callback&response_type=code&scope=openid&state=ST4TE";
+  assert.equal(checkCallback(httpsConsent, "https://antigravity.google/oauth-callback?state=ST4TE&code=4%2F0Ab"), "https://antigravity.google/oauth-callback?state=ST4TE&code=4%2F0Ab");
+  assert.equal(checkCallback(httpsConsent, "4/0AeanS0exampleAuthCode123"), "4/0AeanS0exampleAuthCode123");
+  for (const bad of [
+    "https://evil.example/oauth-callback?code=abc&state=ST4TE",
+    "https://antigravity.google/oauth-callback?code=abc&state=OTHER",
+    "https://antigravity.google/oauth-callback?error=access_denied&state=ST4TE",
+    "http://antigravity.google/oauth-callback?code=abc&state=ST4TE",
+    "short",
+    "",
+  ])
+    assert.throws(
+      () => checkCallback(httpsConsent, bad),
+      (e) => e instanceof AntigravityError && e.status === 400,
+      bad,
+    );
+});
+
 test("agy models: slug and label per line (tabs when piped, spaces in a terminal), deduped, junk skipped", () => {
   const out = "gemini-4-neon-high\tGemini 4 Neon (High)\ngemini-3.8-flash-medium   Gemini 3.8 Flash (Medium)\n\nUsage: agy models\nbad slug!\tx\ngemini-4-neon-high\tagain\n";
   assert.deepEqual(parseAgyModels(out), [

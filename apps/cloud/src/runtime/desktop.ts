@@ -34,8 +34,9 @@ export async function desktopUrl(
   boxFor: (made: Provider | undefined) => Promise<BoxProvider> = async (made) => (await import("./jobs")).boatForExisting(env, row.org_id, made),
 ): Promise<string> {
   if (row.archived) throw new DesktopError(409, "archived", "This worker is archived.");
-  // A pi dork thinks in the Worker (brain.ts): its computer is a worker's (brainTools.ts computer_task).
-  if (row.provider === "pi") throw new DesktopError(409, "not_configured", "A dork has no computer of its own: the workers it starts each have one.");
+  // A pi dork thinks in the Worker (brain.ts) and a coordinator dork runs in a headless Cloudflare Container: their computer is a worker's.
+  if (row.provider === "pi" || row.box_provider === "container" || row.box_id?.startsWith("cf:"))
+    throw new DesktopError(409, "not_configured", "A dork has no computer of its own: the workers it starts each have one.");
   // A Mac worker's box (ns:) is a Namespace VM: its screen is a VNC view (src/runtime/vnc.ts). A local one (mac:) is the owner's own.
   if (row.location === "local" || row.box_id?.startsWith("mac:")) throw new DesktopError(409, "not_configured", "A local worker has no computer of its own: it works on this one.");
   if (!row.box_id || (row.state !== "working" && row.state !== "idle")) throw new DesktopError(409, "sleeping", ASLEEP);

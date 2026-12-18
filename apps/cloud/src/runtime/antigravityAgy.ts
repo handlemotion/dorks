@@ -24,19 +24,43 @@ export function parseAgyModels(out: string): { model: string; name: string }[] {
   return models.slice(0, 100);
 }
 
-/** The address the browser ended on must be agy's own listener for this sign-in (port, path, state) with Google's code. */
+/**
+ * Validates the pasted callback URL (or bare authorization code for headless `agy acp --login`) against the consent link.
+ * - For a localhost redirect (`http://localhost:<port>/...`), rebuilds the callback on `localhost:<port>`.
+ * - For an HTTPS redirect (`https://antigravity.google/oauth-callback`), accepts either the matching callback URL or a bare code.
+ */
 export function checkCallback(signInUrl: string, pasted: string): string {
-  let at: URL;
   const text = pasted.trim();
+  if (!text) throw new AntigravityError(400, "invalid", "Paste the whole address from the browser’s address bar.");
+  const consent = new URL(signInUrl);
+  const redirect = new URL(consent.searchParams.get("redirect_uri") ?? "http://invalid");
+  const state = consent.searchParams.get("state");
+
+  if (redirect.protocol === "https:") {
+    // Bare authorization code (from `https://antigravity.google/oauth-callback` copy button): no whitespace or URL scheme.
+    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(text) && !text.startsWith(`${redirect.host}/`)) {
+      if (/\s/.test(text) || text.length < 8 || text.length > 2048) throw new AntigravityError(400, "invalid", "Paste the authorization code or the whole address from the browser’s address bar.");
+      return text;
+    }
+    let at: URL;
+    try {
+      at = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `https://${text}`);
+    } catch {
+      throw new AntigravityError(400, "invalid", "Paste the whole address from the browser’s address bar.");
+    }
+    if (at.searchParams.get("error")) throw new AntigravityError(400, "invalid", "Google did not approve the sign-in. Press Try again.");
+    if (at.protocol !== "https:" || at.host !== redirect.host || at.pathname !== redirect.pathname || !at.searchParams.get("code") || (state !== null && at.searchParams.get("state") !== state))
+      throw new AntigravityError(400, "invalid", "That isn’t the address the Google sign-in ended on.");
+    return at.toString();
+  }
+
+  let at: URL;
   try {
     // Some address bars copy without the scheme (`localhost:40185/auth/callback?…`).
     at = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(text) ? text : `http://${text}`);
   } catch {
     throw new AntigravityError(400, "invalid", "Paste the whole address from the browser’s address bar.");
   }
-  const consent = new URL(signInUrl);
-  const redirect = new URL(consent.searchParams.get("redirect_uri") ?? "http://invalid");
-  const state = consent.searchParams.get("state");
   if (
     at.protocol !== "http:" ||
     !["localhost", "127.0.0.1"].includes(at.hostname) ||
