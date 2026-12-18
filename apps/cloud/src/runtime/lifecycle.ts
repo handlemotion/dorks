@@ -119,10 +119,15 @@ function later(work: Promise<unknown>) {
 /**
  * The user_message command a queued (or typed) message becomes: a CommandFrame whose id is its cid (packages/shared commandFrame).
  * `cid`: the sending client's id for it, when it gave one. `context`: what the sender's device said about when and where they are
- * (messageContext.ts), already parsed; the agent reads it as a line after the text, the transcript never shows it.
+ * (messageContext.ts), already parsed; the agent reads it as a line after the text, the transcript never shows it. `held`: held
+ * worker reports (crew.ts heldDigest) riding along with a message to a coordinator; never shown in the transcript.
  */
-export function messageCommand(text: string, by: { id: string; name: string } | null, { cid = crypto.randomUUID().replaceAll("-", ""), context }: { cid?: string; context?: MessageContext } = {}) {
-  const frame = { t: "user_message", id: cid, text, ...(by ? { by: { id: by.id, name: by.name } } : {}), ...(context ? { context } : {}) };
+export function messageCommand(
+  text: string,
+  by: { id: string; name: string } | null,
+  { cid = crypto.randomUUID().replaceAll("-", ""), context, held }: { cid?: string; context?: MessageContext; held?: string } = {},
+) {
+  const frame = { t: "user_message", id: cid, text, ...(by ? { by: { id: by.id, name: by.name } } : {}), ...(context ? { context } : {}), ...(held ? { held } : {}) };
   return { cid, body: JSON.stringify(frame), by: by?.id ?? "automation" };
 }
 

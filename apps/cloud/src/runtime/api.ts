@@ -55,6 +55,8 @@ import { DesktopError, desktopUrl } from "./desktop";
 import { selfChanges } from "./selfConfig";
 import { SwitchError, switchRuntime } from "./agentSwitch";
 import { setViewing } from "./push";
+import { clearHeldReports, heldDigest, heldReports } from "./crew";
+import { waitUntil } from "cloudflare:workers";
 
 type ApiEnv = AppEnv & { Variables: { role: string; /** When the request reached the API, before its session and membership were read. */ startedAt: number } };
 export const sessionApi = new Hono<ApiEnv>();
@@ -469,15 +471,21 @@ async function deliverNow(
   const prior = () => env.DB.prepare("select session_id from runtime_command_outbox where cid = ?").bind(cid).first<{ session_id: string }>();
   const sent = (p: { session_id: string } | null) => (p ? (p.session_id === row.id ? null : fail(409, "conflict", "That message id is taken")) : undefined);
   // Claimed before the command exists, so the bridge finds the attachments it names (get_image) as soon as it takes the message.
-  const [already] = await Promise.all([cid && opts.already === undefined ? prior() : (opts.already ?? null), claimImages(env, row.org_id, row.id, text)]);
+  // For a coordinator, any worker reports held while it was idle ride along with this wake so it stays aware without being woken earlier.
+  const [already, held] = await Promise.all([
+    cid && opts.already === undefined ? prior() : (opts.already ?? null),
+    row.mode === "nerd" ? heldReports(env, row.id) : Promise.resolve([]),
+    claimImages(env, row.org_id, row.id, text),
+  ]);
   opts.laps?.lap("claim");
   if (already) return sent(already) ?? null;
+  const digest = held.length ? heldDigest(held.map((h) => h.text)) : undefined;
   try {
     const r = await dispatch(
       env,
       row.id,
       { t: "user_message" },
-      { queued: true, command: messageCommand(text, who, { cid, context: opts.context }), read: true, defer: opts.defer, seen: opts.seen && { row, next: opts.seen.next }, laps: opts.laps },
+      { queued: true, command: messageCommand(text, who, { cid, context: opts.context, held: digest }), read: true, defer: opts.defer, seen: opts.seen && { row, next: opts.seen.next }, laps: opts.laps },
     );
     if (!r || r.rejected) return fail(409, "archived", "This worker is archived");
   } catch (error) {
@@ -485,6 +493,19 @@ async function deliverNow(
     const raced = cid ? sent(await prior()) : undefined;
     if (raced === undefined) throw error;
     return raced;
+  }
+  if (held.length) {
+    const clear = clearHeldReports(
+      env,
+      held.map((h) => h.cid),
+    ).catch((e) => console.error("crew: could not clear held reports", e instanceof Error ? e.message : e));
+    if (opts.defer) {
+      try {
+        waitUntil(clear);
+      } catch {
+        // outside a Worker invocation (tests): the promise still runs
+      }
+    } else await clear;
   }
   return null;
 }
