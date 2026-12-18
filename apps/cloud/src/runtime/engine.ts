@@ -17,6 +17,7 @@ import { defaultBuildId, getBuild } from "./builds";
 import { currentBase } from "./buildRuns";
 import { NO_BASE, teamBase } from "./baseSnapshot";
 import { piBrainOn } from "./brainRef";
+import { isNerdContainerSession } from "./nerdContainerRef";
 import { CONNECT_GITHUB, hasOwnGithub, memberLogin, personalOwner } from "../github/member";
 import { rosterPick, startChoice } from "./roster";
 
@@ -98,7 +99,7 @@ async function resolveBuild(env: RuntimeEnv, orgId: string, input: string | null
 }
 
 /** What the org must have before a session can start; checked up front so the refusal names it. */
-async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "buildId" | "provider" | "local" | "accountUser" | "location"> & { by?: { id: string } | null }) {
+async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "mode" | "buildId" | "provider" | "local" | "accountUser" | "location"> & { by?: { id: string } | null }) {
   // A local session's agent signs in with the starter's own CLI login on their Mac, and needs no Boat.
   if (req.local) return;
   // The agent's sign-in, from the starter's own or the team's subscription (src/runtime/agentAccounts.ts): Antigravity's Google
@@ -121,6 +122,8 @@ async function preflight(env: RuntimeEnv, orgId: string, req: Pick<StartInput, "
     if (!from || !(await codexReady(env, from)))
       throw new SessionRefused(from === orgId ? "Connect Codex first: sign in with ChatGPT in Settings › Connections." : "Connect your own Codex in Settings › Connections, or use the team's.");
   }
+  // A coordinator dork (`mode: "nerd"`) runs on Cloudflare Containers (src/runtime/nerdContainer.ts): no Boat, no base snapshot.
+  if (isNerdContainerSession({ mode: req.mode, provider: agent, local: req.local, location: req.location })) return;
   // A Mac worker needs the workspace's Namespace account (or Dorks' hosted Macs) and room under its member's caps, not Boat.
   if (req.location === "mac") {
     if (!(await macCredentials(env, orgId))) throw new SessionRefused(NO_NAMESPACE);
@@ -169,8 +172,8 @@ export function runtimeEngine(env: RuntimeEnv): SessionEngine {
       }
       await preflight(env, org, req);
       const { setup, ...rest } = req;
-      // A local session runs on the Mac itself, a Mac worker on a macOS VM: no build image (builds are Linux images).
-      const buildId = req.local || req.location === "mac" || req.provider === "pi" ? null : await resolveBuild(env, org, req.buildId, !!setup);
+      // A local session runs on the Mac itself, a Mac worker on a macOS VM, a coordinator on a Cloudflare Container: no Boat build image.
+      const buildId = req.local || req.location === "mac" || req.provider === "pi" || req.mode === "nerd" ? null : await resolveBuild(env, org, req.buildId, !!setup);
       try {
         return await startSession(env, org, { ...rest, buildId });
       } catch (e) {

@@ -19,7 +19,8 @@ import { realtimeFromEnv, S2Error } from "../realtime/index.ts";
 import { fail } from "../util";
 import { bridgeSecret, type Input } from "./core";
 import type { RuntimeEnv } from "./env";
-import { checkHttpProof, turnDeath, turnDiedMessage } from "@dorks/shared";
+import { checkHttpProof, checkProof, HTTP_PROOF_SKEW_MS, turnDeath, turnDiedMessage } from "@dorks/shared";
+import { isNerdBoxId, keepNerdContainerAlive, nerdStateKey } from "./nerdContainerRef";
 import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
 import { DEVIN_CREDENTIALS, devinCredentials } from "./devin";
@@ -318,11 +319,49 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
 
 async function renewWorkingSandbox(env: RuntimeEnv, s: SessionRow & { box_provider?: Provider }) {
   const now = Date.now();
-  if (s.state !== "working" || s.archived || s.resizing || !s.box_id || !BOX_ID.test(s.box_id) || now - (s.boat_renewed_at ?? 0) < 5 * 60_000) return;
+  if (s.state !== "working" || s.archived || s.resizing || !s.box_id || now - (s.boat_renewed_at ?? 0) < 5 * 60_000) return;
+  if (s.box_provider === "container" || isNerdBoxId(s.box_id)) {
+    await keepNerdContainerAlive(env, s.id);
+    await env.DB.prepare("update runtime_sessions set boat_renewed_at = ? where id = ? and box_id = ?").bind(now, s.id, s.box_id).run();
+    return;
+  }
+  if (!BOX_ID.test(s.box_id)) return;
   const call = makeBoatCall(await boatOptionsFor(env, s.org_id, s.box_provider));
   await Effect.runPromise(call("renew active sandbox", "PATCH", `/sandboxes/${s.box_id}`, { body: { ttlSeconds: SESSION_LIFETIME_SECONDS } }));
   await env.DB.prepare("update runtime_sessions set boat_renewed_at = ? where id = ? and box_id = ?").bind(now, s.id, s.box_id).run();
 }
+
+const MAX_STATE_ARCHIVE_BYTES = 128 * 1024 * 1024;
+const hex = (b: ArrayBuffer) => [...new Uint8Array(b)].map((x) => x.toString(16).padStart(2, "0")).join("");
+
+/**
+ * Safety-net R2 state archive upload for coordinator containers (`apps/cloud/container/entrypoint.mjs` on unexpected SIGTERM):
+ * verifies the same `DorksBridge <ts>.<proof>` HMAC over the raw binary `.tar.gz` body and writes it to `NERD_STATE`.
+ */
+bridgeRoutes.put("/v1/bridge/:id/state-archive", async (c) => {
+  const env = renv(c);
+  const id = c.req.param("id")!;
+  const forbidden = () => fail(403, "forbidden", "Not this worker's bridge");
+  if (!env.BRIDGE_SECRET_KEY) return fail(503, "not_configured", "BRIDGE_SECRET_KEY is not set");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return forbidden();
+  const auth = c.req.header("authorization") ?? "";
+  const m = /^DorksBridge (\d{1,16})\.([0-9a-f]{64})$/.exec(auth);
+  if (!m || Math.abs(Date.now() - Number(m[1])) > HTTP_PROOF_SKEW_MS) return forbidden();
+  const bytes = await c.req.arrayBuffer();
+  if (bytes.byteLength === 0 || bytes.byteLength > MAX_STATE_ARCHIVE_BYTES) return fail(400, "invalid", "Invalid state archive size");
+  const path = new URL(c.req.url).pathname;
+  const digest = `PUT ${path} ${hex(await crypto.subtle.digest("SHA-256", bytes))}`;
+  if (!(await checkProof(await bridgeSecret(env.BRIDGE_SECRET_KEY, id), "bridge", m[1]!, digest, m[2]!))) return forbidden();
+  const s = (await getSession(env, id)) as (SessionRow & { box_provider?: Provider | null }) | null;
+  if (!s || s.deleting) return forbidden();
+  if (s.box_provider !== "container" && !isNerdBoxId(s.box_id)) return fail(403, "forbidden", "Not a container dork");
+  const org = await env.DB.prepare('select 1 as ok from "organization" where id = ?').bind(s.org_id).first<{ ok: number }>();
+  if (!org) return forbidden();
+  const bucket = (env as unknown as { NERD_STATE?: R2Bucket }).NERD_STATE;
+  if (!bucket) return fail(503, "not_configured", "NERD_STATE R2 bucket is not configured");
+  await bucket.put(nerdStateKey(s.org_id, s.id), bytes, { httpMetadata: { contentType: "application/gzip" } });
+  return c.json({ ok: true, bytes: bytes.byteLength });
+});
 
 /** Tells members' clients the session changed (the org feed). Best effort: a lost invalidation only delays a refetch. */
 async function publish(env: RuntimeEnv, s: SessionRow) {

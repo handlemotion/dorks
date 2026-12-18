@@ -7,6 +7,7 @@ import { makeBoatCall } from "@dorks/core/boatHttp";
 import { boatOptionsFor, type Provider } from "./jobs";
 import type { RuntimeEnv } from "./env";
 import type { SessionRow } from "./lifecycle";
+import { isNerdBoxId, parseNerdBoxId, probeNerdContainer } from "./nerdContainerRef";
 import { describeStall, type Probe, type Stall } from "./stallStage";
 
 export type { Probe, Stall };
@@ -22,9 +23,10 @@ const PROBE =
   "p=$(pgrep -of '[d]orks-bridge' || true); if [ -z \"$p\" ]; then echo bridge=stopped; else echo bridge=running; " +
   "t=$(tr '\\0' '\\n' < /proc/$p/environ 2>/dev/null | sed -n 's/^DORKS_TRANSPORT=//p' | head -1); echo transport=${t:-unset}; fi";
 
-/** Asks Boat about the box (its state, and the bridge process), on the account that made it. Null when Boat cannot be asked. */
+/** Asks Boat (or the Cloudflare Container DO) about the box. Null when it cannot be asked. */
 export async function probeBox(env: RuntimeEnv, orgId: string, boxId: string, made?: Provider): Promise<Probe | null> {
-  if (made === "mac") return null; // a local session's box is on its starter's Mac, not Boat
+  if (made === "mac" || made === "namespace") return null; // a local session's box is on its starter's Mac; a Mac worker on Namespace
+  if (made === "container" || isNerdBoxId(boxId)) return probeNerdContainer(env, parseNerdBoxId(boxId));
   try {
     const call = makeBoatCall(await boatOptionsFor(env, orgId, made));
     const run = <A>(e: Effect.Effect<A, unknown>) => Effect.runPromise(e as Effect.Effect<A, never>);

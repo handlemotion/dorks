@@ -59,6 +59,7 @@ export { MacRelay } from "./relay";
 export { GithubGate } from "./github/gate";
 export { DorkBrain } from "./runtime/brain";
 export { CodemodeSandbox } from "./runtime/codemodeSandbox";
+export { NerdContainer } from "./runtime/nerdContainer";
 
 const PAIR_TTL_MS = 10 * 60_000;
 const START_LIMIT = 10; // per IP per minute

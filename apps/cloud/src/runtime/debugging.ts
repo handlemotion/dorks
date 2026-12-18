@@ -13,6 +13,7 @@ import { bridgeSecret } from "./core";
 import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
 import { boatOptionsFor, type Provider } from "./jobs";
+import { inspectNerdContainer, isNerdBoxId } from "./nerdContainerRef";
 import { getSession, type SessionRow } from "./lifecycle";
 import { buildVarValues } from "./builds";
 import { mcpServerConfigs } from "./mcp";
@@ -160,12 +161,17 @@ const devBoat = (env: RuntimeEnv, base: typeof fetch = fetch): typeof fetch => {
 /** Boat on the account that made the box (jobs.ts boatOptionsFor), and its key for scrubbing. */
 async function boatCall(env: RuntimeEnv, s: Row): Promise<{ call: BoatCall; key: string }> {
   if (s.box_provider === "mac") throw new Error("a local worker's box is on its starter's Mac, not on Boat");
+  if (s.box_provider === "container" || isNerdBoxId(s.box_id)) throw new Error("this dork runs in a Cloudflare Container, not on Boat");
   const o = await boatOptionsFor(env, s.org_id, s.box_provider ?? undefined);
   return { call: makeBoatCall({ ...o, fetch: devBoat(env, o.fetch) }), key: o.apiKey };
 }
 
 async function boxView(env: RuntimeEnv, s: Row, call: BoatCall | null, refused: string | null) {
   if (!s.box_id) return { note: "This chat has no sandbox now (never started, or its box was replaced or deleted)." };
+  if (s.box_provider === "container" || isNerdBoxId(s.box_id)) {
+    const info = await inspectNerdContainer(env, s.id);
+    return { boxId: s.box_id, provider: "container", ...(info ? { container: info } : { error: "could not inspect container" }) };
+  }
   if (!call) return { boxId: s.box_id, error: `could not reach Boat: ${refused}` };
   try {
     return { boxId: s.box_id, provider: s.box_provider ?? null, ...(await run(boatInspect(call, s.box_id))) };

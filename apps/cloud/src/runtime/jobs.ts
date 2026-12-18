@@ -15,6 +15,7 @@ import { boxEnv } from "./boxEnv";
 import { workerBridge } from "./bridgeAsset";
 import { macBox, MacOffline } from "./macBox";
 import { clearMacStage, macBoxFor, MacRefused } from "./macRuntime";
+import { isNerdBoxId, isNerdContainerSession, nerdContainerBox } from "./nerdContainerRef";
 import { startFailed } from "./startFailure";
 import { releaseSessionSimulators } from "./simulators";
 import type { RuntimeEnv } from "./env";
@@ -53,11 +54,17 @@ export class JobRefused extends Error {}
  * through src/cloud-credit; it is retired, and that module only cleans up what is left there.)
  */
 export async function boxFor(env: RuntimeEnv, orgId: string, sessionId?: string): Promise<{ box: BoxProvider; snapshot: string; provider: Provider }> {
-  const where = sessionId ? await env.DB.prepare("select location, mac_id from runtime_sessions where id = ?").bind(sessionId).first<{ location: string | null; mac_id: string | null }>() : null;
+  const where = sessionId
+    ? await env.DB.prepare("select mode, provider, location, mac_id from runtime_sessions where id = ?")
+        .bind(sessionId)
+        .first<{ mode: string | null; provider: string | null; location: string | null; mac_id: string | null }>()
+    : null;
   // A local session runs on its starter's Mac (src/runtime/macBox.ts), whatever the org's Boat.
   if (where?.location === "local") return { box: macBox(env, where.mac_id ?? undefined), snapshot: "", provider: "mac" };
   // A Mac worker runs on a Namespace macOS VM (src/runtime/macRuntime.ts): no Boat, no snapshot.
   if (where?.location === "mac") return { box: await macBoxFor(env, orgId, sessionId), snapshot: "", provider: "namespace" };
+  // A cloud coordinator dork (`mode: "nerd"`) runs on Cloudflare Containers (src/runtime/nerdContainer.ts): no Boat, no snapshot.
+  if (where && isNerdContainerSession(where)) return { box: nerdContainerBox(env, orgId), snapshot: "", provider: "container" };
   const base = await teamBase(env, orgId);
   if (!base) throw new JobRefused(NO_BASE);
   return { box: await boatFor(env, orgId), snapshot: base.from, provider: "teams" };
@@ -65,12 +72,14 @@ export async function boxFor(env: RuntimeEnv, orgId: string, sessionId?: string)
 
 /**
  * Stored provider ids. "teams" identifies BYOB on either plan. "cloud" identifies retired Dorks Boat credit. "mac": a local session's box
- * on its starter's Mac. "namespace": a Mac worker's macOS VM on Namespace (src/runtime/macRuntime.ts).
+ * on its starter's Mac. "namespace": a Mac worker's macOS VM on Namespace (src/runtime/macRuntime.ts). "container": a coordinator dork on
+ * Cloudflare Containers (src/runtime/nerdContainer.ts).
  */
-export type Provider = "teams" | "cloud" | "mac" | "namespace";
+export type Provider = "teams" | "cloud" | "mac" | "namespace" | "container";
 
 /** The provider a box id names, for a box recorded before box_provider was (or a job that only knows the id). */
-export const providerOfBox = (boxId: string | null | undefined): Provider | undefined => (boxId?.startsWith("mac:") ? "mac" : boxId?.startsWith("ns:") ? "namespace" : undefined);
+export const providerOfBox = (boxId: string | null | undefined): Provider | undefined =>
+  boxId?.startsWith("mac:") ? "mac" : boxId?.startsWith("ns:") ? "namespace" : isNerdBoxId(boxId) ? "container" : undefined;
 
 /**
  * The Boat for an existing box (pause, delete), on the account that made it. A box made under Dorks Cloud lives on Dorks' account:
@@ -81,6 +90,7 @@ export const providerOfBox = (boxId: string | null | undefined): Provider | unde
 export async function boatForExisting(env: RuntimeEnv, orgId: string, made: Provider | undefined): Promise<BoxProvider> {
   if (made === "mac") return macBox(env);
   if (made === "namespace") return macBoxFor(env, orgId);
+  if (made === "container") return nerdContainerBox(env, orgId);
   if (made !== "cloud" || (await hasCloudCredit(env, orgId))) return boatFor(env, orgId, made);
   if (!env.BOAT_API_KEY) throw new JobRefused("Cloud sandboxes are not configured on this relay");
   return boatBox({ apiKey: env.BOAT_API_KEY, scope: `dorks-cloud:${orgId}`, org: env.BOAT_ORG || undefined, bridge: workerBridge });
@@ -208,6 +218,7 @@ async function piJob(env: RuntimeEnv, job: JobRow) {
 async function createBox(env: RuntimeEnv, job: JobRow, orgId: string, { box, snapshot, provider }: Awaited<ReturnType<typeof boxFor>>) {
   const id = job.session_id;
   const onMac = provider === "mac";
+  const onContainer = provider === "container";
   if (!env.BRIDGE_SECRET_KEY) throw new JobRefused("BRIDGE_SECRET_KEY is not set");
   // The bridge reaches s2 and this Worker itself (DORKS_TRANSPORT=s2): nothing dials a cloud org's box.
   let env_: Record<string, string>;
@@ -216,12 +227,12 @@ async function createBox(env: RuntimeEnv, job: JobRow, orgId: string, { box, sna
   } catch (e) {
     throw new JobRefused(e instanceof Error ? e.message : String(e));
   }
-  // A Mac box has no image, build or database branch: it is the owner's own machine. A Namespace Mac has no build image either
-  // (builds are Linux images); its database branch still applies.
-  const image = onMac || provider === "namespace" ? null : await buildImage(env, id, orgId, provider);
+  // A Mac box has no image, build or database branch: it is the owner's own machine. A Namespace Mac and a coordinator
+  // container have no Boat build image either; a coordinator has no repository so it needs no database branch.
+  const image = onMac || provider === "namespace" || onContainer ? null : await buildImage(env, id, orgId, provider);
   // Prod-like testing (src/prodlike): the session's database branch is made while Boat makes the box, so it is ready by the
   // bridge's configure. No data source: nothing. A replacement keeps the session's branch (same name: adopted, not made again).
-  const branching = onMac ? Promise.resolve() : ensureBranch(env, orgId, id).catch((e) => console.error(`prodlike ${id.slice(0, 8)}: ${e instanceof Error ? e.message : e}`));
+  const branching = onMac || onContainer ? Promise.resolve() : ensureBranch(env, orgId, id).catch((e) => console.error(`prodlike ${id.slice(0, 8)}: ${e instanceof Error ? e.message : e}`));
   const onAllocated = (boxId: string) => attachBox(env, job, orgId, box, provider, boxId);
   try {
     if (onMac) {
@@ -317,7 +328,7 @@ async function askReady(env: RuntimeEnv, sessionId: string, orgId: string) {
  */
 async function pause(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provider) {
   const id = job.session_id;
-  const box = await boatForExisting(env, orgId, made);
+  const box = await boatForExisting(env, orgId, made ?? providerOfBox(job.box_id));
   if (job.box_id) {
     await box.pause(job.box_id, async () => {
       const current = await env.DB.prepare("select id from runtime_sessions where id = ? and op_gen = ? and deleting = 0").bind(id, job.gen).first();
@@ -354,7 +365,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
   if (job.box_id?.startsWith("pi:")) await brainOf(env, id).destroy();
   const boxes = [...new Set([job.box_id, ...replaced.map((r) => r.box_id)].filter((b): b is string => !!b && !b.startsWith("pi:")))];
   if (boxes.length) {
-    const box = await boatForExisting(env, orgId, made);
+    const box = await boatForExisting(env, orgId, made ?? providerOfBox(job.box_id));
     for (const b of boxes) await box.delete(b);
   }
   await releaseSessionSimulators(env, orgId, id);
