@@ -18,6 +18,7 @@ import {
   type RosterView,
 } from "@dorks/shared/roster";
 import type { SessionRuntime } from "@dorks/shared/modelProviders";
+import { realtimeFromEnv } from "../realtime/index.ts";
 import { credentialOrg, namesOf } from "./agentAccounts";
 import { antigravityReady } from "./antigravity";
 import { codexReady, hostedCodexOn } from "./codex";
@@ -73,6 +74,27 @@ export async function saveRoster(env: RuntimeEnv, userId: string, raw: unknown):
 /** Back to the default: the stored roster goes, and the one built from the member's connections stands in. */
 export async function resetRoster(env: RuntimeEnv, userId: string) {
   await env.DB.prepare("delete from member_rosters where user_id = ?").bind(userId).run();
+}
+
+/** Asks every awake coordinator belonging to this member to fetch configure again so its model guide updates immediately. */
+export async function reconfigureMemberCoordinators(env: RuntimeEnv, userId: string) {
+  const rt = realtimeFromEnv(env);
+  if (!rt) return 0;
+  const { results } = await env.DB.prepare(
+    "select id, org_id from runtime_sessions where coalesce(account_user_id, created_by) = ? and mode = 'nerd' and archived = 0 and deleting = 0 and state in ('creating', 'waking', 'working', 'idle')",
+  )
+    .bind(userId)
+    .all<{ id: string; org_id: string }>();
+  await Promise.all(
+    results.map(({ id, org_id }) => {
+      // A "cfg-" cid: the bridge's state route treats the ack of any other cid as a consumed user message (and clears `queued`).
+      const cid = `cfg-${crypto.randomUUID().replaceAll("-", "")}`;
+      return rt
+        .sendCommand(org_id, id, { cid, body: JSON.stringify({ t: "fetch_configure", id: cid }), by: "system" })
+        .catch((e) => console.error("reconfigure roster", id, e instanceof Error ? e.message : e));
+    }),
+  );
+  return results.length;
 }
 
 /**
