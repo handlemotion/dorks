@@ -82,6 +82,7 @@ type Row = SessionRow & {
   created_by: string | null;
   created_by_name: string | null;
   parent_id?: string | null;
+  started_by_session?: string | null;
   // Migration 0056: a worker's status_set.
   status_note?: string | null;
   needs_you?: string | null;
@@ -537,7 +538,11 @@ async function notify(env: RuntimeEnv, to: Row, cid: string, text: string, by: s
   // Published only if the machine takes the notify (lifecycle.ts outbox).
   const r = await dispatch(env, to.id, { t: "notify" }, { queued: true, command: { cid, body: JSON.stringify({ t: "notify", id: cid, text: body, kinds: [], prs: [] }), by } });
   const sent = !!r && !r.rejected;
-  if (sent && held.length) await env.DB.batch(held.map((h) => env.DB.prepare("delete from crew_held_reports where cid = ?").bind(h.cid)));
+  if (sent && held.length)
+    await clearHeldReports(
+      env,
+      held.map((h) => h.cid),
+    );
   return sent;
 }
 
@@ -546,33 +551,42 @@ async function notify(env: RuntimeEnv, to: Row, cid: string, text: string, by: s
 /**
  * The PR events a worker handles on its own: a turn that only answered these (and ended done) changes nothing its coordinator has to
  * decide, so its report is held instead of waking the coordinator (a wake re-reads the coordinator's whole context, and after the
- * prompt cache's hour, writes it again at twice the input price: docs/research/usage-limits.md). Milestones (ready, closed, deployed,
- * ship_failed), a message from the coordinator or the user, a note, and a failed or stopped turn still wake it.
+ * prompt cache's hour, writes it again at twice the input price: docs/research/usage-limits.md).
+ *
+ * A worker opened by the user (`userOpened`: `started_by_session !== nerd.id`) is a direct user-worker chat, so its turns stay held
+ * unless the coordinator explicitly messaged it this turn (`fromCrew`). A direct user message to a coordinator-opened worker that ends
+ * done stays held too: the user is reading the worker's own chat, and the coordinator stays aware via heldDigest on its next wake.
  */
 export const QUIET_KINDS: readonly NotifyKind[] = ["comment", "review", "ci_failed", "conflict", "base_changed", "pushed_after_merge"];
 
 /** What started a turn: the messages and notifies sent to the session after the turn before it ended. */
-export type TurnInput = { type: "user_message" } | { type: "notify"; kinds: readonly string[] };
+export type TurnInput = { type: "user_message"; fromCrew?: boolean } | { type: "notify"; kinds: readonly string[] };
 
-/** Whether a finished worker turn's report can wait for the coordinator's next wake (QUIET_KINDS). */
-export function quietTurn(inputs: readonly TurnInput[] | null, outcome: string | undefined): boolean {
+/** Whether a finished worker turn's report can wait for the coordinator's next wake. */
+export function quietTurn(inputs: readonly TurnInput[] | null, outcome: string | undefined, opts?: { userOpened?: boolean }): boolean {
+  if (opts?.userOpened) return !inputs?.some((i) => i.type === "user_message" && i.fromCrew);
   if (!inputs?.length || (outcome ?? "done") !== "done") return false;
-  return inputs.every((i) => i.type === "notify" && i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k)));
+  return inputs.every((i) => (i.type === "user_message" ? i.fromCrew === false : i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k))));
 }
 
 /** At most this many held reports ride along with one wake; older ones beyond it are dropped from the digest (their cards stay). */
 const MAX_HELD = 20;
 
-async function heldReports(env: RuntimeEnv, nerdId: string): Promise<{ cid: string; text: string }[]> {
+export async function heldReports(env: RuntimeEnv, nerdId: string): Promise<{ cid: string; text: string }[]> {
   const { results } = await env.DB.prepare("select cid, text from crew_held_reports where nerd_id = ? order by created_at desc limit ?").bind(nerdId, MAX_HELD).all<{ cid: string; text: string }>();
   return (results ?? []).reverse();
+}
+
+export async function clearHeldReports(env: RuntimeEnv, cids: readonly string[]): Promise<void> {
+  if (!cids.length) return;
+  await env.DB.batch(cids.map((cid) => env.DB.prepare("delete from crew_held_reports where cid = ?").bind(cid)));
 }
 
 /** The held reports, as one block after the message that wakes the coordinator. */
 export function heldDigest(texts: readonly string[]): string {
   return [
     `<${NOTIFY_TAG} source="crew">`,
-    `## ${texts.length === 1 ? "A report" : `${texts.length} reports`} held while you were idle: each worker handled PR events on its own, nothing for you to decide`,
+    `## ${texts.length === 1 ? "A report" : `${texts.length} reports`} held while you were idle (for context; nothing to relay or decide unless asked)`,
     "",
     ...texts.map((t) => `- ${t}`),
     `</${NOTIFY_TAG}>`,
@@ -1012,15 +1026,15 @@ async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promis
   const inputs = async (end: TurnEnd): Promise<TurnInput[] | null> => {
     const prev = events.find((e) => e.type === "turn_complete" && e.seq < end.seq);
     if (!prev) return null;
-    const { results } = await env.DB.prepare("select body from runtime_command_outbox where session_id = ? and created_at > ? and created_at <= ? order by created_at")
+    const { results } = await env.DB.prepare("select body, by from runtime_command_outbox where session_id = ? and created_at > ? and created_at <= ? order by created_at")
       .bind(r.id, prev.ts, end.ts)
-      .all<{ body: string }>();
+      .all<{ body: string; by: string }>();
     return (results ?? []).flatMap((row): TurnInput[] => {
       let f: { t?: unknown; kinds?: unknown } = {};
       try {
         f = JSON.parse(row.body) as typeof f;
       } catch {}
-      if (f.t === "user_message") return [{ type: "user_message" }];
+      if (f.t === "user_message") return [{ type: "user_message", fromCrew: row.by === "crew" }];
       if (f.t === "notify") return [{ type: "notify", kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is string => typeof k === "string") : [] }];
       return [];
     });
@@ -1122,8 +1136,9 @@ async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEn
     "Decide the next step for the goal: answer the worker with dork_send, start the next task, archive finished workers with dork_archive, or, when the goal is reached or you need the user, give your final answer.",
     `</${NOTIFY_TAG}>`,
   ].join("\n");
-  if (quietTurn(turn.inputs, turn.end.outcome)) {
-    // Shown in the coordinator's chat now (its card), read by the coordinator with whatever wakes it next (notify, heldDigest).
+  const userOpened = w.started_by_session !== nerd.id;
+  if (quietTurn(turn.inputs, turn.end.outcome, { userOpened })) {
+    // Shown in the coordinator's chat now (its card), read by the coordinator with whatever wakes it next (notify or user message, heldDigest).
     const short = images.text.length > 400 ? `${images.text.slice(0, 400)}…` : images.text;
     const line = `"${w.title}" (id ${w.id})${where ? ` · ${where}` : ""}: ${short.replace(/\s+/g, " ")}`;
     await env.DB.prepare("insert or ignore into crew_held_reports (cid, nerd_id, text, created_at) values (?, ?, ?, ?)").bind(cid, nerd.id, line, Date.now()).run();
@@ -1151,6 +1166,14 @@ export async function reportStartFailure(env: RuntimeEnv, sessionId: string, why
   if (!nerd || nerd.archived) return;
   const cid = `rep-${(await hex(`${w.id}|start-failed|${key}`)).slice(0, 40)}`;
   if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
+  if (await env.DB.prepare("select 1 from crew_held_reports where cid = ?").bind(cid).first()) return;
+  const cardText = `Could not start. ${clip(why).text}`;
+  if (w.started_by_session !== nerd.id) {
+    const line = `"${w.title}" (id ${w.id}): ${cardText.slice(0, 400).replace(/\s+/g, " ")}`;
+    await env.DB.prepare("insert or ignore into crew_held_reports (cid, nerd_id, text, created_at) values (?, ?, ?, ?)").bind(cid, nerd.id, line, Date.now()).run();
+    await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: cardText }], `crew-report|${cid}`);
+    return;
+  }
   const text = [
     `<${NOTIFY_TAG} source="crew">`,
     `## Your worker "${w.title}" (id ${w.id}) could not start${(w as { location?: string }).location === "mac" ? " on its Mac" : ""}`,
@@ -1168,7 +1191,7 @@ export async function reportStartFailure(env: RuntimeEnv, sessionId: string, why
     if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
     throw e;
   }
-  await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: `Could not start. ${clip(why).text}` }], `crew-report|${cid}`);
+  await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: cardText }], `crew-report|${cid}`);
 }
 
 /**
@@ -1183,8 +1206,16 @@ export async function reportDeath(env: RuntimeEnv, sessionId: string, reason: st
   if (!nerd || nerd.archived) return;
   const cid = `rep-${(await hex(`${w.id}|died|${w.last_activity_at}`)).slice(0, 40)}`;
   if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
+  if (await env.DB.prepare("select 1 from crew_held_reports where cid = ?").bind(cid).first()) return;
   const why = (reason || w.last_error || "It stopped without saying why.").slice(0, 600);
   const where = w.repo ? ` · ${w.repo} @ ${w.branch}` : "";
+  const cardText = `Stopped with an error: ${why}`;
+  if (w.started_by_session !== nerd.id) {
+    const line = `"${w.title}" (id ${w.id})${where}: ${cardText.slice(0, 400).replace(/\s+/g, " ")}`;
+    await env.DB.prepare("insert or ignore into crew_held_reports (cid, nerd_id, text, created_at) values (?, ?, ?, ?)").bind(cid, nerd.id, line, Date.now()).run();
+    await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: cardText }], `crew-report|${cid}`);
+    return;
+  }
   const text = [
     `<${NOTIFY_TAG} source="crew">`,
     `## Your worker "${w.title}" (id ${w.id}) stopped with an error: its turn did not finish${where}`,
@@ -1201,7 +1232,7 @@ export async function reportDeath(env: RuntimeEnv, sessionId: string, reason: st
     if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return; // a concurrent report won
     throw e;
   }
-  await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: `Stopped with an error: ${why}` }], `crew-report|${cid}`);
+  await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: cardText }], `crew-report|${cid}`);
 }
 
 /** reportTurn after the response, kept alive with waitUntil (the bridge's state post does not wait on the nerd). */

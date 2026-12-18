@@ -123,7 +123,7 @@ export const toBridge = z.discriminatedUnion("t", [
     previewEnv: buildVerification.nullable().optional(),
     verificationSetup: z.string().optional(),
   }),
-  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string(), context: frameContext }), // bridge dedupes by id
+  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string(), context: frameContext, held: z.string().optional() }), // bridge dedupes by id
   notifyFrame(),
   z.object({ t: z.literal("interrupt") }),
   z.object({ t: z.literal("flush") }),
@@ -173,7 +173,7 @@ export type FromBridge = z.infer<typeof fromBridge>;
  * asks for the real frame above with a `configure` request on the authenticated socket (see docs/architecture.md).
  */
 export const commandFrame = z.discriminatedUnion("t", [
-  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string(), context: frameContext }),
+  z.object({ t: z.literal("user_message"), id: z.string(), text: z.string(), context: frameContext, held: z.string().optional() }),
   notifyFrame(),
   z.object({ t: z.literal("interrupt") }),
   z.object({ t: z.literal("flush") }),

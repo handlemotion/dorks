@@ -526,7 +526,7 @@ export class Bridge {
       if (f.t === "user_message" || f.t === "notify") {
         if (this.acked.has(f.id) || this.resize.holding) continue; // held for a resize: left unacked, walked again at restore
         this.deliveries = this.deliveries
-          .then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined, f.t === "user_message" ? f.context : undefined))
+          .then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined, f.t === "user_message" ? f.context : undefined, f.t === "user_message" ? f.held : undefined))
           .catch((e) => this.log("delivery failed:", errTag(e)));
         continue;
       }
@@ -567,9 +567,10 @@ export class Bridge {
 
   /**
    * A user turn for the agent: a `user_message`, or a `notify` (autonomy digest, already wrapped by the backend; written verbatim).
-   * A message's `context` (the sender's time zone, locale, coarse location) goes after its text as one `<dorks-context>` line.
+   * A message's `context` (the sender's time zone, locale, coarse location) goes after its text as one `<dorks-context>` line,
+   * followed by any held worker reports (`held`) riding along with a user message to a coordinator.
    */
-  private async deliver(id: string, text: string, notify?: { kinds: string[]; prs: PrRef[] }, context?: MessageContext) {
+  private async deliver(id: string, text: string, notify?: { kinds: string[]; prs: PrRef[] }, context?: MessageContext, held?: string) {
     if (this.acked.has(id)) return;
     if (!this.written.has(id)) {
       if (this.holdsDelivery()) return;
@@ -583,9 +584,11 @@ export class Bridge {
       const midTurn = !!notify && !agent.idle;
       if (midTurn && !steering) return;
       const unread = notify ? [] : this.unread;
+      const withMeta = withContext(text, context);
+      const body = held ? `${withMeta}\n\n${held}` : withMeta;
       try {
         // The user's own message steers at once; a notification is read at the agent's next step.
-        await agent.sendUserMessage(agentText(withContext(text, context), !agent.idle && steering, !!notify, unread), { fromUser: !notify });
+        await agent.sendUserMessage(agentText(body, !agent.idle && steering, !!notify, unread), { fromUser: !notify });
       } catch {
         return this.log("could not write message to the agent");
       }
@@ -598,7 +601,8 @@ export class Bridge {
         this.hooks.noteTurn(notify?.kinds ?? []);
         this.prFacts.reset(); // a new turn: PR facts read before it are not fresh
         this.turnEvidence.reset(text, !!notify); // a notification is other agents' words: claims
-      } else this.turnEvidence.steered(text);
+        if (held) this.turnEvidence.steered(held); // held worker reports are claims, not evidence
+      } else this.turnEvidence.steered(held ? `${text}\n\n${held}` : text);
       if (notify) this.log(midTurn ? "notify steered:" : "notify delivered:", notify.kinds.join(",") || "-", notify.prs.map(prLabel).join(",") || "-"); // never the text
     }
     this.acked.add(id);

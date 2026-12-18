@@ -652,12 +652,15 @@ export class DorkBrain extends DurableObject<Env> {
   }
 
   private async take(w: BridgeWriter, cmd: Command) {
-    let frame: { t?: string; text?: string; events?: unknown; context?: unknown } = {};
+    let frame: { t?: string; text?: string; events?: unknown; context?: unknown; held?: unknown } = {};
     try {
       frame = JSON.parse(cmd.body);
     } catch {}
     // The sender's device context (packages/shared messageContext.ts): one line after the message, as a box's bridge writes it.
-    if (frame.t === "user_message" && typeof frame.text === "string") frame.text = withContext(frame.text, parseMessageContext(frame.context));
+    if (frame.t === "user_message" && typeof frame.text === "string") {
+      frame.text = withContext(frame.text, parseMessageContext(frame.context));
+      if (typeof frame.held === "string" && frame.held) frame.text = `${frame.text}\n\n${frame.held}`;
+    }
     const s = await getSession(this.rt, this.sessionId!);
     if (!s) return;
     if (frame.t === "note") return this.writeNote(w, cmd, frame);
