@@ -113,6 +113,24 @@ describe("pickModel", () => {
     expect(inferRole("Polish the onboarding animation")).toBe("creative");
     expect(inferRole("Build the settings page")).toBe("ui");
   });
+
+  it("recognizes Gemini Helium, Hydrogen 4 and Carbon 4 in a Gemini-dominant guide", () => {
+    const gemini: Roster = {
+      source: "custom",
+      guide: [
+        "Neon 4 for code, architecture, UI, specs, and running the crew, at medium effort, and at high effort only for a hard or vague task.",
+        "Helium for quick research, light debugging, and sanity checks, at medium effort. Also tiny tweaks, boilerplate, and one-line fixes, at low effort.",
+      ].join("\n"),
+    };
+    const both = { claude: true, codex: false, antigravity: true };
+    expect(pick(gemini, both, { role: "orchestrator" })).toMatchObject({ runtime: "antigravity", model: "gemini-4-neon", name: "Neon 4", effort: "medium" });
+    expect(pick(gemini, both, { message: "send a light worker to find out more" })).toMatchObject({ runtime: "antigravity", model: "gemini-helium", name: "Helium", effort: "medium" });
+    expect(pick(gemini, both, { model: "helium", role: "research", strict: true })).toMatchObject({ runtime: "antigravity", model: "gemini-helium", name: "Helium", effort: "medium" });
+    expect(pick(gemini, both, { model: "hydrogen", role: "research", strict: true })).toMatchObject({ runtime: "antigravity", model: "gemini-4-hydrogen", name: "Hydrogen 4", effort: "medium" });
+    expect(pick(gemini, both, { model: "carbon", role: "code", strict: true })).toMatchObject({ runtime: "antigravity", model: "gemini-4-carbon", name: "Carbon 4", effort: "medium" });
+    expect(rosterModelName("antigravity", "gemini-helium-medium")).toBe("Helium");
+    expect(workerModelLabel("antigravity", "gemini-helium-medium")).toBe("Helium · Medium");
+  });
 });
 
 describe("defaultRoster", () => {
@@ -138,6 +156,20 @@ describe("rosterMarkdown", () => {
     expect(md).not.toContain("- review:");
     expect(rosterMarkdown(OWNER, ALL)).not.toContain("Preferred but not connected");
     expect(rosterMarkdown(OWNER, NONE)).toBe("");
+  });
+
+  it("lists models named in the guide first and separates other connected models", () => {
+    const gemini: Roster = {
+      source: "custom",
+      guide: "Neon 4 for code and running the crew, at medium effort.\nHelium for quick research, at medium effort.",
+    };
+    const md = rosterMarkdown(gemini, { claude: true, codex: false, antigravity: true });
+    expect(md).toContain("Stick to the models named in the member's guide while they can run");
+    expect(md).toContain('- Neon 4 (Google, model "gemini-4-neon")');
+    expect(md).toContain('- Helium (Google, model "gemini-helium")');
+    expect(md).toContain("Other connected models (use only if the owner asks for one):");
+    expect(md.indexOf('- Helium (Google, model "gemini-helium")')).toBeLessThan(md.indexOf("Other connected models"));
+    expect(md.indexOf("Other connected models")).toBeLessThan(md.indexOf('- Haiku 5.5 (Anthropic, model "haiku")'));
   });
 });
 

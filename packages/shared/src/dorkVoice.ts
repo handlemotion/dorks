@@ -366,7 +366,7 @@ const ACK_HEAD =
 /** Naming a new worker's model or effort: the one acknowledgement that says something (ROSTER_GUIDANCE). */
 /** How a dork says it started a worker: "On it", "I've started a worker", "Started one", "Handed it to a worker". */
 const WORKER_STARTED = /^(?:on it\b|(?:i'?ve |i have )?(?:started|put|handed|got|spun up|kicked off)\b[^.]*\bworker\b|a worker\b)/i;
-const NAMES_MODEL = /\b(?:opus|sonnet|haiku|fable|gpt|codex|gemini|grok|kimi|qwen|glm|deepseek|minimax|llama|mistral)\b|\bat (?:low|medium|high|xhigh|max)\b/i;
+const NAMES_MODEL = /\b(?:opus|sonnet|haiku|fable|gpt|codex|astra|sol|gemini|neon|carbon|helium|hydrogen|grok|kimi|qwen|glm|deepseek|minimax|llama|mistral)\b|\bat (?:low|medium|high|xhigh|max)\b/i;
 
 /**
  * Null unless a dork's whole message is an acknowledgement in words ("On it.", "Sent to the worker.", "Got it, passing it on."), else

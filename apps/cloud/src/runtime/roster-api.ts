@@ -10,7 +10,7 @@ import { session, type AppEnv } from "../session";
 import { workspaceRole } from "../teams";
 import { fail } from "../util";
 import type { RuntimeEnv } from "./env";
-import { memberRosterView, resetRoster, RosterError, saveRoster } from "./roster";
+import { memberRosterView, reconfigureMemberCoordinators, resetRoster, RosterError, saveRoster } from "./roster";
 
 export const rosterApi = new Hono<AppEnv>();
 const renv = (c: Context<AppEnv>) => c.env as RuntimeEnv;
@@ -33,6 +33,7 @@ rosterApi.get(R, session, member, async (c) => c.json(await view(c)));
 rosterApi.put(R, session, member, async (c) => {
   try {
     await saveRoster(renv(c), c.get("userId"), await c.req.json().catch(() => null));
+    await reconfigureMemberCoordinators(renv(c), c.get("userId"));
     return c.json(await view(c));
   } catch (e) {
     return handled(e);
@@ -41,5 +42,6 @@ rosterApi.put(R, session, member, async (c) => {
 
 rosterApi.delete(R, session, member, async (c) => {
   await resetRoster(renv(c), c.get("userId"));
+  await reconfigureMemberCoordinators(renv(c), c.get("userId"));
   return c.json(await view(c));
 });

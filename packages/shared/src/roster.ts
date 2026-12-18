@@ -104,6 +104,9 @@ export const ROSTER_CATALOG: (RosterModel & { words: RegExp })[] = [
   { id: "codex:gpt-6.2-sol", runtime: "codex", model: "gpt-6.2-sol", name: "Sol 6.2", efforts: ["medium", "high", "low", "xhigh"], words: /\b(sol(?! ?6\.1)|gpt-6\.2-sol)\b/i },
   { id: "codex:gpt-6.1-sol", runtime: "codex", model: "gpt-6.1-sol", name: "Sol 6.1", efforts: ["medium", "high", "low", "xhigh"], words: /\b(sol ?6\.1|gpt-6\.1-sol)\b/i },
   { id: "antigravity:gemini-4-neon", runtime: "antigravity", model: "gemini-4-neon", name: "Neon 4", efforts: ["medium", "high", "low"], words: /\b(neon|gemini-4-neon)\b/i },
+  { id: "antigravity:gemini-4-carbon", runtime: "antigravity", model: "gemini-4-carbon", name: "Carbon 4", efforts: ["medium", "high", "low"], words: /\b(carbon|gemini-4-carbon)\b/i },
+  { id: "antigravity:gemini-helium", runtime: "antigravity", model: "gemini-helium", name: "Helium", efforts: ["medium", "low", "high"], words: /\b(helium|gemini-helium)\b/i },
+  { id: "antigravity:gemini-4-hydrogen", runtime: "antigravity", model: "gemini-4-hydrogen", name: "Hydrogen 4", efforts: ["medium", "low", "high"], words: /\b(hydrogen|gemini-4-hydrogen)\b/i },
 ];
 
 /** Every model with its provider and whether the member can run it now. */
@@ -368,10 +371,27 @@ export function rosterMarkdown(roster: Roster, connected: RosterConnections): st
   const models = rosterModels(connected).filter((x) => x.available);
   if (!models.length) return "";
   const g = readGuide(roster.guide);
+  const formatModel = (x: RosterModelView) =>
+    "- " +
+    x.name +
+    " (" +
+    x.provider +
+    ', model "' +
+    x.model +
+    '"): effort ' +
+    x.efforts
+      .map((e) => capEffort(e, g.maxEffort))
+      .filter((e, i, a) => a.indexOf(e) === i)
+      .join(", ") +
+    "; usually " +
+    x.efforts[0];
+  const namedIds = [...new Set(g.uses.map((u) => u.id))];
+  const guided = namedIds.map((id) => models.find((m) => m.id === id)).filter((m): m is RosterModelView => !!m);
+  const others = guided.length ? models.filter((m) => !namedIds.includes(m.id)) : [];
   const lines = [
     "# Model guide",
     "",
-    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Only the models listed below can run; naming one that cannot is refused. The guide's rules are preferences among these models: follow them whenever a listed model meets them. Effort costs usage: use the effort the guide gives, medium when it gives none, and high only for a hard or vague task (a design, a hard bug); a quick fix or a CI fix runs at medium or low.",
+    "Pick each worker's model and effort yourself, following the member's guide, and pass them to dork_create (model, effort, and role for the kind of task). Stick to the models named in the member's guide while they can run; do not pick other connected models unless the owner explicitly asks for one. Only the models listed below can run; naming one that cannot is refused. The guide's rules are preferences among these models: follow them whenever a listed model meets them. Effort costs usage: use the effort the guide gives, medium when it gives none, and high only for a hard or vague task (a design, a hard bug); a quick fix or a CI fix runs at medium or low.",
     "",
     "## The member's guide",
     "",
@@ -379,23 +399,9 @@ export function rosterMarkdown(roster: Roster, connected: RosterConnections): st
     "",
     "## Models you can run now",
     "",
-    ...models.map(
-      (x) =>
-        "- " +
-        x.name +
-        " (" +
-        x.provider +
-        ', model "' +
-        x.model +
-        '"): effort ' +
-        x.efforts
-          .map((e) => capEffort(e, g.maxEffort))
-          .filter((e, i, a) => a.indexOf(e) === i)
-          .join(", ") +
-        "; usually " +
-        x.efforts[0],
-    ),
+    ...(guided.length ? guided : models).map(formatModel),
   ];
+  if (others.length) lines.push("", "Other connected models (use only if the owner asks for one):", ...others.map(formatModel));
   const unmet = ROSTER_ROLES.flatMap((r) => {
     const p = unmetRule(g, connected, r);
     return p ? ["- " + r + ": " + preferenceUnmet(p, r) + "."] : [];
@@ -424,6 +430,9 @@ const BRAIN_IDS: Record<string, Partial<Record<string, string>>> = {
   "claude:sonnet": { anthropic: "claude-sonnet-5-5" },
   "claude:haiku": { anthropic: "claude-haiku-5-5" },
   "antigravity:gemini-4-neon": { google: "gemini-4-neon" },
+  "antigravity:gemini-4-carbon": { google: "gemini-4-carbon" },
+  "antigravity:gemini-helium": { google: "gemini-helium" },
+  "antigravity:gemini-4-hydrogen": { google: "gemini-4-hydrogen" },
 };
 
 /**
