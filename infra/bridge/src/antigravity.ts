@@ -123,8 +123,6 @@ const EXECUTOR_ERROR = /⚠ agent executor error:\s*(.*)/;
 const BAD_KEY = /API key not valid|API_KEY_INVALID|UNAUTHENTICATED|PERMISSION_DENIED/i;
 const array = (value: unknown) => (Array.isArray(value) ? value.map(obj) : []);
 const textBlock = (t: string) => ({ type: "text", text: t });
-/** A steer's own reply may come apart from the turn's: once the turn's reply is in, the turn ends after this at the latest. */
-const STEER_SETTLE_MS = 10_000;
 /** agy ends a cancelled turn with a `cancelled` reply; one that never comes still frees the session after this. */
 const CANCEL_SETTLE_MS = 15_000;
 
@@ -153,7 +151,11 @@ export class AntigravityAgent extends TurnRunner {
   private result: { reason: string; error?: unknown } | null = null;
   /** What the turn's prompts that have ended spent (each reply's `usage`, when agy sends one). */
   private promptUsage: TurnTotals | null = null;
-  private settleTimer: ReturnType<typeof setTimeout> | undefined;
+  /** Whether the turn ran any tool/plan, reacted via message_react, emitted text after the last tool, or already nudged an empty stop. */
+  private sawTool = false;
+  private reacted = false;
+  private hasFinalText = false;
+  private emptyNudged = false;
   /** Streamed answer text until a tool call or the turn's end shows it as one assistant message. */
   private message: { id: string; text: string } | null = null;
   private tools = new Map<string, Json>();
@@ -407,6 +409,12 @@ export class AntigravityAgent extends TurnRunner {
   protected async startTurn(message: string, briefing: string | null) {
     this.interrupted = false;
     this.promptUsage = null;
+    this.prompts = 0;
+    this.result = null;
+    this.sawTool = false;
+    this.reacted = false;
+    this.hasFinalText = false;
+    this.emptyNudged = false;
     this.turnNumber++;
     const prompt = await this.input(message, briefing);
     if (!this.alive) return;
@@ -442,17 +450,10 @@ export class AntigravityAgent extends TurnRunner {
     if (turn !== this.turnNumber || !this.sent) return; // a reply for a turn already ended
     const spent = acpUsage(usage);
     if (spent) this.spent((this.promptUsage = addUsage(this.promptUsage, spent)));
-    if (!this.result || error !== undefined) this.result = { reason, error };
-    if (--this.prompts > 0) {
-      this.settleTimer ??= setTimeout(() => this.endPrompts(turn), STEER_SETTLE_MS);
-      return;
-    }
-    this.endPrompts(turn);
-  }
-
-  /** Ends the turn on the reply kept for it (a steer's reply that never came is not waited for). */
-  private endPrompts(turn: number) {
-    if (turn !== this.turnNumber || !this.sent || !this.result) return;
+    // On a steer, agy immediately resolves the superseded prompt with `end_turn` and keeps the new prompt open until the turn ends:
+    // keep waiting while any prompt of this turn is still in flight, and let the final prompt's stopReason stand unless an earlier RPC errored.
+    if (error !== undefined || !this.result?.error) this.result = { reason, error };
+    if (--this.prompts > 0) return;
     const result = this.result;
     this.result = null;
     this.finish(result.reason, result.error);
@@ -474,10 +475,9 @@ export class AntigravityAgent extends TurnRunner {
   }
 
   private finish(reason: string, error?: unknown) {
-    clearTimeout(this.settleTimer);
-    this.settleTimer = undefined;
     this.sent = false;
     this.prompts = 0;
+    this.result = null;
     this.flushText();
     this.tools.clear();
     if (!this.alive) return;
@@ -494,7 +494,25 @@ export class AntigravityAgent extends TurnRunner {
       if (AUTH_FAILURE.test(message)) this.authIssue();
       return void this.endTurn({ failed: true, text: message || "Antigravity could not run the turn" });
     }
+    if (this.nudgeEmpty(reason)) return;
     void this.endTurn({ failed: reason !== "end_turn", text: reason === "end_turn" ? "completed" : `Antigravity ended the turn: ${reason || "no reason"}` });
+  }
+
+  /**
+   * agy occasionally ends a turn right after tool calls with no final assistant text. Nudge once in the same turn so the user and
+   * coordinator do not see an empty stop (skip when it intentionally reacted silently or ran a slash command with no tools).
+   */
+  private nudgeEmpty(reason: string): boolean {
+    if (reason !== "end_turn" || this.hasFinalText || this.emptyNudged || this.reacted) return false;
+    if (!this.sawTool && this.current?.trimStart().startsWith("/")) return false;
+    this.emptyNudged = true;
+    this.sent = true;
+    this.ctx.log("antigravity: turn ended without a final response, nudging once");
+    const note = this.sawTool
+      ? "Your turn ended right after a tool call with no final message to the user. If you still have work left, finish it; otherwise reply concisely with the final outcome (including any screenshot or link lines you shared)."
+      : "Your turn ended without a response. Reply concisely to the user.";
+    void this.prompt([textBlock(note)], false);
+    return true;
   }
 
   private update(params: Json) {
@@ -525,7 +543,10 @@ export class AntigravityAgent extends TurnRunner {
 
   private flushText() {
     if (!this.message) return;
-    if (this.message.text.trim()) this.out.text(this.message.id, this.message.text);
+    if (this.message.text.trim()) {
+      this.out.text(this.message.id, this.message.text);
+      this.hasFinalText = true;
+    }
     this.message = null;
   }
 
@@ -540,6 +561,9 @@ export class AntigravityAgent extends TurnRunner {
     if (call.status !== "completed" && call.status !== "failed") return;
     this.flushText();
     const failed = call.status === "failed";
+    this.sawTool = true;
+    this.hasFinalText = false;
+    if (!failed && (text(obj(call.rawInput).ToolName) === "message_react" || /\bmessage_react\b/.test(text(call.title)))) this.reacted = true;
     const output = array(call.content)
       .map((c) => text(obj(c.content).text))
       .filter(Boolean)
@@ -552,6 +576,8 @@ export class AntigravityAgent extends TurnRunner {
 
   private plan(entries: unknown) {
     this.flushText();
+    this.sawTool = true;
+    this.hasFinalText = false;
     const id = randomUUID();
     const todos = array(entries).map((e): Parameters<typeof tool.todos>[0][number] => ({
       content: text(e.content),

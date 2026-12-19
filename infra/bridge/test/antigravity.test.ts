@@ -212,6 +212,47 @@ describe("Antigravity (agy) over its ACP server", () => {
     await waitFor(() => s.transport.of("codex_issue")[0], "sign-in issue");
     expect(s.transport.of("codex_issue")[0].message).toMatch(/not signed in/);
   });
+
+  it("keeps a steered turn open after agy resolves the superseded prompt and uses the final prompt's stopReason", async () => {
+    // Real agy acp resolves prompt #1 immediately with end_turn when prompt #2 steers it, then resolves prompt #2 when the turn ends.
+    const s = await setup({ FAKE_AGY_STEER_HANDOFF: "1", FAKE_AGY_STEER_DELAY_MS: "150", FAKE_AGY_STEER_MAX_TOKENS: "1" });
+    await waitFor(() => s.transport.of("ready")[0], "ready");
+    s.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "long task" } }]);
+    await waitFor(() => s.reports().some((r) => r.prompt), "turn started");
+    s.transport.emit([{ cid: "m2", frame: { t: "user_message", id: "m2", text: "also finish fast" } }]);
+    const res = await waitFor(() => results(s.transport)[0], "steered turn result");
+    await s.bridge.outbox.drained();
+    expect(results(s.transport)).toHaveLength(1);
+    expect(JSON.stringify(s.transport.events().map((e) => e.raw))).toContain("Done: also finish fast");
+    // Prompt #2's stopReason (max_tokens) must win over the superseded prompt #1's end_turn handoff.
+    expect(res.raw).toMatchObject({ is_error: true, result: "Antigravity ended the turn: max_tokens" });
+    expect(res.raw).toMatchObject({ turn_usage: { input: 220, output: 100, cacheRead: 740, cacheWrite: 0 } });
+  });
+
+  it("nudges once in the same turn when agy ends empty right after tool calls, and never loops or nudges after message_react", async () => {
+    const once = await setup({ FAKE_AGY_EMPTY_AFTER_TOOLS: "once" });
+    await waitFor(() => once.transport.of("ready")[0], "ready");
+    once.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "share link" } }]);
+    await waitFor(() => results(once.transport)[0], "nudged turn");
+    await once.bridge.outbox.drained();
+    expect(results(once.transport)).toHaveLength(1);
+    expect(once.reports().filter((r) => r.prompt)).toHaveLength(2);
+    expect(JSON.stringify(once.transport.events().map((e) => e.raw))).toContain("Final after nudge");
+
+    const always = await setup({ FAKE_AGY_EMPTY_AFTER_TOOLS: "always" });
+    await waitFor(() => always.transport.of("ready")[0], "ready");
+    always.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "share link" } }]);
+    await waitFor(() => results(always.transport)[0], "capped nudge turn");
+    expect(results(always.transport)).toHaveLength(1);
+    expect(always.reports().filter((r) => r.prompt)).toHaveLength(2); // initial + 1 nudge max
+
+    const react = await setup({ FAKE_AGY_EMPTY_AFTER_TOOLS: "react" });
+    await waitFor(() => react.transport.of("ready")[0], "ready");
+    react.transport.emit([{ cid: "m1", frame: { t: "user_message", id: "m1", text: "pass along" } }]);
+    await waitFor(() => results(react.transport)[0], "reacted turn");
+    expect(results(react.transport)).toHaveLength(1);
+    expect(react.reports().filter((r) => r.prompt)).toHaveLength(1); // no nudge after message_react
+  });
 });
 
 describe("lightAgyModel", () => {
