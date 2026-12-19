@@ -1,13 +1,13 @@
 // Quiet crew reports (src/runtime/crew.ts quietTurn): a worker turn that only handled PR events its worker deals with alone, a turn on
-// a user-opened worker (unless the coordinator messaged it), or a direct user message to a coordinator-opened worker that ended done
-// does not wake the coordinator; its report waits for the next wake (heldDigest).
+// a user-opened worker (unless the coordinator messaged it), or a direct user message to a coordinator-opened worker (whatever its
+// outcome) does not wake the coordinator; its report waits for the next wake (heldDigest).
 import assert from "node:assert/strict";
 import { readdirSync, readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { test, vi } from "vite-plus/test";
 
 vi.mock("cloudflare:workers", () => ({ DurableObject: class {}, WorkflowEntrypoint: class {}, WorkerEntrypoint: class {}, waitUntil: () => {} }));
-const { clearHeldReports, heldDigest, heldReports, quietTurn } = await import("../../src/runtime/crew.ts");
+const { clearHeldReports, heldDigest, heldReports, lastMessageDirectFromOwner, quietTurn } = await import("../../src/runtime/crew.ts");
 
 const pr = (...kinds: string[]) => ({ type: "notify" as const, kinds });
 const msg = { type: "user_message" as const, fromCrew: true };
@@ -45,13 +45,19 @@ test("user-opened workers stay quiet unless the coordinator messaged them this t
   assert.equal(quietTurn([directMsg, msg], "done", { userOpened: true }), false);
 });
 
-test("a direct user message to a coordinator-opened worker stays quiet when done, but wakes on failure", () => {
+test("a direct user message to a coordinator-opened worker stays quiet whatever its outcome, unless a milestone or coordinator message also arrived", () => {
   assert.equal(quietTurn([directMsg], "done"), true);
+  assert.equal(quietTurn([directMsg], "failed"), true);
+  assert.equal(quietTurn([directMsg], "stopped"), true);
   assert.equal(quietTurn([directMsg, pr("comment")], "done"), true);
+  assert.equal(quietTurn([directMsg, pr("comment")], "stopped"), true);
   assert.equal(quietTurn([directMsg, pr("ready")], "done"), false);
   assert.equal(quietTurn([directMsg, msg], "done"), false);
-  assert.equal(quietTurn([directMsg], "failed"), false);
-  assert.equal(quietTurn([directMsg], "stopped"), false);
+  // A follow-up/steered turn whose input fell outside the window stays quiet while the owner is directly driving the worker.
+  assert.equal(quietTurn([], "done", { ownerDirect: true }), true);
+  assert.equal(quietTurn([], "stopped", { ownerDirect: true }), true);
+  assert.equal(quietTurn([pr("comment")], "failed", { ownerDirect: true }), true);
+  assert.equal(quietTurn(null, "done", { ownerDirect: true }), false);
 });
 
 test("held reports ride along as one block", () => {
@@ -107,6 +113,47 @@ test("the held reports table exists after every migration and heldReports/clearH
     rows.map((r) => r.cid),
   );
   assert.equal((db.prepare("select count(*) as n from crew_held_reports where nerd_id = 'n1'").get() as { n: number }).n, 0);
+});
+
+test("lastMessageDirectFromOwner distinguishes direct owner prompts from coordinator and system messages", async () => {
+  const db = new DatabaseSync(":memory:");
+  const dir = decodeURIComponent(new URL("../../migrations/", import.meta.url).pathname);
+  for (const f of readdirSync(dir)
+    .filter((n) => n.endsWith(".sql"))
+    .sort())
+    db.exec(readFileSync(dir + f, "utf8"));
+  const d1 = {
+    prepare(sql: string) {
+      let args: unknown[] = [];
+      return {
+        bind(...v: unknown[]) {
+          args = v;
+          return this;
+        },
+        async all() {
+          return { results: db.prepare(sql).all(...(args as never[])) };
+        },
+      };
+    },
+  };
+  const env = { DB: d1 } as never;
+  const add = db.prepare("insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at) values (?, 'w1', 'org1', ?, ?, ?)");
+
+  // Coordinator-opened worker's initial message carries `from` (even though `by` is the owner's user id).
+  add.run("c1", JSON.stringify({ t: "user_message", id: "c1", text: "build it", from: { id: "n1", title: "Almond" } }), "u1", 1);
+  assert.equal(await lastMessageDirectFromOwner(env, "w1"), false);
+
+  // Owner prompts the worker directly in its own chat.
+  add.run("c2", JSON.stringify({ t: "user_message", id: "c2", text: "make her less verbose", by: { id: "u1", name: "Owner" } }), "u1", 2);
+  assert.equal(await lastMessageDirectFromOwner(env, "w1"), true);
+
+  // A notify arriving afterwards does not clear that the latest user_message was direct from the owner.
+  add.run("c3", JSON.stringify({ t: "notify", id: "c3", text: "PR comment", kinds: ["comment"], prs: [] }), "github", 3);
+  assert.equal(await lastMessageDirectFromOwner(env, "w1"), true);
+
+  // Once the coordinator sends a message, the coordinator is back in the loop.
+  add.run("c4", JSON.stringify({ t: "user_message", id: "c4", text: "rebase on main", from: { id: "n1", title: "Almond" } }), "crew", 4);
+  assert.equal(await lastMessageDirectFromOwner(env, "w1"), false);
 });
 
 /**

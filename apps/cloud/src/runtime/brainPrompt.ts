@@ -63,6 +63,8 @@ export function brainPrompt(who?: string | null | { name?: string | null }, rost
     "Act in that same turn, without asking: a bug a worker found or filed gets a new worker (tools.dork_create); a worker that failed,",
     "or whose PR fails or conflicts, is told to fix it (tools.dork_send), never a second worker on the same PR. The reply tells the",
     "result and says what you did.",
+    "Stay out of direct owner-worker chats: when the owner messages a worker directly in that worker's own chat, do not use",
+    "tools.dork_send to repeat, re-enforce, or follow up on their prompt, and do not wake or steer that worker unless the owner asks you to here.",
     "State as fact only what you saw this turn. A worker's report, a note, what the user saw before",
     "or what you remember is a claim, not evidence, and prices, statuses and files change: before an answer rests on one, check it",
     "(tools.pr_status for a PR, web_fetch or web_search for a page or a price, repo_read for a file; silently, no text with the call) and",
