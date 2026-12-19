@@ -133,3 +133,16 @@ test("a box that stays silent under a running turn, through a restart of its bri
   assert.equal(told().length, 1);
   assert.equal(await failLostTurns(env, now), 0);
 });
+
+test("a worker that dies on a direct owner prompt holds its report instead of waking its coordinator", async () => {
+  db.prepare("insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at) values ('u1-msg', 'w1', 'org1', ?, 'u1', 10)").run(
+    JSON.stringify({ t: "user_message", id: "u1-msg", text: "She takes a bit to end call too", by: { id: "u1", name: "Owner" } }),
+  );
+  await fail();
+  await settle();
+  assert.deepEqual(told(), []);
+  assert.equal((await session("n1")).state, "sleeping");
+  const held = db.prepare("select text from crew_held_reports where nerd_id = 'n1'").all() as { text: string }[];
+  assert.equal(held.length, 1);
+  assert.match(held[0]!.text, /Stopped with an error:/);
+});

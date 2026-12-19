@@ -54,4 +54,9 @@ describe("brainPrompt", () => {
     expect(p).toContain("Refuse only when no listed model can run the task");
     expect(p).toContain("- code: Your guide prefers Claude for code, but Claude Code isn't connected.");
   });
+  it("stays out of direct owner-worker chats instead of re-enforcing the owner's prompt", () => {
+    const p = brainPrompt("Andy");
+    expect(p).toMatch(/Stay out of direct owner-worker chats/);
+    expect(p).toMatch(/do not use tools\.dork_send to repeat, re-enforce, or follow up on their prompt/);
+  });
 });

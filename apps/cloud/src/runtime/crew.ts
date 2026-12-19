@@ -554,8 +554,9 @@ async function notify(env: RuntimeEnv, to: Row, cid: string, text: string, by: s
  * prompt cache's hour, writes it again at twice the input price: docs/research/usage-limits.md).
  *
  * A worker opened by the user (`userOpened`: `started_by_session !== nerd.id`) is a direct user-worker chat, so its turns stay held
- * unless the coordinator explicitly messaged it this turn (`fromCrew`). A direct user message to a coordinator-opened worker that ends
- * done stays held too: the user is reading the worker's own chat, and the coordinator stays aware via heldDigest on its next wake.
+ * unless the coordinator explicitly messaged it this turn (`fromCrew`). A direct user message to a coordinator-opened worker stays
+ * held regardless of outcome (done, stopped, failed): the owner is reading and driving the worker's own chat, and the coordinator
+ * stays aware via heldDigest on its next wake without stepping in.
  */
 export const QUIET_KINDS: readonly NotifyKind[] = ["comment", "review", "ci_failed", "conflict", "base_changed", "pushed_after_merge"];
 
@@ -563,10 +564,27 @@ export const QUIET_KINDS: readonly NotifyKind[] = ["comment", "review", "ci_fail
 export type TurnInput = { type: "user_message"; fromCrew?: boolean } | { type: "notify"; kinds: readonly string[] };
 
 /** Whether a finished worker turn's report can wait for the coordinator's next wake. */
-export function quietTurn(inputs: readonly TurnInput[] | null, outcome: string | undefined, opts?: { userOpened?: boolean }): boolean {
+export function quietTurn(inputs: readonly TurnInput[] | null, outcome: string | undefined, opts?: { userOpened?: boolean; ownerDirect?: boolean }): boolean {
   if (opts?.userOpened) return !inputs?.some((i) => i.type === "user_message" && i.fromCrew);
-  if (!inputs?.length || (outcome ?? "done") !== "done") return false;
-  return inputs.every((i) => (i.type === "user_message" ? i.fromCrew === false : i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k))));
+  if (!inputs) return false;
+  if (!inputs.length) return !!opts?.ownerDirect;
+  const onlyQuietOrDirect = inputs.every((i) => (i.type === "user_message" ? i.fromCrew === false : i.kinds.length > 0 && i.kinds.every((k) => (QUIET_KINDS as readonly string[]).includes(k))));
+  if (!onlyQuietOrDirect) return false;
+  if (inputs.some((i) => i.type === "user_message" && i.fromCrew === false)) return true;
+  return (outcome ?? "done") === "done" || !!opts?.ownerDirect;
+}
+
+/** True when the worker's latest user_message in the command outbox came directly from a person (not from its coordinator or system). */
+export async function lastMessageDirectFromOwner(env: RuntimeEnv, sessionId: string): Promise<boolean> {
+  const { results } = await env.DB.prepare("select body, by from runtime_command_outbox where session_id = ? order by created_at desc limit 20").bind(sessionId).all<{ body: string; by: string }>();
+  for (const row of results ?? []) {
+    let f: { t?: unknown; from?: unknown; forwarded?: unknown } = {};
+    try {
+      f = JSON.parse(row.body) as typeof f;
+    } catch {}
+    if (f.t === "user_message") return row.by !== "crew" && row.by !== "worker" && !f.from && !f.forwarded;
+  }
+  return false;
 }
 
 /** At most this many held reports ride along with one wake; older ones beyond it are dropped from the digest (their cards stay). */
@@ -586,7 +604,7 @@ export async function clearHeldReports(env: RuntimeEnv, cids: readonly string[])
 export function heldDigest(texts: readonly string[]): string {
   return [
     `<${NOTIFY_TAG} source="crew">`,
-    `## ${texts.length === 1 ? "A report" : `${texts.length} reports`} held while you were idle (for context; nothing to relay or decide unless asked)`,
+    `## ${texts.length === 1 ? "A report" : `${texts.length} reports`} held while you were idle (for context only; nothing to relay, and do not dork_send workers the owner is messaging directly unless asked)`,
     "",
     ...texts.map((t) => `- ${t}`),
     `</${NOTIFY_TAG}>`,
@@ -1011,36 +1029,55 @@ const hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("
 const MAX_REPORTS_AT_ONCE = 5;
 
 /**
- * The finished turns after `after` (a turn_complete seq; null: only the newest), oldest first, each with its final answer and what
- * started it (null when the turn before it is out of the page read, so it is never taken for quiet).
+ * The finished turns after `after` (a turn_complete seq; null: only the newest), oldest first, each with its final answer, what
+ * started it (null when the turn before it is out of the page read, so it is never taken for quiet), and whether the latest
+ * user_message before the turn ended came directly from the owner.
  */
-async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promise<{ end: TurnEnd; text: string; inputs: TurnInput[] | null }[]> {
+async function turnsSince(env: RuntimeEnv, r: Row, after: number | null): Promise<{ end: TurnEnd; text: string; inputs: TurnInput[] | null; ownerDirect: boolean }[]> {
   const { events } = await listEvents(env, r.org_id, r.id, { limit: 300 }); // newest first
   const ends = events.filter((e): e is TurnEnd => e.type === "turn_complete" && (after === null || e.seq > after));
   const text = (end: TurnEnd) => {
     const final = end.finalMessageId ? events.find((e) => e.type === "assistant_message" && e.messageId === end.finalMessageId) : undefined;
     return final?.type === "assistant_message" ? final.text : "";
   };
-  // What started each turn: the messages and notifies sent to the session (its command outbox; the events stream does not carry them)
-  // after the turn before it ended, up to its own end.
+  // What started each turn: user messages echoed in the transcript between the previous turn_complete and this one (exact seq order,
+  // immune to clock skew or mid-turn queuing), plus notifies (and any un-echoed user_messages) from the command outbox.
   const inputs = async (end: TurnEnd): Promise<TurnInput[] | null> => {
     const prev = events.find((e) => e.type === "turn_complete" && e.seq < end.seq);
     if (!prev) return null;
-    const { results } = await env.DB.prepare("select body, by from runtime_command_outbox where session_id = ? and created_at > ? and created_at <= ? order by created_at")
-      .bind(r.id, prev.ts, end.ts)
-      .all<{ body: string; by: string }>();
-    return (results ?? []).flatMap((row): TurnInput[] => {
-      let f: { t?: unknown; kinds?: unknown } = {};
+    const seenCids = new Set<string>();
+    const fromEvents: TurnInput[] = [];
+    for (const e of [...events].reverse()) {
+      if (e.seq <= prev.seq || e.seq >= end.seq || e.type !== "user_message") continue;
+      if (e.cid) seenCids.add(e.cid);
+      fromEvents.push({ type: "user_message", fromCrew: Boolean(e.from || e.forwarded) });
+    }
+    const { results } = await env.DB.prepare(
+      "select cid, body, by from runtime_command_outbox where session_id = ? and ((created_at > ? and created_at <= ?) or (sent_at > ? and sent_at <= ?)) order by created_at",
+    )
+      .bind(r.id, prev.ts, end.ts, prev.ts, end.ts)
+      .all<{ cid: string; body: string; by: string }>();
+    const fromOutbox = (results ?? []).flatMap((row): TurnInput[] => {
+      let f: { t?: unknown; kinds?: unknown; from?: unknown; forwarded?: unknown } = {};
       try {
         f = JSON.parse(row.body) as typeof f;
       } catch {}
-      if (f.t === "user_message") return [{ type: "user_message", fromCrew: row.by === "crew" }];
+      if (f.t === "user_message") {
+        if (seenCids.has(row.cid)) return [];
+        return [{ type: "user_message", fromCrew: row.by === "crew" || Boolean(f.from || f.forwarded) }];
+      }
       if (f.t === "notify") return [{ type: "notify", kinds: Array.isArray(f.kinds) ? f.kinds.filter((k): k is string => typeof k === "string") : [] }];
       return [];
     });
+    return [...fromEvents, ...fromOutbox];
+  };
+  const ownerDirectFor = async (end: TurnEnd): Promise<boolean> => {
+    const latest = events.find((e): e is Extract<ClientEvent, { type: "user_message" }> => e.type === "user_message" && e.seq < end.seq);
+    if (latest) return !latest.from && !latest.forwarded;
+    return lastMessageDirectFromOwner(env, r.id);
   };
   const picked = ends.slice(0, after === null ? 1 : MAX_REPORTS_AT_ONCE).reverse();
-  return Promise.all(picked.map(async (end) => ({ end, text: text(end), inputs: await inputs(end) })));
+  return Promise.all(picked.map(async (end) => ({ end, text: text(end), inputs: await inputs(end), ownerDirect: await ownerDirectFor(end) })));
 }
 
 /**
@@ -1108,7 +1145,7 @@ async function copyImages(env: RuntimeEnv, from: { id: string; org_id: string },
   return { text: out, ids, copied: copies.size };
 }
 
-async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string; inputs: TurnInput[] | null }) {
+async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEnd; text: string; inputs: TurnInput[] | null; ownerDirect: boolean }) {
   // One report per finished turn: the same turn reported again (a retried state post, two passes at once) is the same command, which the outbox keeps once.
   const cid = `rep-${(await hex(`${w.id}|${turn.end.seq}`)).slice(0, 40)}`;
   if (await env.DB.prepare("select 1 from runtime_command_outbox where cid = ?").bind(cid).first()) return;
@@ -1133,11 +1170,13 @@ async function reportOne(env: RuntimeEnv, w: Row, nerd: Row, turn: { end: TurnEn
         ]
       : []),
     `This is a worker's report, not the user. ${CLAIMS_NOTE}`,
-    "Decide the next step for the goal: answer the worker with dork_send, start the next task, archive finished workers with dork_archive, or, when the goal is reached or you need the user, give your final answer.",
+    turn.ownerDirect
+      ? "The owner has been messaging this worker directly in its own chat: stay out of their conversation and do not dork_send it to re-prompt or re-enforce what they asked unless they ask you to."
+      : "Decide the next step for the goal: answer the worker with dork_send, start the next task, archive finished workers with dork_archive, or, when the goal is reached or you need the user, give your final answer.",
     `</${NOTIFY_TAG}>`,
   ].join("\n");
   const userOpened = w.started_by_session !== nerd.id;
-  if (quietTurn(turn.inputs, turn.end.outcome, { userOpened })) {
+  if (quietTurn(turn.inputs, turn.end.outcome, { userOpened, ownerDirect: turn.ownerDirect })) {
     // Shown in the coordinator's chat now (its card), read by the coordinator with whatever wakes it next (notify or user message, heldDigest).
     const short = images.text.length > 400 ? `${images.text.slice(0, 400)}…` : images.text;
     const line = `"${w.title}" (id ${w.id})${where ? ` · ${where}` : ""}: ${short.replace(/\s+/g, " ")}`;
@@ -1210,7 +1249,7 @@ export async function reportDeath(env: RuntimeEnv, sessionId: string, reason: st
   const why = (reason || w.last_error || "It stopped without saying why.").slice(0, 600);
   const where = w.repo ? ` · ${w.repo} @ ${w.branch}` : "";
   const cardText = `Stopped with an error: ${why}`;
-  if (w.started_by_session !== nerd.id) {
+  if (w.started_by_session !== nerd.id || (await lastMessageDirectFromOwner(env, w.id))) {
     const line = `"${w.title}" (id ${w.id})${where}: ${cardText.slice(0, 400).replace(/\s+/g, " ")}`;
     await env.DB.prepare("insert or ignore into crew_held_reports (cid, nerd_id, text, created_at) values (?, ?, ?, ?)").bind(cid, nerd.id, line, Date.now()).run();
     await sessionCard(env, nerd.id, [{ type: "crew", direction: "in", peer: { id: w.id, title: w.title }, kind: "report", text: cardText }], `crew-report|${cid}`);
