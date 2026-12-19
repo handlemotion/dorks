@@ -83,10 +83,46 @@ function openSession(m, p) {
   send({ id: m.id, result: { sessionId, models: { availableModels, currentModelId: `${model}-${level}` }, configOptions: configOptions(model, level) } });
 }
 
+let emptyCount = 0;
+
+function runEmptyToolTurn(toolName = "link_share") {
+  const call = `call_${++n}`;
+  update({
+    sessionUpdate: "tool_call",
+    toolCallId: call,
+    name: "call_mcp_tool",
+    title: `MCP Tool ${toolName}`,
+    kind: "execute",
+    status: "in_progress",
+    rawInput: { ServerName: "dorks", ToolName: toolName, Arguments: {} },
+  });
+  update({
+    sessionUpdate: "tool_call_update",
+    toolCallId: call,
+    status: "completed",
+    content: [{ type: "content", content: { type: "text", text: "ok" } }],
+  });
+}
+
 function prompt(m, p) {
   if (turn) {
-    // A prompt during a running turn steers it: agy answers it with the turn.
+    // A prompt during a running turn steers it.
     note({ steer: p.prompt.map((b) => b.text ?? "").join("") });
+    if (process.env.FAKE_AGY_STEER_HANDOFF) {
+      // Real agy acp (1.5.18) immediately resolves the superseded prompt with end_turn and keeps the new prompt open until the turn ends.
+      const prev = turn.ids.splice(0);
+      turn.ids.push(m.id);
+      for (const id of prev) send({ id, result: { stopReason: "end_turn", usage: { totalTokens: 660, inputTokens: 120, outputTokens: 30, thoughtTokens: 10, cachedReadTokens: 500 } } });
+      const delay = Number(process.env.FAKE_AGY_STEER_DELAY_MS || 120);
+      const stopReason = process.env.FAKE_AGY_STEER_MAX_TOKENS ? "max_tokens" : "end_turn";
+      setTimeout(() => {
+        if (!turn) return;
+        runTurn(p.prompt);
+        for (const id of turn.ids.splice(0)) send({ id, result: { stopReason, usage: { totalTokens: 400, inputTokens: 100, outputTokens: 50, thoughtTokens: 10, cachedReadTokens: 240 } } });
+        turn = null;
+      }, delay);
+      return;
+    }
     turn.ids.push(m.id);
     if (!turn.waiting) return;
     turn.waiting = false;
@@ -98,9 +134,30 @@ function prompt(m, p) {
   turn = { ids: [m.id], waiting: false };
   const text = p.prompt.map((b) => b.text ?? "").join("");
   // FAKE_AGY_WAIT: a long turn, until a steer or a cancel (the user's text ends the prompt; a first turn starts with the briefing).
-  if (process.env.FAKE_AGY_WAIT && !/\bagain\s*$/.test(text)) {
+  if ((process.env.FAKE_AGY_WAIT || process.env.FAKE_AGY_STEER_HANDOFF) && !/\bagain\s*$/.test(text)) {
     note({ prompt: text });
     turn.waiting = true;
+    return;
+  }
+  const emptyMode = process.env.FAKE_AGY_EMPTY_AFTER_TOOLS;
+  if (emptyMode) {
+    note({ prompt: text });
+    emptyCount++;
+    if (emptyMode === "always" || (emptyMode === "once" && emptyCount === 1)) {
+      runEmptyToolTurn("link_share");
+      send({ id: m.id, result: { stopReason: "end_turn", usage: { totalTokens: 660, inputTokens: 120, outputTokens: 30, thoughtTokens: 10, cachedReadTokens: 500 } } });
+      turn = null;
+      return;
+    }
+    if (emptyMode === "react") {
+      runEmptyToolTurn("message_react");
+      send({ id: m.id, result: { stopReason: "end_turn" } });
+      turn = null;
+      return;
+    }
+    update({ sessionUpdate: "agent_message_chunk", content: { type: "text", text: "Final after nudge" } });
+    send({ id: m.id, result: { stopReason: "end_turn", usage: { totalTokens: 400, inputTokens: 100, outputTokens: 50, thoughtTokens: 10, cachedReadTokens: 240 } } });
+    turn = null;
     return;
   }
   runTurn(p.prompt);
