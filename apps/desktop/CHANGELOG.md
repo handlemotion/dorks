@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.58.2
+
+Antigravity workers finish steered turns and send a final reply
+
+### Fixes and polish
+
+- **Antigravity workers finish steered turns and send a final reply**
+
+  Messaging an Antigravity worker while it is working used to end its turn ten seconds later without an answer. Steered turns now run until they finish, and a turn that stops silently right after a tool call gets one prompt to finish and reply. ([#1049](https://github.com/handlemotion/dorks/pull/1049))
+
+- **Dorks stay out of direct worker chats**
+
+  When you message a worker directly in its own chat, your dork stays quiet even if that turn stops or fails, and no longer steps in to repeat or re-enforce your prompt. ([#1047](https://github.com/handlemotion/dorks/pull/1047))
+
 ## 0.58.1
 
 Dorks follow Gemini model guides and pick up edits immediately
