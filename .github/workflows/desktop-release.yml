@@ -60,7 +60,7 @@ jobs:
           # No store cache on macOS: the 1.2 GB store takes ~100 s to restore (mostly untarring), longer than a fresh install
           # from the registry, and it crowds the Rust cache out of the repository's 10 GB.
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
