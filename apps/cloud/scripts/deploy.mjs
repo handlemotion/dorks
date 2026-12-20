@@ -81,6 +81,11 @@ async function serveReleaseBundle(releaseConfig) {
         find_additional_modules: true,
         no_bundle: true,
         d1_databases: config.d1_databases.map((db) => ({ ...db, migrations_dir: resolve(cwd, db.migrations_dir) })),
+        ...(config.containers
+          ? {
+              containers: config.containers.map((container) => (container.image.startsWith(".") ? { ...container, image: resolve(cwd, container.image) } : container)),
+            }
+          : {}),
       }),
     );
     const store = ["--config", localConfig, "--local", "--persist-to", join(scratch, "state")];
