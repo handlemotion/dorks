@@ -96,9 +96,9 @@ export interface RosterView {
 const ALL: RosterEffort[] = ["medium", "high", "low", "xhigh", "max"];
 /** The models a guide can name, with the words that name them in a guide. */
 export const ROSTER_CATALOG: (RosterModel & { words: RegExp })[] = [
-  { id: "claude:opus", runtime: "claude", model: "opus", name: "Opus 5.5", efforts: ALL, words: /\b(opus|claude-opus-5-5)\b/i },
+  { id: "claude:opus", runtime: "claude", model: "opus", name: "Opus 5.6", efforts: ALL, words: /\b(opus|claude-opus-5-6|claude-opus-5-5)\b/i },
   { id: "claude:fable", runtime: "claude", model: "fable", name: "Fable 5.2", efforts: ALL, words: /\b(fable|claude-fable-5-2)\b/i },
-  { id: "claude:sonnet", runtime: "claude", model: "sonnet", name: "Sonnet 5.5", efforts: ["medium", "high", "low", "xhigh", "max"], words: /\b(sonnet|claude-sonnet-5-5)\b/i },
+  { id: "claude:sonnet", runtime: "claude", model: "sonnet", name: "Sonnet 5.6", efforts: ["medium", "high", "low", "xhigh", "max"], words: /\b(sonnet|claude-sonnet-5-6|claude-sonnet-5-5)\b/i },
   { id: "claude:haiku", runtime: "claude", model: "haiku", name: "Haiku 5.5", efforts: ["medium", "low", "high"], words: /\b(haiku|claude-haiku-5-5)\b/i },
   { id: "codex:gpt-6.2-astra", runtime: "codex", model: "gpt-6.2-astra", name: "Astra 6.2", efforts: ["medium", "high", "low", "xhigh"], words: /\b(astra|gpt-6\.2-astra)\b/i },
   { id: "codex:gpt-6.2-sol", runtime: "codex", model: "gpt-6.2-sol", name: "Sol 6.2", efforts: ["medium", "high", "low", "xhigh"], words: /\b(sol(?! ?6\.1)|gpt-6\.2-sol)\b/i },
@@ -119,9 +119,9 @@ export function defaultRoster(connected: RosterConnections): Roster {
   const claude = connected.claude || (!connected.codex && !connected.antigravity);
   const lines: string[] = [];
   if (claude) {
-    lines.push("Opus 5.5 for code, architecture, UI and running the crew, at medium effort, and at high effort only for a hard or vague task.");
+    lines.push("Opus 5.6 for code, architecture, UI and running the crew, at medium effort, and at high effort only for a hard or vague task.");
     lines.push("Fable 5.2 for creative work and polish, at medium effort.");
-    lines.push("Sonnet 5.5 for quick fixes and research, at medium effort.");
+    lines.push("Sonnet 5.6 for quick fixes and research, at medium effort.");
   }
   if (connected.codex) {
     if (claude) lines.push("Astra 6.2 and Sol 6.2 for review, research and visual checks, at medium effort.");
@@ -425,9 +425,9 @@ export function rosterView(roster: Roster, connected: RosterConnections): Roster
 
 /** What each roster model is called by the model providers a Pi brain can think with (packages/shared modelProviders.ts). */
 const BRAIN_IDS: Record<string, Partial<Record<string, string>>> = {
-  "claude:opus": { anthropic: "claude-opus-5-5", openrouter: "anthropic/claude-opus-5.5" },
+  "claude:opus": { anthropic: "claude-opus-5-6", openrouter: "anthropic/claude-opus-5.6" },
   "claude:fable": { anthropic: "claude-fable-5-2" },
-  "claude:sonnet": { anthropic: "claude-sonnet-5-5" },
+  "claude:sonnet": { anthropic: "claude-sonnet-5-6" },
   "claude:haiku": { anthropic: "claude-haiku-5-5" },
   "antigravity:gemini-4-neon": { google: "gemini-4-neon" },
   "antigravity:gemini-4-carbon": { google: "gemini-4-carbon" },

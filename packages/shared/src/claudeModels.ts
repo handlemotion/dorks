@@ -7,9 +7,9 @@
  */
 const CLAUDE_EFFORTS: ("low" | "medium" | "high" | "xhigh" | "max")[] = ["low", "medium", "high", "xhigh", "max"];
 export const KNOWN_CLAUDE_MODELS: { model: string; name: string; resolved: string; efforts: typeof CLAUDE_EFFORTS; fast?: boolean }[] = [
-  { model: "opus", name: "Opus 5.5", resolved: "claude-opus-5-5", efforts: CLAUDE_EFFORTS, fast: true },
+  { model: "opus", name: "Opus 5.6", resolved: "claude-opus-5-6", efforts: CLAUDE_EFFORTS, fast: true },
   { model: "fable", name: "Fable 5.2", resolved: "claude-fable-5-2", efforts: CLAUDE_EFFORTS, fast: true },
-  { model: "sonnet", name: "Sonnet 5.5", resolved: "claude-sonnet-5-5", efforts: CLAUDE_EFFORTS },
+  { model: "sonnet", name: "Sonnet 5.6", resolved: "claude-sonnet-5-6", efforts: CLAUDE_EFFORTS },
   { model: "haiku", name: "Haiku 5.5", resolved: "claude-haiku-5-5", efforts: CLAUDE_EFFORTS },
 ];
 
@@ -26,13 +26,13 @@ export function claudeModelError(model: unknown): string | undefined {
   return `model must be one of ${aliases} (or a full id such as ${KNOWN_CLAUDE_MODELS[0]!.resolved}), not ${typeof model === "string" ? JSON.stringify(model.slice(0, 64)) : typeof model}`;
 }
 
-/** The model a new Claude dork or worker runs on when none is named (`opus`: Opus 5.5 today). An explicit choice always wins. */
+/** The model a new Claude dork or worker runs on when none is named (`opus`: Opus 5.6 today). An explicit choice always wins. */
 export const DEFAULT_CLAUDE_MODEL = "opus";
 
 /** The model a dork's always-on brain runs on until one is stored for it. */
-export const DEFAULT_BRAIN_MODEL = "claude-opus-5-5";
+export const DEFAULT_BRAIN_MODEL = "claude-opus-5-6";
 
-/** The full model id behind a known alias or id (`sonnet` is `claude-sonnet-5-5`), or undefined when `model` is none or not known. */
+/** The full model id behind a known alias or id (`sonnet` is `claude-sonnet-5-6`), or undefined when `model` is none or not known. */
 export function claudeModelId(model: unknown): string | undefined {
   if (claudeModelError(model) || !model || model === "default") return undefined;
   return KNOWN_CLAUDE_MODELS.find((c) => c.model === model || c.resolved === model)?.resolved;

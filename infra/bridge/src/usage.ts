@@ -76,7 +76,9 @@ export class TurnUsageMeter {
 const CLAUDE_PRICES: [prefix: string, input: number, output: number, cacheRead: number][] = [
   ["claude-fable-5-2", 8, 40, 0.2],
   ["claude-mythos-5-2", 8, 40, 0.2],
+  ["claude-opus-5-6", 4, 20, 0.2],
   ["claude-opus-5-5", 4, 20, 0.2],
+  ["claude-sonnet-5-6", 2, 10, 0.1],
   ["claude-sonnet-5-5", 2, 10, 0.1],
   ["claude-haiku-5-5", 0.1, 0.5, 0.01],
 ];

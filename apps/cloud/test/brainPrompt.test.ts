@@ -42,7 +42,7 @@ describe("brainPrompt", () => {
     const p = brainPrompt("Andy", md);
     expect(p).toContain("model guide");
     expect(p).toContain("Claude writes all code");
-    expect(p).toContain('- Opus 5.5 (Anthropic, model "opus")');
+    expect(p).toContain('- Opus 5.6 (Anthropic, model "opus")');
     expect(p).not.toContain("- Astra 6.2");
     expect(p).not.toContain("\u2014");
     expect(brainPrompt("Andy")).not.toContain("model guide");

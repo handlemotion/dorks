@@ -45,34 +45,34 @@ describe("readGuide", () => {
 describe("pickModel", () => {
   it("runs the dork on Neon 4, code on Opus and review on Astra when everything is connected", () => {
     expect(pick(OWNER, ALL, { role: "orchestrator" })).toMatchObject({ name: "Neon 4", effort: "high" });
-    expect(pick(OWNER, ALL, { message: "Fix the login bug in acme/shop" })).toMatchObject({ role: "code", name: "Opus 5.5", effort: "high" });
+    expect(pick(OWNER, ALL, { message: "Fix the login bug in acme/shop" })).toMatchObject({ role: "code", name: "Opus 5.6", effort: "high" });
     expect(pick(OWNER, ALL, { message: "Review PR #12 in acme/shop for security problems" })).toMatchObject({ role: "review", name: "Astra 6.2" });
     expect(pick(OWNER, ALL, { message: "Polish the onboarding animation" })).toMatchObject({ role: "creative", name: "Fable 5.2" });
     expect(pick(SHORT, ALL, { message: "Polish the onboarding animation" })?.name).toBe("Fable 5.2");
-    expect(pick(SHORT, ALL, { role: "orchestrator" })?.name).toBe("Opus 5.5");
+    expect(pick(SHORT, ALL, { role: "orchestrator" })?.name).toBe("Opus 5.6");
   });
 
   it("follows what the member pays for, and falls back to any model it can run", () => {
-    expect(pick(OWNER, CLAUDE_ONLY, { role: "orchestrator" })?.name).toBe("Opus 5.5");
-    expect(pick(OWNER, CLAUDE_ONLY, { role: "review" })?.name).toBe("Opus 5.5");
+    expect(pick(OWNER, CLAUDE_ONLY, { role: "orchestrator" })?.name).toBe("Opus 5.6");
+    expect(pick(OWNER, CLAUDE_ONLY, { role: "review" })?.name).toBe("Opus 5.6");
     expect(pick({ source: "custom", guide: "" }, CODEX_ONLY, { role: "code" })?.runtime).toBe("codex");
     expect(pick(OWNER, NONE, { role: "code" })).toBeNull();
   });
 
   it("uses the model a dork asks for when it can run it and the rules allow it", () => {
     expect(pick(OWNER, ALL, { model: "claude-fable-5-2", role: "ui" })).toMatchObject({ name: "Fable 5.2", role: "ui" });
-    expect(pick(OWNER, CLAUDE_ONLY, { model: "gpt-6.2-sol", role: "review" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/Sol 6.2 cannot run \(Codex is not connected\)/) });
-    expect(pick(OWNER, ALL, { model: "gpt-9" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/gpt-9 is not a model/) });
+    expect(pick(OWNER, CLAUDE_ONLY, { model: "gpt-6.2-sol", role: "review" })).toMatchObject({ name: "Opus 5.6", note: expect.stringMatching(/Sol 6.2 cannot run \(Codex is not connected\)/) });
+    expect(pick(OWNER, ALL, { model: "gpt-9" })).toMatchObject({ name: "Opus 5.6", note: expect.stringMatching(/gpt-9 is not a model/) });
   });
 
   it("refuses a model named on purpose that cannot run, when strict", () => {
-    expect(() => pick(OWNER, CLAUDE_ONLY, { model: "gpt-6.2-sol", role: "review", strict: true })).toThrow(/Sol 6.2 cannot run.*Models you can run now: Opus 5.5/);
+    expect(() => pick(OWNER, CLAUDE_ONLY, { model: "gpt-6.2-sol", role: "review", strict: true })).toThrow(/Sol 6.2 cannot run.*Models you can run now: Opus 5.6/);
     expect(() => pick(OWNER, ALL, { model: "gpt-9", strict: true })).toThrow(/not a model dorks can run/);
     expect(pick(OWNER, ALL, { model: "neon-4", role: "specs", strict: true })).toMatchObject({ runtime: "antigravity", name: "Neon 4" });
   });
 
   it("binds the guide's rules while a connected model meets them: code never goes to Sol when Claude can take it", () => {
-    expect(pick(OWNER, ALL, { model: "sol", role: "code" })).toMatchObject({ name: "Opus 5.5", note: expect.stringMatching(/your guide keeps code on Anthropic, so Opus 5\.5/) });
+    expect(pick(OWNER, ALL, { model: "sol", role: "code" })).toMatchObject({ name: "Opus 5.6", note: expect.stringMatching(/your guide keeps code on Anthropic, so Opus 5\.6/) });
     expect(pick(OWNER, ALL, { model: "sol", role: "specs" })).toMatchObject({ name: "Neon 4", note: expect.stringMatching(/keeps OpenAI models off specs/) });
     expect(pick(OWNER, ALL, { role: "code" })?.prefers).toBeUndefined();
     expect(pick(OWNER, CODEX_ONLY, { message: "Review the billing API's invoice totals" })).toMatchObject({ name: "Astra 6.2" });
@@ -135,11 +135,11 @@ describe("pickModel", () => {
 
 describe("defaultRoster", () => {
   it("writes a guide for what is connected, Claude alone when nothing is", () => {
-    expect(defaultRoster(CLAUDE_ONLY).guide).toMatch(/^Opus 5\.5 for code/);
+    expect(defaultRoster(CLAUDE_ONLY).guide).toMatch(/^Opus 5\.6 for code/);
     expect(defaultRoster(NONE).guide).toBe(defaultRoster(CLAUDE_ONLY).guide);
     expect(pick(defaultRoster(CODEX_ONLY), CODEX_ONLY, { role: "code" })?.name).toBe("Sol 6.2");
     expect(pick(defaultRoster(CODEX_ONLY), CODEX_ONLY, { role: "review" })?.name).toBe("Astra 6.2");
-    expect(pick(defaultRoster(ALL), ALL, { role: "orchestrator" })?.name).toBe("Opus 5.5");
+    expect(pick(defaultRoster(ALL), ALL, { role: "orchestrator" })?.name).toBe("Opus 5.6");
     expect(pick(defaultRoster(ALL), ALL, { role: "specs" })?.name).toBe("Neon 4");
   });
 });
@@ -149,7 +149,7 @@ describe("rosterMarkdown", () => {
     const md = rosterMarkdown(OWNER, CODEX_ONLY);
     expect(md).toContain("Claude writes all code");
     expect(md).toContain('- Astra 6.2 (OpenAI, model "gpt-6.2-astra")');
-    expect(md).not.toContain("- Opus 5.5");
+    expect(md).not.toContain("- Opus 5.6");
     expect(md).toContain("## Preferred but not connected");
     expect(md).toContain("Do not refuse them");
     expect(md).toContain("- code: Your guide prefers Claude for code, but Claude Code isn't connected.");
@@ -185,26 +185,26 @@ describe("parseRoster", () => {
       maxEffort: "xhigh",
     });
     expect(old.guide).toBe("Opus 5.5: Code. For code, at high effort.\nNever above xhigh effort.\nClaude writes all code.");
-    expect(pick(old, ALL, { role: "code", effort: "max" })).toMatchObject({ name: "Opus 5.5", effort: "xhigh" });
+    expect(pick(old, ALL, { role: "code", effort: "max" })).toMatchObject({ name: "Opus 5.6", effort: "xhigh" });
   });
 });
 
 describe("brainModelId", () => {
   it("runs a Pi dork on the first model the guide runs the crew on that its credential can call", () => {
     expect(brainModelId(OWNER, "google")).toBe("gemini-4-neon");
-    expect(brainModelId(OWNER, "anthropic")).toBe("claude-opus-5-5");
+    expect(brainModelId(OWNER, "anthropic")).toBe("claude-opus-5-6");
     expect(brainModelId(OWNER, "xai")).toBeUndefined();
   });
 });
 
 describe("rosterModelName", () => {
   it("names a worker's model the way people say it", () => {
-    expect(rosterModelName("claude", "opus")).toBe("Opus 5.5");
+    expect(rosterModelName("claude", "opus")).toBe("Opus 5.6");
     expect(rosterModelName("antigravity", "gemini-4-neon-high")).toBe("Neon 4");
     expect(rosterModelName("codex", "gpt-6.2-sol")).toBe("Sol 6.2");
     expect(rosterModelName("claude", null)).toBeUndefined();
     expect(workerModelLabel("antigravity", "gemini-4-neon-high")).toBe("Neon 4 · High");
     expect(workerModelLabel("codex", "gpt-6.2-sol", "high")).toBe("Sol 6.2 · High");
-    expect(workerModelLabel("claude", "opus")).toBe("Opus 5.5");
+    expect(workerModelLabel("claude", "opus")).toBe("Opus 5.6");
   });
 });
