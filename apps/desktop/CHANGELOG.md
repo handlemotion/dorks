@@ -1,5 +1,25 @@
 # @dorks/desktop
 
+## 0.60.0
+
+Hosted web app & new multi-dork fix
+
+### New
+
+- **Use Dorks in the browser with instant desktop UI updates** <!-- headline: Hosted web app -->
+
+  Sign in at dorks.build to open your workspaces at dorks.build/<org> with the full desktop interface and remote control over connected Macs. The Mac app now loads the hosted interface so UI updates arrive right away, and falls back to its bundled copy when offline. ([#1055](https://github.com/handlemotion/dorks/pull/1055))
+
+### Fixes and polish
+
+- **New multi-dork app icon, bare favicon and Dorks tab title**
+
+  The desktop and mobile app icons now show the loader ring of dork faces rising from the bottom of the tile. Browser tabs show just the coral dork face as the favicon, and the dorks.build homepage title reads Dorks. ([#1052](https://github.com/handlemotion/dorks/pull/1052))
+
+- **Organization switcher matches other sidebar rows**
+
+  The workspace switcher at the top of the sidebar now uses the same row height and text style as New worker, Builds, and Plugins. Unconfigured builds with no workers no longer show a Set up build link in the worker list. ([#1056](https://github.com/handlemotion/dorks/pull/1056))
+
 ## 0.59.0
 
 Simpler sidebar layout, antigravity fix & dorks stay fix
