@@ -131,3 +131,22 @@ it('connects plain browsers directly to Dorks Cloud when cloudUrl is supplied', 
     cloud: { realtimeUrl: 'https://api.dorks.build/v1/realtime/orgs/org_1', presence: true },
   })
 })
+
+it('never falls back to browser direct-cloud mode inside the desktop shell when runtime config is missing', () => {
+  const prod = memory()
+  expect(resolveConnection({ isDesktopShell: true, storage: prod, search: '', dev: false, cloudUrl: 'https://api.dorks.build/' })).toBeNull()
+  expect(
+    resolveConnection({
+      desktop: { apiUrl: 'http://127.0.0.1:4747', ownerToken: 'tok' },
+      isDesktopShell: true,
+      storage: prod,
+      search: '',
+      dev: false,
+      cloudUrl: 'https://api.dorks.build/',
+    }),
+  ).toEqual({
+    serverUrl: 'http://127.0.0.1:4747',
+    token: 'tok',
+    source: 'desktop',
+  })
+})

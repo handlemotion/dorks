@@ -4,7 +4,7 @@ import { ClientDictation } from '../lib/dictation/host'
 import { Button } from '@dorks/ui/button'
 import { Link, useLocation, useRouter } from '@tanstack/react-router'
 import { currentConnection, type Connection } from '../lib/connection'
-import { onOpenRoute, onRuntimeConfig, setWindowMode, shellConfig } from '../lib/desktop'
+import { installUpdate, isDesktop, onOpenRoute, onRuntimeConfig, openExternal, setWindowMode, shellConfig } from '../lib/desktop'
 import { startCloudSignIn } from '../lib/cloudSignIn'
 import { usePending } from '../lib/pending'
 import { DorkLoader } from '@dorks/ui/dork-loader'
@@ -12,6 +12,7 @@ import { CloudPlaceProvider, type CloudPlace } from './CloudPlace'
 import { DorksLogo } from './DorkFace'
 import { EmptyState } from './EmptyState'
 import { OrgSwitcher } from './OrgSwitcher'
+import { useUpdateStatus } from './UpdatePrompt'
 
 export function ConnectionGate({ children }: { children: ReactNode }) {
   const [conn, setConn] = useState<Connection | null>(currentConnection)
@@ -24,7 +25,7 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
       </GateScreen>
     )
   }
-  if (!conn) return <BrowserSignIn />
+  if (!conn) return isDesktop() ? <DesktopShellUpdate /> : <BrowserSignIn />
   return (
     <CloudPlaceProvider key={`${conn.serverUrl}|${conn.token}`} conn={conn}>
       {(client, place) => (
@@ -36,6 +37,55 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
         </>
       )}
     </CloudPlaceProvider>
+  )
+}
+
+/** Shown when an older desktop shell loads the hosted UI without injecting its local companion config. */
+export function DesktopShellUpdate() {
+  const status = useUpdateStatus()
+  const { run, pending } = usePending()
+  const [error, setError] = useState('')
+  const canInstall = status.state === 'available' || status.state === 'failed'
+  const busy = pending || status.state === 'downloading' || status.state === 'installing'
+  const label =
+    status.state === 'downloading'
+      ? 'Downloading update…'
+      : status.state === 'installing'
+        ? 'Installing update…'
+        : status.state === 'available' && status.ready
+          ? 'Restart to update'
+          : 'Update Dorks'
+  return (
+    <GateScreen>
+      <div className="flex flex-col items-center gap-5 text-center">
+        <DorksLogo size={56} />
+        <div className="flex flex-col gap-1">
+          <h1 className="text-sm font-medium">Update Dorks to sign in</h1>
+          <p className="max-w-xs text-sm text-muted-foreground">
+            {error || 'This desktop version needs a quick update to connect to your local companion and finish signing in.'}
+          </p>
+        </div>
+        <div className="flex items-center gap-2">
+          {(canInstall || busy) && (
+            <Button
+              size="sm"
+              disabled={busy}
+              onClick={() =>
+                void run(async () => {
+                  setError('')
+                  await installUpdate().catch((e: unknown) => setError(e instanceof Error ? e.message : 'Could not install the update.'))
+                })
+              }
+            >
+              {label}
+            </Button>
+          )}
+          <Button size="sm" variant="outline" onClick={() => openExternal('https://dorks.build/download')}>
+            Download latest
+          </Button>
+        </div>
+      </div>
+    </GateScreen>
   )
 }
 

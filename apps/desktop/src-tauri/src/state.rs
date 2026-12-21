@@ -37,13 +37,18 @@ pub struct WindowConfig {
 impl WindowConfig {
     /// The `window.__DORKS__` definition, followed by the `<html>` attributes and CSS variables for the chrome.
     ///
-    /// Tauri runs initialization scripts on every top-level document the window loads, whatever its origin, and the window may
-    /// load a preview's origin (`navigation.rs`). The config holds the owner token, so the script does nothing unless the page is
-    /// the bundled UI (`tauri://localhost`, or `http://tauri.localhost` where custom schemes go over http).
+    /// Tauri runs initialization scripts on every document the window loads, whatever its origin, and the window may
+    /// load a preview's origin inside an iframe (`navigation.rs`). The config holds the owner token, so the script does
+    /// nothing unless the top-level page is the bundled UI (`tauri://localhost`, `http://tauri.localhost`) or the hosted
+    /// UI (`https://dorks.build`, or `DORKS_UI_URL` when overridden).
     pub fn init_script(&self) -> String {
         let json = serde_json::to_string(self).unwrap_or_else(|_| "{}".into());
+        let extra = std::env::var("DORKS_UI_URL")
+            .ok()
+            .and_then(|v| dorks_shell_core::navigation::remote_ui_url(Some(&v)));
+        let guard = dorks_shell_core::navigation::init_script_guard(extra.as_deref());
         format!(
-            "if(location.protocol==='tauri:'||location.origin==='http://tauri.localhost'){{Object.defineProperty(window,'__DORKS__',{{value:Object.freeze({json}),configurable:true}});{}}}",
+            "if({guard}){{Object.defineProperty(window,'__DORKS__',{{value:Object.freeze({json}),configurable:true}});{}}}",
             self.chrome.page_script()
         )
     }
