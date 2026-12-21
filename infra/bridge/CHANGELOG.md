@@ -1,5 +1,13 @@
 # @dorks/bridge
 
+## 0.2.6
+
+### Patch Changes
+
+- **Antigravity workers finish steered turns and send a final reply**
+
+  Messaging an Antigravity worker while it is working used to end its turn ten seconds later without an answer. Steered turns now run until they finish, and a turn that stops silently right after a tool call gets one prompt to finish and reply. ([#1049](https://github.com/handlemotion/dorks/pull/1049))
+
 ## 0.2.5
 
 ### Patch Changes
