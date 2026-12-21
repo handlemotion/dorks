@@ -17,8 +17,8 @@ describe('screenKind', () => {
   })
 
   it('gives each kind its own chrome and none of the other’s', () => {
-    expect(screenChrome({ mode: 'nerd' })).toMatchObject({ look: 'messages', header: 'pill', toc: false, end: 'typing', details: 'crew', face: 'ball', composer: 'message' })
-    expect(screenChrome({ mode: 'code', parentId: 'dewey' })).toMatchObject({ look: 'transcript', header: 'title', toc: true, end: 'status', details: 'chat', face: 'none', composer: 'steer' })
+    expect(screenChrome({ mode: 'nerd' })).toMatchObject({ look: 'messages', header: 'pill', toc: false, end: 'typing', details: 'crew', face: 'none', composer: 'message' })
+    expect(screenChrome({ mode: 'code', parentId: 'dewey' })).toMatchObject({ look: 'transcript', header: 'title', toc: true, end: 'status', details: 'chat', face: 'ball', composer: 'steer' })
   })
 
   it('messages a dork by name, even while it works, and lets a worker be steered', () => {
