@@ -49,7 +49,7 @@ import { RoutineCard } from './RoutineCard'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
 import { dorkIconState } from './DorkIcon'
-import { sentBubble, WorkerFace } from './DorkFace'
+import { DorkFace, sentBubble } from './DorkFace'
 import { ThreadAvatar, ThreadAvatarContext, type ThreadAvatarOf } from './ThreadAvatar'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type ReplyHandlers } from './Reply'
@@ -1625,7 +1625,7 @@ function RunFace({ id }: { id: string }) {
   const { state, asks } = useSessionState(id)
   return (
     <span className="flex size-4 items-center justify-center">
-      <WorkerFace id={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle', { attention: asks })} size={16} />
+      <DorkFace seed={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle', { attention: asks })} size={16} />
     </span>
   )
 }
@@ -1642,7 +1642,7 @@ function WorkerNote({ id, seed, title, text, kind = 'note' }: { id: string; seed
         <TraceCollapsibleTrigger>
           <TraceLine>
             <TraceIcon>
-              <WorkerFace id={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle', { attention: asks })} size={16} />
+              <DorkFace seed={seed} state={dorkIconState((state as DorkState | undefined) ?? 'idle', { attention: asks })} size={16} />
             </TraceIcon>
             <TraceTitle className={asks ? 'text-amber-700 dark:text-amber-300' : undefined}>
               {kind === 'report' ? 'Report' : 'Note'} from {title}

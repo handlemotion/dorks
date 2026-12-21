@@ -50,7 +50,7 @@ import {
 } from "@dorks/shared";
 import type { Attention, Dork, DorkMachine, Me, PhoneStatus, Settings, SnapshotStatus, Usage, VerificationView } from "./types.ts";
 import { defaultRoster, parseRoster, pickModel, RosterError, rosterView, type Roster, type RosterConnections, type RosterRole } from "@dorks/shared/roster";
-import { baseDorkName, freshDorkName } from "@dorks/shared/dorkVoice";
+import { freshDorkName } from "@dorks/shared/dorkVoice";
 import { turnDiedMessage, turnRecoveredMessage, type TurnDeath } from "@dorks/shared";
 import type { DictationSettings } from "@dorks/shared/dictation";
 import { mockAutomations } from "./mock-automations.ts";
@@ -1779,30 +1779,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   let primaryId: string | undefined;
   const mockPrimary = () => primaryDork([...dorks.values()].filter((d) => !d.deleting).map((d) => ({ ...d, primary: d.id === primaryId })))?.id;
 
-  /** The owner's live dorks (top-level, not archived or being deleted). */
-  const liveDorks = () => [...dorks.values()].filter((d) => !d.deleting && !d.archived && d.mode === "nerd" && !d.parentId);
-  /** Why the last dork stays, in the Worker's words (src/runtime/baseDork.ts LAST_DORK). */
-  const LAST_DORK = "You need at least one dork, so your last one stays.";
-  const isLastDork = (d: MockDork) => d.mode === "nerd" && !d.parentId && !d.archived && liveDorks().length <= 1;
-
-  /**
-   * As the Worker's ensureBaseDork (src/runtime/baseDork.ts): an owner with no dork gets a base dork, a bird name no dork wears and a
-   * random face, asleep until its first message; then every session with no dork moves under the primary. Returns the primary.
-   */
-  const ensureBaseDork = (): string => {
-    if (!liveDorks().length) {
-      const title = baseDorkName([...dorks.values()].filter((d) => d.mode === "nerd").map((d) => d.title));
-      const id = addDork({ title, mode: "nerd", faceSeed: randomUUID().slice(0, 8), repo: "", message: "", provider: "claude" });
-      Object.assign(dorks.get(id)!, { state: "sleeping", events: [] });
-    }
-    const primary = mockPrimary()!;
-    for (const d of dorks.values()) if (!d.deleting && !d.parentId && d.mode !== "nerd") d.parentId = primary;
-    return primary;
-  };
-
-  /** As the Worker: a worker always starts in a dork, the primary when none is named (made first when the owner has none). */
-  const parentOrPrimary = (parentId: unknown, mode: string) => (mode !== "nerd" && (parentId === undefined || parentId === null) ? ensureBaseDork() : parentId);
-
   /** A new dork past a primary and MAX_SPECIALIST_DORKS live ones (the Worker's roomForDork), with the Worker's words. */
   const overDorkCap = (mode: string) =>
     mode === "nerd" && [...dorks.values()].filter((d) => !d.deleting && !d.archived && d.mode === "nerd" && !d.parentId).length >= MAX_DORKS
@@ -1827,7 +1803,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ];
     const refusal = refused.find(([, why]) => why);
     if (refusal) return fail(res, refusal[0], refusal[1]!);
-    const { parent, error } = workerParent(parentOrPrimary(body.parentId, mode), mode);
+    const { parent, error } = workerParent(body.parentId, mode);
     if (error) return fail(res, "invalid", error);
     const id = addDork({ ...body, repo, message, provider }, parent);
     begin(id, message);
@@ -2016,11 +1992,9 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "DELETE ",
       ({ res }, d) => {
-        if (isLastDork(d)) return fail(res, "last_dork", LAST_DORK);
         d.deleting = true;
-        // As the Worker: a deleted dork's workers move to the primary, never to no dork.
-        const to = mockPrimary();
-        for (const w of dorks.values()) if (w.parentId === d.id) w.parentId = to ?? null;
+        // Orphaned workers become standalone workers.
+        for (const w of dorks.values()) if (w.parentId === d.id) w.parentId = null;
         broadcast({ t: "dorks" });
         return json(res, 200, {});
       },
@@ -2109,7 +2083,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     [
       "POST archive",
       ({ body, res }, d) => {
-        if (body.archived === true && isLastDork(d)) return fail(res, "last_dork", LAST_DORK);
         d.archived = body.archived === true;
         touched(d);
         return json(res, 200, {});
@@ -2707,7 +2680,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       "GET /api/dorks",
       ({ url, res }) => {
         const archived = url.searchParams.get("archived") === "true";
-        if (!archived) ensureBaseDork();
         const rows = [...dorks.values()].filter((d) => !d.deleting && d.archived === archived).sort((a, b) => b.lastActivityAt - a.lastActivityAt);
         const primary = archived ? undefined : mockPrimary();
         return json(

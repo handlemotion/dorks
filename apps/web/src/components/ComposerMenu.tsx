@@ -469,8 +469,8 @@ const COMMAND_ICON: Record<string, LucideIcon> = {
 }
 function ItemIcon({ item }: { item: Item }) {
   // A dork's face on its ball, a worker's face alone, as the sidebar draws them.
-  if (item.group === 'Dorks') return <DorkFace state="awake" seed={item.seed} size={16} className="shrink-0" />
-  if (item.group === 'Workers') return <WorkerFace state="awake" id={item.seed} size={16} className="shrink-0" />
+  if (item.group === 'Dorks') return <WorkerFace state="awake" id={item.seed} size={16} className="shrink-0" />
+  if (item.group === 'Workers') return <DorkFace state="awake" seed={item.seed} size={16} className="shrink-0" />
   if (item.group === 'Pull requests') return item.state ? <PrIcon state={item.state} className="size-3.5 shrink-0" /> : <GitPullRequestIcon />
   if (item.group === 'Repos') return <BookMarkedIcon />
   const Icon = item.group === 'Files' ? FileIcon : item.group === 'Skills' ? SparklesIcon : (COMMAND_ICON[item.name.slice(1)] ?? SquareTerminalIcon)

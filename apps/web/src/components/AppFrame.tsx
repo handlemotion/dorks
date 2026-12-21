@@ -138,8 +138,8 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
       {/* Drag to resize; a click snaps the sidebar back to its default width. */}
       <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : 'w-0 bg-transparent'} />
       <ResizablePanel id="main" minSize={480}>
-        {/* The page is a solid card on the window's solid fill, 6px in from its edges (the sidebar's side too, while it is hidden). */}
-        <div data-page-area className={`flex h-full min-h-0 bg-(--app-shell) py-1.5 pr-1.5 ${open ? '' : 'pl-1.5'}`}>
+        {/* Full-height main section flush to the window edges, separated from the sidebar by a full-height hairline when open. */}
+        <div data-page-area className={`flex h-full min-h-0 bg-(--page-fill) ${open ? 'border-l border-border' : ''}`}>
           <SidebarInset data-page-card className={PAGE_CARD}>
             <div className="flex min-h-0 flex-1 flex-col">{children}</div>
           </SidebarInset>

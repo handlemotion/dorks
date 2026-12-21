@@ -29,13 +29,10 @@ type Listed = { id: string } & ScreenOf
 
 /**
  * The `dork` search that reopens what was open last, checked against this org's live (unarchived) chats: the chat when it is still
- * there under the same profile, else the dork's own chat. Undefined (the default page) when the dork was deleted, archived or belongs to
- * another org.
+ * there, else undefined (the default New worker page).
  */
 export function restoreSearch(last: LastOpen, chats: readonly Listed[]): { dork: string } | undefined {
-  const dork = last.dork ? chats.find((c) => c.id === last.dork && isDork(c)) : undefined
-  if (last.dork && !dork) return undefined
-  const chat = last.chat ? chats.find((c) => c.id === last.chat) : undefined
-  if (chat && (dork ? chat.id === dork.id || chat.parentId === dork.id : !isDork(chat) && !chat.parentId)) return { dork: chat.id }
-  return dork ? { dork: dork.id } : undefined
+  const id = last.chat ?? last.dork
+  const chat = id ? chats.find((c) => c.id === id) : undefined
+  return chat ? { dork: chat.id } : undefined
 }

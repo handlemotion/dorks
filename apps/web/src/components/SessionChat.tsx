@@ -175,7 +175,7 @@ function LoadOlder({
     <div ref={ref} className="flex h-8 items-center justify-center" data-testid="load-older">
       {loading && (
         <span role="status" aria-label="Loading older messages" className="flex animate-pulse" data-testid="older-loading">
-          <DorkFace state={avatar.state ?? 'awake'} seed={avatar.seed} fill={avatar.worker ? 'none' : 'ball'} size={20} />
+          <DorkFace state={avatar.state ?? 'awake'} seed={avatar.seed} fill={avatar.worker ? 'ball' : 'none'} size={20} />
         </span>
       )}
     </div>
@@ -377,7 +377,7 @@ const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look ===
  * without the ball), and whether the typing dots follow the messages (they carry the face, so the last run does not).
  */
 function useThreadFace(dork: DorkView, state: DorkView['state'], chrome: ScreenChrome, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
-  const worker = chrome.face === 'none'
+  const worker = chrome.kind === 'worker'
   const messages = chrome.end === 'typing'
   // Its face as its ball shows it at rest: a failed dork's messages carry the red face its ball and pill do.
   const rest = faceRestState(dork.state)

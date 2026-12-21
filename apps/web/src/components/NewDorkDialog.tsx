@@ -100,7 +100,7 @@ export function FaceShuffle({ faceSeed, size, onReroll, testId }: { faceSeed?: s
   return (
     <div className="flex shrink-0 items-center gap-2">
       <span data-testid={testId} data-face-seed={faceSeed} className="flex items-center justify-center" style={{ width: size, height: size }}>
-        {faceSeed && <DorkFace state="awake" seed={faceSeed} size={size} />}
+        {faceSeed && <DorkFace fill="none" state="awake" seed={faceSeed} size={size} />}
       </span>
       <Tip label="Another face">
         <Button type="button" variant="outline" size="icon-sm" aria-label="Another face" onClick={onReroll}>
@@ -153,8 +153,8 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
           }}
         >
           <DialogHeader className="gap-1.5">
-            <DialogTitle className="text-sm font-medium">New dork</DialogTitle>
-            <DialogDescription>A bot you message. Give it a big piece of work: it plans it and runs workers to build it.</DialogDescription>
+            <DialogTitle className="text-sm font-medium">New orchestrator</DialogTitle>
+            <DialogDescription>Give it a big piece of work: it plans it and runs workers to build it.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-4">
             <div className="flex items-end gap-4">
