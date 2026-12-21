@@ -6,5 +6,20 @@
   "remote": {
     "urls": ["https://dorks.build/*"]
   },
-  "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize", "core:window:allow-toggle-maximize"]
+  "permissions": [
+    "core:default",
+    "core:window:allow-start-dragging",
+    "core:window:allow-internal-toggle-maximize",
+    "core:window:allow-toggle-maximize",
+    "allow-server-status",
+    "allow-restart-server",
+    "allow-open-data-dir",
+    "allow-open-url",
+    "allow-copy-text",
+    "allow-set-window-mode",
+    "allow-set-window-theme",
+    "allow-update-status",
+    "allow-install-update",
+    "allow-take-open-route"
+  ]
 }

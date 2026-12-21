@@ -77,6 +77,15 @@ mod tests {
         let handler = &lib[lib.find("generate_handler![").expect("generate_handler! in src/lib.rs")..];
         let registered: BTreeSet<String> = handler[..handler.find(']').unwrap()].split("commands::").skip(1).map(|c| c.split(',').next().unwrap().trim().to_string()).collect();
         assert_eq!(ts_keys(&read("../../../shell.ts"), "Commands"), registered);
+
+        // Remote UI origins (https://dorks.build/*) can only invoke app commands declared in build.rs and allowed in default.json.
+        let build_rs = read("../../build.rs");
+        let cap = read("../../capabilities/default.json");
+        for cmd in &registered {
+            assert!(build_rs.contains(&format!("\"{cmd}\"")), "build.rs AppManifest missing command {cmd}");
+            let perm = format!("allow-{}", cmd.replace('_', "-"));
+            assert!(cap.contains(&format!("\"{perm}\"")), "capabilities/default.json missing permission {perm}");
+        }
     }
 
     #[test]

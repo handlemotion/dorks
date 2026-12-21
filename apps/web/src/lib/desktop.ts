@@ -1,4 +1,4 @@
-import { invoke, isDesktop, listen, type Commands, type DeepLinkRoute, type MenuCommand, type UpdateStatus, type WindowMode } from '@dorks/desktop/shell'
+import { invoke, isDesktop, listen, shellConfig, type Commands, type DeepLinkRoute, type MenuCommand, type UpdateStatus, type WindowMode } from '@dorks/desktop/shell'
 
 /**
  * The page's side of the desktop shell (the contract is `@dorks/desktop/shell`). Everything here is a no-op or `undefined` in a plain
@@ -16,9 +16,22 @@ function send<C extends keyof Commands>(command: C, args: Commands[C]['args']) {
 
 /** Opens a web page in the default browser: through the shell in the desktop app, where WKWebView can drop `window.open`. */
 export function openExternal(url: string) {
-  if (isDesktop()) send('open_url', { url })
-  else if (window.__DORKS_PHONE__) window.ReactNativeWebView?.postMessage(JSON.stringify({ kind: 'external', url, channel: window.__DORKS_PHONE__.channel }))
-  else window.open(url, '_blank', 'noopener,noreferrer')
+  if (isDesktop()) {
+    // Older desktop shells (v0.60.0) loaded the hosted UI without app-command ACL or window.__DORKS__.
+    // Call window.open synchronously inside the click gesture so Tauri's on_new_window opens the OS browser.
+    if (!shellConfig()) {
+      window.open(url, '_blank', 'noopener,noreferrer')
+      return
+    }
+    void invoke('open_url', { url }).catch((e: unknown) => {
+      console.error('desktop: open_url failed', e)
+      window.open(url, '_blank', 'noopener,noreferrer')
+    })
+  } else if (window.__DORKS_PHONE__) {
+    window.ReactNativeWebView?.postMessage(JSON.stringify({ kind: 'external', url, channel: window.__DORKS_PHONE__.channel }))
+  } else {
+    window.open(url, '_blank', 'noopener,noreferrer')
+  }
 }
 
 /** Copies `text` with the shell's clipboard, which WebKit's user-gesture rule does not apply to. Rejects in a browser. */
