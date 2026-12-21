@@ -45,29 +45,22 @@ const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking']
 
 /**
  * Splits active chats into:
- * - `orchestrators`: top-level orchestrators (`mode: 'nerd'`, no `parentId`),
- * - `workersByOrchestrator`: active workers spawned under a live orchestrator (shown nested directly under it),
- * - `sessions`: standalone active workers (shown in their build and repository groups).
+ * - `nerds`: top-level nerds (`mode: 'nerd'`, no `parentId`),
+ * - `sessions`: standalone active workers (shown in their build and repository groups; a nerd's workers live in its right-side Workers panel).
  */
 export function sidebarScope(chats: Chat[], search: Record<string, unknown>) {
   const dork = search.dork
   const selected = typeof dork === 'string' ? dork : undefined
   const open = chats.find((c) => c.id === selected)
-  const orchestrators = chats.filter(isDork)
-  const orchestratorIds = new Set(orchestrators.map((c) => c.id))
-  const workersByOrchestrator = new Map<string, Chat[]>()
+  const nerds = chats.filter(isDork)
+  const nerdIds = new Set(nerds.map((c) => c.id))
   const sessions: Chat[] = []
   for (const chat of chats) {
     if (isDork(chat)) continue
-    if (chat.parentId && orchestratorIds.has(chat.parentId)) {
-      const list = workersByOrchestrator.get(chat.parentId)
-      if (list) list.push(chat)
-      else workersByOrchestrator.set(chat.parentId, [chat])
-    } else {
-      sessions.push(chat)
-    }
+    if (chat.parentId && nerdIds.has(chat.parentId)) continue
+    sessions.push(chat)
   }
-  return { selected, open, orchestrators, workersByOrchestrator, sessions }
+  return { selected, open, nerds, sessions }
 }
 
 export function AppSidebar() {
@@ -211,7 +204,7 @@ const PAGES = [
 ] as const
 
 /** A new worker's presets. */
-type SessionSearch = { parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation }
+type SessionSearch = { repo?: string; buildId?: string | null; location?: DorkLocation }
 type SessionAction = { search: SessionSearch; label: string }
 
 function NewSessionLink({
@@ -265,8 +258,8 @@ function NewSessionLink({
 
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher, New worker and
- * the app's pages; then the Orchestrators section (each orchestrator with its child workers nested directly underneath)
- * and standalone workers grouped by build or repository and location. Settings and Help sit at the foot.
+ * the app's pages; then the Nerds section and standalone workers grouped by build (only builds with open workers) or
+ * repository and location. Settings and Help sit at the foot.
  */
 export function AppSidebarView({
   chats,
@@ -308,7 +301,7 @@ export function AppSidebarView({
 }) {
   const { pathname, search } = useLocation()
   const [last, remember] = useStoredValue<LastOpen>(storedKey, parseLastOpen)
-  const { selected, open, orchestrators, workersByOrchestrator, sessions } = sidebarScope(chats, search as Record<string, unknown>)
+  const { selected, open, nerds, sessions } = sidebarScope(chats, search as Record<string, unknown>)
   const launched = useLaunchRestore(last, chats, chatsLoaded)
   // Remember the open chat for the next launch once the chats are loaded and launch restore has settled.
   useEffect(() => {
@@ -338,29 +331,20 @@ export function AppSidebarView({
           </Link>
         ))}
       </nav>
-      <OrchestratorsSection
-        orchestrators={orchestrators}
-        workersByOrchestrator={workersByOrchestrator}
-        loaded={chatsLoaded}
-        open={!collapsed.has('orchestrators')}
-        onOpenChange={(isOpen) => toggle('orchestrators', isOpen)}
-        listProps={listProps}
-      />
+      <NerdsSection nerds={nerds} loaded={chatsLoaded} open={!collapsed.has('nerds')} onOpenChange={(isOpen) => toggle('nerds', isOpen)} listProps={listProps} />
       <SessionsSection builds={sessionBuilds} sessions={sessions} focused={open} lastBuildSearch={lastBuildSearch} loaded={chatsLoaded} collapsed={collapsed} toggle={toggle} listProps={listProps} />
     </SidebarShell>
   )
 }
 
-function OrchestratorsSection({
-  orchestrators,
-  workersByOrchestrator,
+function NerdsSection({
+  nerds,
   loaded,
   open,
   onOpenChange,
   listProps,
 }: {
-  orchestrators: Chat[]
-  workersByOrchestrator: Map<string, Chat[]>
+  nerds: Chat[]
   loaded: boolean
   open: boolean
   onOpenChange: (open: boolean) => void
@@ -377,33 +361,20 @@ function OrchestratorsSection({
       size="icon-sm"
       onClick={startNew}
       className={cn(SIDEBAR_ICON_BUTTON, 'shrink-0 opacity-0 group-hover/section:opacity-100 focus-visible:opacity-100 [@media(hover:none)]:opacity-100')}
-      aria-label="New orchestrator"
-      title="New orchestrator"
+      aria-label="New nerd"
+      title="New nerd"
     >
       <PlusIcon aria-hidden />
     </Button>
   )
   return (
-    <Group id="orchestrators" label="Orchestrators" open={open} onOpenChange={onOpenChange} action={addButton}>
-      {orchestrators.length > 0 || !loaded ? (
-        <ChatList
-          {...listProps}
-          chats={orchestrators}
-          orderKey={`${listProps.orderKey}.orchestrators`}
-          renderAfter={(orch) => {
-            const children = workersByOrchestrator.get(orch.id)
-            if (!children?.length) return null
-            return (
-              <div className="mt-0.5 ml-3 flex flex-col gap-0.5 border-l border-border/60 pl-2">
-                <ChatList {...listProps} chats={children} orderKey={`${listProps.orderKey}.orch.${orch.id}`} />
-              </div>
-            )
-          }}
-        />
+    <Group id="nerds" label="Nerds" open={open} onOpenChange={onOpenChange} action={addButton}>
+      {nerds.length > 0 || !loaded ? (
+        <ChatList {...listProps} chats={nerds} orderKey={`${listProps.orderKey}.nerds`} />
       ) : (
         <button type="button" onClick={startNew} className={cn(SIDEBAR_ROW, 'text-muted-foreground/60 focus-visible:text-foreground')}>
           <PlusIcon aria-hidden className="-mx-px size-4!" />
-          New orchestrator
+          New nerd
         </button>
       )}
     </Group>
@@ -420,17 +391,17 @@ function focusedSessionSearch(chat: Chat | undefined, builds: BuildView[]): Sess
 }
 
 /**
- * Build groups shown in the worker list: builds with active workers, or ready builds where a new worker can start.
- * Unconfigured builds with no workers stay on the Builds page instead of showing a "Set up build" link among workers.
+ * Build groups shown in the worker list: only builds with active workers.
+ * Empty builds stay out of the sidebar since the New worker page lets you pick any build or repository.
  */
 export function buildSections(builds: BuildView[], sessions: Chat[]) {
   return builds
     .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
     .flatMap((build) => {
       const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
+      if (list.length === 0) return []
       const search: SessionSearch = { buildId: build.id, repo: list[0]?.repo || undefined, location: 'cloud' }
       const add = build.image && build.repos.length > 0 ? { search, label: `New worker in ${build.name}` } : undefined
-      if (list.length === 0 && !add) return []
       return [{ build, key: `build:${build.id}`, list, search, add }]
     })
 }

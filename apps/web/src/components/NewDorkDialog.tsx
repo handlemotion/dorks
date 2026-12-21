@@ -153,7 +153,7 @@ function NewDorkDialog({ onCreated, onClose }: { onCreated?: (id: string) => voi
           }}
         >
           <DialogHeader className="gap-1.5">
-            <DialogTitle className="text-sm font-medium">New orchestrator</DialogTitle>
+            <DialogTitle className="text-sm font-medium">New nerd</DialogTitle>
             <DialogDescription>Give it a big piece of work: it plans it and runs workers to build it.</DialogDescription>
           </DialogHeader>
           <div data-slot="dialog-body" className="flex flex-col gap-4">
