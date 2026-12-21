@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "astro dev",
-    "build": "astro build",
+    "build": "astro build && node scripts/build-webapp.mjs",
     "preview": "pnpm build && wrangler dev",
     "typecheck": "astro check && tsc --noEmit -p tsconfig.worker.json",
     "deploy": "pnpm build && wrangler deploy"

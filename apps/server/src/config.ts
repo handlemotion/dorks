@@ -54,7 +54,7 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
     uiPort: port(env.DORKS_UI_PORT, 4747),
     ownerToken: env.DORKS_OWNER_TOKEN || secrets.ownerToken,
     encryptionKey: secrets.encryptionKey,
-    uiOrigins: (env.DORKS_UI_ORIGINS ?? "tauri://localhost,http://tauri.localhost")
+    uiOrigins: (env.DORKS_UI_ORIGINS ?? "tauri://localhost,http://tauri.localhost,https://dorks.build")
       .split(",")
       .map((s) => s.trim())
       .filter(Boolean),

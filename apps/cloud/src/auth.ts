@@ -23,8 +23,11 @@ export const signInMethods = (env: Env) => ({
   appleWeb: !!env.APPLE_CLIENT_SECRET,
 });
 
-/** Web pages that sign in from the browser (dorks.build's /login and /invite), plus the site's dev server under DEV=1. */
-export const webOrigins = (env: Env) => [...(env.DORKS_WEB_ORIGIN ? [env.DORKS_WEB_ORIGIN] : []), ...(env.DEV === "1" ? ["http://localhost:4321", "http://127.0.0.1:4321"] : [])];
+/** Web pages that sign in from the browser (dorks.build), plus local dev servers under DEV=1. */
+export const webOrigins = (env: Env) => [
+  ...(env.DORKS_WEB_ORIGIN ? [env.DORKS_WEB_ORIGIN] : []),
+  ...(env.DEV === "1" ? ["http://localhost:4321", "http://127.0.0.1:4321", "http://localhost:3000", "http://127.0.0.1:3000", "http://localhost:8788", "http://127.0.0.1:8788"] : []),
+];
 
 function createAuth(env: Env) {
   const dev = env.DEV === "1";

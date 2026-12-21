@@ -1,8 +1,9 @@
 import { expect, it } from 'vite-plus/test'
 import { resolveConnection, STORAGE_TOKEN, STORAGE_URL } from './connection'
 import { externalLinkHref } from './desktop'
-import { resolveTarget } from './place'
+import { cloudOrgClientConfig, resolveTarget } from './place'
 import { progressTurns, subagents } from './progress'
+import { formatWebPath, parseWebPath } from './webRouting'
 import type { Block } from '@dorks/shared'
 
 const memory = () => {
@@ -97,4 +98,36 @@ it('names a message of only an image in Progress instead of leaving its work wit
     tool('c'),
   ] as Block[]
   expect(progressTurns(blocks).map((turn) => turn.prompt)).toEqual(['Make the faces rounder', 'Image', '2 images'])
+})
+
+it('parses and formats clean dorks.build/<orgslug> web routes', () => {
+  expect(parseWebPath('/acme')).toEqual({ orgSlug: 'acme', innerPath: '/' })
+  expect(parseWebPath('/acme/dorks')).toEqual({ orgSlug: 'acme', innerPath: '/dorks' })
+  expect(parseWebPath('/acme/settings/organization')).toEqual({ orgSlug: 'acme', innerPath: '/settings/organization' })
+  expect(parseWebPath('/app')).toEqual({ orgSlug: null, innerPath: '/' })
+  expect(parseWebPath('/app/builds')).toEqual({ orgSlug: null, innerPath: '/builds' })
+  expect(parseWebPath('/dorks')).toEqual({ orgSlug: null, innerPath: '/dorks' })
+
+  expect(formatWebPath('/', 'acme')).toBe('/acme')
+  expect(formatWebPath('/dorks', 'acme')).toBe('/acme/dorks')
+  expect(formatWebPath('/settings/account', 'acme')).toBe('/acme/settings/account')
+  expect(formatWebPath('/dorks', null)).toBe('/app/dorks')
+  expect(formatWebPath('/dev/faces', 'acme')).toBe('/dev/faces')
+})
+
+it('connects plain browsers directly to Dorks Cloud when cloudUrl is supplied', () => {
+  const prod = memory()
+  expect(resolveConnection({ storage: prod, search: '', dev: false, cloudUrl: 'https://api.dorks.build/' })).toEqual({
+    serverUrl: 'https://api.dorks.build',
+    token: '',
+    source: 'web',
+  })
+  const orgCfg = cloudOrgClientConfig({ serverUrl: 'https://api.dorks.build', token: '', source: 'web' }, { id: 'org_1', personal: false, plan: 'teams' })
+  expect(orgCfg).toMatchObject({
+    baseUrl: 'https://api.dorks.build/v1/orgs/org_1',
+    token: undefined,
+    credentials: 'include',
+    imageBaseUrl: 'https://api.dorks.build/v1/orgs/org_1/api',
+    cloud: { realtimeUrl: 'https://api.dorks.build/v1/realtime/orgs/org_1', presence: true },
+  })
 })

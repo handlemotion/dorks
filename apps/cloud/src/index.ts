@@ -76,10 +76,12 @@ app.use("/api/auth/*", webCors);
 app.use("/v1/sign-in-methods", webCors);
 // dorks.build asks for the desktop app's handoff code with the browser's session (src/app-handoff.ts).
 app.use("/v1/app-handoff", webCors);
-// Browser onboarding on dorks.build (name the team, invite, connect Boat and agents, subscribe) calls these with the same cookie:
-// the org switcher and team routes, each org's UI API (secrets, MCP servers, ...), and billing (checkout).
+// Browser onboarding and the hosted web app on dorks.build call these with the same session cookie:
+// the org switcher and team routes, each org's UI API (secrets, MCP servers, ...), realtime tokens, profile, and billing.
 app.use("/v1/orgs", webCors);
 app.use("/v1/orgs/*", webCors);
+app.use("/v1/realtime/*", webCors);
+app.use("/v1/me/*", webCors);
 app.use("/v1/billing/*", webCors);
 
 app.onError((err) => {

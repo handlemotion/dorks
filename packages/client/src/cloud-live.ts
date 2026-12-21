@@ -22,8 +22,10 @@ export interface CloudLiveConfig {
 
 interface Common {
   cloud: CloudLiveConfig;
-  /** The bearer token for the realtime routes (the home server's owner token). */
-  token: string;
+  /** The bearer token for the realtime routes (the home server's owner token, omitted for browser cookie auth). */
+  token?: string;
+  /** Fetch credentials mode (e.g. `"include"` for direct browser-to-cloud cookie auth). */
+  credentials?: RequestCredentials;
   fetch?: typeof fetch;
   backoff?: (attempt: number) => number;
 }
@@ -45,7 +47,13 @@ const GRANT_TIMEOUT_MS = 15_000;
 async function post<T>(o: Common, path: string): Promise<T> {
   const f = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
   const signal = timeoutSignal(GRANT_TIMEOUT_MS);
-  const res = await f(`${o.cloud.realtimeUrl.replace(/\/+$/, "")}${path}`, { method: "POST", headers: { authorization: `Bearer ${o.token}`, "content-type": "application/json" }, body: "{}", signal });
+  const res = await f(`${o.cloud.realtimeUrl.replace(/\/+$/, "")}${path}`, {
+    method: "POST",
+    ...(o.credentials ? { credentials: o.credentials } : {}),
+    headers: { ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), "content-type": "application/json" },
+    body: "{}",
+    signal,
+  });
   if (!res.ok) throw new GrantError(res.status);
   return (await res.json()) as T;
 }
@@ -185,7 +193,8 @@ function followPresence(o: Common & { onMessage: (m: LiveMessage) => void; clien
     const f = o.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
     void f(`${o.cloud.realtimeUrl.replace(/\/+$/, "")}/presence`, {
       method: "POST",
-      headers: { authorization: `Bearer ${o.token}`, "content-type": "application/json" },
+      ...(o.credentials ? { credentials: o.credentials } : {}),
+      headers: { ...(o.token ? { authorization: `Bearer ${o.token}` } : {}), "content-type": "application/json" },
       body: JSON.stringify({ sessionId: o.viewing(), client: o.client }),
     }).catch(() => {}); // best effort, like /api/presence
   };

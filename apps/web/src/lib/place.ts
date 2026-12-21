@@ -83,16 +83,20 @@ export function rememberOrg(home: string, org: CloudOrg) {
   }
 }
 
-/** A Worker-run org's UI API and its realtime routes (read tokens for s2), through the home server's `/api/cloud/orgs/:id`. */
-export function cloudOrgClientConfig(home: { serverUrl: string; token: string }, org: Pick<CloudOrg, 'id' | 'personal' | 'plan'>) {
-  const base = `${home.serverUrl}/api/cloud/orgs/${encodeURIComponent(org.id)}`
+/** A Worker-run org's UI API and its realtime routes (read tokens for s2), through the companion or directly against Dorks Cloud. */
+export function cloudOrgClientConfig(home: { serverUrl: string; token: string; source?: 'desktop' | 'dev' | 'web' }, org: Pick<CloudOrg, 'id' | 'personal' | 'plan'>) {
+  const direct = home.source === 'web'
+  const id = encodeURIComponent(org.id)
+  const base = direct ? `${home.serverUrl}/v1/orgs/${id}` : `${home.serverUrl}/api/cloud/orgs/${id}`
   // Presence is a team's: a personal org has nobody else to show.
   return {
     baseUrl: base,
-    token: home.token,
-    // Shared images load in plain <img> tags (no owner token): through the home server's public `/cloud/orgs/:id/images/:image`.
-    imageBaseUrl: `${home.serverUrl}/cloud/orgs/${encodeURIComponent(org.id)}`,
-    cloud: { realtimeUrl: `${base}/realtime`, presence: !org.personal && org.plan === 'teams' },
+    token: home.token || undefined,
+    ...(direct ? { credentials: 'include' as const } : {}),
+    // Shared images load in plain <img> tags: on dorks.build the same-site session cookie reaches api.dorks.build directly;
+    // in desktop mode they go through the companion's public `/cloud/orgs/:id/images/:image`.
+    imageBaseUrl: direct ? `${base}/api` : `${home.serverUrl}/cloud/orgs/${id}`,
+    cloud: { realtimeUrl: direct ? `${home.serverUrl}/v1/realtime/orgs/${id}` : `${base}/realtime`, presence: !org.personal && org.plan === 'teams' },
     // Cloud stores streaming deltas as separate events. A deeper first page gives the thread enough messages
     // to open in one read while the render window still caps how many blocks mount.
     pageSize: 160,

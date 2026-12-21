@@ -22,11 +22,12 @@ export { SETTINGS_PAGES, isSettingsPage, lastSettingsPage, rememberSettingsPage,
 // is several titled sections, listed in its table of contents; a section a workspace has no use for is left out, and a page that
 // cannot work there is not listed at all.
 
-/** Where the app is working: a hosted organization, or only the companion (signed out, or no workspace to open). */
-export type SettingsWhere = 'home' | 'cloud'
+/** Where the app is working: a hosted organization (with or without local companion), or only the companion. */
+export type SettingsWhere = 'home' | 'cloud' | 'web'
 
 export function useSettingsWhere(): SettingsWhere {
   const place = useCloudPlace()
+  if (place?.directCloud) return 'web'
   return place && !place.development ? 'cloud' : place?.target.kind === 'cloud' ? 'cloud' : 'home'
 }
 
@@ -44,20 +45,20 @@ export const PAGES: SettingsPageDef[] = [
   { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} /> },
   { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage /> },
   // Your model roster (docs/roster.md): which models your dorks run on and pick for their workers. Yours, read on Dorks Cloud's Worker.
-  { id: 'models', title: 'Models', icon: <BrainCircuitIcon />, group: 'personal', body: () => <ModelsPage />, where: ['cloud'] },
+  { id: 'models', title: 'Models', icon: <BrainCircuitIcon />, group: 'personal', body: () => <ModelsPage />, where: ['cloud', 'web'] },
   { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage /> },
   // The plan of the org you work in now, and its subscription: Dorks Cloud's, so the same wherever the app is.
   { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage /> },
   { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} /> },
   // The team's and your own logins, keys and cards (docs/vault.md): on Dorks Cloud's Worker, like the sessions that use them.
-  { id: 'vault', title: 'Vault', icon: <VaultIcon />, group: 'workspace', body: () => <VaultPage />, where: ['cloud'] },
+  { id: 'vault', title: 'Vault', icon: <VaultIcon />, group: 'workspace', body: () => <VaultPage />, where: ['cloud', 'web'] },
   { id: 'sessions', title: 'Workers', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
   // What the machine every session runs on holds: shared variables and the base snapshot.
   { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
-  // Local access is this computer's: the companion the app runs with answers it, whatever org the app shows.
-  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: () => <ComputerPage /> },
+  // Local access is this computer's: the companion the app runs with answers it, whatever org the app shows. Hidden in browser-only mode.
+  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: () => <ComputerPage />, where: ['home', 'cloud'] },
   // The Verification runs on Dorks Cloud's Worker, for a team it runs.
-  { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, where: ['cloud'] },
+  { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, where: ['cloud', 'web'] },
 ]
 
 /** Whether a page is listed where the app is working. */

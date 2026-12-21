@@ -19,6 +19,20 @@ const VERSION_TTL = 86_400;
 /** Mintlify at a subpath needs its own asset and API paths too (mintlify.com/docs/deploy/cloudflare). */
 const DOCS_PATH = /^\/(?:docs(?:\/|$)|_mintlify\/|mintlify-assets\/)/;
 
+/** Static/reserved prefixes that never fall through to the hosted web app SPA. */
+const RESERVED_PREFIX = /^\/(?:_|api(?:\/|$)|docs(?:\/|$)|download(?:\.json|\/|$)|invite(?:\/|$)|login(?:\/|$)|onboarding(?:\/|$)|changelog(?:\/|$))/;
+/** A file-like final segment (e.g. /foo.png, /robots.txt, /sitemap.xml) should 404 instead of serving index.html. */
+const HAS_FILE_EXTENSION = /\/[^/]+\.[a-z0-9]{1,8}$/i;
+
+/** True when `pathname` is `/app` or a clean workspace path (`/<orgslug>`, `/<orgslug>/dorks`, …) served by the web app SPA. */
+export function isAppRoute(pathname: string): boolean {
+  if (pathname === "/" || pathname === "") return false;
+  if (pathname === "/app" || pathname.startsWith("/app/")) return true;
+  if (RESERVED_PREFIX.test(pathname)) return false;
+  if (HAS_FILE_EXTENSION.test(pathname)) return false;
+  return /^\/[a-z0-9][a-z0-9._-]*(?:\/.*)?$/i.test(pathname);
+}
+
 export default {
   async fetch(request, env, ctx): Promise<Response> {
     const url = new URL(request.url);
@@ -29,6 +43,13 @@ export default {
     if (DOWNLOAD_PATH.test(url.pathname)) return download(request, url, env, ctx);
     if (DOCS_PATH.test(url.pathname)) return docs(request, url, env);
     if (INVITE_PATH.test(url.pathname)) return env.ASSETS.fetch(new Request(new URL("/invite/", url), request));
+    if ((request.method === "GET" || request.method === "HEAD") && isAppRoute(url.pathname)) {
+      const asset = await env.ASSETS.fetch(new Request(new URL("/_webapp/", url), request));
+      const headers = new Headers(asset.headers);
+      // Always revalidate the HTML entry point so OTA updates take effect immediately on reload/launch.
+      headers.set("Cache-Control", "no-cache");
+      return new Response(asset.body, { status: asset.status, statusText: asset.statusText, headers });
+    }
     return env.ASSETS.fetch(request);
   },
 } satisfies ExportedHandler<Env>;
