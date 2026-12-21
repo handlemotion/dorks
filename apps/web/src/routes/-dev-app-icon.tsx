@@ -189,8 +189,11 @@ function BareFavicon({ size }: { size: number }) {
   )
 }
 
+/** The chosen app icon framing: the 6-face loader ring lifted so the top 3 faces fill the tile with bottom hints of the next two. */
+const CHOSEN_RING = { ringRadius: 0.46, ballRatio: 0.44, centerY: 0.84, startDeg: 0 } as const
+
 /**
- * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen face and placement on deep plum, centred in a
+ * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen 6-face arch on deep plum, centred in a
  * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md). `square`: the
  * iPhone's full-bleed tile (`canvas=1024&tile=1024&square=1`, apps/mobile/assets/icon.png and icon-dark.png); `gray` adds its tinted
  * variant (icon-tinted.png), the same art in greys that iOS colours with the wallpaper's tint (docs/mobile.md).
@@ -200,7 +203,7 @@ export function AppIconExport({ canvas, tile, square, gray, favicon }: { canvas:
   return (
     <div data-icon-sheet style={{ width: canvas, height: canvas, filter: gray ? 'grayscale(1)' : undefined }}>
       <style>{'html, body { background: transparent !important } [data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
-      {favicon ? <BareFavicon size={canvas} /> : <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={tile} pad={(canvas - tile) / 2} square={square} />}
+      {favicon ? <BareFavicon size={canvas} /> : <LoaderRingTile dorks={SIX_DORKS} {...CHOSEN_RING} size={tile} pad={(canvas - tile) / 2} square={square} />}
     </div>
   )
 }

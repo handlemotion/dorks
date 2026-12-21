@@ -2,6 +2,6 @@
 "@dorks/desktop": patch
 ---
 
-Simpler favicon and Dorks tab title
+New multi-dork app icon, bare favicon and Dorks tab title
 
-Browser tabs for the web app and dorks.build now show just the coral dork face as the favicon, and the homepage tab title reads Dorks.
+The desktop and mobile app icons now show the loader ring of dork faces rising from the bottom of the tile. Browser tabs show just the coral dork face as the favicon, and the dorks.build homepage title reads Dorks.
