@@ -17,19 +17,7 @@ import {
   type SyntheticEvent,
   type ReactNode,
 } from 'react'
-import {
-  ChevronLeftIcon,
-  ChevronRightIcon,
-  ImageIcon,
-  ImageOffIcon,
-  MessageSquareIcon,
-  UsersIcon,
-  CircleAlertIcon,
-  CircleCheckIcon,
-  CircleStopIcon,
-  FoldVerticalIcon,
-  UnfoldVerticalIcon,
-} from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import {
@@ -352,75 +340,6 @@ function ImageUnavailable({ alt }: { alt?: string }) {
 function AgentImage({ src, alt, row, onRatio }: MarkdownImageProps & { row?: boolean; onRatio?: (ratio: number) => void }) {
   if (!LOADABLE.test(src)) return <ImageUnavailable alt={alt} />
   return <ChatImage src={src} alt={alt} large row={row} onRatio={onRatio} />
-}
-
-/**
- * A screenshot in a worker reply's bottom attachments shelf: uses the exact same card framing and 1.91:1 media aspect ratio as
- * `LinkCard`, so screenshots and shared links sit side by side at the same size instead of creating mismatched blocks. Clicking
- * opens the full, uncropped screenshot in the lightbox; right-clicking offers Reply.
- */
-function AttachmentImageCard({ src, alt }: MarkdownImageProps) {
-  const { onReply, refOf } = useReply()
-  const images = useLightboxImages()
-  const [failedSrc, setFailedSrc] = useState<string>()
-  const loadable = LOADABLE.test(src) && failedSrc !== src
-  const shown = loadable ? sizedImage(src, INLINE_WIDTH) : undefined
-  const index = images.findIndex((i) => i.src === src)
-  const label = alt?.trim() || 'Screenshot'
-  const cardClass =
-    'group/image-card flex h-full w-full min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-background text-left outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30'
-  const footer = (
-    <span className="flex min-w-0 flex-1 flex-col justify-between gap-0.5 px-3 py-2.5">
-      <span className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{label}</span>
-      <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
-        <ImageIcon aria-hidden className="size-3 shrink-0" />
-        <span className="truncate">{loadable ? 'Screenshot' : 'Image unavailable'}</span>
-      </span>
-    </span>
-  )
-  const media =
-    loadable && shown ? (
-      <SessionImage src={shown} alt={alt ?? ''} decoding="async" onError={() => setFailedSrc(src)} className="block aspect-[1.91/1] w-full border-b border-border bg-surface object-cover object-top" />
-    ) : (
-      <span className="flex aspect-[1.91/1] w-full items-center justify-center border-b border-border bg-muted/40 text-muted-foreground">
-        <ImageOffIcon aria-hidden className="size-5" />
-      </span>
-    )
-  const onContextMenu = onReply
-    ? (e: React.MouseEvent) => openContextMenu(e, [{ label: 'Reply', onSelect: () => onReply({ kind: 'image', src, alt: label, ref: src.startsWith('dorks-image:') ? src : refOf?.(src) }) }])
-    : undefined
-
-  if (!loadable || index < 0) {
-    return (
-      <div data-testid="agent-image" className={cardClass} onContextMenu={onContextMenu}>
-        {media}
-        {footer}
-      </div>
-    )
-  }
-
-  return (
-    <div data-testid="agent-image" className="h-full min-w-0" onContextMenu={onContextMenu}>
-      <ImageTrigger index={index} className={`${cardClass} cursor-zoom-in`} aria-label={`Open ${label}`}>
-        {({ imageRef, morphRef }) => (
-          <>
-            <SessionImage
-              ref={(node) => {
-                imageRef(node)
-                morphRef(node)
-              }}
-              src={shown}
-              alt={alt ?? ''}
-              decoding="async"
-              onError={() => setFailedSrc(src)}
-              className="block aspect-[1.91/1] w-full border-b border-border bg-surface object-cover object-top"
-            />
-            {footer}
-          </>
-        )}
-      </ImageTrigger>
-    </div>
-  )
 }
 
 /** The image sources a message can show: web URLs, same-origin paths, `data:image/`, `blob:`. */
@@ -786,8 +705,7 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
     })
     return !body && images.length === 0 && kept.length === 0 ? links : kept
   }, [firstLinks, links, block.id, body, images.length])
-  const totalAttachments = images.length + dedupedLinks.length
-  const hasAttachments = totalAttachments > 0
+  const hasAttachments = images.length > 0 || dedupedLinks.length > 0
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
   const content = (
     <div className="min-w-0">
@@ -797,16 +715,23 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
         </AgentMarkdown>
       )}
       {hasAttachments && (
-        <div
-          data-testid="agent-attachments"
-          className={`grid min-w-0 gap-2.5 [--card-gap:0px] ${totalAttachments > 1 ? 'grid-cols-1 sm:grid-cols-2' : 'max-w-[22rem] grid-cols-1'} ${body ? 'mt-3' : ''}`}
-        >
-          {images.map((img, i) => (
-            <AttachmentImageCard key={`${i}:${img.src}`} src={img.src} alt={img.alt} />
-          ))}
-          {dedupedLinks.map((link) => (
-            <LinkCard key={link.url} url={link.url} text={link.text} className="h-full max-w-none" />
-          ))}
+        <div data-testid="agent-attachments" className={`flex min-w-0 flex-col gap-2.5 [--card-gap:0px] ${body ? 'mt-3' : ''}`}>
+          {images.length === 1 ? (
+            <div className="w-full max-w-[28rem] min-w-0" data-testid="agent-image">
+              <AgentImage src={images[0]!.src} alt={images[0]!.alt} />
+            </div>
+          ) : images.length > 1 ? (
+            <div className="w-full max-w-[28rem] min-w-0">
+              <ImageRow large data-testid="agent-images" images={images.map((img, i) => ({ key: `${i}:${img.src}`, src: img.src, alt: img.alt }))} />
+            </div>
+          ) : null}
+          {dedupedLinks.length > 0 && (
+            <div data-testid="agent-links" className="flex min-w-0 flex-col gap-2">
+              {dedupedLinks.map((link) => (
+                <LinkCard key={link.url} url={link.url} text={link.text} />
+              ))}
+            </div>
+          )}
         </div>
       )}
     </div>

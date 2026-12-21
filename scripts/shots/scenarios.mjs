@@ -459,28 +459,25 @@ export const scenarios = [
       await page.settle();
       const check = await page.eval(() => {
         const cards = [...document.querySelectorAll("[data-testid=agent-attachments] [data-testid=link-card]")];
-        const imgCard = document.querySelector("[data-testid=agent-attachments] [data-testid=agent-image]");
-        const img = imgCard?.querySelector("img");
+        const imgWrap = document.querySelector("[data-testid=agent-attachments] [data-testid=agent-image]");
+        const img = imgWrap?.querySelector("img");
         const preview = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("Preview:"));
-        const imgBox = imgCard?.getBoundingClientRect();
+        const imgBox = img?.getBoundingClientRect();
         const linkBox = cards[0]?.getBoundingClientRect();
         return {
           cardCount: cards.length,
           hasImg: Boolean(img),
           proseAboveImg: Boolean(imgBox && preview && preview.getBoundingClientRect().bottom <= imgBox.top + 1),
-          sameWidth: Boolean(imgBox && linkBox && Math.abs(imgBox.width - linkBox.width) <= 2),
-          sameHeight: Boolean(imgBox && linkBox && Math.abs(imgBox.height - linkBox.height) <= 2),
+          withinLinkWidth: Boolean(imgBox && linkBox && imgBox.width <= linkBox.width + 2),
         };
       });
       if (check.cardCount !== 1) throw new Error(`expected 1 deduplicated link card, got ${check.cardCount}`);
       if (!check.hasImg) throw new Error("expected bottom attachment image");
       if (!check.proseAboveImg) throw new Error("expected Preview prose strictly above the screenshot attachment");
-      if (!check.sameWidth) throw new Error("expected screenshot card and link card to have the same width");
-      if (width >= 640 && !check.sameHeight) throw new Error("expected side-by-side screenshot and link cards to have the same height");
-      // Scroll to the bottom so the bullets, Preview line, uniform attachments grid, and deduplicated follow-up turn are all in frame.
+      if (!check.withinLinkWidth) throw new Error("expected screenshot not to exceed link card width");
       await page.eval(() => {
-        const last = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("No action needed"));
-        last?.scrollIntoView({ block: "end" });
+        const preview = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("Preview:"));
+        preview?.scrollIntoView({ block: "center" });
       });
       await page.settle();
       await shot();
