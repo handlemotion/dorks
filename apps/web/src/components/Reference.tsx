@@ -6,7 +6,7 @@ import { useOptionalDorksClient } from '@dorks/client/react'
 import { githubReferenceLabel, linkReferenceLabel, parseReference, type GithubMention, type Reference as Ref } from '@dorks/shared'
 import { isRosterRuntime, ROSTER_RUNTIME_INFO, workerModelLabel } from '@dorks/shared/roster'
 import { DORK_ICON_LABEL, dorkIconState } from './DorkIcon'
-import { WorkerFace } from './DorkFace'
+import { DorkFace } from './DorkFace'
 import { prStatus } from './PrStatus'
 import { Tip } from './Tip'
 import { faceSeedOf } from '../lib/faceSeed'
@@ -115,7 +115,7 @@ function WorkerReference({ id, text }: { id: string; text: string }) {
   const w = useQueryData<Dork | null>(useOptionalDorksClient()?.dork(id))
   const state = dorkIconState(w?.state ?? 'idle', { attention: w?.needsAttention })
   const title = (w?.title || text).trim() || 'Worker'
-  const words = <Words icon={<WorkerFace id={faceSeedOf({ id, faceSeed: w?.faceSeed })} state={state} size={16} inherit className="mr-[0.3em] align-[-3px]" />} text={title} />
+  const words = <Words icon={<DorkFace seed={faceSeedOf({ id, faceSeed: w?.faceSeed })} state={state} size={16} className="mr-[0.3em] align-[-3px]" />} text={title} />
   const attrs = { 'data-testid': 'reference', 'data-kind': 'worker', 'data-attention': w?.needsAttention ? '' : undefined, className: CHIP } as const
   return (
     <Hover label={workerHover(w)}>

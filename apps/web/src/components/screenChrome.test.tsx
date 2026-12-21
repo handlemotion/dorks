@@ -43,7 +43,7 @@ function thread(view: ScreenOf, state: 'working' | 'idle' = 'working') {
     <MessageScrollerProvider>
       <MessageScroller>
         <PeerKinds.Provider value={{ hobbs: 'dork', w1: 'worker' }}>
-          <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.face === 'none' }} blocks={blocks} agent="Claude" />
+          <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.kind === 'worker' }} blocks={blocks} agent="Claude" />
         </PeerKinds.Provider>
         <ThreadEnd end={chrome.end} avatar={{ seed: 'dewey' }} name="Claude" state={state} live="live" />
         <ChatToc blocks={blocks} hidden={!chrome.toc} />
@@ -62,12 +62,12 @@ describe('a dork’s screen', () => {
     expect(html).toContain('data-testid="dork-typing"')
     expect(html).toContain('data-testid="dork-ball"')
   })
-  it('folds a worker’s note to one line with its face alone', () => {
+  it('folds a worker’s note to one line with its ball', () => {
     expect(html).toContain('data-testid="worker-note"')
     expect(html).toContain('Note from Bump Node')
     expect(html).not.toContain('· dork')
     const note = html.slice(html.indexOf('data-testid="worker-note"'))
-    expect(note.match(/<span[^>]*class="dork-face [^>]*>/)?.[0]).toContain('data-fill="none"')
+    expect(note.match(/<span[^>]*class="dork-face [^>]*>/)?.[0]).not.toContain('data-fill="none"')
   })
   it('shows another dork’s note as its bubble beside its ball', () => {
     expect(html).toMatch(/data-from="dork"[\s\S]*data-testid="dork-says"[\s\S]*The nightly job builds the bridge too\./)
@@ -102,18 +102,18 @@ describe('a worker’s screen', () => {
       expect(html).not.toMatch(/data-testid="dork-says"[^]*?Looking at the bridge\./)
       expect(html).not.toContain('Note from')
     })
-    it(`${name} shows a dork's note on its ball and a worker's beside its face alone`, async () => {
+    it(`${name} shows a worker's note on its ball and an orchestrator's beside its face alone`, async () => {
       const html = await thread(view)
       const from = (kind: string) => html.slice(html.indexOf(`data-from="${kind}"`)).match(/<span[^>]*class="dork-face [^>]*>/)?.[0]
-      expect(from('dork')).not.toContain('data-fill="none"')
-      expect(from('worker')).toContain('data-fill="none"')
+      expect(from('dork')).toContain('data-fill="none"')
+      expect(from('worker')).not.toContain('data-fill="none"')
     })
   }
 })
 
 describe('the face a row wears', () => {
-  it('is on its ball for a dork and alone for a worker', () => {
-    expect(renderToStaticMarkup(<DorkAvatar state="awake" seed="dewey" fill={screenChrome(DORK).face} />)).not.toContain('data-fill="none"')
-    expect(renderToStaticMarkup(<DorkAvatar state="awake" seed="bridge" fill={screenChrome(SOLO).face} />)).toContain('data-fill="none"')
+  it('is on its ball for a worker and alone for an orchestrator', () => {
+    expect(renderToStaticMarkup(<DorkAvatar state="awake" seed="dewey" fill={screenChrome(DORK).face} />)).toContain('data-fill="none"')
+    expect(renderToStaticMarkup(<DorkAvatar state="awake" seed="bridge" fill={screenChrome(SOLO).face} />)).not.toContain('data-fill="none"')
   })
 })

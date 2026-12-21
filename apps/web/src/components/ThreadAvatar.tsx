@@ -17,7 +17,7 @@ export const RAIL_ICON = 24
 export function ThreadAvatar({ of, state = of?.state ?? 'awake' }: { of?: ThreadAvatarOf; state?: DorkIconState }) {
   return (
     <span aria-hidden data-testid="dork-ball" className="pointer-events-none absolute bottom-[5px] -left-(--thread-rail) flex" style={{ width: RAIL_ICON, height: RAIL_ICON }}>
-      <DorkFace state={state} seed={of?.seed} fill={of?.worker ? 'none' : 'ball'} size={RAIL_ICON} />
+      <DorkFace state={state} seed={of?.seed} fill={of?.worker ? 'ball' : 'none'} size={RAIL_ICON} />
     </span>
   )
 }

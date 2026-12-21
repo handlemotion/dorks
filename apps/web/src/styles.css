@@ -112,8 +112,7 @@
   border-color: transparent;
 }
 
-/* The cards sit on the frame with the app's one soft shadow (--card-shadow, theme.css). */
-[data-page-card]:not(:has([data-own-card])),
+/* Stacked drawer cards keep the app's soft shadow (--card-shadow, theme.css); full-height page sections stay flat. */
 [data-own-card],
 [data-stack-under] {
   box-shadow: var(--card-shadow); /* ui-rules: allow */

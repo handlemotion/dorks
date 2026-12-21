@@ -155,7 +155,7 @@ function DorkIdentity({ dork }: { dork: DorkView }) {
             <button type="button" aria-label="Change face" className="rounded-full outline-none hover:opacity-90 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring" />
           }
         >
-          <DorkFace asleep state={faceRestState(dork.state)} seed={face} size={64} />
+          <DorkFace fill="none" asleep state={faceRestState(dork.state)} seed={face} size={64} />
         </PopoverTrigger>
         <PopoverContent align="center" sideOffset={6} className="flex w-auto flex-row items-center gap-2 p-2">
           <FaceShuffle faceSeed={draft} size={36} testId="dork-face-draft" onReroll={() => setDraft((cur) => pickFaceSeed(dorks ?? [], cur))} />
