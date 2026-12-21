@@ -118,10 +118,7 @@ const SIX_DORKS: { seed: string; traits: Partial<FaceTraits> }[] = [
   { seed: 'loader-6', traits: { palette: 1, glasses: 'none', gap: 'mid', eyes: 'mid', mood: 'happy' satisfies FaceMood } },
 ]
 
-/** Centered single face on deep plum: big enough to read at 32px with clean breathing room. */
-const CENTERED: Placement = { name: 'Centered face', d: 0.74, x: 0.5, y: 0.5, bloom: false, subsurface: true }
-
-/** A ring of loader dorks peeking up from the bottom of the tile, caught mid-spin with a faint smear behind each orb. */
+/** A ring of loader dorks peeking up from the bottom of the tile, crisp (no motion blur). */
 function LoaderRingTile({
   dorks,
   size,
@@ -150,10 +147,6 @@ function LoaderRingTile({
     const a = (deg * Math.PI) / 180
     return { position: 'absolute', left: cx + r * Math.sin(a) - ball / 2, top: cy - r * Math.cos(a) - ball / 2 }
   }
-  const smear = [
-    { back: 16, opacity: 0.16, blur: size * 0.02 },
-    { back: 8, opacity: 0.28, blur: size * 0.01 },
-  ]
   return (
     <div className="dark" style={{ padding: pad }}>
       <div
@@ -169,15 +162,8 @@ function LoaderRingTile({
         {dorks.map(({ seed, traits }, i) => {
           const deg = startDeg + (360 / n) * i
           return (
-            <span key={seed}>
-              {smear.map(({ back, opacity, blur }) => (
-                <span key={back} style={{ ...place(deg - back), opacity, filter: `blur(${blur}px)` }}>
-                  <DorkFace state="awake" seed={seed} traits={traits} size={ball} bloom={false} label="" />
-                </span>
-              ))}
-              <span style={place(deg)}>
-                <DorkFace state="awake" seed={seed} traits={traits} size={ball} bloom={false} label="" />
-              </span>
+            <span key={seed} style={place(deg)}>
+              <DorkFace state="awake" seed={seed} traits={traits} size={ball} bloom={false} label="" />
             </span>
           )
         })}
@@ -235,40 +221,23 @@ export function AppIcons() {
         </div>
       </div>
 
-      <div className="mb-3 text-xs font-medium text-neutral-600">App icon options (200px, 64px, 32px)</div>
+      <div className="mb-3 text-xs font-medium text-neutral-600">Option 3 refined — 6 faces, no motion blur, larger &amp; tighter framing (200px, 64px, 32px)</div>
       <div className="mb-12 grid w-max grid-cols-4 gap-x-6 gap-y-2">
-        <div className="flex flex-col items-center">
-          <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={200} />
-          <div className="flex items-end">
-            <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={64} />
-            <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={32} />
+        {[
+          { label: '3A. All 6 visible, tight ring', r: 0.36, ball: 0.35, cy: 0.72, deg: 0 },
+          { label: '3B. Larger faces, 5+ peeking', r: 0.4, ball: 0.39, cy: 0.79, deg: 0 },
+          { label: '3C. Boldest faces, cropped low', r: 0.44, ball: 0.43, cy: 0.84, deg: 0 },
+          { label: '3D. Slight spin tilt (18°)', r: 0.38, ball: 0.37, cy: 0.75, deg: 18 },
+        ].map((v) => (
+          <div key={v.label} className="flex flex-col items-center">
+            <LoaderRingTile dorks={SIX_DORKS} size={200} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
+            <div className="flex items-end">
+              <LoaderRingTile dorks={SIX_DORKS} size={64} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
+              <LoaderRingTile dorks={SIX_DORKS} size={32} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
+            </div>
+            <span className="mt-1 text-xs font-medium text-neutral-700">{v.label}</span>
           </div>
-          <span className="mt-1 text-xs font-medium text-neutral-700">1. Current (peeking)</span>
-        </div>
-        <div className="flex flex-col items-center">
-          <Tile p={CENTERED} dark bg={DEEP_PLUM} ink="light" size={200} />
-          <div className="flex items-end">
-            <Tile p={CENTERED} dark bg={DEEP_PLUM} ink="light" size={64} />
-            <Tile p={CENTERED} dark bg={DEEP_PLUM} ink="light" size={32} />
-          </div>
-          <span className="mt-1 text-xs font-medium text-neutral-700">2. Centered face</span>
-        </div>
-        <div className="flex flex-col items-center">
-          <LoaderRingTile dorks={SIX_DORKS} size={200} ringRadius={0.4} ballRatio={0.3} centerY={0.78} startDeg={0} />
-          <div className="flex items-end">
-            <LoaderRingTile dorks={SIX_DORKS} size={64} ringRadius={0.4} ballRatio={0.3} centerY={0.78} startDeg={0} />
-            <LoaderRingTile dorks={SIX_DORKS} size={32} ringRadius={0.4} ballRatio={0.3} centerY={0.78} startDeg={0} />
-          </div>
-          <span className="mt-1 text-xs font-medium text-neutral-700">3. 6 faces spinning from bottom</span>
-        </div>
-        <div className="flex flex-col items-center">
-          <LoaderRingTile dorks={LOADER_DORKS} size={200} ringRadius={0.29} ballRatio={0.28} centerY={0.52} startDeg={0} />
-          <div className="flex items-end">
-            <LoaderRingTile dorks={LOADER_DORKS} size={64} ringRadius={0.29} ballRatio={0.28} centerY={0.52} startDeg={0} />
-            <LoaderRingTile dorks={LOADER_DORKS} size={32} ringRadius={0.29} ballRatio={0.28} centerY={0.52} startDeg={0} />
-          </div>
-          <span className="mt-1 text-xs font-medium text-neutral-700">4. Loader ring (centered)</span>
-        </div>
+        ))}
       </div>
 
       <div className="mb-2 text-xs text-neutral-500">Orange-red (Sunset) and lime (Citrus), face under the surface</div>
