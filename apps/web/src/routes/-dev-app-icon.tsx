@@ -221,13 +221,13 @@ export function AppIcons() {
         </div>
       </div>
 
-      <div className="mb-3 text-xs font-medium text-neutral-600">Option 3 refined — 6 faces, no motion blur, larger &amp; tighter framing (200px, 64px, 32px)</div>
+      <div className="mb-3 text-xs font-medium text-neutral-600">3C refined — mostly 3 large faces rising from the bottom (200px, 64px, 32px)</div>
       <div className="mb-12 grid w-max grid-cols-4 gap-x-6 gap-y-2">
         {[
-          { label: '3A. All 6 visible, tight ring', r: 0.36, ball: 0.35, cy: 0.72, deg: 0 },
-          { label: '3B. Larger faces, 5+ peeking', r: 0.4, ball: 0.39, cy: 0.79, deg: 0 },
-          { label: '3C. Boldest faces, cropped low', r: 0.44, ball: 0.43, cy: 0.84, deg: 0 },
-          { label: '3D. Slight spin tilt (18°)', r: 0.38, ball: 0.37, cy: 0.75, deg: 18 },
+          { label: 'A. Cozy 3-face arch', r: 0.45, ball: 0.43, cy: 0.92, deg: 0 },
+          { label: 'B. Centered hero, clean 3', r: 0.47, ball: 0.44, cy: 0.96, deg: 0 },
+          { label: 'C. Bold zoomed 3-face arch', r: 0.52, ball: 0.48, cy: 0.98, deg: 0 },
+          { label: 'D. Slight 12° spin, 3 faces', r: 0.48, ball: 0.45, cy: 0.95, deg: 12 },
         ].map((v) => (
           <div key={v.label} className="flex flex-col items-center">
             <LoaderRingTile dorks={SIX_DORKS} size={200} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
