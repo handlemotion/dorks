@@ -17,6 +17,8 @@ export interface ResizeDeps {
   transport: Pick<Transport, "resize">;
   stateDir: string;
   log: Log;
+  /** True while a turn is running (or being recovered/continued): the memory watcher stays quiet while idle. */
+  busy?: () => boolean;
   /** Tests: samples to watch instead of /proc. */
   sampler?: { read(now: number): Sample };
   now?: () => number;
@@ -40,7 +42,7 @@ export class ResizeCoordinator {
   constructor(private d: ResizeDeps) {
     this.file = checkpointPath(d.stateDir);
     const ask = (this.ask = async (req: ResizeRequest): Promise<ResizeReply | null> => (await d.transport.resize(req)) ?? null);
-    this.watcher = new ResizeWatcher({ config: () => this.cfg, ask, log: d.log, held: () => this.held, sampler: d.sampler, now: d.now });
+    this.watcher = new ResizeWatcher({ config: () => this.cfg, ask, log: d.log, held: () => this.held, busy: d.busy, sampler: d.sampler, now: d.now });
     this.gate = new HeavyGate({ config: () => this.cfg, ask, log: d.log, held: () => this.held, now: d.now, waitMs: d.hookWaitMs });
   }
 

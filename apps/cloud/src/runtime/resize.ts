@@ -156,7 +156,9 @@ export async function requestResize(env: RuntimeEnv, s: Session, args: unknown):
   const ask = parsed.data;
   const mark = markOf(s);
   if (mark) return { action: "resizing", to: mark.to };
-  if (s.deleting || s.archived || (s.state !== "working" && s.state !== "idle")) return refused("not_running", "the worker is not awake", 60);
+  if (s.deleting || s.archived || s.state !== "working") {
+    return s.state === "idle" && !s.deleting && !s.archived ? refused("idle", "the worker is idle", 60) : refused("not_running", "the worker is not awake", 60);
+  }
   // A worker goes back to its build's size when it sleeps (shrinkOnWake): that costs no start of its own, and never cuts into a turn.
   if (ask.direction === "shrink") return refused("hold", "a worker shrinks when it sleeps");
   const ctx = await contextOf(env, s);
@@ -197,7 +199,7 @@ async function claim(env: RuntimeEnv, s: Session, mark: Mark): Promise<boolean> 
     db
       .prepare(
         `update runtime_sessions set resizing = ?, op_gen = op_gen + 1, version = version + 1, last_op = ?
-         where id = ? and version = ? and resizing is null and deleting = 0 and archived = 0 and state in ('working', 'idle') and box_id = ?`,
+         where id = ? and version = ? and resizing is null and deleting = 0 and archived = 0 and state = 'working' and box_id = ?`,
       )
       .bind(JSON.stringify(mark), op, s.id, s.version, s.box_id),
     db.prepare(`delete from runtime_timers where session_id = ? and name = 'sleep' and ${mine}`).bind(s.id, s.id, op),

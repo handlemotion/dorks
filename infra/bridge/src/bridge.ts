@@ -241,7 +241,14 @@ export class Bridge {
     this.t = d.transport;
     this.log = d.log;
     this.redactor = d.redactor;
-    this.resize = new ResizeCoordinator({ transport: this.t, stateDir: this.cfg.stateDir, log: this.log, sampler: d.resize?.sampler, hookWaitMs: d.resize?.hookWaitMs });
+    this.resize = new ResizeCoordinator({
+      transport: this.t,
+      stateDir: this.cfg.stateDir,
+      log: this.log,
+      busy: () => (!!this.agent?.alive && !this.agent.idle) || !!this.recovering || !!this.continuing,
+      sampler: d.resize?.sampler,
+      hookWaitMs: d.resize?.hookWaitMs,
+    });
     this.probes = { ...machineProbes, ...d.recovery?.probes };
     this.turns = new TurnJournal(turnPath(this.cfg.stateDir), this.probes);
     this.previews = new PreviewProxies(join(this.cfg.stateDir, "previews.json"), this.log);

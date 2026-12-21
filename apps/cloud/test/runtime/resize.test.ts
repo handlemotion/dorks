@@ -156,8 +156,8 @@ test("a ready from the old bridge, before the box has come back, does not end th
 });
 
 test("a message sent during the resize waits in the outbox and does not supersede it", async () => {
-  db.prepare("update runtime_sessions set state = 'idle' where id = 'd1'").run();
   await requestResize(env, await session(), { direction: "grow", reason: "oom_kill", urgent: true });
+  db.prepare("update runtime_sessions set state = 'idle' where id = 'd1'").run();
   const gen = (await session()).op_gen;
   // Idle + a message normally bumps the generation (cancel_pause), which would skip the resize job with the box stopped.
   const r = await dispatch(env, "d1", { t: "user_message" }, { queued: true, command: { cid: "m1", body: JSON.stringify({ t: "user_message", id: "m1", text: "also run the linter" }), by: "u1" } });
@@ -206,6 +206,8 @@ test("refused without touching the box: off for the build, a build already at th
   db.prepare("update runtime_sessions set machine_size = 'default' where id = 'd1'").run();
   assert.equal((await requestResize(env, await session(), { ...ask, reason: "heavy_step", minMemoryGB: 8 })).reason, "already");
   assert.equal((await requestResize(env, await session(), { direction: "shrink", reason: "idle" })).reason, "hold");
+  db.prepare("update runtime_sessions set state = 'idle' where id = 'd1'").run();
+  assert.equal((await requestResize(env, await session(), ask)).reason, "idle");
   db.prepare("update runtime_sessions set state = 'sleeping' where id = 'd1'").run();
   assert.equal((await requestResize(env, await session(), ask)).reason, "not_running");
   assert.deepEqual(boat.calls, []);
