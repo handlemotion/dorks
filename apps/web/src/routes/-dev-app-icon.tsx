@@ -126,6 +126,7 @@ function LoaderRingTile({
   ballRatio,
   centerY,
   startDeg,
+  onlyTopThree,
   pad = size * 0.1,
   square,
 }: {
@@ -135,6 +136,7 @@ function LoaderRingTile({
   ballRatio: number
   centerY: number
   startDeg: number
+  onlyTopThree?: boolean
   pad?: number
   square?: boolean
 }) {
@@ -160,6 +162,7 @@ function LoaderRingTile({
         }}
       >
         {dorks.map(({ seed, traits }, i) => {
+          if (onlyTopThree && i > 1 && i < n - 1) return null
           const deg = startDeg + (360 / n) * i
           return (
             <span key={seed} style={place(deg)}>
@@ -221,19 +224,19 @@ export function AppIcons() {
         </div>
       </div>
 
-      <div className="mb-3 text-xs font-medium text-neutral-600">3C refined — mostly 3 large faces rising from the bottom (200px, 64px, 32px)</div>
+      <div className="mb-3 text-xs font-medium text-neutral-600">3C lifted — mostly 3 large faces, higher in the tile (200px, 64px, 32px)</div>
       <div className="mb-12 grid w-max grid-cols-4 gap-x-6 gap-y-2">
         {[
-          { label: 'A. Cozy 3-face arch', r: 0.45, ball: 0.43, cy: 0.92, deg: 0 },
-          { label: 'B. Centered hero, clean 3', r: 0.47, ball: 0.44, cy: 0.96, deg: 0 },
-          { label: 'C. Bold zoomed 3-face arch', r: 0.52, ball: 0.48, cy: 0.98, deg: 0 },
-          { label: 'D. Slight 12° spin, 3 faces', r: 0.48, ball: 0.45, cy: 0.95, deg: 12 },
+          { label: 'A. Lifted arch (bottom hints)', r: 0.46, ball: 0.44, cy: 0.84, deg: 0, onlyTopThree: false },
+          { label: 'B. Lifted arch (clean 3)', r: 0.47, ball: 0.45, cy: 0.86, deg: 0, onlyTopThree: true },
+          { label: 'C. Lifted bold zoomed (clean 3)', r: 0.52, ball: 0.49, cy: 0.89, deg: 0, onlyTopThree: true },
+          { label: 'D. Lifted + 12° spin', r: 0.48, ball: 0.45, cy: 0.86, deg: 12, onlyTopThree: false },
         ].map((v) => (
           <div key={v.label} className="flex flex-col items-center">
-            <LoaderRingTile dorks={SIX_DORKS} size={200} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
+            <LoaderRingTile dorks={SIX_DORKS} size={200} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} onlyTopThree={v.onlyTopThree} />
             <div className="flex items-end">
-              <LoaderRingTile dorks={SIX_DORKS} size={64} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
-              <LoaderRingTile dorks={SIX_DORKS} size={32} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} />
+              <LoaderRingTile dorks={SIX_DORKS} size={64} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} onlyTopThree={v.onlyTopThree} />
+              <LoaderRingTile dorks={SIX_DORKS} size={32} ringRadius={v.r} ballRatio={v.ball} centerY={v.cy} startDeg={v.deg} onlyTopThree={v.onlyTopThree} />
             </div>
             <span className="mt-1 text-xs font-medium text-neutral-700">{v.label}</span>
           </div>
