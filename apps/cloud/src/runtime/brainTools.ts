@@ -549,7 +549,7 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
     ? {
         name: "link_share",
         description:
-          "Show a link as a card (the page's title, description, image and domain) instead of a bare URL: a PR, a deploy, a doc, a page you recommend. Returns `markdown`, one line: put it in your reply, on a line of its own, where the card should be. A page that cannot be read (private, offline) still shows as a card with its domain; `reason` says why.",
+          "Format a link as an inline reference (site icon and text, or the GitHub mark and PR/issue number) instead of a bare URL: a PR, a deploy, a doc, a page you recommend. Returns `markdown`, one link: write it inline inside your sentence, never on a line of its own. A page that cannot be read still renders as a plain inline link; `reason` says why.",
         parameters: obj({ url: str({ description: "An http(s) URL" }), text: opt(str({ description: "The link's words where cards are not shown; default: the page's title" })) }),
         structuredOutputSchema: OBJECT,
         replay: "safe",
