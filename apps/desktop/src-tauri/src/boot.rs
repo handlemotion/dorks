@@ -201,8 +201,9 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// Picks the hosted UI (`https://dorks.build/app`) for instant OTA updates when reachable, falling back to
-/// the bundled `index.html` when offline or when `DORKS_UI_URL=local` is set.
+/// Loads the bundled `index.html` (`tauri://localhost`) by default so WKWebView can reach the
+/// loopback companion server (`http://127.0.0.1` / `ws://127.0.0.1`) without mixed-content blocks.
+/// Set `DORKS_UI_URL=remote` or an `http(s)://...` URL to opt into a remote UI when reachable.
 fn choose_webview_url() -> WebviewUrl {
     let override_val = std::env::var("DORKS_UI_URL").ok();
     let Some(raw) = dorks_shell_core::navigation::remote_ui_url(override_val.as_deref()) else {
