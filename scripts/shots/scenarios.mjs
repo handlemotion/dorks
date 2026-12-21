@@ -486,6 +486,47 @@ export const scenarios = [
     },
   },
   {
+    name: "shared-link-wrapping",
+    about: "Shared links glued to text or on their own single-newline line render as separate paragraphs while inline sentence links stay inline",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    ready: { has: "Tighten the composer spacing" },
+    run: async (page, shot, ids, _width, api) => {
+      ids.wrappedLinks ??= (async () => {
+        await api("POST", `/api/dorks/${ids.pr}/messages`, { text: "Show wrapped shared links" });
+        for (let i = 0; i < 60; i++) {
+          const d = await api("GET", `/api/dorks/${ids.pr}`);
+          if (d.state !== "working") break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      })();
+      await ids.wrappedLinks;
+      await page.waitFor({ has: "No action needed on PR #1" });
+      await new Promise((r) => setTimeout(r, 300));
+      await page.settle();
+      const layout = await page.eval(() => {
+        const ps = [...document.querySelectorAll("[data-slot=markdown] p")].map((p) => ({
+          text: p.textContent?.trim() ?? "",
+          refs: p.querySelectorAll("[data-testid=reference]").length,
+        }));
+        return ps.filter((p) => p.text.includes("#1") || p.text.includes("Followed by text") || p.text.includes("No action needed"));
+      });
+      await page.eval(() => {
+        const p = [...document.querySelectorAll("[data-slot=markdown] p")].find((el) => el.textContent?.includes("No action needed on PR #1"));
+        p?.scrollIntoView({ block: "center" });
+      });
+      await page.settle();
+      console.log("shared-link-wrapping paragraphs:", JSON.stringify(layout));
+      const find = (needle) => layout.find((p) => p.text.includes(needle));
+      if (find("No action needed on PR #1")?.refs !== 0) throw new Error(`expected glued shared link separated from prose: ${JSON.stringify(layout)}`);
+      if (find("Followed by text on the next line.")?.refs !== 0) throw new Error(`expected single-newline shared link separated from following text: ${JSON.stringify(layout)}`);
+      if (find("PR #1 is merged. Waiting on CI.")?.refs !== 0) throw new Error(`expected single-newline shared link separated from preceding text: ${JSON.stringify(layout)}`);
+      if (find("I opened")?.refs !== 1) throw new Error(`expected inline sentence shared link to stay inline: ${JSON.stringify(layout)}`);
+      const soloRefs = layout.filter((p) => p.text === "octocat/Hello-World#1" && p.refs === 1);
+      if (soloRefs.length !== 3) throw new Error(`expected 3 standalone shared-link paragraphs, got ${soloRefs.length}: ${JSON.stringify(layout)}`);
+      await shot();
+    },
+  },
+  {
     name: "new-dork-dice",
     about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
     path: (ids) => `/dorks?dork=${ids.juno}`,
