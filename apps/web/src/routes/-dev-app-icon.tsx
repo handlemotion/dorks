@@ -1,5 +1,6 @@
 import type { CSSProperties } from 'react'
-import { DorkFace, faceCode, faceTraits, parseFaceCode, type FaceTraits } from '#/components/DorkFace'
+import { LOADER_DORKS } from '@dorks/ui/dork-loader'
+import { DorkFace, faceCode, faceTraits, parseFaceCode, type FaceMood, type FaceTraits } from '#/components/DorkFace'
 
 /** The icon's dork, S-012-H: orange-red (Sunset) with a white face, no glasses, eyes close together, smiling, on deep plum. */
 const FACE: Partial<FaceTraits> = parseFaceCode('S-012-H')!
@@ -111,17 +112,106 @@ function Tile({
   )
 }
 
+/** All six palette faces for the 6-dork loader ring option: the 5 LOADER_DORKS plus Mint (palette 1). */
+const SIX_DORKS: { seed: string; traits: Partial<FaceTraits> }[] = [
+  ...LOADER_DORKS,
+  { seed: 'loader-6', traits: { palette: 1, glasses: 'none', gap: 'mid', eyes: 'mid', mood: 'happy' satisfies FaceMood } },
+]
+
+/** Centered single face on deep plum: big enough to read at 32px with clean breathing room. */
+const CENTERED: Placement = { name: 'Centered face', d: 0.74, x: 0.5, y: 0.5, bloom: false, subsurface: true }
+
+/** A ring of loader dorks peeking up from the bottom of the tile, caught mid-spin with a faint smear behind each orb. */
+function LoaderRingTile({
+  dorks,
+  size,
+  ringRadius,
+  ballRatio,
+  centerY,
+  startDeg,
+  pad = size * 0.1,
+  square,
+}: {
+  dorks: { seed: string; traits: Partial<FaceTraits> }[]
+  size: number
+  ringRadius: number
+  ballRatio: number
+  centerY: number
+  startDeg: number
+  pad?: number
+  square?: boolean
+}) {
+  const n = dorks.length
+  const ball = size * ballRatio
+  const r = size * ringRadius
+  const cx = size * 0.5
+  const cy = size * centerY
+  const place = (deg: number): CSSProperties => {
+    const a = (deg * Math.PI) / 180
+    return { position: 'absolute', left: cx + r * Math.sin(a) - ball / 2, top: cy - r * Math.cos(a) - ball / 2 }
+  }
+  const smear = [
+    { back: 16, opacity: 0.16, blur: size * 0.02 },
+    { back: 8, opacity: 0.28, blur: size * 0.01 },
+  ]
+  return (
+    <div className="dark" style={{ padding: pad }}>
+      <div
+        className="relative overflow-hidden"
+        style={{
+          width: size,
+          height: size,
+          borderRadius: square ? 0 : size * 0.225,
+          background: `radial-gradient(circle at 50% ${centerY * 100}%, #4a183a 0%, #240c24 45%, #120614 85%)`,
+          boxShadow: square ? undefined : 'inset 0 0 0 1px rgb(255 255 255 / 0.06)',
+        }}
+      >
+        {dorks.map(({ seed, traits }, i) => {
+          const deg = startDeg + (360 / n) * i
+          return (
+            <span key={seed}>
+              {smear.map(({ back, opacity, blur }) => (
+                <span key={back} style={{ ...place(deg - back), opacity, filter: `blur(${blur}px)` }}>
+                  <DorkFace state="awake" seed={seed} traits={traits} size={ball} bloom={false} label="" />
+                </span>
+              ))}
+              <span style={place(deg)}>
+                <DorkFace state="awake" seed={seed} traits={traits} size={ball} bloom={false} label="" />
+              </span>
+            </span>
+          )
+        })}
+      </div>
+    </div>
+  )
+}
+
+/** Bare circular Sunset dork face for the favicon (fills the canvas edge-to-edge, transparent outside the orb). */
+function BareFavicon({ size }: { size: number }) {
+  // DorkFace's orb circle has r=46 inside a 100-unit viewBox; scale slightly so the orb fills ~98% of the favicon box.
+  const orb = Math.round(size * (98 / 92))
+  const offset = (size - orb) / 2
+  return (
+    <div className="dark relative overflow-hidden" style={{ width: size, height: size }}>
+      <div style={{ position: 'absolute', left: offset, top: offset }}>
+        <DorkFace state="awake" seed="app-icon" traits={FACE} size={orb} bloom={false} ink="light" label="Dorks" />
+      </div>
+    </div>
+  )
+}
+
 /**
  * The app icon alone, for export (`/#/dev/app-icon-export?canvas=1024&tile=824`): the chosen face and placement on deep plum, centred in a
  * transparent canvas. A headless browser screenshots it to apps/desktop/src-tauri/icons/source.png (docs/desktop.md). `square`: the
  * iPhone's full-bleed tile (`canvas=1024&tile=1024&square=1`, apps/mobile/assets/icon.png and icon-dark.png); `gray` adds its tinted
  * variant (icon-tinted.png), the same art in greys that iOS colours with the wallpaper's tint (docs/mobile.md).
+ * `favicon`: just the bare Sunset dork face orb on transparent (`canvas=128&favicon=1`, apps/site/public/favicon.png & apps/web/public/favicon.png).
  */
-export function AppIconExport({ canvas, tile, square, gray }: { canvas: number; tile: number; square?: boolean; gray?: boolean }) {
+export function AppIconExport({ canvas, tile, square, gray, favicon }: { canvas: number; tile: number; square?: boolean; gray?: boolean; favicon?: boolean }) {
   return (
     <div data-icon-sheet style={{ width: canvas, height: canvas, filter: gray ? 'grayscale(1)' : undefined }}>
       <style>{'html, body { background: transparent !important } [data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
-      <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={tile} pad={(canvas - tile) / 2} square={square} />
+      {favicon ? <BareFavicon size={canvas} /> : <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={tile} pad={(canvas - tile) / 2} square={square} />}
     </div>
   )
 }
@@ -132,6 +222,55 @@ export function AppIcons() {
     <div data-icon-sheet className="min-h-screen bg-neutral-100 p-8 text-neutral-900">
       {/* Icons are still: no blinking. */}
       <style>{'[data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
+      <div className="mb-3 text-xs font-medium text-neutral-600">Favicon (bare red/Sunset dork face) + tab title “Dorks”</div>
+      <div className="mb-8 flex flex-wrap items-center gap-6">
+        <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-xs ring-1 ring-neutral-200">
+          <BareFavicon size={48} />
+          <BareFavicon size={32} />
+          <BareFavicon size={16} />
+        </div>
+        <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 shadow-xs ring-1 ring-neutral-200">
+          <BareFavicon size={16} />
+          <span className="text-sm font-medium text-neutral-900">Dorks</span>
+        </div>
+      </div>
+
+      <div className="mb-3 text-xs font-medium text-neutral-600">App icon options (200px, 64px, 32px)</div>
+      <div className="mb-12 grid w-max grid-cols-4 gap-x-6 gap-y-2">
+        <div className="flex flex-col items-center">
+          <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={200} />
+          <div className="flex items-end">
+            <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={64} />
+            <Tile p={CHOSEN} dark bg={DEEP_PLUM} ink="light" size={32} />
+          </div>
+          <span className="mt-1 text-xs font-medium text-neutral-700">1. Current (peeking)</span>
+        </div>
+        <div className="flex flex-col items-center">
+          <Tile p={CENTERED} dark bg={DEEP_PLUM} ink="light" size={200} />
+          <div className="flex items-end">
+            <Tile p={CENTERED} dark bg={DEEP_PLUM} ink="light" size={64} />
+            <Tile p={CENTERED} dark bg={DEEP_PLUM} ink="light" size={32} />
+          </div>
+          <span className="mt-1 text-xs font-medium text-neutral-700">2. Centered face</span>
+        </div>
+        <div className="flex flex-col items-center">
+          <LoaderRingTile dorks={SIX_DORKS} size={200} ringRadius={0.4} ballRatio={0.3} centerY={0.78} startDeg={0} />
+          <div className="flex items-end">
+            <LoaderRingTile dorks={SIX_DORKS} size={64} ringRadius={0.4} ballRatio={0.3} centerY={0.78} startDeg={0} />
+            <LoaderRingTile dorks={SIX_DORKS} size={32} ringRadius={0.4} ballRatio={0.3} centerY={0.78} startDeg={0} />
+          </div>
+          <span className="mt-1 text-xs font-medium text-neutral-700">3. 6 faces spinning from bottom</span>
+        </div>
+        <div className="flex flex-col items-center">
+          <LoaderRingTile dorks={LOADER_DORKS} size={200} ringRadius={0.29} ballRatio={0.28} centerY={0.52} startDeg={0} />
+          <div className="flex items-end">
+            <LoaderRingTile dorks={LOADER_DORKS} size={64} ringRadius={0.29} ballRatio={0.28} centerY={0.52} startDeg={0} />
+            <LoaderRingTile dorks={LOADER_DORKS} size={32} ringRadius={0.29} ballRatio={0.28} centerY={0.52} startDeg={0} />
+          </div>
+          <span className="mt-1 text-xs font-medium text-neutral-700">4. Loader ring (centered)</span>
+        </div>
+      </div>
+
       <div className="mb-2 text-xs text-neutral-500">Orange-red (Sunset) and lime (Citrus), face under the surface</div>
       <div className="mb-10 grid w-max grid-cols-4 gap-x-4 gap-y-1">
         {COLOURS.map((c) => {

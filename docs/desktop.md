@@ -136,7 +136,7 @@ pnpm --filter @dorks/desktop prepare:stub # stand-in server + placeholder page, 
     'http://localhost:3000/#/dev/app-icon-export?canvas=1024&tile=824'
   ```
 
-  The web favicon, `apps/web/public/favicon.png`, is the same page with `canvas=128&tile=128` (full bleed) at 128px. The menu-bar `tray.png` still comes from `scripts/make-icons.mjs`.
+  The web and site favicons (`apps/web/public/favicon.png` and `apps/site/public/favicon.png`) are the bare Sunset dork face orb from the same page with `canvas=128&favicon=1` on a transparent background. The menu-bar `tray.png` still comes from `scripts/make-icons.mjs`.
 
 ## Updates
 
