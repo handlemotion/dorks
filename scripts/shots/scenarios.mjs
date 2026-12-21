@@ -238,8 +238,10 @@ export const scenarios = [
     about: "A dork's Details › Model picker: Anthropic's models, Google's Connect, then Gemini once Google is connected, and the line while the switch waits",
     path: (ids) => `/dorks?dork=${ids.pip}`,
     widths: [1440],
-    ready: "section[aria-label='Runs on'] button",
+    ready: "[data-dork-tabs]",
     run: async (page, shot, ids, width, api) => {
+      await page.click("[data-dork-tabs] [role=tab]:last-child");
+      await page.waitFor("section[aria-label='Runs on'] button");
       const open = async (tab) => {
         await page.click("section[aria-label='Runs on'] button");
         await page.waitFor("[data-testid=model-picker]");

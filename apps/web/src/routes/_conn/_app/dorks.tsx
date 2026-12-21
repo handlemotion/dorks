@@ -22,7 +22,7 @@ import {
   useWorkspaceTree,
 } from '@dorks/client/react'
 import { NewSessionForm, taskTitle } from '../../../components/NewSessionForm'
-import { NewSessionBall, NewSessionDorkPill, type ParentDork } from '../../../components/NewSessionProperties'
+import { NewSessionBall } from '../../../components/NewSessionProperties'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
@@ -69,10 +69,8 @@ import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
   // The sidebar's creation links can preset the new session's environment, location or mode.
-  validateSearch: (s: Record<string, unknown>): { dork?: string; parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode } => ({
+  validateSearch: (s: Record<string, unknown>): { dork?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode } => ({
     ...(typeof s.dork === 'string' ? { dork: s.dork } : {}),
-    // A New session under one of the owner's dorks: it starts as that dork's worker.
-    ...(typeof s.parent === 'string' ? { parent: s.parent } : {}),
     ...(typeof s.repo === 'string' ? { repo: s.repo } : {}),
     ...(typeof s.buildId === 'string' || s.buildId === null ? { buildId: s.buildId } : {}),
     ...(isDorkLocation(s.location) ? { location: s.location } : {}),
@@ -106,15 +104,10 @@ function LoadingSession({ error }: { error?: string }) {
   return <PanelLoader label="Loading worker" />
 }
 
-/** The dork a New session starts under, when the link named one of the owner's dorks. */
-function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dorks: T[] | undefined, id: string | undefined): T | undefined {
-  return id ? dorks?.find((d) => d.id === id && isDork(d)) : undefined
-}
-
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
   const search = Route.useSearch()
-  const { dork: selected, parent: presetParent, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = search
+  const { dork: selected, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = search
   // A fresh visit resets the presets and focuses the composer, even when the link points to the current URL.
   const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
   const navigate = Route.useNavigate()
@@ -123,8 +116,6 @@ function Dorks() {
   // First run happens here: the setup checklist under the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
-  const allDorks = useDorks(false)
-  const parent = parentDork(allDorks, presetParent)
   if (phone && !selected) return null
 
   return (
@@ -156,7 +147,6 @@ function Dorks() {
                 initialBuildId={presetBuild}
                 initialLocation={presetLocation}
                 initialMode={presetMode}
-                parent={parent}
                 onCreated={setSelected}
                 disabled={!ready}
                 localReady={!!settings && canCreateLocal(settings)}
@@ -352,7 +342,6 @@ function NewDork({
   initialBuildId,
   initialLocation,
   initialMode,
-  parent,
   onCreated,
   disabled,
   localReady,
@@ -366,8 +355,6 @@ function NewDork({
   /** Where the session runs, preset by a sidebar link or left to the owner's default. */
   initialLocation?: DorkLocation
   initialMode?: DorkMode
-  /** One of the owner's dorks: the session starts as its worker. */
-  parent?: ParentDork
   onCreated: (id: string) => void
   /** A cloud session cannot start yet (Boat, its snapshot or GitHub is missing). */
   disabled: boolean
@@ -411,8 +398,7 @@ function NewDork({
     <div>
       {agent.notice && <AgentNotice provider={provider} />}
       <NewSessionForm
-        icon={<NewSessionBall parent={parent} />}
-        dorkPill={<NewSessionDorkPill parent={parent} />}
+        icon={<NewSessionBall />}
         text={message}
         setText={setMessage}
         // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
@@ -445,7 +431,6 @@ function NewDork({
                 ...(mode === 'code' && noProject ? { mode: undefined, buildId: null } : {}),
                 ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: startBuild } : {}),
                 ...placement(location),
-                ...(parent ? { parentId: parent.id } : {}),
                 message: withImages(message, images),
                 ...(taskTitle(message) ? { title: taskTitle(message) } : {}),
                 provider,

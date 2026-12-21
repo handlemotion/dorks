@@ -53,7 +53,6 @@ const PILLS =
  */
 export function NewSessionForm({
   icon,
-  dorkPill,
   text,
   setText,
   onSubmit,
@@ -76,7 +75,6 @@ export function NewSessionForm({
   focusKey,
 }: {
   icon: ReactNode
-  dorkPill?: ReactNode
   text: string
   setText: (text: string) => void
   onSubmit: (images: AttachedImage[]) => void | Promise<unknown>
@@ -190,7 +188,6 @@ export function NewSessionForm({
       {/* The gap above the pills is the prompt's own bottom padding: the same at every length, and a click in it lands in the prompt. */}
       {dictation.recording && <DictationBar dictation={dictation} />}
       <div className={PILLS} data-testid="new-session-properties" hidden={dictation.recording}>
-        {dorkPill}
         {location && <LocationMenu choice={location} disabled={locked} />}
         <RepositoryControl environment={environment} disabled={locked} needsRepo={mode.value === 'code'} />
         <ModelControls

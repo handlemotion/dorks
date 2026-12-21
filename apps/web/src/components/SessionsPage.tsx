@@ -178,7 +178,7 @@ function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
             <Location aria-hidden className="size-3.5 shrink-0" />
             <span className="sr-only">{LOCATION_NAMES[location]}</span>
-            <span className="truncate">{isDork(dork) ? 'Orchestrator' : dork.repo || 'No repository'}</span>
+            <span className="truncate">{isDork(dork) ? 'Nerd' : dork.repo || 'No repository'}</span>
             {parent && (
               <span className="flex min-w-0 shrink items-center gap-1" title={`Started by ${parent.title}`}>
                 <span aria-hidden>·</span>
