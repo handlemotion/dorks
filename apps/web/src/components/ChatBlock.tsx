@@ -76,6 +76,7 @@ import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { dayStamp } from '../lib/time'
 import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
+import { firstLinkCardBlocks, normalizeLinkUrl, splitAgentResponse } from '../lib/agentResponse'
 import { threadSaid } from '../lib/dorkThread'
 import { reportRuns, runSummary } from '../lib/reportRuns'
 import { MarkdownCodeBlock } from './CodeBlockCard'
@@ -674,28 +675,69 @@ class AnsweredMorph extends Component<AnsweredMorphProps> {
 }
 
 /**
+ * Maps each shared link URL (normalized) to the first assistant block in this transcript that attached it, so follow-up turns
+ * (e.g. autonomous PR comment or merge updates) do not repeat the same Open Graph card down the thread.
+ */
+const FirstLinkCard = createContext<ReadonlyMap<string, string> | undefined>(undefined)
+
+/**
  * One of the agent's messages: unbubbled markdown with its hover toolbar once it has finished streaming. Every message can be copied
  * and replied to; only a final answer is rated. A long final answer the bridge condensed (yapgate, `condensed`) shows that version
  * first, with a button in its toolbar that swaps in the agent's full text and back (in a work group, the "Worked for" line holds it).
+ * Screenshots and shared link cards are lifted out of the prose into a clean attachments shelf at the bottom, so text never wraps
+ * beside an image and cards never interrupt the middle of an answer.
  */
 function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
   const { onReply } = useReply()
   const group = useContext(GroupAnswerLength)
   const pauseFollow = useContext(PauseAnswerFollow)
+  const firstLinks = useContext(FirstLinkCard)
   const [ownFull, setFull] = useState(false)
   const full = group ? group.full : ownFull
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
+  const { body, images, links } = useMemo(() => splitAgentResponse(text, block.streaming), [text, block.streaming])
+  const dedupedLinks = useMemo(() => {
+    if (!firstLinks) return links
+    const kept = links.filter((l) => {
+      const owner = firstLinks.get(normalizeLinkUrl(l.url))
+      return !owner || owner === block.id
+    })
+    return !body && images.length === 0 && kept.length === 0 ? links : kept
+  }, [firstLinks, links, block.id, body, images.length])
+  const hasAttachments = images.length > 0 || dedupedLinks.length > 0
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
-  const markdown = (
-    <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
-      {text}
-    </AgentMarkdown>
+  const content = (
+    <div className="min-w-0">
+      {body && (
+        <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks cards={false}>
+          {body}
+        </AgentMarkdown>
+      )}
+      {hasAttachments && (
+        <div data-testid="agent-attachments" className={`flex min-w-0 flex-col gap-2.5 [--card-gap:0px] ${body ? 'mt-3' : ''}`}>
+          {images.length === 1 ? (
+            <div className="w-fit max-w-full min-w-0" data-testid="agent-image">
+              <AgentImage src={images[0]!.src} alt={images[0]!.alt} />
+            </div>
+          ) : images.length > 1 ? (
+            <ImageRow large data-testid="agent-images" images={images.map((img, i) => ({ key: `${i}:${img.src}`, src: img.src, alt: img.alt }))} />
+          ) : null}
+          {dedupedLinks.length > 0 && (
+            <div data-testid="agent-links" className="flex min-w-0 flex-col gap-2">
+              {dedupedLinks.map((link) => (
+                <LinkCard key={link.url} url={link.url} text={link.text} />
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+    </div>
   )
   if (block.streaming)
     return (
       <AnswerRewrite id={block.id} rewritten={false}>
-        {markdown}
+        {content}
       </AnswerRewrite>
     )
   return (
@@ -717,7 +759,7 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
             : undefined
         }
       >
-        {markdown}
+        {content}
       </HoverActions>
     </AnswerRewrite>
   )
@@ -1828,6 +1870,7 @@ export function ChatMessages({
   const snapshots = useTaskSnapshots(all)
   // Over the whole transcript, not the drawn window: a run is past when any newer one exists.
   const latestRun = useMemo(() => latestVerification(all), [all])
+  const firstLinkCards = useMemo(() => firstLinkCardBlocks(everything), [everything])
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
   const keys = useRef(new Map<string, string>())
   const workerNote = useWorkerNotes(blocks)
@@ -1882,9 +1925,11 @@ export function ChatMessages({
             <SendCardReply.Provider value={onCardReply}>
               <TaskSnapshots.Provider value={snapshots}>
                 <LatestVerification.Provider value={latestRun}>
-                  <ImageLightbox images={images} label="Images in this chat">
-                    {messages}
-                  </ImageLightbox>
+                  <FirstLinkCard.Provider value={firstLinkCards}>
+                    <ImageLightbox images={images} label="Images in this chat">
+                      {messages}
+                    </ImageLightbox>
+                  </FirstLinkCard.Provider>
                 </LatestVerification.Provider>
               </TaskSnapshots.Provider>
             </SendCardReply.Provider>

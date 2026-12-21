@@ -147,13 +147,25 @@ const MOCK_PR_LINK = "https://github.com/octocat/Hello-World/pull/1";
 const mockLinksAnswer = (prompt: string, otherwise: () => string) =>
   /\bonly the link\b/i.test(prompt)
     ? `[Pull request #1](${MOCK_PR_LINK} "dorks-link")`
-    : /\binline link\b/i.test(prompt)
-      ? `I opened [pull request #1](${MOCK_PR_LINK} "dorks-link") for the checkout fix. CI is running, and I'll merge it once it's green.`
-      : /\blinks\b/i.test(prompt)
-        ? `The checkout fix is up for review and deployed to staging.\n\n${Object.values(MOCK_LINK_CARDS)
-            .map((c) => `[${c.title}](${c.url} "dorks-link")`)
-            .join("\n\n")}\n\n[Staging checkout](https://staging.acme.internal/checkout "dorks-link")\n\nStaging is behind the VPN, so its card shows the address only.`
-        : otherwise();
+    : /\bmessy attachments\b/i.test(prompt)
+      ? [
+          `[Pull request #1](${MOCK_PR_LINK} "dorks-link")`,
+          "",
+          "- Same-edge hosting: `apps/site` builds `@dorks/web` into `/_webapp/` and serves `/app`.",
+          "- Web parity & remote control: added `webCors`, direct cookie-auth mode, and clean `/<orgslug>` routing.",
+          "- Verified: unit tests pass and live cookie auth works against `cloud` (8787).",
+          "",
+          `![Sign in to Dorks](${MOCK_SHOTS[0]!.src}) Preview: [box-node-ef7070a8ea88b1f3.on.boat.dev](https://box-node-ef7070a8ea88b1f3.on.boat.dev)`,
+        ].join("\n")
+      : /\bfollowup duplicate link\b/i.test(prompt)
+        ? `No action needed — the new comment on PR #1 is only a usage-limit notice.\n\n[Pull request #1](${MOCK_PR_LINK} "dorks-link")`
+        : /\binline link\b/i.test(prompt)
+          ? `I opened [pull request #1](${MOCK_PR_LINK} "dorks-link") for the checkout fix. CI is running, and I'll merge it once it's green.`
+          : /\blinks\b/i.test(prompt)
+            ? `The checkout fix is up for review and deployed to staging.\n\n${Object.values(MOCK_LINK_CARDS)
+                .map((c) => `[${c.title}](${c.url} "dorks-link")`)
+                .join("\n\n")}\n\n[Staging checkout](https://staging.acme.internal/checkout "dorks-link")\n\nStaging is behind the VPN, so its card shows the address only.`
+            : otherwise();
 const mockFallbackCard = (url: string) => {
   try {
     return { url, domain: new URL(url).hostname.replace(/^www\./, ""), unfurled: false };

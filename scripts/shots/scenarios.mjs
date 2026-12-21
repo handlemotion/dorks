@@ -433,6 +433,49 @@ export const scenarios = [
     },
   },
   {
+    name: "agent-attachments",
+    about: "A worker final response with a top PR card and inline screenshot + Preview link moves attachments cleanly to the bottom, and a follow-up turn omits the duplicate PR card",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    ready: { has: "Tighten the composer spacing" },
+    run: async (page, shot, ids, _width, api) => {
+      ids.attachments ??= (async () => {
+        await api("POST", `/api/dorks/${ids.pr}/messages`, { text: "Give me a messy attachments summary" });
+        for (let i = 0; i < 60; i++) {
+          const d = await api("GET", `/api/dorks/${ids.pr}`);
+          if (d.state !== "working") break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await api("POST", `/api/dorks/${ids.pr}/messages`, { text: "Give me a followup duplicate link update" });
+        for (let i = 0; i < 60; i++) {
+          const d = await api("GET", `/api/dorks/${ids.pr}`);
+          if (d.state !== "working") break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      })();
+      await ids.attachments;
+      await page.waitFor("[data-testid=agent-attachments] [data-testid=link-card]");
+      await page.waitFor({ has: "No action needed" });
+      await new Promise((r) => setTimeout(r, 400));
+      await page.settle();
+      const check = await page.eval(() => {
+        const cards = [...document.querySelectorAll("[data-testid=agent-attachments] [data-testid=link-card]")];
+        const img = document.querySelector("[data-testid=agent-image] img");
+        const preview = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("Preview:"));
+        return {
+          cardCount: cards.length,
+          hasImg: Boolean(img),
+          proseAboveImg: Boolean(img && preview && preview.getBoundingClientRect().bottom <= img.getBoundingClientRect().top + 1),
+        };
+      });
+      if (check.cardCount !== 1) throw new Error(`expected 1 deduplicated link card, got ${check.cardCount}`);
+      if (!check.hasImg) throw new Error("expected bottom attachment image");
+      if (!check.proseAboveImg) throw new Error("expected Preview prose strictly above the screenshot attachment");
+      await page.eval(() => document.querySelector("[data-testid=agent-attachments]")?.scrollIntoView({ block: "center" }));
+      await page.settle();
+      await shot();
+    },
+  },
+  {
     name: "new-dork-dice",
     about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
     path: (ids) => `/dorks?dork=${ids.juno}`,
