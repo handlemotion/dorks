@@ -350,14 +350,7 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
  */
 export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
   return (
-    <Markdown
-      codeBlock={MarkdownCodeBlock}
-      image={AgentImage}
-      fileLink={fileLinks ? FileLink : undefined}
-      reference={Reference}
-      isAnimating={streaming}
-      className={className}
-    >
+    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} reference={Reference} isAnimating={streaming} className={className}>
       {children}
     </Markdown>
   )
