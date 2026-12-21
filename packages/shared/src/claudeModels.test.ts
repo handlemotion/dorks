@@ -20,7 +20,7 @@ describe("claudeModelError", () => {
 
 describe("claudeModelId", () => {
   it("names the full id behind an alias or an id, and nothing for the rest", () => {
-    expect(claudeModelId("sonnet")).toBe("claude-sonnet-5-5");
+    expect(claudeModelId("sonnet")).toBe("claude-sonnet-5-6");
     expect(claudeModelId("claude-haiku-5-5")).toBe("claude-haiku-5-5");
     expect(claudeModelId("nope")).toBeUndefined();
     expect(claudeModelId(null)).toBeUndefined();
@@ -31,8 +31,8 @@ describe("claudeModelId", () => {
     expect(claudeModelId(DEFAULT_BRAIN_MODEL)).toBe(DEFAULT_BRAIN_MODEL);
   });
 
-  it("starts dorks, workers and brains on Opus 5.5 when none is named", () => {
-    expect(claudeModelId(DEFAULT_CLAUDE_MODEL)).toBe("claude-opus-5-5");
-    expect(DEFAULT_BRAIN_MODEL).toBe("claude-opus-5-5");
+  it("starts dorks, workers and brains on Opus 5.6 when none is named", () => {
+    expect(claudeModelId(DEFAULT_CLAUDE_MODEL)).toBe("claude-opus-5-6");
+    expect(DEFAULT_BRAIN_MODEL).toBe("claude-opus-5-6");
   });
 });

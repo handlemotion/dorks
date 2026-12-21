@@ -66,7 +66,7 @@ test("another runtime: the session moves there with a fresh session and a handof
   assert.equal(r.agent_session_id, null);
   assert.equal(r.agent_model, null);
   assert.equal(r.model_choices, null);
-  assert.match(r.handoff ?? "", /Until now you ran on Claude Code \(Opus 5\.5\)\. The owner moved you to Antigravity/);
+  assert.match(r.handoff ?? "", /Until now you ran on Claude Code \(Opus 5\.6\)\. The owner moved you to Antigravity/);
   assert.match(r.handoff ?? "", /Answer in French\./);
   assert.equal(dorkView(r).switchPending, true);
 
@@ -94,7 +94,7 @@ test("a local dork moves without Dorks' sign-ins: its CLIs use their own logins"
 
 test("the handoff names both runtimes, keeps the standing instructions and the recent conversation, clipped", () => {
   const text = handoffText({
-    from: runtimeLabel("claude", "claude-opus-5-5"),
+    from: runtimeLabel("claude", "claude-opus-5-6"),
     to: runtimeLabel("antigravity", "gemini-4-neon-high"),
     instructions: "Keep answers short.",
     lines: [
@@ -102,7 +102,7 @@ test("the handoff names both runtimes, keeps the standing instructions and the r
       { who: "dork", text: "x".repeat(2000) },
     ],
   });
-  assert.match(text, /^## Handoff\nUntil now you ran on Claude Code \(Opus 5\.5\)/);
+  assert.match(text, /^## Handoff\nUntil now you ran on Claude Code \(Opus 5\.6\)/);
   assert.match(text, /Keep answers short\./);
   assert.match(text, /- Owner: Ship the login fix/);
   assert.ok(text.length < 1200);

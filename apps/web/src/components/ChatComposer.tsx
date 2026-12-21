@@ -564,14 +564,14 @@ type ModelEntry = { key: string; provider: AgentProvider; model?: string; name: 
  * for another.
  */
 const CURATED: ModelEntry[] = [
-  { key: 'claude:opus', provider: 'claude', model: 'opus', name: 'Claude Opus 5.5' },
+  { key: 'claude:opus', provider: 'claude', model: 'opus', name: 'Claude Opus 5.6' },
   { key: 'codex:gpt-6.2-sol', provider: 'codex', model: 'gpt-6.2-sol', name: 'GPT Sol 6.2' },
   { key: 'claude:fable', provider: 'claude', model: 'fable', name: 'Fable 5.2' },
   // Antigravity's effort is part of the slug: these name the family, and `curated` fills in the effort it starts at.
   { key: 'antigravity:gemini-4-carbon', provider: 'antigravity', model: 'gemini-4-carbon', name: 'Gemini Carbon' },
   { key: 'antigravity:gemini-4-neon', provider: 'antigravity', model: 'gemini-4-neon', name: 'Gemini Neon' },
   { key: 'devin:default', provider: 'devin', name: 'Devin' },
-  { key: 'claude:sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet 5.5' },
+  { key: 'claude:sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet 5.6' },
   { key: 'codex:gpt-6.2-astra', provider: 'codex', model: 'gpt-6.2-astra', name: 'GPT Astra 6.2' },
 ]
 

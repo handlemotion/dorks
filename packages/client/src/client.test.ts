@@ -110,7 +110,7 @@ describe("a new dork's model and face", () => {
     const c = connect();
     const created = await c.actions.createDork({ mode: "nerd", message: "hi" });
     expect(created.model).toBe("opus");
-    expect(await c.api.getDork(created.id)).toMatchObject({ model: "opus", agentModel: "claude-opus-5-5" });
+    expect(await c.api.getDork(created.id)).toMatchObject({ model: "opus", agentModel: "claude-opus-5-6" });
   });
 
   it("refuses a model outside the known list, and a face seed that is not URL-safe, with a clear error", async () => {

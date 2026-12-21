@@ -1086,7 +1086,7 @@ export function Demo() {
   const demoPicker: ModelPicker = {
     choices: claudeModelChoices(undefined),
     ...demoModel,
-    active: { model: 'claude-opus-5-5', effort: demoModel.effort },
+    active: { model: 'claude-opus-5-6', effort: demoModel.effort },
     onChange: (model, effort, fast) => setDemoModel({ model, effort, fast }),
   }
   const [repo, setRepo] = useState('acme/demo')
