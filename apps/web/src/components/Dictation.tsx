@@ -13,7 +13,7 @@ import { KeyHints } from './Keys'
 import { SettingsDialogHeader } from './settings/kit/dialog'
 import { Tip } from './Tip'
 
-const ROUND = 'size-8 shrink-0 rounded-full!'
+const ROUND = 'size-7 shrink-0 rounded-full!'
 
 /** The mic's tooltip: the shortcut, and under it what the recording runs on (the plan, or the member's own key). */
 export function DictateHint({ dictation }: { dictation: Dictation }) {

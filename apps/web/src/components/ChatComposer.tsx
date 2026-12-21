@@ -347,11 +347,11 @@ const BUTTON =
 export const COMPOSER_SECONDARY = `${BUTTON} border-black/[0.09] bg-transparent text-foreground hover:bg-black/[0.03] dark:border-white/[0.1] dark:hover:bg-white/[0.05]`
 /** A button ending in a key chip: the chip sits as far from the right edge as from the top and bottom, 8px from the label. */
 const WITH_CHIP = 'gap-2 ps-2 pe-1 @max-[440px]/composer:pe-2'
-/** Round icon-only buttons in the composer: `+` is a 32px circle, and the primary send/dictate/stop button is a 40×32 full pill. */
+/** Round icon-only buttons in the composer: `+` is a 28px circle, and the primary send/dictate/stop button is a 32×28 full pill. */
 const ROUND_BUTTON =
-  'inline-flex h-8 shrink-0 items-center justify-center rounded-full! border-0 p-0 outline-none select-none transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.96] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:shrink-0'
-const CIRCLE_MUTED = `${ROUND_BUTTON} w-8 bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50`
-const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-10 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
+  'inline-flex h-7 shrink-0 items-center justify-center rounded-full! border-0 p-0 outline-none select-none transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.96] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:shrink-0'
+const CIRCLE_MUTED = `${ROUND_BUTTON} w-7 bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50`
+const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-8 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
 
 /** A button's key hint: ↵ or ⌘↵ (Ctrl↵) in a small chip, dropped when the composer is narrow. */
 function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
@@ -371,7 +371,7 @@ function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () =>
   return (
     <Tip label="Attach images">
       <button type="button" className={CIRCLE_MUTED} aria-label="Attach images" disabled={disabled} onClick={onClick}>
-        <PlusIcon className="size-4!" />
+        <PlusIcon className="size-3.5!" />
       </button>
     </Tip>
   )
@@ -447,7 +447,7 @@ function PrimaryButton({
           disabled={locked}
           onClick={dictation.start}
         >
-          <MicIcon className="size-4!" />
+          <MicIcon className="size-3.5! [&_rect]:fill-current" />
         </button>
       </Tip>
     )
@@ -462,7 +462,7 @@ function PrimaryButton({
   return (
     <Tip label={<KeyHints hints={hints} />}>
       <button type="submit" data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label={label === 'Send' ? 'Send message' : label} disabled={!canSend}>
-        {pending ? <LoaderCircleIcon className="size-4! animate-spin" /> : <ArrowUpIcon className="size-4!" strokeWidth={2.25} />}
+        {pending ? <LoaderCircleIcon className="size-3.5! animate-spin" /> : <ArrowUpIcon className="size-3.5!" strokeWidth={2.25} />}
       </button>
     </Tip>
   )
@@ -946,7 +946,7 @@ function ModelMenuTrigger({
             variant="ghost"
             aria-label={name}
             title={label}
-            className="h-8 min-w-0 shrink gap-1.5 rounded-[8px]! border-0 bg-transparent px-2 text-[13px] font-medium text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:transition-none motion-reduce:[&>svg:last-child]:transition-none"
+            className="h-7 min-w-0 shrink gap-1.5 rounded-[8px]! border-0 bg-transparent px-2 text-[13px] font-medium text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:transition-none motion-reduce:[&>svg:last-child]:transition-none"
             data-model-trigger
           />
         )
@@ -1405,7 +1405,7 @@ export function Composer({
                 className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
               />
             </div>
-            <InputGroupAddon align="block-end" className="px-2.5 pt-1.5 pb-2.5">
+            <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
               {dictation.recording ? (
                 <DictationBar dictation={dictation} />
               ) : (
@@ -1441,7 +1441,7 @@ export function Composer({
 }
 
 /** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
-const FIELD_TEXT = 'px-3.5 pt-3.5 pb-4 text-base leading-5 md:text-[15px]'
+const FIELD_TEXT = 'px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
 
 /**
  * The draft as the box shows it (lib/mentionTokens): `@[title](dork:id)` as `@title`, written back with its id as it is edited, so
