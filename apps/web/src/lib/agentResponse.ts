@@ -1,3 +1,5 @@
+import { LINK_CARD } from '@dorks/shared'
+
 export type AgentImageAttachment = { src: string; alt: string }
 export type AgentResponseParts = {
   /** The prose markdown, with images removed so text never wraps beside a screenshot. */
@@ -10,6 +12,10 @@ export type AgentResponseParts = {
 const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
 /** Markdown images (`![alt](src)` or `![alt](src "title")`). */
 const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
+/** A shared link (`[text](https://… "dorks-link")`, @dorks/shared `linkCardMarkdown`). */
+const CARD_LINK = new RegExp(String.raw`\[[^\]\n]*\]\([ \t]*https?:[^)\s]+[ \t]+"${LINK_CARD}"[ \t]*\)`, 'gi')
+/** A line containing only a shared link (and optional spaces). */
+const STANDALONE_CARD_LINE = new RegExp(String.raw`^[ \t]*\[[^\]\n]*\]\([ \t]*https?:[^)\s]+[ \t]+"${LINK_CARD}"[ \t]*\)[ \t]*$`, 'i')
 /** An image still being written at the end of a streaming reply (`![alt](sr`). */
 const PARTIAL_IMAGE = /!\[[^\]]*(\]\([^)]*)?$/
 /** What may stand on an attachment's line beside it: only a list marker and spaces. */
@@ -18,6 +24,10 @@ const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*$/
 const LIST_LEAD = /^[ \t]*(?:(?:[-*+]|\d+[.)])[ \t]+)?/
 /** Inline code, blanked to the same length so examples in backticks stay text. */
 const blankCode = (line: string) => line.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
+/** Characters that may sit directly before an inline link without starting a new block. */
+const BEFORE_INLINE = /[\s([{"'*_~<]/
+/** Characters that signal prose glued directly after a shared link with no separator. */
+const AFTER_GLUED = /^[\p{L}\p{N}]/u
 
 type Span = { start: number; end: number; replacement: string }
 
@@ -69,10 +79,69 @@ function cleanProseLine(line: string, images: AgentImageAttachment[], seenImages
   return tidyRemovedImageSpacing(line, cleaned)
 }
 
+function splitGluedLinksInLine(line: string): string {
+  const masked = blankCode(line)
+  const imageMatches = [...masked.matchAll(IMAGE)]
+  const cardMatches = [...masked.matchAll(CARD_LINK)].filter((m) => {
+    const start = m.index!
+    const end = start + m[0].length
+    return !imageMatches.some((im) => start >= im.index! && end <= im.index! + im[0].length)
+  })
+  if (cardMatches.length === 0) return line
+
+  const spans: Span[] = []
+  for (const m of cardMatches) {
+    const start = m.index!
+    const end = start + m[0].length
+    const prev = start > 0 ? line[start - 1]! : ''
+    const next = line.slice(end)
+    const before = prev && !BEFORE_INLINE.test(prev) ? '\n\n' : ''
+    const after = AFTER_GLUED.test(next) ? '\n\n' : ''
+    if (before || after) spans.push({ start, end, replacement: `${before}${line.slice(start, end)}${after}` })
+  }
+  return spans.length > 0 ? applySpans(line, spans) : line
+}
+
+function separateLinksInProse(segment: string): string {
+  const expanded = segment.split('\n').flatMap((line) => splitGluedLinksInLine(line).split('\n'))
+  const out: string[] = []
+  for (let i = 0; i < expanded.length; i++) {
+    const line = expanded[i]!
+    const isStandalone = STANDALONE_CARD_LINE.test(line)
+    if (isStandalone && out.length > 0 && out.at(-1)!.trim() !== '') out.push('')
+    out.push(isStandalone ? line.trim() : line)
+    if (isStandalone && i + 1 < expanded.length && expanded[i + 1]!.trim() !== '') out.push('')
+  }
+  return out.join('\n')
+}
+
+/**
+ * Keeps shared `link_share` references (`"dorks-link"`) on their own markdown paragraph when an agent placed one
+ * alone on a single-newline line or glued it directly next to prose with no separator.
+ *
+ * - Genuine inline sentence links (spaces around them, or trailing punctuation) and bullet items stay inline.
+ * - Fenced code blocks and inline code spans are untouched.
+ */
+export function separateSharedLinks(full: string): string {
+  if (!full.includes(LINK_CARD)) return full
+  const segments: string[] = []
+  let rest = full
+  for (;;) {
+    const fence = FENCE.exec(rest)
+    if (!fence) break
+    segments.push(separateLinksInProse(rest.slice(0, fence.index)))
+    segments.push(fence[0])
+    rest = rest.slice(fence.index + fence[0].length)
+  }
+  segments.push(separateLinksInProse(rest))
+  return segments.join('').replace(/\n{3,}/g, '\n\n')
+}
+
 /**
  * Splits an agent's final response into clean prose (`body`) and bottom screenshot attachments (`images`).
  *
  * - Images outside code are moved to `images`, so text (such as a `Preview:` link) never wraps beside a screenshot.
+ * - Shared links (`"dorks-link"`) on their own line or glued directly against prose are separated into their own paragraph.
  * - Fenced code blocks and inline code spans are untouched.
  */
 export function splitAgentResponse(full: string, streaming = false): AgentResponseParts {
@@ -100,8 +169,7 @@ export function splitAgentResponse(full: string, streaming = false): AgentRespon
   }
   processProse(rest, true)
 
-  const body = proseSegments
-    .join('')
+  const body = separateSharedLinks(proseSegments.join(''))
     .replace(/\n{3,}/g, '\n\n')
     .trim()
 

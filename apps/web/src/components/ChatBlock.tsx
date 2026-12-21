@@ -75,7 +75,7 @@ import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { dayStamp } from '../lib/time'
 import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
-import { splitAgentResponse } from '../lib/agentResponse'
+import { separateSharedLinks, splitAgentResponse } from '../lib/agentResponse'
 import { threadSaid } from '../lib/dorkThread'
 import { reportRuns, runSummary } from '../lib/reportRuns'
 import { MarkdownCodeBlock } from './CodeBlockCard'
@@ -351,7 +351,7 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
 export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
   return (
     <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} reference={Reference} isAnimating={streaming} className={className}>
-      {children}
+      {separateSharedLinks(children)}
     </Markdown>
   )
 }

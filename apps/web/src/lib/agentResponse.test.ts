@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { splitAgentResponse } from './agentResponse'
+import { separateSharedLinks, splitAgentResponse } from './agentResponse'
 
 const PR = '[Host web app on dorks.build](https://github.com/handlemotion/dorks/pull/1055 "dorks-link")'
 
@@ -57,4 +57,24 @@ test('holds back an incomplete trailing image while streaming', () => {
   const result = splitAgentResponse('Checking the page now.\n\n![Sign in](dorks-image:abc', true)
   assert.equal(result.body, 'Checking the page now.')
   assert.deepEqual(result.images, [])
+})
+
+test('separates glued and single-newline shared links onto their own paragraphs', () => {
+  assert.equal(separateSharedLinks(`${PR}No action needed on PR #1055.`), `${PR}\n\nNo action needed on PR #1055.`)
+  assert.equal(separateSharedLinks(`Done.${PR}`), `Done.\n\n${PR}`)
+  assert.equal(separateSharedLinks(`Done.${PR}Next line.`), `Done.\n\n${PR}\n\nNext line.`)
+  assert.equal(separateSharedLinks(`${PR}\nFollowed by text on the next line.`), `${PR}\n\nFollowed by text on the next line.`)
+  assert.equal(separateSharedLinks(`PR #1055 is merged.\n${PR}`), `PR #1055 is merged.\n\n${PR}`)
+  assert.equal(separateSharedLinks(`- First bullet\n${PR}\nNext line`), `- First bullet\n\n${PR}\n\nNext line`)
+  assert.equal(separateSharedLinks(`${PR}\n${PR}`), `${PR}\n\n${PR}`)
+})
+
+test('keeps inline sentence links, bullet links, and code examples untouched', () => {
+  assert.equal(separateSharedLinks(`I opened ${PR} for the checkout fix.`), `I opened ${PR} for the checkout fix.`)
+  assert.equal(separateSharedLinks(`See ${PR}.`), `See ${PR}.`)
+  assert.equal(separateSharedLinks(`See (${PR}) and **${PR}**.`), `See (${PR}) and **${PR}**.`)
+  assert.equal(separateSharedLinks(`- ${PR}\n- Second bullet`), `- ${PR}\n- Second bullet`)
+  assert.equal(separateSharedLinks(`Use \`${PR}No action\`.`), `Use \`${PR}No action\`.`)
+  const fenced = `\`\`\`md\n${PR}No action\n${PR}\nNext line\n\`\`\``
+  assert.equal(separateSharedLinks(fenced), fenced)
 })
