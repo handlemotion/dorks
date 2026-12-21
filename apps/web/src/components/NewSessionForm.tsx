@@ -65,7 +65,7 @@ export function NewSessionForm({
   return (
     <div data-testid="new-session-form" className="flex w-full flex-col">
       <div className="mb-7 flex flex-col items-center gap-4 text-center">
-        <DorkLoader size={88} label="New worker" className="animate-none! [&_.dork-loader-upright]:motion-reduce:animate-none!" />
+        <DorkLoader size={88} label="New worker" still />
         <h1 className="text-[22px] leading-7 font-normal! tracking-[-0.02em] text-foreground">{heading}</h1>
       </div>
       <Composer

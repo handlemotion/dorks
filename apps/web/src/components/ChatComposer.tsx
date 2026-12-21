@@ -47,16 +47,15 @@ export function ProviderIcon({ provider }: { provider: AgentProvider }) {
 
 /**
  * The model menu's mark: the agent's own svgl logo in its own colours, so the provider reads at a glance.
- * Lifted 1px and set 8px from the label: the glyphs sit low in their boxes, and 6px crowded the name.
- * OpenCode's logo is a frame on a tile, so only the frame is kept.
+ * Set 8px from the label (6px crowded the name). OpenCode's logo is a frame on a tile, so only the frame is kept.
  */
 function ProviderMark({ provider, model }: { provider: AgentProvider; model?: string }) {
   if (provider === 'devin') return <Logo {...LOGOS.devin} className="me-0.5 size-3.5 shrink-0 dark:invert" />
-  if (provider === 'pi') return <PiIcon aria-hidden className="me-0.5 size-3.5 shrink-0 -translate-y-px" />
+  if (provider === 'pi') return <PiIcon aria-hidden className="me-0.5 size-3.5 shrink-0" />
   const gpt = provider === 'codex' && !!model
   const Mark = provider === 'codex' ? (gpt ? OpenAILight : CodexLight) : provider === 'opencode' ? OpenCodeLight : provider === 'antigravity' ? GoogleAntigravity : ClaudeAI
   return (
-    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 -translate-y-px ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
+    <span aria-hidden className={`me-0.5 flex size-3.5 shrink-0 items-center justify-center ${provider === 'opencode' ? '[&_path:not(:last-child)]:hidden' : ''}`}>
       <Mark className={gpt ? 'size-full scale-150' : 'size-full'} />
     </span>
   )
@@ -930,7 +929,7 @@ function ModelMenuTrigger({
             aria-label={name}
             title={label}
             data-model-trigger
-            className={`${COMPOSER_SECONDARY} min-w-0 shrink gap-1.5 ps-[5px] pe-1.5 [&>span:first-child]:size-4 [&>span:first-child]:translate-y-0 [&>span:first-child]:me-0 [&>svg:last-child]:text-muted-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:[&>svg:last-child]:transition-none`}
+            className={`${COMPOSER_SECONDARY} min-w-0 shrink gap-1.5 ps-[5px] pe-1.5 [&>span:first-child]:size-4 [&>span:first-child]:me-0 [&>svg:last-child]:text-muted-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:[&>svg:last-child]:transition-none`}
           />
         ) : (
           <InputGroupButton
@@ -1422,7 +1421,7 @@ export function Composer({
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
         <DictationConnect dictation={dictation} />
         {isNewSession && (
-          <div data-testid="new-session-properties" className="flex flex-wrap items-center gap-1.5 pt-2.5 pl-[7px] text-[13px] [--control-radius:6px]">
+          <div data-testid="new-session-properties" className="flex flex-wrap items-center justify-center gap-1.5 pt-2.5 text-[13px] [--control-radius:6px]">
             {location && <LocationMenu choice={location} disabled={locked} />}
             {!discussion && repository}
           </div>

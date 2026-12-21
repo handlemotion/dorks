@@ -20,4 +20,11 @@ describe('DorkLoader', () => {
     expect(html).toMatch(/prefers-reduced-motion: reduce[\s\S]*dork-loader-breathe/)
     expect(html).toMatch(/prefers-reduced-motion: no-preference[\s\S]*dork-loader-spin/)
   })
+
+  it('stops all motion when still is set', () => {
+    const stillHtml = renderToStaticMarkup(<DorkLoader label="New worker" still />)
+    expect(stillHtml).toContain('data-still=""')
+    expect(stillHtml).not.toMatch(/class="dork-loader-(?:spin|upright)"[^>]*animation-delay/)
+    expect(stillHtml).toMatch(/\.dork-loader\[data-still\][\s\S]*animation: none/)
+  })
 })
