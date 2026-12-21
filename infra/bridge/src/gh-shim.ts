@@ -26,6 +26,59 @@ const CAPTURE_MAX = 1024 * 1024;
 const SUB_WAIT_MS = 12_000;
 /** The PR gate may ask a small model whether the change was tested. */
 const GATE_WAIT_MS = 45_000;
+const LOOKUP_WAIT_MS = 5_000;
+
+function hasFlag(argv: string[], names: string[]): boolean {
+  return argv.some(
+    (a, i) =>
+      i >= 2 &&
+      names.some((n) => (n.startsWith("--") ? a === n || a.startsWith(`${n}=`) : a === n || (a.length > 2 && a.startsWith(n) && !a.startsWith("--")))),
+  );
+}
+
+/**
+ * Whether the shim can pipe a PR-creating command's output without breaking an interactive prompt.
+ * Non-TTY stdout is always piped; in a PTY (e.g. an agent harness that allocates one), we still pipe when the flags already make
+ * the command non-interactive (`gh pr create --title … --body …`, `--fill`, `gh stack submit --auto`, `gh stack link`).
+ */
+export function shouldCapture(rule: { args: string[]; stderrToo: boolean } | undefined, argv: string[], env: NodeJS.ProcessEnv, tty: boolean): boolean {
+  if (!rule) return false;
+  if (!tty) return true;
+  if (env.GH_PROMPT_DISABLED && env.GH_PROMPT_DISABLED !== "0" && env.GH_PROMPT_DISABLED !== "false") return true;
+  const cmd = rule.args.join(" ");
+  if (cmd === "pr create") {
+    return (
+      hasFlag(argv, ["--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w"]) ||
+      (hasFlag(argv, ["--title", "-t"]) && hasFlag(argv, ["--body", "-b", "--body-file", "-F"]))
+    );
+  }
+  if (cmd === "stack submit") return hasFlag(argv, ["--auto"]);
+  if (cmd === "stack link") return true;
+  return false;
+}
+
+/** When an interactive `gh pr create` ran with inherited stdio on a TTY, ask gh for the current branch's PR URL. */
+function lookupCreatedPr(gh: string, argv: string[], env: NodeJS.ProcessEnv): Promise<string> {
+  const viewArgs = ["pr", "view", "--json", "url", "-q", ".url"];
+  for (let i = 2; i < argv.length; i++) {
+    const a = argv[i]!;
+    if ((a === "-R" || a === "--repo") && argv[i + 1]) {
+      viewArgs.push("-R", argv[++i]!);
+      break;
+    }
+    if (a.startsWith("--repo=") || a.startsWith("-R=")) {
+      viewArgs.push(a);
+      break;
+    }
+  }
+  return new Promise((resolve) => {
+    const child = spawn(gh, viewArgs, { env, stdio: ["ignore", "pipe", "ignore"], timeout: LOOKUP_WAIT_MS });
+    let out = "";
+    child.stdout?.on("data", (d: Buffer) => out.length < 4096 && (out += d.toString("utf8")));
+    child.on("error", () => resolve(""));
+    child.on("close", (c) => resolve(c === 0 ? out : ""));
+  });
+}
 
 /** The draft flags of the commands that create PRs (`-d` is `gh pr create`'s short form). */
 const DRAFT_FLAGS: Record<string, string[]> = { "pr create": ["--draft", "-d", "--draft=true"], "stack submit": ["--draft", "--draft=true"], "stack link": [] };
@@ -121,7 +174,7 @@ export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: s
       return 1;
     }
   }
-  const capture = !!rule && !isatty(1); // a pipe changes what gh prints on a terminal; only watch when output is not interactive
+  const capture = shouldCapture(rule, argv, childEnv, isatty(1));
   const stdio: StdioOptions = ["inherit", capture ? "pipe" : "inherit", capture && rule!.stderrToo ? "pipe" : "inherit"];
   const child = spawn(gh, argv, { env: childEnv, stdio });
   let seen = "";
@@ -149,8 +202,22 @@ export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: s
   });
   relay.forEach((off) => off());
 
-  if (code === 0 && sock && rule) await subscribeTo(sock, seen, io);
+  if (code === 0 && sock && rule) {
+    await subscribeTo(sock, await createdPrOutput(gh, rule, argv, childEnv, capture, seen), io);
+  }
   return code;
+}
+
+async function createdPrOutput(
+  gh: string,
+  rule: { args: string[]; stderrToo: boolean },
+  argv: string[],
+  env: NodeJS.ProcessEnv,
+  capture: boolean,
+  seen: string,
+): Promise<string> {
+  if (capture || rule.args.join(" ") !== "pr create") return seen;
+  return lookupCreatedPr(gh, argv, env);
 }
 
 /** Best effort and quiet: a failure costs one stderr line and never changes gh's exit code. */

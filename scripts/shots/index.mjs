@@ -25,9 +25,11 @@ const ROOT = resolve(fileURLToPath(import.meta.url), "../../..");
 const WEB = join(ROOT, "apps/web");
 const DIST = join(WEB, "dist/shots");
 const TOKEN = "mock-owner-token";
+const VP = join(ROOT, "node_modules/.bin/vp");
 // A development-mode build: the app takes the mock connection only when import.meta.env.DEV (src/lib/connection.ts), and the dev-only
-// routes (#/dev/chat?look=…) stay in. Still plain static files: no dev server, watcher or on-demand transforms.
-const BUILD = ["exec", "vp", "build", "--mode", "development", "--outDir", "dist/shots", "--emptyOutDir", "--logLevel", "warn"];
+// routes (#/dev/chat?look=…) stay in. Still plain static files: no dev server, watcher or on-demand transforms, and unminified since
+// nothing ships these files.
+const BUILD = ["build", "--mode", "development", "--minify", "false", "--outDir", "dist/shots", "--emptyOutDir", "--logLevel", "warn"];
 const started = Date.now();
 const trace = (what) => process.env.SHOTS_TRACE && console.error(`  ${((Date.now() - started) / 1000).toFixed(1)} s  ${what}`);
 
@@ -159,8 +161,10 @@ async function ensureBuild() {
   // NODE_ENV=development is what makes import.meta.env.DEV true in a build (--mode alone does not).
   const env = { ...process.env, NODE_ENV: "development" };
   delete env.MOCK_PORT;
+  const cmd = existsSync(VP) ? VP : "pnpm";
+  const args = existsSync(VP) ? BUILD : ["exec", "vp", ...BUILD];
   await new Promise((done, reject) => {
-    const p = spawn("pnpm", BUILD, { cwd: WEB, env, stdio: ["ignore", "inherit", "inherit"], detached: true });
+    const p = spawn(cmd, args, { cwd: WEB, env, stdio: ["ignore", "inherit", "inherit"], detached: true });
     procs.push(p);
     p.on("exit", (code) => (code === 0 ? done() : reject(new Error(`vp build failed (${code})`))));
   });
@@ -212,20 +216,6 @@ const mockEnv = { MOCK_PORT: String(mockPort), MOCK_TOKEN: TOKEN, MOCK_CONFIGURE
 let server;
 let chrome;
 try {
-  const [build] = await Promise.all([
-    dev ? "dev server" : ensureBuild(),
-    // The mock prints one JSON line with ready:true once it listens (packages/client/src/mock-cli.ts).
-    start("node", [join(ROOT, "packages/client/src/mock-cli.ts")], { env: mockEnv, ready: /"ready":true/, what: "The mock server" }),
-    dev &&
-      start("pnpm", ["exec", "vp", "dev", "--port", String(webPort), "--host", "127.0.0.1", "--strictPort"], {
-        cwd: WEB,
-        env: mockEnv,
-        ready: /Local:|ready in/,
-        what: "The Vite dev server",
-      }),
-  ]);
-  if (!dev) server = await serveBuild(webPort, mockPort);
-  trace("servers up");
   // A Buffer body goes as it is, as `type` (an image for POST /api/images); anything else as JSON.
   const api = async (method, path, body, type = "application/json") => {
     const raw = Buffer.isBuffer(body);
@@ -237,12 +227,19 @@ try {
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
     return res.json();
   };
-  const launching = launchChrome().then((c) => (chrome = c));
-  const [, ids] = await Promise.all([launching, seed(api)]).catch(async (e) => {
-    await launching.catch(() => {});
-    throw e;
-  });
-  trace("seeded, Chrome up");
+  const vpCmd = existsSync(VP) ? VP : "pnpm";
+  const vpDevArgs = existsSync(VP)
+    ? ["dev", "--port", String(webPort), "--host", "127.0.0.1", "--strictPort"]
+    : ["exec", "vp", "dev", "--port", String(webPort), "--host", "127.0.0.1", "--strictPort"];
+  const seeding = start("node", [join(ROOT, "packages/client/src/mock-cli.ts")], { env: mockEnv, ready: /"ready":true/, what: "The mock server" }).then(() => seed(api));
+  const [build, ids] = await Promise.all([
+    dev ? "dev server" : ensureBuild(),
+    seeding,
+    dev && start(vpCmd, vpDevArgs, { cwd: WEB, env: mockEnv, ready: /Local:|ready in/, what: "The Vite dev server" }),
+  ]);
+  if (!dev) server = await serveBuild(webPort, mockPort);
+  chrome = await launchChrome();
+  trace("servers up, seeded, Chrome up");
   const base = `http://127.0.0.1:${webPort}/`;
   mkdirSync(out, { recursive: true });
   const files = [];

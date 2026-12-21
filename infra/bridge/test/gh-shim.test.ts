@@ -1,8 +1,9 @@
 import { mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawn } from "node:child_process";
 import { HookService } from "../src/hooks";
+import { shouldCapture } from "../src/gh-shim";
 import { LiveChecks } from "../src/verify";
 import { GithubToken } from "../src/credentials";
 import { RpcError, RpcServer } from "../src/rpc";
@@ -83,6 +84,54 @@ describe("gh shim", () => {
     expect(r).toMatchObject({ code: 0, stdout: `${PR}\n`, stderr: "Creating pull request for dork/x into main in acme/demo\n" });
     expect(b.calls.map((c) => c.method)).toEqual(["token", "pr.sub"]); // this bridge has no hook.prGate: the gate fails open
     expect(b.calls[1]!.params).toEqual({ repo: "acme/demo", number: 12, source: "auto" });
+  });
+
+  it("captures non-interactive PR creation even on a TTY, while keeping interactive prompts inherited", () => {
+    const prCreate = { args: ["pr", "create"], stderrToo: false };
+    const stackSubmit = { args: ["stack", "submit"], stderrToo: true };
+    const stackLink = { args: ["stack", "link"], stderrToo: true };
+    expect(shouldCapture(prCreate, ["pr", "create", "--title", "Fix", "--body", "Details"], {}, true)).toBe(true);
+    expect(shouldCapture(prCreate, ["pr", "create", "-t", "Fix", "-F", "-"], {}, true)).toBe(true);
+    expect(shouldCapture(prCreate, ["pr", "create", "--fill"], {}, true)).toBe(true);
+    expect(shouldCapture(prCreate, ["pr", "create"], { GH_PROMPT_DISABLED: "1" }, true)).toBe(true);
+    expect(shouldCapture(prCreate, ["pr", "create"], {}, true)).toBe(false);
+    expect(shouldCapture(prCreate, ["pr", "create", "--title", "Fix"], {}, true)).toBe(false);
+    expect(shouldCapture(stackSubmit, ["stack", "submit", "--auto", "--open"], {}, true)).toBe(true);
+    expect(shouldCapture(stackSubmit, ["stack", "submit"], {}, true)).toBe(false);
+    expect(shouldCapture(stackLink, ["stack", "link", "a", "b"], {}, true)).toBe(true);
+  });
+
+  it("subscribes when `gh pr create` runs inside a PTY (isatty(1) is true)", async () => {
+    const b = await fakeBridge();
+    const bin = tmp("pty-bin-");
+    symlinkSync(cli, join(bin, "gh"));
+    const ptyRun = await new Promise<{ status: number | null; stdout: string }>((resolve, reject) => {
+      const child = spawn(
+        "python3",
+        [
+          "-c",
+          "import os, pty, sys; pid, fd = pty.fork()\nif pid == 0: os.execvp(sys.argv[1], sys.argv[1:])\nout = b''\nwhile True:\n try:\n  chunk = os.read(fd, 4096)\n  if not chunk: break\n  out += chunk\n except OSError: break\n_, st = os.waitpid(pid, 0)\nsys.stdout.buffer.write(out)\nsys.exit(os.waitstatus_to_exitcode(st))",
+          join(bin, "gh"),
+          "pr",
+          "create",
+          "--title",
+          "Test",
+          "--body",
+          "Body",
+        ],
+        {
+          env: { ...process.env, ...b.env, PATH: `${bin}:${realGhDir()}:${process.env.PATH ?? ""}`, XDG_DATA_HOME: ghData(), FAKE_GH_STDOUT: `${PR}\n` },
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
+      let stdout = "";
+      child.stdout.on("data", (d: Buffer) => (stdout += d.toString("utf8")));
+      child.on("error", reject);
+      child.on("close", (status) => resolve({ status, stdout }));
+    });
+    expect(ptyRun.status).toBe(0);
+    expect(ptyRun.stdout).toContain(PR);
+    expect(b.calls.filter((c) => c.method === "pr.sub").map((c) => c.params)).toEqual([{ repo: "acme/demo", number: 12, source: "auto" }]);
   });
 
   it("asks the PR gate before a command that creates PRs, and does not run gh when it holds the PR back", async () => {
