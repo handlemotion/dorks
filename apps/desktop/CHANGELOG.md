@@ -1,5 +1,41 @@
 # @dorks/desktop
 
+## 0.61.0
+
+Nerd workers panel, signing mac fix & lighter sidebar fix
+
+### New
+
+- **Nerds list their workers in a right panel and hide empty builds** <!-- headline: Nerd workers panel -->
+
+  Orchestrators are now called Nerds, and each nerd lists its workers in a Workers tab beside its chat instead of in the sidebar. The New worker page removes the nerd picker, and the sidebar only shows builds with open workers. ([#1058](https://github.com/handlemotion/dorks/pull/1058))
+
+### Fixes and polish
+
+- **Signing in on the Mac app returns to Dorks after browser auth**
+
+  The Mac app now passes its local companion config to the hosted interface so browser sign-in opens with the desktop callback and returns to the app once you finish. ([#1065](https://github.com/handlemotion/dorks/pull/1065))
+
+- **Lighter sidebar with grey hover and selection in light mode**
+
+  The light mode sidebar now uses a softer grey background. Hovered and selected rows highlight in darker shades of grey on top of it. ([#1059](https://github.com/handlemotion/dorks/pull/1059))
+
+- **New worker opens with a centered composer** <!-- headline: New worker page -->
+
+  The new worker page now shows the dorks spinner and prompt heading above the composer, with the location and repository pickers underneath. The composer moves the borderless model picker to the right beside a round attach button and an icon-only send button that switches to dictate when empty. ([#1061](https://github.com/handlemotion/dorks/pull/1061))
+
+- **Idle workers no longer grow to a larger machine**
+
+  Workers only ask to grow while a turn is running, and the memory watcher keeps host swap in the calculation when user.slice still has headroom so background filesystem hydration on a 4 GB box does not trigger a resize to 8 GB. ([#1064](https://github.com/handlemotion/dorks/pull/1064))
+
+- **One status row while a worker is working**
+
+  While a worker is running tools, the thread shows only the live status line with its current step and timer. Earlier tool runs in the same turn and finished work still appear as before. ([#1062](https://github.com/handlemotion/dorks/pull/1062))
+
+- **Worker replies keep screenshots and link cards at the bottom**
+
+  Screenshots and shared link cards now appear together below a worker's reply instead of breaking up sentences or wrapping text beside an image. Later updates in the same chat skip repeating link cards that were already shown above. ([#1057](https://github.com/handlemotion/dorks/pull/1057))
+
 ## 0.60.0
 
 Hosted web app & new multi-dork fix
