@@ -419,6 +419,22 @@ function focusedSessionSearch(chat: Chat | undefined, builds: BuildView[]): Sess
   return undefined
 }
 
+/**
+ * Build groups shown in the worker list: builds with active workers, or ready builds where a new worker can start.
+ * Unconfigured builds with no workers stay on the Builds page instead of showing a "Set up build" link among workers.
+ */
+export function buildSections(builds: BuildView[], sessions: Chat[]) {
+  return builds
+    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+    .flatMap((build) => {
+      const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
+      const search: SessionSearch = { buildId: build.id, repo: list[0]?.repo || undefined, location: 'cloud' }
+      const add = build.image && build.repos.length > 0 ? { search, label: `New worker in ${build.name}` } : undefined
+      if (list.length === 0 && !add) return []
+      return [{ build, key: `build:${build.id}`, list, search, add }]
+    })
+}
+
 function SessionsSection({
   builds,
   sessions,
@@ -440,7 +456,7 @@ function SessionsSection({
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
-  const sortedBuilds = builds.toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
+  const sections = buildSections(builds, sessions)
   const ids = new Set(builds.map((b) => b.id))
   const unbuilt = sessions.filter((c) => c.location === 'local' || !c.buildId || !ids.has(c.buildId))
   const { groups, placed, label } = repoSections(unbuilt)
@@ -459,27 +475,12 @@ function SessionsSection({
     ])
   return (
     <div className="flex shrink-0 flex-col gap-4">
-      {loaded && groups.length === 0 && sortedBuilds.length === 0 && <NewSessionLink search={search} secondary />}
-      {sortedBuilds.map((build) => {
-        const key = `build:${build.id}`
-        const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
-        const search: SessionSearch = { buildId: build.id, repo: list[0]?.repo || undefined, location: 'cloud' }
-        const add = build.image && build.repos.length > 0 ? { search, label: `New worker in ${build.name}` } : undefined
-        return (
-          <Group key={key} {...groupState(key)} label={build.name} add={add} onContextMenu={groupMenu(add)}>
-            {list.length > 0 || !loaded ? (
-              listFor(key, list)
-            ) : add ? (
-              <NewSessionLink search={search} secondary />
-            ) : (
-              <Link to="/builds" search={{ build: build.id }} className={SIDEBAR_ROW} onClick={() => isMobile && setOpenMobile(false)}>
-                <BoxIcon aria-hidden />
-                Set up build
-              </Link>
-            )}
-          </Group>
-        )
-      })}
+      {loaded && groups.length === 0 && sections.length === 0 && <NewSessionLink search={search} secondary />}
+      {sections.map(({ build, key, list, search, add }) => (
+        <Group key={key} {...groupState(key)} label={build.name} add={add} onContextMenu={groupMenu(add)}>
+          {list.length > 0 || !loaded ? listFor(key, list) : <NewSessionLink search={search} secondary />}
+        </Group>
+      ))}
       {groups.map(([key, { repo, location, list }]) => {
         const where = location === 'local' ? ` on ${HERE}` : location === 'mac' ? ' on a Mac' : placed ? ' on Ubuntu' : ''
         const search: SessionSearch = { repo, buildId: null, location }

@@ -27,8 +27,8 @@ import { Keys } from './Keys'
 import { Tip } from './Tip'
 import { SIDEBAR_ROW } from './sidebarChrome'
 
-/** The switcher's row: the sidebar's first row, its whole width. */
-const SWITCHER_ROW = `${SIDEBAR_ROW} min-w-0 flex-1 text-foreground`
+/** The switcher's row: the sidebar's first row, matching the nav rows beneath it. */
+const SWITCHER_ROW = SIDEBAR_ROW
 
 const PERSONAL = 'personal'
 
@@ -142,10 +142,10 @@ export function OrgSwitcher({
             </DropdownMenuTrigger>
           </Tip>
         ) : (
-          <DropdownMenuTrigger aria-label={`Switch organization, currently ${name}`} className={`${SWITCHER_ROW} aria-expanded:bg-foreground/[0.05]`}>
+          <DropdownMenuTrigger aria-label={`Switch organization, currently ${name}`} className={cn(SWITCHER_ROW, 'aria-expanded:bg-foreground/[0.05] aria-expanded:text-foreground')}>
             <OrgMark org={current} login={login} owner={owner} className="-mx-px" />
             <span className="min-w-0 truncate">{name}</span>
-            <ChevronDownIcon aria-hidden className="text-muted-foreground" />
+            <ChevronDownIcon aria-hidden />
           </DropdownMenuTrigger>
         )}
         {/* A little wider than the sidebar's row, so long organization names fit. */}
