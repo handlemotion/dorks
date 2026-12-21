@@ -1941,15 +1941,7 @@ export function ChatMessages({
       ) : entry.kind === 'peer' ? (
         <PeerEntry key={keyOf[i]} block={entry.block} />
       ) : (
-        <AgentEntry
-          key={keyOf[i]}
-          id={entry.id}
-          blocks={entry.blocks}
-          startAt={userAt(i - 1)?.at}
-          nextMessage={userAt(i + 1)}
-          onOpenSteps={onOpenSteps}
-          working={working && i === list.length - 1}
-        />
+        <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} working={working && i === list.length - 1} />
       ),
     )
   }, [blocks, imageUrl, onOpenSteps, look, typing, working, workerNote])
