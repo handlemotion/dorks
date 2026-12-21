@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from 'react'
+import { useCallback, useEffect, useState, type ReactNode } from 'react'
 import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { Link } from '@tanstack/react-router'
 import { PanelLeftIcon } from 'lucide-react'
@@ -47,25 +47,42 @@ export function StackedCard({ under, children }: { under: { id: string; title: s
 }
 
 const OPEN_KEY = 'dorks.chat-details-open'
+const SESSION_OPEN_KEY = 'dorks.chat-details-open.v2.'
 
-/** Whether Chat details is shown beside a chat, remembered per browser. Open by default. */
-export function useDetailsOpen() {
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem(OPEN_KEY) !== '0'
-    } catch {
-      return true
-    }
-  })
-  const set = (next: boolean) => {
-    setOpen(next)
-    try {
-      localStorage.setItem(OPEN_KEY, next ? '1' : '0')
-    } catch {
-      /* private mode: keep it in memory */
-    }
+function readDetailsOpen(sessionId?: string): boolean | null {
+  try {
+    const raw = localStorage.getItem(sessionId ? SESSION_OPEN_KEY + sessionId : OPEN_KEY)
+    if (raw === '1') return true
+    if (raw === '0') return false
+    return null
+  } catch {
+    return null
   }
-  return [open, set] as const
+}
+
+/**
+ * Whether Chat details is shown beside a chat, remembered per session (or per browser when no `sessionId` is given).
+ * New worker chats start closed (`defaultOpen = false`) and open when the agent opens a PR, preview or computer, or when the user asks.
+ */
+export function useDetailsOpen(sessionId?: string, defaultOpen = false) {
+  const [saved, setSaved] = useState<boolean | null>(() => readDetailsOpen(sessionId))
+  const [loadedFor, setLoadedFor] = useState(sessionId)
+  if (loadedFor !== sessionId) {
+    setLoadedFor(sessionId)
+    setSaved(readDetailsOpen(sessionId))
+  }
+  const set = useCallback(
+    (next: boolean) => {
+      setSaved(next)
+      try {
+        localStorage.setItem(sessionId ? SESSION_OPEN_KEY + sessionId : OPEN_KEY, next ? '1' : '0')
+      } catch {
+        /* private mode: keep it in memory */
+      }
+    },
+    [sessionId],
+  )
+  return [saved ?? defaultOpen, set] as const
 }
 
 /**
@@ -153,8 +170,8 @@ function useNarrowedDefault(panel: ReturnType<typeof usePanelRef>, on: boolean) 
   }, [on, panel])
 }
 
-export function useThreadDetails() {
-  const [desktopOpen, setDesktopOpen] = useDetailsOpen()
+export function useThreadDetails(sessionId?: string, defaultOpen = false) {
+  const [desktopOpen, setDesktopOpen] = useDetailsOpen(sessionId, defaultOpen)
   // The phone has no header: Chat details' tab bar is its only tab row, always up, with the chat as its first tab.
   const [, setPhoneOpen] = useState(false)
   const phone = usePhoneThread()

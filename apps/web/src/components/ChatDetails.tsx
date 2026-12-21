@@ -54,6 +54,20 @@ let handledPreview = 0
 let handledFile = 0
 /** The same for a subagent line asking for its chat. */
 let handledAgent = 0
+/** The same for the agent reaching for its computer while the panel was hidden. */
+let handledComputer = 0
+
+let askedComputerVersion = 0
+const askedComputerListeners = new Set<() => void>()
+export function requestComputer() {
+  askedComputerVersion++
+  for (const l of askedComputerListeners) l()
+}
+const subscribeAskedComputer = (l: () => void) => {
+  askedComputerListeners.add(l)
+  return () => void askedComputerListeners.delete(l)
+}
+const readAskedComputer = () => askedComputerVersion
 
 /**
  * A pull request to bring up when this session's Chat details next show, by session: a dork's Details opens a worker's PR in that
@@ -140,8 +154,10 @@ export function ChatDetails({
   const subscribed = data.subscriptions
   const { openNewPrs } = tabs
   useEffect(() => {
-    if (subscribed) openNewPrs(subscribed.map((s) => s.url))
-  }, [subscribed, openNewPrs])
+    if (!subscribed && !headline) return
+    const urls = [...(subscribed?.map((s) => s.url) ?? []), ...(headline ? [headline] : [])]
+    openNewPrs(urls, subscribed !== undefined)
+  }, [subscribed, headline, openNewPrs])
   // A stack's PRs share one tab, named for the stack, showing whichever of its PRs was opened last; before paint, so three tabs
   // never flash up for a stack the agent just opened.
   const { collapse } = tabs
@@ -153,19 +169,32 @@ export function ChatDetails({
   // The first time the agent reaches for its computer while the chat is open, show its screen; a chat that opens on a computer
   // already used keeps the tab the owner was on.
   const used = data.computer?.used ?? false
-  const wasUsed = useRef(used)
+  const wasUsed = useRef({ id: sessionId, used })
   useEffect(() => {
-    if (used && !wasUsed.current) open('computer')
-    wasUsed.current = used
-  }, [used, open])
+    if (wasUsed.current.id !== sessionId) {
+      wasUsed.current = { id: sessionId, used }
+      return
+    }
+    if (used && !wasUsed.current.used) open('computer')
+    wasUsed.current = { id: sessionId, used }
+  }, [sessionId, used, open])
+  const computerAsk = useSyncExternalStore(subscribeAskedComputer, readAskedComputer, readAskedComputer)
+  useEffect(() => {
+    if (computerAsk !== handledComputer) open('computer')
+    handledComputer = computerAsk
+  }, [computerAsk, open])
   // The preview open in Artifacts, by URL. The agent just showed a dev server: bring Artifacts up with it open. Held here, since the
   // tab's content unmounts while hidden.
   const [preview, setPreview] = useState<string>()
   const openPreview = data.previews?.find((s) => s.url === preview)
-  useShownServers(data.previews, (s) => {
-    open('artifacts')
-    setPreview(s.url)
-  })
+  useShownServers(
+    data.previews,
+    (s) => {
+      open('artifacts')
+      setPreview(s.url)
+    },
+    sessionId,
+  )
   const previewAsk = usePreviewRequest()
   useEffect(() => {
     if (previewAsk.n !== handledPreview && previewAsk.url) {
