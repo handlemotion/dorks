@@ -435,6 +435,57 @@ export const scenarios = [
     },
   },
   {
+    name: "agent-attachments",
+    about: "A worker final response with a top PR card and inline screenshot + Preview link moves attachments cleanly to the bottom, and a follow-up turn omits the duplicate PR card",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    ready: { has: "Tighten the composer spacing" },
+    run: async (page, shot, ids, width, api) => {
+      ids.attachments ??= (async () => {
+        await api("POST", `/api/dorks/${ids.pr}/messages`, { text: "Give me a messy attachments summary" });
+        for (let i = 0; i < 60; i++) {
+          const d = await api("GET", `/api/dorks/${ids.pr}`);
+          if (d.state !== "working") break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+        await api("POST", `/api/dorks/${ids.pr}/messages`, { text: "Give me a followup duplicate link update" });
+        for (let i = 0; i < 60; i++) {
+          const d = await api("GET", `/api/dorks/${ids.pr}`);
+          if (d.state !== "working") break;
+          await new Promise((r) => setTimeout(r, 100));
+        }
+      })();
+      await ids.attachments;
+      await page.waitFor("[data-testid=agent-attachments] [data-testid=link-card]");
+      await page.waitFor({ has: "No action needed" });
+      await new Promise((r) => setTimeout(r, 400));
+      await page.settle();
+      const check = await page.eval(() => {
+        const cards = [...document.querySelectorAll("[data-testid=agent-attachments] [data-testid=link-card]")];
+        const imgWrap = document.querySelector("[data-testid=agent-attachments] [data-testid=agent-image]");
+        const img = imgWrap?.querySelector("img");
+        const preview = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("Preview:"));
+        const imgBox = img?.getBoundingClientRect();
+        const linkBox = cards[0]?.getBoundingClientRect();
+        return {
+          cardCount: cards.length,
+          hasImg: Boolean(img),
+          proseAboveImg: Boolean(imgBox && preview && preview.getBoundingClientRect().bottom <= imgBox.top + 1),
+          withinLinkWidth: Boolean(imgBox && linkBox && imgBox.width <= linkBox.width + 2),
+        };
+      });
+      if (check.cardCount !== 1) throw new Error(`expected 1 deduplicated link card, got ${check.cardCount}`);
+      if (!check.hasImg) throw new Error("expected bottom attachment image");
+      if (!check.proseAboveImg) throw new Error("expected Preview prose strictly above the screenshot attachment");
+      if (!check.withinLinkWidth) throw new Error("expected screenshot not to exceed link card width");
+      await page.eval(() => {
+        const preview = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("Preview:"));
+        preview?.scrollIntoView({ block: "center" });
+      });
+      await page.settle();
+      await shot();
+    },
+  },
+  {
     name: "new-dork-dice",
     about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
     path: (ids) => `/dorks?dork=${ids.juno}`,
