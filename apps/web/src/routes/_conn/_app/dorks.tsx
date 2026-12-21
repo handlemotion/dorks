@@ -22,7 +22,6 @@ import {
   useWorkspaceTree,
 } from '@dorks/client/react'
 import { NewSessionForm, taskTitle } from '../../../components/NewSessionForm'
-import { NewSessionBall } from '../../../components/NewSessionProperties'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
@@ -138,8 +137,7 @@ function Dorks() {
           {/* No title bar: the page speaks for itself. This strip keeps the top of the page moving the desktop window. */}
           <div aria-hidden data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-12" />
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <div className="flex w-full flex-col">
-              <h2 className="sr-only">What should we work on?</h2>
+            <div className="mx-auto my-auto flex w-full max-w-[680px] flex-col px-5 pt-4 pb-[calc(12vh+72px)]">
               <NewDork
                 key={visit}
                 visit={visit}
@@ -155,7 +153,7 @@ function Dorks() {
                 antigravityReady={!!settings?.antigravityReady}
               />
               {settings && (
-                <div className="mt-6 px-5 empty:hidden">
+                <div className="mt-6 empty:hidden">
                   <SetupStatus settings={settings} />
                 </div>
               )}
@@ -398,7 +396,6 @@ function NewDork({
     <div>
       {agent.notice && <AgentNotice provider={provider} />}
       <NewSessionForm
-        icon={<NewSessionBall />}
         text={message}
         setText={setMessage}
         // Builds are cloud machines (docs/builds.md): a local session picks only its repository.

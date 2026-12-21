@@ -1,6 +1,6 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { BoxIcon, ChevronDownIcon, CornerDownLeftIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import { ArrowUpIcon, BoxIcon, ChevronDownIcon, CornerDownLeftIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, MicIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
 import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
@@ -29,7 +29,7 @@ import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
 import { PROSE_INPUT } from '@/lib/proseInput'
 import { useDictation } from '../lib/dictation/useDictation'
-import { DictationBar, DictationButton, DictationConnect, DictationNotice } from './Dictation'
+import { DictateHint, DictationBar, DictationConnect, DictationNotice } from './Dictation'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin' | 'pi'
 
@@ -347,8 +347,11 @@ const BUTTON =
 export const COMPOSER_SECONDARY = `${BUTTON} border-black/[0.09] bg-transparent text-foreground hover:bg-black/[0.03] dark:border-white/[0.1] dark:hover:bg-white/[0.05]`
 /** A button ending in a key chip: the chip sits as far from the right edge as from the top and bottom, 8px from the label. */
 const WITH_CHIP = 'gap-2 ps-2 pe-1 @max-[440px]/composer:pe-2'
-const ICON_BUTTON = 'w-7 justify-center px-0 text-muted-foreground hover:text-foreground'
-const PRIMARY = `${BUTTON} border-foreground bg-foreground text-background hover:bg-foreground/88 disabled:border-transparent disabled:bg-foreground/[0.07] disabled:text-foreground/40 disabled:opacity-100`
+/** Round icon-only buttons in the composer: `+` is a 32px circle, and the primary send/dictate/stop button is a 40×32 full pill. */
+const ROUND_BUTTON =
+  'inline-flex h-8 shrink-0 items-center justify-center rounded-full! border-0 p-0 outline-none select-none transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.96] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:shrink-0'
+const CIRCLE_MUTED = `${ROUND_BUTTON} w-8 bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50`
+const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-10 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
 
 /** A button's key hint: ↵ or ⌘↵ (Ctrl↵) in a small chip, dropped when the composer is narrow. */
 function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
@@ -363,11 +366,11 @@ function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
   )
 }
 
-/** Attach: a +, the row's first control. */
+/** Attach: a perfectly round `+`, the row's left control. */
 function AttachButton({ disabled, onClick }: { disabled: boolean; onClick: () => void }) {
   return (
     <Tip label="Attach images">
-      <button type="button" className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} aria-label="Attach images" disabled={disabled} onClick={onClick}>
+      <button type="button" className={CIRCLE_MUTED} aria-label="Attach images" disabled={disabled} onClick={onClick}>
         <PlusIcon className="size-4!" />
       </button>
     </Tip>
@@ -399,17 +402,52 @@ function SecondaryButton({ secondary, disabled, onClick }: { secondary: Secondar
 }
 
 /**
- * The primary: Stop while the agent works and the box is empty; else Send (↵), which while the agent works sends now, into the
- * running turn; ⌥↵ queues it for the end of the turn instead. New session's says Create.
+ * The primary round circle: Stop while the agent works and the box is empty; Dictate when the box is empty and dictation is
+ * offered; else an icon-only Send/Start arrow.
  */
-function PrimaryButton({ label, busy, canQueue, pending, canSend, onStop }: { label: string; busy: boolean; canQueue: boolean; pending: boolean; canSend: boolean; onStop?: () => void }) {
-  // While the agent works and there is nothing to send, the same button stops it.
+function PrimaryButton({
+  label,
+  busy,
+  canQueue,
+  pending,
+  canSend,
+  locked,
+  dictation,
+  onStop,
+}: {
+  label: string
+  busy: boolean
+  canQueue: boolean
+  pending: boolean
+  canSend: boolean
+  locked: boolean
+  dictation: ReturnType<typeof useDictation>
+  onStop?: () => void
+}) {
+  // While the agent works and there is nothing to send, the same circle stops it.
   if (onStop && !canSend) {
     return (
       <Tip label="Stop agent">
-        <button type="button" data-testid="composer-primary" className={PRIMARY} aria-label="Stop agent" onClick={onStop}>
-          <SquareIcon className="size-2.5! fill-current" />
-          Stop
+        <button type="button" data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label="Stop agent" onClick={onStop}>
+          <SquareIcon className="size-3! fill-current" />
+        </button>
+      </Tip>
+    )
+  }
+  // When empty and dictation is available, the primary circle starts dictation.
+  if (!canSend && !pending && dictation.offered) {
+    return (
+      <Tip label={<DictateHint dictation={dictation} />}>
+        <button
+          type="button"
+          data-dictation-trigger
+          data-testid="composer-primary"
+          className={CIRCLE_PRIMARY}
+          aria-label="Dictate"
+          disabled={locked}
+          onClick={dictation.start}
+        >
+          <MicIcon className="size-4!" />
         </button>
       </Tip>
     )
@@ -423,10 +461,8 @@ function PrimaryButton({ label, busy, canQueue, pending, canSend, onStop }: { la
       : [[label, ['Enter']]]
   return (
     <Tip label={<KeyHints hints={hints} />}>
-      <button type="submit" data-testid="composer-primary" className={`${PRIMARY} ${WITH_CHIP}`} aria-label={label === 'Send' ? 'Send message' : label} disabled={!canSend}>
-        {pending ? <LoaderCircleIcon className="animate-spin" /> : null}
-        {label}
-        <KeyChip primary />
+      <button type="submit" data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label={label === 'Send' ? 'Send message' : label} disabled={!canSend}>
+        {pending ? <LoaderCircleIcon className="size-4! animate-spin" /> : <ArrowUpIcon className="size-4!" strokeWidth={2.25} />}
       </button>
     </Tip>
   )
@@ -910,14 +946,14 @@ function ModelMenuTrigger({
             variant="ghost"
             aria-label={name}
             title={label}
-            className="min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground motion-reduce:transition-none h-7"
+            className="h-8 min-w-0 shrink gap-1.5 rounded-[8px]! border-0 bg-transparent px-2 text-[13px] font-medium text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground [&>svg:last-child]:transition-transform [&>svg:last-child]:duration-150 data-[popup-open]:[&>svg:last-child]:rotate-180 motion-reduce:transition-none motion-reduce:[&>svg:last-child]:transition-none"
             data-model-trigger
           />
         )
       }
     >
       <ModelTriggerLabel provider={provider} model={model} label={label} />
-      {effort && <span className={`shrink-0 ${pill ? 'text-muted-foreground @max-[420px]/composer:hidden' : ''}`}>{effortName(effort)}</span>}
+      {effort && <span className="shrink-0 text-muted-foreground @max-[420px]/composer:hidden">{effortName(effort)}</span>}
       {fast && <ZapIcon className="fill-current text-muted-foreground" />}
       <ChevronDownIcon className="size-3.5" />
     </PopoverTrigger>
@@ -1133,6 +1169,7 @@ export function Composer({
   mentions,
   bare,
   tight,
+  flush,
   sendsWhileUploading,
 }: {
   /**
@@ -1142,6 +1179,8 @@ export function Composer({
   bare?: boolean
   /** A narrow panel's chat: 10px from the panel's edges instead of 20px. */
   tight?: boolean
+  /** Fill the parent column with no outer horizontal/bottom padding or max-width cap (the new worker page). */
+  flush?: boolean
   discussion?: boolean
   text: string
   setText: (text: string) => void
@@ -1258,13 +1297,12 @@ export function Composer({
       isNewSession={isNewSession}
       catalog={catalog}
       disabled={menuLocked(pending, disabled, !!setProvider)}
-      pill
     />
   )
   return (
     // One rounded field: the text on top, a row of controls under it. A container, so the row can drop its key hints when narrow.
     <div
-      className={`@container/composer mx-auto flex w-full max-w-4xl shrink-0 flex-col gap-4 ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : 'px-5 pb-3'} [--control-radius:18px]`}
+      className={`@container/composer flex w-full shrink-0 flex-col gap-4 ${flush ? '' : `mx-auto max-w-4xl ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : 'px-5 pb-3'}`} [--control-radius:18px]`}
     >
       {status}
       <form
@@ -1367,15 +1405,13 @@ export function Composer({
                 className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
               />
             </div>
-            <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
+            <InputGroupAddon align="block-end" className="px-2.5 pt-1.5 pb-2.5">
               {dictation.recording ? (
                 <DictationBar dictation={dictation} />
               ) : (
                 <ComposerRow
                   attach={canAttach ? () => fileRef.current?.click() : undefined}
                   model={discussion ? null : modelControls}
-                  mic={<DictationButton dictation={dictation} disabled={locked} className={`${COMPOSER_SECONDARY} ${ICON_BUTTON}`} />}
-                  micLeft={bare}
                   secondary={routing.secondary ? secondary : undefined}
                   onStop={onStop}
                   primary={primary}
@@ -1383,6 +1419,8 @@ export function Composer({
                   canQueue={routing.canQueue}
                   pending={pending}
                   canSend={canSend}
+                  locked={locked}
+                  dictation={dictation}
                   send={send}
                 />
               )}
@@ -1392,7 +1430,7 @@ export function Composer({
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
         <DictationConnect dictation={dictation} />
         {isNewSession && (
-          <div className="flex flex-wrap items-center gap-2 pt-2 pl-[7px] text-[13px] [--control-radius:6px]">
+          <div data-testid="new-session-properties" className="flex flex-wrap items-center gap-1.5 pt-2.5 pl-[7px] text-[13px] [--control-radius:6px]">
             {location && <LocationMenu choice={location} disabled={locked} />}
             {!discussion && repository}
           </div>
@@ -1486,7 +1524,7 @@ function useSendRouting(o: {
     else if (action === 'secondary' && o.secondary) void o.submit(o.secondary.onSend)
     else void o.submit()
   }
-  return { routing, primary: o.isNewSession ? 'Create' : 'Send', send }
+  return { routing, primary: o.isNewSession ? 'Start' : 'Send', send }
 }
 
 /** A key in the field that sends: what it does (sendAction), with the browser's own Enter kept from adding a line. */
@@ -1498,14 +1536,12 @@ function sendOnKey(e: KeyboardEvent<HTMLTextAreaElement>, routing: SendContext, 
 }
 
 /**
- * The row under the text: attach and the model pill on the left; the secondary send and the primary on the right. The mic sits
- * before the sends in a worker's chat, and on the left in a dork's (`micLeft`), where Send to worker takes the right.
+ * The row under the text: a perfectly round `+` on the left; the borderless model picker, optional secondary send, and the
+ * round primary circle (dictate when empty, icon-only send when typing, stop while working) on the right.
  */
 function ComposerRow(p: {
   attach?: () => void
   model: ReactNode
-  mic: ReactNode
-  micLeft?: boolean
   secondary?: SecondarySend
   onStop?: () => void
   primary: string
@@ -1513,19 +1549,27 @@ function ComposerRow(p: {
   canQueue: boolean
   pending: boolean
   canSend: boolean
+  locked: boolean
+  dictation: ReturnType<typeof useDictation>
   send: (action: SendAction) => void
 }) {
   return (
     <div data-testid="composer-controls" className="flex w-full min-w-0 items-center gap-1.5">
-      {/* Never narrower than its buttons: Send to <name> gives up the room instead (it truncates). */}
-      <div className="flex min-w-max flex-1 items-center gap-1.5">
+      <div className="flex flex-1 items-center gap-1.5">
         <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
-        {p.model}
-        {p.micLeft && p.mic}
       </div>
-      {!p.micLeft && p.mic}
+      {p.model}
       {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
-      <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} onStop={p.onStop} />
+      <PrimaryButton
+        label={p.primary}
+        busy={p.busy}
+        canQueue={p.canQueue}
+        pending={p.pending}
+        canSend={p.canSend}
+        locked={p.locked}
+        dictation={p.dictation}
+        onStop={p.onStop}
+      />
     </div>
   )
 }
