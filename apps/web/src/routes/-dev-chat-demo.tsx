@@ -1225,6 +1225,7 @@ export function Demo() {
                                   look={messages ? 'messages' : 'transcript'}
                                   avatar={{ seed }}
                                   typing={messages && !stopped}
+                                  working={!stopped}
                                   blocks={blocks}
                                   agent="Claude"
                                   onOpenSteps={openSteps}

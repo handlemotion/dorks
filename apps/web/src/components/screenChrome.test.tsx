@@ -37,16 +37,16 @@ async function render(node: ReactNode) {
 }
 
 /** The thread, its end and its index ticks as SessionChat draws them for this kind of screen. */
-function thread(view: ScreenOf, state: 'working' | 'idle' = 'working') {
+function thread(view: ScreenOf, state: 'working' | 'idle' = 'working', list: Block[] = blocks) {
   const chrome = screenChrome(view)
   return render(
     <MessageScrollerProvider>
       <MessageScroller>
         <PeerKinds.Provider value={{ hobbs: 'dork', w1: 'worker' }}>
-          <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.kind === 'worker' }} blocks={blocks} agent="Claude" />
+          <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.kind === 'worker' }} working={state === 'working'} blocks={list} agent="Claude" />
         </PeerKinds.Provider>
         <ThreadEnd end={chrome.end} avatar={{ seed: 'dewey' }} name="Claude" state={state} live="live" />
-        <ChatToc blocks={blocks} hidden={!chrome.toc} />
+        <ChatToc blocks={list} hidden={!chrome.toc} />
       </MessageScroller>
     </MessageScrollerProvider>,
   )
@@ -115,5 +115,29 @@ describe('the face a row wears', () => {
   it('is on its ball for a worker and alone for an orchestrator', () => {
     expect(renderToStaticMarkup(<DorkAvatar state="awake" seed="dewey" fill={screenChrome(DORK).face} />)).toContain('data-fill="none"')
     expect(renderToStaticMarkup(<DorkAvatar state="awake" seed="bridge" fill={screenChrome(SOLO).face} />)).not.toContain('data-fill="none"')
+  })
+})
+
+describe('trailing tool rows while a worker is working', () => {
+  const liveTurn: Block[] = [
+    { kind: 'user', id: 'u1', text: 'Check the build.', at },
+    { kind: 'tool', id: 't1', name: 'Read', summary: 'package.json', status: 'ok', at: at + 1_000 },
+    { kind: 'assistant', id: 'a1', text: 'Checking the scripts.', streaming: false, at: at + 2_000 },
+    { kind: 'tool', id: 't2', name: 'Bash', summary: 'pnpm test', status: 'ok', at: at + 3_000 },
+    { kind: 'tool', id: 't3', name: 'Read', summary: 'vite.config.ts', status: 'ok', at: at + 4_000 },
+  ] as Block[]
+
+  it('omits the trailing tool summary above the live status line while keeping earlier ones', async () => {
+    const html = await thread(WORKER, 'working', liveTurn)
+    expect(html).toContain('Read a file')
+    expect(html).not.toContain('Ran a command, read a file')
+    expect(html).toContain('data-testid="agent-status"')
+    expect(html).toContain('Claude is working')
+  })
+
+  it('shows the trailing tool summary once the worker is no longer working', async () => {
+    const html = await thread(WORKER, 'idle', liveTurn)
+    expect(html).toContain('Read a file')
+    expect(html).toContain('Ran a command, read a file')
   })
 })

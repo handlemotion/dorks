@@ -51,7 +51,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
       <MessageScroller>
         <MessageScrollerViewport aria-label={`Agent: ${agent.title}`} className="mask-none! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
           <MessageScrollerContent className="w-full gap-6 px-6 pt-6 pb-12 [--card-inset:11px]" data-testid="agent-thread">
-            <ChatMessages blocks={thread} imageUrl={actions.imageUrl} agent={agent.title} onOpenSteps={(keys) => progressStore.show(keys)} />
+            <ChatMessages blocks={thread} imageUrl={actions.imageUrl} agent={agent.title} working={running} onOpenSteps={(keys) => progressStore.show(keys)} />
             {running && (
               <p role="status" className="flex min-w-0 items-center gap-2 text-(length:--text-message) text-muted-foreground select-none">
                 <BotIcon aria-hidden className="size-[15px] shrink-0" />
