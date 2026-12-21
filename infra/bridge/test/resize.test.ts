@@ -7,7 +7,7 @@ import { Bridge } from "../src/bridge";
 import { loadConfig } from "../src/config";
 import { makeLogger, Redactor } from "../src/redact";
 import { checkpointPath, continuationPrompt, readCheckpoint, type Checkpoint } from "../src/resize/checkpoint";
-import { ResizeWatcher } from "../src/resize/watcher";
+import { applyWorkCgroup, ResizeWatcher } from "../src/resize/watcher";
 import { rpcCall } from "../src/rpc";
 import { FAKE_CLAUDE, FakeTransport, makeRemote, sleep, tmp, waitFor } from "./helpers";
 
@@ -336,6 +336,58 @@ describe("the memory watcher on a recorded Boat machine", () => {
     const w = new ResizeWatcher({ config: () => null, ask: async () => (asked++, null), log: quiet as never, sampler: { read: () => trace("boat-small-ramp.jsonl").at(-1)! } });
     expect(await w.tick()).toBeNull();
     expect(asked).toBe(0);
+  });
+
+  it("asks nothing while the worker is idle", async () => {
+    const samples = trace("boat-small-ramp.jsonl");
+    let i = 0;
+    const asks: ResizeRequest[] = [];
+    const w = new ResizeWatcher({
+      config: () => GROW,
+      ask: async (req) => (asks.push(req), { action: "resizing", to: "default" }),
+      log: quiet as never,
+      busy: () => false,
+      sampler: { read: () => samples[i]! },
+      now: () => samples[i]!.t,
+    });
+    for (i = 0; i < samples.length; i++) expect(await w.tick()).toBeNull();
+    expect(asks).toEqual([]);
+  });
+
+  it("keeps host swap when user.slice has more headroom than the host (e.g. root lazyfs hydration)", () => {
+    const kb = (mb: number) => mb * 1024;
+    const host: Sample = {
+      t: 1_000,
+      memTotalKb: kb(4000),
+      memAvailableKb: kb(350),
+      swapTotalKb: kb(2048),
+      swapFreeKb: kb(1800),
+      mem: { some10: 0, some60: 0, full10: 0, full60: 0, someTotalUs: 0, fullTotalUs: 0 },
+      cpu: { some10: 0, some60: 0, full10: 0, full60: 0, someTotalUs: 0, fullTotalUs: 0 },
+      oomKills: 0,
+      cpuBusyPct: 20,
+      vcpus: 2,
+    };
+    const roomyCgroup = {
+      memoryCurrent: String(950 * 1024 * 1024),
+      memoryMax: String(3500 * 1024 * 1024),
+      memoryStat: "inactive_file 0\nactive_file 0\n",
+      memorySwapCurrent: "0",
+      memorySwapMax: "0",
+      memoryEvents: "oom_kill 0\n",
+      memoryPressure: null,
+      cpuPressure: null,
+    };
+    const hydrated = applyWorkCgroup(host, roomyCgroup, "user.slice");
+    expect(hydrated.memAvailableKb).toBe(kb(350));
+    expect(hydrated.swapTotalKb).toBe(kb(2048));
+    expect(hydrated.swapFreeKb).toBe(kb(1800));
+
+    const tightCgroup = { ...roomyCgroup, memoryCurrent: String(3300 * 1024 * 1024) };
+    const tight = applyWorkCgroup(host, tightCgroup, "user.slice");
+    expect(tight.memAvailableKb).toBe(kb(200));
+    expect(tight.swapTotalKb).toBe(0);
+    expect(tight.swapFreeKb).toBe(0);
   });
 
   it("never throws into the bridge when the sampler or the request fails", async () => {
