@@ -118,16 +118,17 @@
   box-shadow: var(--card-shadow); /* ui-rules: allow */
 }
 
-/* The sidebar sits on the frame: a selected row is the raised white (dark: a step up from the frame), the hover a solid step between. */
+/* The sidebar sits on a light grey fill in light mode (dark: the frame), with grey-on-grey hover and selection. */
 [data-app-sidebar] {
-  --app-sidebar-fill: var(--app-shell);
-  --app-sidebar-selection: var(--surface);
-  --app-sidebar-hover: color-mix(in oklab, var(--surface) 55%, var(--app-shell));
+  --app-sidebar-fill: #f7f7f7;
+  --app-sidebar-selection: #e8e8e8;
+  --app-sidebar-hover: #efefef;
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
 
 .dark [data-app-sidebar] {
+  --app-sidebar-fill: var(--app-shell);
   --app-sidebar-selection: oklch(0.25 0 0);
   --app-sidebar-hover: oklch(0.2 0 0);
   --muted-foreground: #b6b6b6;
