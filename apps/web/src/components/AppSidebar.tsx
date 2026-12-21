@@ -346,16 +346,7 @@ export function AppSidebarView({
         onOpenChange={(isOpen) => toggle('orchestrators', isOpen)}
         listProps={listProps}
       />
-      <SessionsSection
-        builds={sessionBuilds}
-        sessions={sessions}
-        focused={open}
-        lastBuildSearch={lastBuildSearch}
-        loaded={chatsLoaded}
-        collapsed={collapsed}
-        toggle={toggle}
-        listProps={listProps}
-      />
+      <SessionsSection builds={sessionBuilds} sessions={sessions} focused={open} lastBuildSearch={lastBuildSearch} loaded={chatsLoaded} collapsed={collapsed} toggle={toggle} listProps={listProps} />
     </SidebarShell>
   )
 }
