@@ -437,7 +437,7 @@ export const scenarios = [
     about: "A worker final response with a top PR card and inline screenshot + Preview link moves attachments cleanly to the bottom, and a follow-up turn omits the duplicate PR card",
     path: (ids) => `/dorks?dork=${ids.pr}`,
     ready: { has: "Tighten the composer spacing" },
-    run: async (page, shot, ids, _width, api) => {
+    run: async (page, shot, ids, width, api) => {
       ids.attachments ??= (async () => {
         await api("POST", `/api/dorks/${ids.pr}/messages`, { text: "Give me a messy attachments summary" });
         for (let i = 0; i < 60; i++) {
@@ -459,18 +459,29 @@ export const scenarios = [
       await page.settle();
       const check = await page.eval(() => {
         const cards = [...document.querySelectorAll("[data-testid=agent-attachments] [data-testid=link-card]")];
-        const img = document.querySelector("[data-testid=agent-image] img");
+        const imgCard = document.querySelector("[data-testid=agent-attachments] [data-testid=agent-image]");
+        const img = imgCard?.querySelector("img");
         const preview = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("Preview:"));
+        const imgBox = imgCard?.getBoundingClientRect();
+        const linkBox = cards[0]?.getBoundingClientRect();
         return {
           cardCount: cards.length,
           hasImg: Boolean(img),
-          proseAboveImg: Boolean(img && preview && preview.getBoundingClientRect().bottom <= img.getBoundingClientRect().top + 1),
+          proseAboveImg: Boolean(imgBox && preview && preview.getBoundingClientRect().bottom <= imgBox.top + 1),
+          sameWidth: Boolean(imgBox && linkBox && Math.abs(imgBox.width - linkBox.width) <= 2),
+          sameHeight: Boolean(imgBox && linkBox && Math.abs(imgBox.height - linkBox.height) <= 2),
         };
       });
       if (check.cardCount !== 1) throw new Error(`expected 1 deduplicated link card, got ${check.cardCount}`);
       if (!check.hasImg) throw new Error("expected bottom attachment image");
       if (!check.proseAboveImg) throw new Error("expected Preview prose strictly above the screenshot attachment");
-      await page.eval(() => document.querySelector("[data-testid=agent-attachments]")?.scrollIntoView({ block: "center" }));
+      if (!check.sameWidth) throw new Error("expected screenshot card and link card to have the same width");
+      if (width >= 640 && !check.sameHeight) throw new Error("expected side-by-side screenshot and link cards to have the same height");
+      // Scroll to the bottom so the bullets, Preview line, uniform attachments grid, and deduplicated follow-up turn are all in frame.
+      await page.eval(() => {
+        const last = [...document.querySelectorAll("p")].find((p) => p.textContent?.includes("No action needed"));
+        last?.scrollIntoView({ block: "end" });
+      });
       await page.settle();
       await shot();
     },

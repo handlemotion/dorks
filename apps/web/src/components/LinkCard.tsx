@@ -27,7 +27,7 @@ function shown(url: string, text: string, card: Card | undefined) {
   return { domain, title: read?.title || text || domain, description: read?.description, site, imageId: read?.imageId }
 }
 
-export function LinkCard({ url, text }: MarkdownLinkCardProps) {
+export function LinkCard({ url, text, className }: MarkdownLinkCardProps & { className?: string }) {
   const client = useOptionalDorksClient()
   const [card, setCard] = useState<Card>()
   const [imageFailed, setImageFailed] = useState(false)
@@ -64,14 +64,14 @@ export function LinkCard({ url, text }: MarkdownLinkCardProps) {
       rel="noreferrer noopener"
       data-testid="link-card"
       data-unfurled={card?.unfurled ? 'true' : 'false'}
-      className="group/link-card my-(--card-gap,0.25rem) flex w-full max-w-[28rem] min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-background text-left no-underline outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30"
+      className={`group/link-card my-(--card-gap,0.25rem) flex w-full max-w-[28rem] min-w-0 flex-col overflow-hidden rounded-[12px] border border-border bg-background text-left no-underline outline-none transition-colors hover:bg-muted/60 focus-visible:ring-3 focus-visible:ring-ring/30 ${className ?? ''}`}
     >
       {picture && (
         // Open Graph pictures are 1.91:1 by convention; cover crops any other shape. On white in both themes: a transparent one is
         // drawn for a light page, and would vanish on the dark one.
         <SessionImage src={picture} alt="" decoding="async" onError={() => setImageFailed(true)} className="block aspect-[1.91/1] w-full border-b border-border bg-white object-cover" />
       )}
-      <span className="flex min-w-0 flex-col gap-0.5 px-3 py-2.5">
+      <span className="flex min-w-0 flex-1 flex-col justify-between gap-0.5 px-3 py-2.5">
         {!picture && domainLine}
         <span className="line-clamp-2 text-sm font-medium text-foreground [overflow-wrap:anywhere]">{title}</span>
         {!picture && description && <span className="line-clamp-2 text-xs text-muted-foreground [overflow-wrap:anywhere]">{description}</span>}

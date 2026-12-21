@@ -18,7 +18,9 @@ test('moves a top link card and inline screenshot to bottom attachments without 
   const result = splitAgentResponse(text)
   assert.equal(
     result.body,
-    ['- Same-edge hosting: `apps/site` builds `@dorks/web`.', '- Verified: unit tests and live cookie auth.', '', 'Preview: [box-node-ef7070.on.boat.dev](https://box-node-ef7070.on.boat.dev)'].join('\n'),
+    ['- Same-edge hosting: `apps/site` builds `@dorks/web`.', '- Verified: unit tests and live cookie auth.', '', 'Preview: [box-node-ef7070.on.boat.dev](https://box-node-ef7070.on.boat.dev)'].join(
+      '\n',
+    ),
   )
   assert.deepEqual(result.images, [{ src: 'https://img.example/1.png', alt: 'Sign in to Dorks' }])
   assert.deepEqual(result.links, [{ url: 'https://github.com/handlemotion/dorks/pull/1055', text: 'Host web app on dorks.build' }])
@@ -38,14 +40,7 @@ test('deduplicates repeated images and link cards within the same message', () =
 })
 
 test('leaves images and link cards inside fenced code blocks and inline code untouched', () => {
-  const text = [
-    `Use \`![alt](https://img.example/x.png)\` and \`${PR}\`.`,
-    '',
-    '```md',
-    '![inside](https://img.example/y.png)',
-    PR,
-    '```',
-  ].join('\n')
+  const text = [`Use \`![alt](https://img.example/x.png)\` and \`${PR}\`.`, '', '```md', '![inside](https://img.example/y.png)', PR, '```'].join('\n')
 
   const result = splitAgentResponse(text)
   assert.equal(result.body, text)

@@ -83,13 +83,7 @@ function tidyRemovedImageSpacing(original: string, cleaned: string): string {
     .trimEnd()
 }
 
-function cleanProseLine(
-  line: string,
-  images: AgentImageAttachment[],
-  seenImages: Set<string>,
-  links: AgentLinkAttachment[],
-  seenLinks: Set<string>,
-): string | undefined {
+function cleanProseLine(line: string, images: AgentImageAttachment[], seenImages: Set<string>, links: AgentLinkAttachment[], seenLinks: Set<string>): string | undefined {
   const masked = blankCode(line)
   const imageMatches = [...masked.matchAll(IMAGE)]
   const cardMatches = [...masked.matchAll(CARD_LINK)].filter((m) => {
