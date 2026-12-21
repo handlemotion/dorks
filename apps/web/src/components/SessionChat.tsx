@@ -673,6 +673,7 @@ export function SessionChat({
                                 look={look}
                                 avatar={avatar}
                                 typing={typing}
+                                working={state === 'working'}
                                 blocks={shown}
                                 all={blocks}
                                 imageUrl={localImageUrl(actions.imageUrl)}

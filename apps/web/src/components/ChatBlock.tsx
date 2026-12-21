@@ -804,15 +804,18 @@ const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_sub
  * line, without the calls that have their own row (`OWN_ROW_TOOLS`) or card (`hasCard`). A dev server the agent showed is the page
  * itself under the line, with a button that opens it; in a folded work group (`previews` off) it is one of the group's cards instead.
  */
-function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, onOpenSteps: ((keys: string[]) => void) | undefined, previews: boolean): ReactNode[] {
+function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, onOpenSteps: ((keys: string[]) => void) | undefined, previews: boolean, omitTrailingLine = false): ReactNode[] {
   const first = run[0]!
   const tools = run.filter((t) => !OWN_ROW_TOOLS.test(t.name) && !hasCard(t) && !isCardTool(t) && !isArtifactTool(t))
+  const cards: ReactNode[] = []
+  for (const t of run) if (isCardTool(t)) cards.push(<DorkCard key={`${t.id}:card`} block={t} />)
+  for (const t of run) if (isArtifactTool(t)) cards.push(<ArtifactCard key={`${t.id}:artifact`} block={t} />)
+  if (previews) for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') cards.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
   const content: ReactNode[] = []
   if (isTodoTool(first.name)) content.push(<TodoCard key={first.id} id={first.id} />)
-  else if (tools.length) content.push(<ToolLine key={first.id} tools={tools} onOpen={onOpenSteps} />)
-  for (const t of run) if (isCardTool(t)) content.push(<DorkCard key={`${t.id}:card`} block={t} />)
-  for (const t of run) if (isArtifactTool(t)) content.push(<ArtifactCard key={`${t.id}:artifact`} block={t} />)
-  if (previews) for (const t of run) if (isPreviewShow(t.name) && t.status === 'ok') content.push(<PreviewCard key={`${t.id}:preview`} input={t.input} />)
+  // While the status line sits directly below this trailing run, it already shows the active step and opens Progress.
+  else if (tools.length && !(omitTrailingLine && cards.length === 0)) content.push(<ToolLine key={first.id} tools={tools} onOpen={onOpenSteps} />)
+  content.push(...cards)
   return content
 }
 
@@ -844,7 +847,11 @@ function ownerCard(block: AgentBlock): ReactNode {
   }
 }
 
-export function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]) => void, { previews = true }: { previews?: boolean } = {}): ReactNode[] {
+export function agentContent(
+  blocks: AgentBlock[],
+  onOpenSteps?: (keys: string[]) => void,
+  { previews = true, omitTrailingTools = false }: { previews?: boolean; omitTrailingTools?: boolean } = {},
+): ReactNode[] {
   const content: ReactNode[] = []
   const cards = new Set(blocks.map((b) => b.kind))
   const hasCard = (t: ToolBlock) => t.status === 'ok' && CARD_TOOLS[t.name] !== undefined && cards.has(CARD_TOOLS[t.name])
@@ -853,7 +860,7 @@ export function agentContent(blocks: AgentBlock[], onOpenSteps?: (keys: string[]
     if (block.kind === 'tool') {
       const run = toolRun(blocks, i)
       i += run.length - 1
-      content.push(...toolRunContent(run, hasCard, onOpenSteps, previews))
+      content.push(...toolRunContent(run, hasCard, onOpenSteps, previews, omitTrailingTools && i === blocks.length - 1))
     } else if (block.kind === 'assistant') {
       // Assistant text is unbubbled markdown, as in the AI Elements chat pattern. No streaming caret: the markdown is a block, so it
       // fell on a line of its own, and the status line below already says the agent is working.
@@ -1780,10 +1787,25 @@ function useSessionState(id: string) {
  * entry does, however long the transcript.
  */
 const AgentEntry = memo(
-  function AgentEntry({ id, blocks, startAt, nextMessage, onOpenSteps }: { id: string; blocks: AgentBlock[]; startAt?: number; nextMessage?: MessageBlock; onOpenSteps?: (keys: string[]) => void }) {
+  function AgentEntry({
+    id,
+    blocks,
+    startAt,
+    nextMessage,
+    onOpenSteps,
+    working,
+  }: {
+    id: string
+    blocks: AgentBlock[]
+    startAt?: number
+    nextMessage?: MessageBlock
+    onOpenSteps?: (keys: string[]) => void
+    working?: boolean
+  }) {
     const { parts, durationMs, live, usage } = groupWork(blocks, startAt, nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
-    if (!parts.length && !live.length) return null
+    const liveContent = agentContent(live, onOpenSteps, { omitTrailingTools: working })
+    if (!parts.length && !liveContent.length) return null
     const hasWork = parts.some((part) => part.work.length > 0)
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, without moving the layout.
@@ -1800,7 +1822,7 @@ const AgentEntry = memo(
                     onOpenSteps,
                   )
                 )}
-                {agentContent(live, onOpenSteps)}
+                {liveContent}
               </MessageContent>
             </CardNextMessage.Provider>
           </Message>
@@ -1813,6 +1835,7 @@ const AgentEntry = memo(
     a.startAt === b.startAt &&
     a.nextMessage === b.nextMessage &&
     a.onOpenSteps === b.onOpenSteps &&
+    a.working === b.working &&
     a.blocks.length === b.blocks.length &&
     a.blocks.every((block, i) => block === b.blocks[i]),
 )
@@ -1834,11 +1857,14 @@ export function ChatMessages({
   look = 'transcript',
   avatar,
   typing,
+  working,
 }: {
   /** The face this thread's messages carry in the left rail (`look="messages"`). */
   avatar?: ThreadAvatarOf
   /** The typing dots follow the messages (the dork is working): they carry the face, so the last run does not. */
   typing?: boolean
+  /** The live status line follows the transcript (the worker is working): omit a trailing tool summary row so only one row shows. */
+  working?: boolean
   /** `messages`: a dork's thread, like a messages app (`DorkTurn`): what it said as bubbles, its work one line. */
   look?: 'transcript' | 'messages'
   blocks: Block[]
@@ -1915,10 +1941,18 @@ export function ChatMessages({
       ) : entry.kind === 'peer' ? (
         <PeerEntry key={keyOf[i]} block={entry.block} />
       ) : (
-        <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} />
+        <AgentEntry
+          key={keyOf[i]}
+          id={entry.id}
+          blocks={entry.blocks}
+          startAt={userAt(i - 1)?.at}
+          nextMessage={userAt(i + 1)}
+          onOpenSteps={onOpenSteps}
+          working={working && i === list.length - 1}
+        />
       ),
     )
-  }, [blocks, imageUrl, onOpenSteps, look, typing, workerNote])
+  }, [blocks, imageUrl, onOpenSteps, look, typing, working, workerNote])
   return (
     <MessagesLook.Provider value={look === 'messages'}>
       <ThreadAvatarContext.Provider value={avatar}>
