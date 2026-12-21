@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.61.1
+
+Mac app connects to your account again on launch
+
+### Fixes and polish
+
+- **Mac app connects to your account again on launch**
+
+  The desktop app loads its bundled interface by default so macOS does not block requests to the local companion server. The web app at dorks.build stays unchanged. ([#1072](https://github.com/handlemotion/dorks/pull/1072))
+
+- **Shared links appear inline with a site icon and text**
+
+  Links shared in chat now render as inline site icons and text, removing the large preview cards. Conversations stay compact and easier to scan. ([#1070](https://github.com/handlemotion/dorks/pull/1070))
+
+- **Center new worker options and align the model icon**
+
+  The new worker page now holds its dorks ring still and centers the location and project pickers under the box. The provider icon in the model chooser lines up with the model name. ([#1068](https://github.com/handlemotion/dorks/pull/1068))
+
 ## 0.61.0
 
 Nerd workers panel, signing mac fix & lighter sidebar fix
