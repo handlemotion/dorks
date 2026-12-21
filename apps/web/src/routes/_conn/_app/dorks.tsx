@@ -57,7 +57,6 @@ import { ChatMenu } from '../../../components/ChatMenu'
 import { ChatPeople } from '../../../components/ChatPeople'
 import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
-import { MeetYourDork } from '../../../components/NewDorkDialog'
 import { DorkFace } from '../../../components/DorkFace'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
@@ -112,10 +111,6 @@ function parentDork<T extends Parameters<typeof isDork>[0] & { id: string }>(dor
   return id ? dorks?.find((d) => d.id === id && isDork(d)) : undefined
 }
 
-/** A link that sets up the new session (a repository, a build, where it runs): it always opens the form. */
-const presetsSession = (search: { parent?: string; repo?: string; buildId?: string | null; location?: DorkLocation; mode?: DorkMode }) =>
-  search.parent !== undefined || search.repo !== undefined || search.buildId !== undefined || search.location !== undefined || search.mode !== undefined
-
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
   const search = Route.useSearch()
@@ -128,9 +123,7 @@ function Dorks() {
   // First run happens here: the setup checklist under the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
-  // First run, before there is any session at all, names and faces the primary dork (docs/onboarding.md); then plain /dorks is New session.
   const allDorks = useDorks(false)
-  const firstRun = allDorks?.length === 0 && !presetsSession(search)
   const parent = parentDork(allDorks, presetParent)
   if (phone && !selected) return null
 
@@ -149,10 +142,6 @@ function Dorks() {
         <CatchBoundary getResetKey={() => selected} errorComponent={() => <SessionUnavailable message="That worker could not be opened." />}>
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
-      ) : firstRun ? (
-        <div className="flex min-h-0 flex-1 flex-col items-center justify-center overflow-y-auto px-6 pt-6 pb-24" data-testid="dorks-home">
-          <MeetYourDork />
-        </div>
       ) : (
         <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
           {/* No title bar: the page speaks for itself. This strip keeps the top of the page moving the desktop window. */}

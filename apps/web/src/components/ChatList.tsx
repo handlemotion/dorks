@@ -4,7 +4,7 @@ import { move } from '@dnd-kit/helpers'
 import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
-import { createContext, useContext, useEffect, useRef, useState, type Ref } from 'react'
+import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
@@ -15,6 +15,7 @@ import { Tip } from './Tip'
 import { DORK_ICON_LABEL, dorkIconState, type DorkIconState } from './DorkIcon'
 import { DorkFace, WorkerFace } from './DorkFace'
 import { faceSeedOf } from '../lib/faceSeed'
+import { isDork } from '../lib/screenKind'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
 import { STAGE_ICON } from './ShipCard'
@@ -112,6 +113,7 @@ export function ChatList({
   activeId,
   onArchive,
   limit,
+  renderAfter,
 }: {
   chats: Chat[]
   orderKey: string
@@ -122,6 +124,8 @@ export function ChatList({
   onArchive?: (id: string) => void
   /** Rows shown before a Show more row (the open chat always shows). Without it, all of them. */
   limit?: number
+  /** Extra content rendered directly under a row (e.g., an orchestrator's child workers). */
+  renderAfter?: (chat: Chat) => ReactNode
 }) {
   const [order, setOrder] = useStoredOrder(
     orderKey,
@@ -141,9 +145,15 @@ export function ChatList({
         if (next !== order) setOrder(next)
       }}
     >
-      {shown.map((id) => (
-        <ChatItem key={id} chat={byId.get(id)!} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} />
-      ))}
+      {shown.map((id) => {
+        const chat = byId.get(id)!
+        return (
+          <Fragment key={id}>
+            <ChatItem chat={chat} index={order.indexOf(id)} to={to} active={id === activeId} onArchive={onArchive} />
+            {renderAfter?.(chat)}
+          </Fragment>
+        )
+      })}
       {limit !== undefined && order.length > limit && (
         <button type="button" onClick={() => setExpanded(!expanded)} className={`${SIDEBAR_ROW} text-muted-foreground`}>
           {expanded ? <ChevronUpIcon /> : <ChevronDownIcon />}
@@ -270,8 +280,10 @@ function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: C
         <span aria-hidden className="flex size-3.5 shrink-0 items-center justify-center text-[13px] leading-none">
           {chat.icon}
         </span>
-      ) : (
+      ) : isDork(chat) ? (
         <WorkerFace state={iconState} id={faceSeedOf(chat)} size={16} linePx={ROW_FACE_LINE_PX} label={iconLabel} inherit className="-mx-px" />
+      ) : (
+        <DorkFace state={iconState} seed={faceSeedOf(chat)} size={16} label={iconLabel} className="-mx-px" />
       )}
       <RowText id={chat.id} title={chat.title} starter={starter} working={chat.working} />
     </Link>

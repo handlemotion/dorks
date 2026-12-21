@@ -137,7 +137,7 @@ function NoSessions({ scope, clearScope }: { scope: string; clearScope: () => vo
 
 /** A row's face, the one the sidebar and the dork's details show: a dork on its ball, a worker (a dork's, or a coding session of its own) alone, without it. */
 function RowFace({ dork, state }: { dork: Dork; state: ReturnType<typeof dorkIconState> }) {
-  return !isDork(dork) ? <WorkerFace id={dork.id} state={state} size={24} /> : <DorkFace seed={dork.id} state={state} size={24} />
+  return !isDork(dork) ? <DorkFace seed={dork.faceSeed ?? dork.id} state={state} size={24} /> : <WorkerFace id={dork.faceSeed ?? dork.id} state={state} size={24} />
 }
 
 /** New coding worker (docs/modes.md, "Workers"): the full form, with a repository, build and model. Most workers a dork starts. */
@@ -178,11 +178,11 @@ function SessionRow({ dork, parent }: { dork: Dork; parent?: Dork }) {
           <span className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground" title={dork.repo || undefined}>
             <Location aria-hidden className="size-3.5 shrink-0" />
             <span className="sr-only">{LOCATION_NAMES[location]}</span>
-            <span className="truncate">{isDork(dork) ? 'Dork' : dork.repo || 'No repository'}</span>
+            <span className="truncate">{isDork(dork) ? 'Orchestrator' : dork.repo || 'No repository'}</span>
             {parent && (
               <span className="flex min-w-0 shrink items-center gap-1" title={`Started by ${parent.title}`}>
                 <span aria-hidden>·</span>
-                <DorkFace seed={parent.faceSeed ?? parent.id} state="awake" size={14} />
+                <WorkerFace id={parent.faceSeed ?? parent.id} state="awake" size={14} />
                 <span className="truncate">{parent.title}</span>
               </span>
             )}

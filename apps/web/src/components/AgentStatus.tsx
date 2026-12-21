@@ -5,7 +5,7 @@ import { MAC_STAGE_LABELS, resizeLine, type DorkState, type MacStage, type Resiz
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
-import { WorkerFace } from './DorkFace'
+import { DorkFace } from './DorkFace'
 import { ShimmerStatus } from './ShimmerTitle'
 import { SubagentStatus } from './SubagentStatus'
 import { ThreadAvatar, type ThreadAvatarOf } from './ThreadAvatar'
@@ -160,7 +160,7 @@ export function AgentStatus({
   const time = working && since !== undefined ? workedFor(now - since) : undefined
   const words = (
     <>
-      <WorkerFace state={iconState} id={seed} size={15} />
+      <DorkFace state={iconState} seed={seed} size={15} />
       {moving ? <ShimmerStatus text={label} className="min-w-0 truncate" /> : <span className="min-w-0 truncate">{label}</span>}
       {/* Hidden from screen readers: a clock ticking every second would be read out each time. */}
       {time && (

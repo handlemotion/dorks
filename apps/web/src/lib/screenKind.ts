@@ -37,8 +37,8 @@ export type ScreenChrome = {
 }
 
 export const SCREEN_CHROME: Record<ScreenKind, ScreenChrome> = {
-  dork: { kind: 'dork', look: 'messages', header: 'pill', toc: false, end: 'typing', details: 'crew', face: 'ball', composer: 'message' },
-  worker: { kind: 'worker', look: 'transcript', header: 'title', toc: true, end: 'status', details: 'chat', face: 'none', composer: 'steer' },
+  dork: { kind: 'dork', look: 'messages', header: 'pill', toc: false, end: 'typing', details: 'crew', face: 'none', composer: 'message' },
+  worker: { kind: 'worker', look: 'transcript', header: 'title', toc: true, end: 'status', details: 'chat', face: 'ball', composer: 'steer' },
 }
 
 export const screenChrome = (view: ScreenOf): ScreenChrome => SCREEN_CHROME[screenKind(view)]
