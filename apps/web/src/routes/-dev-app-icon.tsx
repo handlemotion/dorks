@@ -210,12 +210,12 @@ export function AppIcons() {
       <style>{'[data-icon-sheet] .dork-face-eye { animation: none !important }'}</style>
       <div className="mb-3 text-xs font-medium text-neutral-600">Favicon (bare red/Sunset dork face) + tab title “Dorks”</div>
       <div className="mb-8 flex flex-wrap items-center gap-6">
-        <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 shadow-xs ring-1 ring-neutral-200">
+        <div className="flex items-center gap-3 rounded-xl bg-white px-4 py-3 ring-1 ring-neutral-200">
           <BareFavicon size={48} />
           <BareFavicon size={32} />
           <BareFavicon size={16} />
         </div>
-        <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 shadow-xs ring-1 ring-neutral-200">
+        <div className="flex items-center gap-2 rounded-full bg-white px-4 py-2 ring-1 ring-neutral-200">
           <BareFavicon size={16} />
           <span className="text-sm font-medium text-neutral-900">Dorks</span>
         </div>
