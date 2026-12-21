@@ -11,8 +11,6 @@ type MarkdownCodeBlockProps = { code: string; language: string; incomplete: bool
 type MarkdownImageProps = { src: string; alt: string }
 /** A markdown link whose target is a file path (`[notes.md](docs/notes.md)`, `/tmp/card.png`): the path and the link's text. */
 type MarkdownFileLinkProps = { path: string; text: string }
-/** A link card (`[text](https://… "dorks-link")`, @dorks/shared LINK_CARD): the link's URL and its text. */
-type MarkdownLinkCardProps = { url: string; text: string }
 /**
  * An inline reference (@dorks/shared references.ts): a web link (`https://…`) or a worker (`dorks-worker:<id>`, what worker_share
  * returns) written as a link in a sentence, with the link's words.
@@ -45,9 +43,6 @@ function MarkdownImage({ src, alt }: MarkdownImageProps) {
 const CODE = "md-code"
 const IMAGE = "md-image"
 const FILE = "md-file"
-const LINK_CARD = "md-link-card"
-/** The title that makes a link a card (@dorks/shared `LINK_CARD`; this package does not depend on it). */
-const LINK_CARD_TITLE = "dorks-link"
 const REFERENCE = "md-ref"
 /** The scheme of a worker reference's target (@dorks/shared `WORKER_ATTACHMENT`). */
 const WORKER_SCHEME = "dorks-worker:"
@@ -165,13 +160,6 @@ const fileLink = (rest: (html: string) => string) => (html: string) => {
   return island("span", FILE, { path, text: linkText(html) || path })
 }
 
-// A link titled `dorks-link` (a dork's link_share) is a link card island when the caller draws cards; any other link goes to `rest`.
-const linkCard = (rest: (html: string) => string) => (html: string) => {
-  const href = attr(html, "href")
-  if (attr(html, "title") !== LINK_CARD_TITLE || !/^https?:\/\//i.test(href)) return rest(html)
-  return island("span", LINK_CARD, { url: href, text: linkText(html) })
-}
-
 // A web link or a worker (`dorks-worker:`) is a reference island when the caller draws references, inline in its sentence; an anchor,
 // mailto: and the like go to `rest`.
 const reference = (rest: (html: string) => string) => (html: string) => {
@@ -184,14 +172,13 @@ const reference = (rest: (html: string) => string) => (html: string) => {
 
 // Module-level, one per combination: Words compares hooks by identity, and a new set would reformat the whole message.
 const HOOKS = new Map<number, Components>()
-function components(file: boolean, card: boolean, ref: boolean): Components {
-  const key = Number(file) | (Number(card) << 1) | (Number(ref) << 2)
+function components(file: boolean, ref: boolean): Components {
+  const key = Number(file) | (Number(ref) << 1)
   let set = HOOKS.get(key)
   if (!set) {
     let a = workerWords(LINK)
     if (ref) a = reference(a)
     if (file) a = fileLink(a)
-    if (card) a = linkCard(a)
     HOOKS.set(key, (set = { ...COMPONENTS, a }))
   }
   return set
@@ -251,8 +238,6 @@ type MarkdownProps = Omit<React.HTMLAttributes<HTMLDivElement>, "children" | "da
   image?: React.ComponentType<MarkdownImageProps>
   /** Draws links to file paths (an agent's files on its box) instead of plain links. Pass a module-level component. */
   fileLink?: React.ComponentType<MarkdownFileLinkProps>
-  /** Draws link cards (links titled `dorks-link`) instead of plain links. Pass a module-level component. */
-  linkCard?: React.ComponentType<MarkdownLinkCardProps>
   /** Draws web links and workers (`dorks-worker:` links) inline in the sentence, with an icon; without it they are plain links and words. Module-level. */
   reference?: React.ComponentType<MarkdownReferenceProps>
 }
@@ -264,7 +249,6 @@ function Markdown({
   codeBlock: Code = MarkdownCodeBlock,
   image: Image = MarkdownImage,
   fileLink: FileLink,
-  linkCard: LinkCard,
   reference: Reference,
   ...props
 }: MarkdownProps) {
@@ -273,16 +257,15 @@ function Markdown({
       [CODE]: { render: (d) => <Code code={str(d.code)} language={str(d.language)} incomplete={d.incomplete === true} /> },
       [IMAGE]: { inline: true, render: (d) => <Image src={str(d.src)} alt={str(d.alt)} /> },
       ...(FileLink ? { [FILE]: { inline: true, render: (d) => <FileLink path={str(d.path)} text={str(d.text)} /> } } : {}),
-      ...(LinkCard ? { [LINK_CARD]: { inline: true, render: (d) => <LinkCard url={str(d.url)} text={str(d.text)} /> } } : {}),
       ...(Reference ? { [REFERENCE]: { inline: true, render: (d) => <Reference href={str(d.href)} text={str(d.text)} /> } } : {}),
     }),
-    [Code, Image, FileLink, LinkCard, Reference],
+    [Code, Image, FileLink, Reference],
   )
   return (
     <Words
       data-slot="markdown"
       isAnimating={isAnimating}
-      components={components(!!FileLink, !!LinkCard, !!Reference)}
+      components={components(!!FileLink, !!Reference)}
       plugins={PLUGINS}
       islands={islands}
       urlTransform={urlTransform}
@@ -296,4 +279,4 @@ function Markdown({
   )
 }
 
-export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps, type MarkdownLinkCardProps, type MarkdownReferenceProps }
+export { joinImageRuns, Markdown, type MarkdownCodeBlockProps, type MarkdownFileLinkProps, type MarkdownImageProps, type MarkdownReferenceProps }

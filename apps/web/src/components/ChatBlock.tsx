@@ -23,7 +23,6 @@ import { Button } from '@dorks/ui/button'
 import {
   ARTIFACT_TOOL,
   CARD_TOOL,
-  LINK_CARD,
   splitMentions,
   splitReferences,
   toBubbles,
@@ -76,12 +75,11 @@ import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { dayStamp } from '../lib/time'
 import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
-import { firstLinkCardBlocks, normalizeLinkUrl, splitAgentResponse } from '../lib/agentResponse'
+import { splitAgentResponse } from '../lib/agentResponse'
 import { threadSaid } from '../lib/dorkThread'
 import { reportRuns, runSummary } from '../lib/reportRuns'
 import { MarkdownCodeBlock } from './CodeBlockCard'
 import { FileLink } from './FileLink'
-import { LinkCard } from './LinkCard'
 import { MentionReference, Reference } from './Reference'
 import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
@@ -350,17 +348,9 @@ const LOADABLE = /^(?:https?:|blob:|data:image\/|\.{0,2}\/)/i
  * (card-on-card), its links and the workers it names inline references (Reference). Progress and the PR panel show messages with it too. `streaming` while the text is still arriving. `fileLinks`: the
  * agent wrote it in its box, so a link to a path is one of its files (FileLink); a PR body's relative links are GitHub's, so not there.
  */
-export function AgentMarkdown({ children, className, streaming, fileLinks, cards = true }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean; cards?: boolean }) {
+export function AgentMarkdown({ children, className, streaming, fileLinks }: { children: string; className?: string; streaming?: boolean; fileLinks?: boolean }) {
   return (
-    <Markdown
-      codeBlock={MarkdownCodeBlock}
-      image={AgentImage}
-      fileLink={fileLinks ? FileLink : undefined}
-      linkCard={cards ? LinkCard : undefined}
-      reference={Reference}
-      isAnimating={streaming}
-      className={className}
-    >
+    <Markdown codeBlock={MarkdownCodeBlock} image={AgentImage} fileLink={fileLinks ? FileLink : undefined} reference={Reference} isAnimating={streaming} className={className}>
       {children}
     </Markdown>
   )
@@ -675,61 +665,37 @@ class AnsweredMorph extends Component<AnsweredMorphProps> {
 }
 
 /**
- * Maps each shared link URL (normalized) to the first assistant block in this transcript that attached it, so follow-up turns
- * (e.g. autonomous PR comment or merge updates) do not repeat the same Open Graph card down the thread.
- */
-const FirstLinkCard = createContext<ReadonlyMap<string, string> | undefined>(undefined)
-
-/**
  * One of the agent's messages: unbubbled markdown with its hover toolbar once it has finished streaming. Every message can be copied
  * and replied to; only a final answer is rated. A long final answer the bridge condensed (yapgate, `condensed`) shows that version
  * first, with a button in its toolbar that swaps in the agent's full text and back (in a work group, the "Worked for" line holds it).
- * Screenshots and shared link cards are lifted out of the prose into a clean attachments shelf at the bottom, so text never wraps
- * beside an image and cards never interrupt the middle of an answer.
+ * Screenshots are lifted out of the prose into a clean attachments shelf at the bottom, so text never wraps beside an image.
  */
 function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
   const { onReply } = useReply()
   const group = useContext(GroupAnswerLength)
   const pauseFollow = useContext(PauseAnswerFollow)
-  const firstLinks = useContext(FirstLinkCard)
   const [ownFull, setFull] = useState(false)
   const full = group ? group.full : ownFull
   const condensed = !block.streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
-  const { body, images, links } = useMemo(() => splitAgentResponse(text, block.streaming), [text, block.streaming])
-  const dedupedLinks = useMemo(() => {
-    if (!firstLinks) return links
-    const kept = links.filter((l) => {
-      const owner = firstLinks.get(normalizeLinkUrl(l.url))
-      return !owner || owner === block.id
-    })
-    return !body && images.length === 0 && kept.length === 0 ? links : kept
-  }, [firstLinks, links, block.id, body, images.length])
-  const hasAttachments = images.length > 0 || dedupedLinks.length > 0
+  const { body, images } = useMemo(() => splitAgentResponse(text, block.streaming), [text, block.streaming])
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
   const content = (
     <div className="min-w-0">
       {body && (
-        <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks cards={false}>
+        <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
           {body}
         </AgentMarkdown>
       )}
-      {hasAttachments && (
+      {images.length > 0 && (
         <div data-testid="agent-attachments" className={`flex min-w-0 flex-col gap-2.5 [--card-gap:0px] ${body ? 'mt-3' : ''}`}>
           {images.length === 1 ? (
             <div className="w-full max-w-[28rem] min-w-0" data-testid="agent-image">
               <AgentImage src={images[0]!.src} alt={images[0]!.alt} />
             </div>
-          ) : images.length > 1 ? (
+          ) : (
             <div className="w-full max-w-[28rem] min-w-0">
               <ImageRow large data-testid="agent-images" images={images.map((img, i) => ({ key: `${i}:${img.src}`, src: img.src, alt: img.alt }))} />
-            </div>
-          ) : null}
-          {dedupedLinks.length > 0 && (
-            <div data-testid="agent-links" className="flex min-w-0 flex-col gap-2">
-              {dedupedLinks.map((link) => (
-                <LinkCard key={link.url} url={link.url} text={link.text} />
-              ))}
             </div>
           )}
         </div>
@@ -1104,65 +1070,30 @@ const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'approva
 
 /**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a
- * picture is its own message in a messages app), a table or a code block on a card of its own under the words that introduce it, and
- * a link it shared (`link_share`, a link titled `dorks-link`) as its link card. Several images in a row are one row (`images`), laid
- * out side by side. A worker it names (a `dorks-worker:` link) is never a row: it stays in the sentence, as an inline reference.
+ * picture is its own message in a messages app), or a table or code block on a card of its own under the words that introduce it.
+ * Several images in a row are one row (`images`), laid out side by side. Workers and web links stay in the sentence, as inline references.
  */
-type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code' | 'link'; text: string }
+type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code'; text: string }
 
 /** A fenced code block (```), or one still open at the end of a streaming reply. */
 const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
 /** A markdown table: a header row, its `---|---` divider (outer pipes optional) and the rows after it, each a line with a `|`. */
 const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t]*)+\|?[ \t]*$(?:\n[^\n]*\|[^\n]*)*/m
 
-/** A link card (@dorks/shared linkCardMarkdown): what a dork attaches with a link. */
-const CARD_TITLE = String.raw`[ \t]+"${LINK_CARD}"[ \t]*`
-const CARD_LINK = String.raw`\[[^\]\n]*\]\([ \t]*https?:[^)\s]+${CARD_TITLE}\)`
-const ATTACHED = new RegExp(CARD_LINK, 'gi')
-/** A link card's title inside a sentence: dropped there, so the words stay a plain link and the card sits under the bubble. */
-const INLINE_CARD_TITLE = new RegExp(String.raw`(\]\([ \t]*https?:[^)\s]+)${CARD_TITLE}\)`, 'gi')
-/** What may stand on an attachment's line beside it: a list marker. */
-const LIST_MARKER = /^[ \t]*(?:[-*+]|\d+[.)])?[ \t]*$/
-/** Inline code, blanked to the same length: a link written as code is text, not an attachment. */
-const blankCode = (line: string) => line.replace(/`[^`\n]*`/g, (code) => ' '.repeat(code.length))
-
-/**
- * Splits text into bubbles and the tables, code blocks and link cards in it, in order. A link card on a line of its own is just its
- * card. One inside a sentence keeps the sentence whole in its bubble (the link as an inline reference) and its card comes right under
- * that line, so a card is never drawn inside a bubble.
- */
+/** Splits text into bubbles and the tables and code blocks in it, in order. */
 function blockRows(text: string, rows: MessageRow[]) {
   const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
-  const words = (t: string) => {
-    let held: string[] = []
-    const flush = () => {
-      push('text', held.join('\n'))
-      held = []
-    }
-    for (const line of t.split('\n')) {
-      const found = [...blankCode(line).matchAll(ATTACHED)].map((m) => line.slice(m.index, m.index + m[0].length))
-      if (!found.length) {
-        held.push(line)
-        continue
-      }
-      const alone = LIST_MARKER.test(blankCode(line).replace(ATTACHED, ''))
-      if (!alone) held.push(line.replace(INLINE_CARD_TITLE, '$1)'))
-      flush()
-      for (const link of found) push('link', link)
-    }
-    flush()
-  }
   let rest = text
   for (;;) {
     const fence = FENCE.exec(rest)
     const table = TABLE.exec(rest)
     const m = fence && (!table || fence.index <= table.index) ? { at: fence.index, s: fence[0], kind: 'code' as const } : table ? { at: table.index, s: table[0], kind: 'table' as const } : null
     if (!m) break
-    words(rest.slice(0, m.at))
+    push('text', rest.slice(0, m.at))
     push(m.kind, m.s)
     rest = rest.slice(m.at + m.s.length)
   }
-  words(rest)
+  push('text', rest)
 }
 
 /** An image still being written at the end of a streaming reply (`![alt](sr`): held back, so no empty bubble flashes for it. */
@@ -1214,20 +1145,17 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
   const text = condensed && !full ? condensed : block.text
   const rows = groupImages(splitMessage(text).flatMap((part) => messageRows(part, block.streaming)))
   if (!rows.length) return null
-  // A card or a row of images takes the column's width, as the crew's own cards do; bubbles keep a messages app's 80%.
-  const wide = rows.some((row) => row.kind === 'link' || row.kind === 'images')
-  // An album sizes its lines to the column, so it needs the column's whole width to measure.
+  // An album sizes its lines to the column, so it needs the column's whole width to measure; bubbles keep a messages app's 80%.
   const album = rows.some((row) => row.kind === 'images')
   return (
-    <div className={`relative flex ${album ? 'w-full' : wide ? 'max-w-full' : 'max-w-[80%]'} flex-col items-start gap-1 [--card-gap:0px]`} data-testid="dork-says">
+    <div className={`relative flex ${album ? 'w-full' : 'max-w-[80%]'} flex-col items-start gap-1 [--card-gap:0px]`} data-testid="dork-says">
       {/* The ball floats in the rail beside the run's last bubble, bottom to bottom; it takes no room of its own. */}
       {ball && <ThreadAvatar of={avatar} />}
       {rows.map((row, i) => {
         // Each bubble is a place the thread keeps still when older messages arrive above it (SessionChat's useKeepPlace).
         const anchor = { 'data-transcript-anchor': `${block.id}/${i}` }
-        // Text is the only row in a bubble, and it draws no cards: an attachment is always a row of its own.
         const markdown = (
-          <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks cards={row.kind !== 'text'}>
+          <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
             {row.text}
           </AgentMarkdown>
         )
@@ -1238,16 +1166,12 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
             <div {...anchor} className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
               {markdown}
             </div>
-          ) : row.kind === 'link' ? (
-            <div {...anchor} className="w-full max-w-[28rem] min-w-0 [&_.cn-markdown]:overflow-visible [&_.cn-markdown>*]:my-0" data-testid="dork-link">
-              {markdown}
-            </div>
           ) : row.kind === 'table' || row.kind === 'code' ? (
             <div {...anchor} className={DORK_ATTACHMENT} data-testid={`dork-${row.kind}`}>
               {markdown}
             </div>
           ) : (
-            <div {...anchor} className={wide ? `${DORK_BUBBLE} max-w-[80%]!` : DORK_BUBBLE}>
+            <div {...anchor} className={album ? `${DORK_BUBBLE} max-w-[80%]!` : DORK_BUBBLE}>
               {markdown}
             </div>
           )
@@ -1898,7 +1822,6 @@ export function ChatMessages({
   const snapshots = useTaskSnapshots(all)
   // Over the whole transcript, not the drawn window: a run is past when any newer one exists.
   const latestRun = useMemo(() => latestVerification(all), [all])
-  const firstLinkCards = useMemo(() => firstLinkCardBlocks(everything), [everything])
   const reply = useMemo<ReplyHandlers>(() => ({ onReply, onSend: onReplySend, agent, refOf: (src) => refs.get(src) }), [onReply, onReplySend, agent, refs])
   const keys = useRef(new Map<string, string>())
   const workerNote = useWorkerNotes(blocks)
@@ -1953,11 +1876,9 @@ export function ChatMessages({
             <SendCardReply.Provider value={onCardReply}>
               <TaskSnapshots.Provider value={snapshots}>
                 <LatestVerification.Provider value={latestRun}>
-                  <FirstLinkCard.Provider value={firstLinkCards}>
-                    <ImageLightbox images={images} label="Images in this chat">
-                      {messages}
-                    </ImageLightbox>
-                  </FirstLinkCard.Provider>
+                  <ImageLightbox images={images} label="Images in this chat">
+                    {messages}
+                  </ImageLightbox>
                 </LatestVerification.Provider>
               </TaskSnapshots.Provider>
             </SendCardReply.Provider>
