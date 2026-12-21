@@ -66,43 +66,20 @@ test('a worker named in a message is never a row of its own: it stays in the tex
     assert.deepEqual(kinds(text), [['text', text]])
 })
 
-test('a link card in the same sentence as a worker still gets its card under the bubble', () => {
-  assert.deepEqual(kinds(`[Wire the API](dorks-worker:w2) opened ${'[Fix login](https://github.com/o/r/pull/12 "dorks-link")'}.`), [
-    ['text', '[Wire the API](dorks-worker:w2) opened [Fix login](https://github.com/o/r/pull/12).'],
-    ['link', '[Fix login](https://github.com/o/r/pull/12 "dorks-link")'],
-  ])
-})
-
 const PR = '[Fix login](https://github.com/o/r/pull/12 "dorks-link")'
 
-test('a link card on its own line is its own row, between the bubbles around it', () => {
-  assert.deepEqual(kinds(`The fix is up.\n\n${PR}\n\nCI is running.`), [
-    ['text', 'The fix is up.'],
-    ['link', PR],
-    ['text', 'CI is running.'],
+test('shared links stay in the text, where they render as inline references', () => {
+  for (const text of [
+    `[Wire the API](dorks-worker:w2) opened ${PR}.`,
+    `The fix is up.\n\n${PR}\n\nCI is running.`,
+    PR,
+    `- ${PR}`,
+    `I opened ${PR} for it.\nMore soon.`,
+    'See [the PR](https://github.com/o/r/pull/12).',
+    'See https://github.com/o/r/pull/12',
+    `Write \`${PR}\` to share it.`,
   ])
-  assert.deepEqual(kinds(`The fix is up:\n${PR}\nCI is running.`), [
-    ['text', 'The fix is up:'],
-    ['link', PR],
-    ['text', 'CI is running.'],
-  ])
-})
-
-test('a message that is only a link card is just the card', () => {
-  assert.deepEqual(kinds(PR), [['link', PR]])
-  assert.deepEqual(kinds(`- ${PR}`), [['link', PR]])
-})
-
-test('a link card inside a sentence leaves a plain link in the bubble and its card under it', () => {
-  assert.deepEqual(kinds(`I opened ${PR} for it.\nMore soon.`), [
-    ['text', 'I opened [Fix login](https://github.com/o/r/pull/12) for it.'],
-    ['link', PR],
-    ['text', 'More soon.'],
-  ])
-})
-
-test('a plain link, a bare URL and a link card written as code stay text', () => {
-  for (const text of ['See [the PR](https://github.com/o/r/pull/12).', 'See https://github.com/o/r/pull/12', `Write \`${PR}\` to share it.`]) assert.deepEqual(kinds(text), [['text', text]])
+    assert.deepEqual(kinds(text), [['text', text]])
 })
 
 test('images in a row are one row; a single image, or one with words between, stays its own', () => {
