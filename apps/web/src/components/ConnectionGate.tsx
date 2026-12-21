@@ -48,22 +48,14 @@ export function DesktopShellUpdate() {
   const canInstall = status.state === 'available' || status.state === 'failed'
   const busy = pending || status.state === 'downloading' || status.state === 'installing'
   const label =
-    status.state === 'downloading'
-      ? 'Downloading update…'
-      : status.state === 'installing'
-        ? 'Installing update…'
-        : status.state === 'available' && status.ready
-          ? 'Restart to update'
-          : 'Update Dorks'
+    status.state === 'downloading' ? 'Downloading update…' : status.state === 'installing' ? 'Installing update…' : status.state === 'available' && status.ready ? 'Restart to update' : 'Update Dorks'
   return (
     <GateScreen>
       <div className="flex flex-col items-center gap-5 text-center">
         <DorksLogo size={56} />
         <div className="flex flex-col gap-1">
           <h1 className="text-sm font-medium">Update Dorks to sign in</h1>
-          <p className="max-w-xs text-sm text-muted-foreground">
-            {error || 'This desktop version needs a quick update to connect to your local companion and finish signing in.'}
-          </p>
+          <p className="max-w-xs text-sm text-muted-foreground">{error || 'This desktop version needs a quick update to connect to your local companion and finish signing in.'}</p>
         </div>
         <div className="flex items-center gap-2">
           {(canInstall || busy) && (
