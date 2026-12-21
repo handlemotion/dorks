@@ -438,15 +438,7 @@ function PrimaryButton({
   if (!canSend && !pending && dictation.offered) {
     return (
       <Tip label={<DictateHint dictation={dictation} />}>
-        <button
-          type="button"
-          data-dictation-trigger
-          data-testid="composer-primary"
-          className={CIRCLE_PRIMARY}
-          aria-label="Dictate"
-          disabled={locked}
-          onClick={dictation.start}
-        >
+        <button type="button" data-dictation-trigger data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label="Dictate" disabled={locked} onClick={dictation.start}>
           <MicIcon className="size-3.5! [&_rect]:fill-current" />
         </button>
       </Tip>
@@ -1560,16 +1552,7 @@ function ComposerRow(p: {
       </div>
       {p.model}
       {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
-      <PrimaryButton
-        label={p.primary}
-        busy={p.busy}
-        canQueue={p.canQueue}
-        pending={p.pending}
-        canSend={p.canSend}
-        locked={p.locked}
-        dictation={p.dictation}
-        onStop={p.onStop}
-      />
+      <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
     </div>
   )
 }
