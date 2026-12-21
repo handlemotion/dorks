@@ -3,7 +3,7 @@ import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/
 import { ImageCommentsProvider } from '../../../components/ImageComments'
 import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
 import type { DesktopOptions } from '@dorks/client'
-import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary, type SubscriptionView } from '@dorks/shared'
+import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
 import type { LocationChoice } from '../../../components/LocationMenu'
 import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
@@ -32,11 +32,13 @@ import { resolveSharedImages } from '../../../components/ChatBlock'
 import { CrewDetails, requestWorker } from '../../../components/CrewDetails'
 import { OpenArtifact } from '../../../components/ArtifactCard'
 import { AGENT_NAMES, SessionChat, SideChatRefusal } from '../../../components/SessionChat'
-import { ChatDetails, requestPullRequest } from '../../../components/ChatDetails'
+import { ChatDetails, requestComputer, requestPullRequest } from '../../../components/ChatDetails'
+import { useShownServers } from '../../../components/PreviewBrowser'
 import { requestPreview } from '../../../components/PreviewCard'
 import { OpenFile, requestFile } from '../../../components/FileLink'
 import { requestAgent } from '../../../components/chat-details/AgentThread'
 import { ThreadLayout, ShowDetailsButton, useThreadDetails } from '../../../components/chat-details/layout'
+import { hasUnseenPr } from '../../../components/chat-details/useOpenTabs'
 import type { ChatDetailsData } from '../../../components/chat-details/types'
 import type { WorkspaceSource } from '../../../components/chat-details/Files'
 import type { PullRequestPanelData } from '../../../components/PullRequestPanel'
@@ -628,6 +630,69 @@ function useSideChatCommand(dork: Parameters<typeof ChatMenu>[0]['dork'] | null 
   return { send, clear, opened: result?.parentId === dork?.id ? result?.chat : undefined }
 }
 
+/**
+ * Opens Chat details for a worker chat when the agent produces something to show in it (a new pull request, a new preview server,
+ * or first reaching for its computer while the chat is open), leaving brand-new chats closed until then.
+ */
+function useAutoOpenDetails({
+  dorkId,
+  dork,
+  crew,
+  hasDetails,
+  phone,
+  detailsOpen,
+  loading,
+  computerUsed,
+  subscriptions,
+  onOpen,
+}: {
+  dorkId: string
+  dork: DorkView | null | undefined
+  crew: boolean
+  hasDetails: boolean
+  phone: boolean
+  detailsOpen: boolean
+  loading: boolean
+  computerUsed: boolean
+  subscriptions: ReturnType<typeof useSubscriptions>
+  onOpen: () => void
+}) {
+  const enabled = !crew && hasDetails && !phone && !detailsOpen
+  useEffect(() => {
+    if (!enabled || !dork) return
+    const urls = [...(subscriptions?.map((s) => s.url) ?? []), ...(dork.prUrl ? [dork.prUrl] : [])]
+    if (hasUnseenPr(dorkId, urls)) onOpen()
+  }, [enabled, dork, dorkId, subscriptions, onOpen])
+
+  const previewServers = useMemo(() => dork?.previews?.map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })), [dork?.previews])
+  useShownServers(
+    previewServers,
+    (s) => {
+      if (!enabled || !dork) return
+      requestPreview(s.url)
+      onOpen()
+    },
+    dorkId,
+  )
+
+  const seenComputer = useRef<{ id: string; used: boolean } | null>(null)
+  useEffect(() => {
+    if (loading) {
+      seenComputer.current = null
+      return
+    }
+    if (!seenComputer.current || seenComputer.current.id !== dorkId) {
+      seenComputer.current = { id: dorkId, used: computerUsed }
+      return
+    }
+    if (computerUsed && !seenComputer.current.used && enabled && dork) {
+      requestComputer()
+      onOpen()
+    }
+    seenComputer.current = { id: dorkId, used: computerUsed }
+  }, [dorkId, loading, computerUsed, enabled, dork, onOpen])
+}
+
 function Thread({ dorkId }: { dorkId: string }) {
   const client = useDorksClient()
   const navigate = Route.useNavigate()
@@ -651,7 +716,8 @@ function Thread({ dorkId }: { dorkId: string }) {
         .reverse(),
     [images, actions],
   )
-  const { phone, hasDetails, detailsOpen, setDetailsOpen } = useThreadDetails()
+  const crew = Boolean(dork && screenChrome(dork).details === 'crew')
+  const { phone, hasDetails, detailsOpen, setDetailsOpen } = useThreadDetails(dorkId, crew)
   const sideChatCommand = useSideChatCommand(dork, hasDetails, setDetailsOpen)
   // One draft for the composer and everything on the page that writes into it (Ask for…, picked elements).
   const setText = useDraftSetter(dorkId)
@@ -665,7 +731,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   const computerUsed = useMemo(() => view.blocks.some((b) => b.kind === 'tool' && b.name.startsWith('mcp__computer__')), [view.blocks])
   const tasks = useMemo(() => latestTasks(view.blocks), [view.blocks])
   const issue = useMemo(() => sentryIssueOf(view.blocks), [view.blocks])
-  const showsWork = hasDetails && detailsOpen && !(dork && isDork(dork)) // a dork's details are its crew, not Progress
+  const showsWork = hasDetails && detailsOpen && !crew // a dork's details are its crew, not Progress
   const work = useMemo(
     // Shared screenshots resolve to their URLs here as they do in the thread, so a progress message still shows its images.
     () => {
@@ -679,6 +745,8 @@ function Thread({ dorkId }: { dorkId: string }) {
   const fetchDesktopUrl = useCallback((opts: DesktopOptions) => actions.desktopUrl(dorkId, opts), [actions, dorkId])
   const interruptAgent = useCallback(() => actions.interrupt(dorkId), [actions, dorkId])
   const subscriptions = useSubscriptions(dorkId)
+  const openDetails = useCallback(() => setDetailsOpen(true), [setDetailsOpen])
+  useAutoOpenDetails({ dorkId, dork, crew, hasDetails, phone, detailsOpen, loading, computerUsed, subscriptions, onOpen: openDetails })
   const usePr = useCallback((url: string) => useSessionPullRequest(dorkId, url), [dorkId])
   const workspace = useWorkspace(dorkId)
   const openFile = useCallback((path: string) => actions.openWorkspaceFile(dorkId, path), [actions, dorkId])
@@ -692,7 +760,6 @@ function Thread({ dorkId }: { dorkId: string }) {
   )
   if (dork === undefined) return <LoadingSession error={dorkError?.message} />
   if (dork === null) return <SessionUnavailable message="That worker could not be found." />
-  const crew = screenChrome(dork).details === 'crew'
   /** Something the thread opens in Chat details (and shows the panel for); nothing where there are none to open it in. */
   const inDetails = <A,>(ask: (arg: A) => void) =>
     hasDetails && !crew
@@ -710,7 +777,6 @@ function Thread({ dorkId }: { dorkId: string }) {
       loading={loading}
       tasks={tasks}
       issue={issue}
-      subscriptions={subscriptions}
       detailsOpen={detailsOpen}
       onShowDetails={() => setDetailsOpen(true)}
       onSendSideChat={sideChatCommand.send}
@@ -779,7 +845,6 @@ type ThreadBodyProps = {
   loading: boolean
   tasks: readonly ProgressTask[]
   issue?: SentryIssue
-  subscriptions?: readonly SubscriptionView[]
   detailsOpen: boolean
   onShowDetails: () => void
   onSendSideChat: ComponentProps<typeof SessionChat>['onSendSideChat']
@@ -791,14 +856,14 @@ type ThreadBodyProps = {
 }
 
 /** The thread: its header (not on the phone, whose top rail is native), the model form and the conversation. */
-function ThreadBody({ dork, phone, loading, tasks, issue, subscriptions, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
+function ThreadBody({ dork, phone, loading, tasks, issue, detailsOpen, onShowDetails, ...chat }: ThreadBodyProps) {
   return (
     <section className="relative flex min-w-0 flex-1 flex-col" aria-label="thread" data-state={dork.state} data-mode={dork.mode ?? 'code'} data-screen={screenKind(dork)}>
       {phone ? null : screenChrome(dork).header === 'pill' ? (
         // A dork's chat has a slim top bar, not a page header (docs/modes.md, "Dorks"): the dork's face, name and status centred, its details one button away.
         <DorkHeader dork={dork} actions={!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />} />
       ) : (
-        <ThreadHeader dork={dork} tasks={tasks} issue={issue} subscriptions={subscriptions} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
+        <ThreadHeader dork={dork} tasks={tasks} issue={issue} detailsOpen={detailsOpen} onShowDetails={onShowDetails} />
       )}
       <CodexModelForm dork={dork} />
       {/* Progress lives in Chat details, which narrow windows and dorks (their details are their crew) do not show. A dork's thread is
@@ -809,21 +874,7 @@ function ThreadBody({ dork, phone, loading, tasks, issue, subscriptions, details
   )
 }
 
-function ThreadHeader({
-  dork,
-  tasks,
-  issue,
-  subscriptions,
-  detailsOpen,
-  onShowDetails,
-}: {
-  dork: DorkView
-  tasks: readonly ProgressTask[]
-  issue?: SentryIssue
-  subscriptions?: readonly SubscriptionView[]
-  detailsOpen: boolean
-  onShowDetails: () => void
-}) {
+function ThreadHeader({ dork, tasks, issue, detailsOpen, onShowDetails }: { dork: DorkView; tasks: readonly ProgressTask[]; issue?: SentryIssue; detailsOpen: boolean; onShowDetails: () => void }) {
   // On the desktop a chat's actions are its sidebar row's right click (ChatRowMenuItems); the phone, with no sidebar, keeps the •••.
   const phone = usePhoneThread()
   return (
@@ -834,7 +885,7 @@ function ThreadHeader({
       title={<ChatTitle dork={dork} />}
       actions={
         <>
-          <ChatHeaderMeta dork={dork} tasks={tasks} subscriptions={subscriptions} issue={issue} />
+          <ChatHeaderMeta dork={dork} tasks={tasks} issue={issue} />
           <ChatPeople chat={dork} />
           {!detailsOpen && <ShowDetailsButton onClick={onShowDetails} />}
         </>

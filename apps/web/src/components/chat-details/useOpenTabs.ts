@@ -41,6 +41,14 @@ function loadTabs<K extends string>(config: TabsConfig<K>, sessionId?: string): 
   }
 }
 
+/** True when `urls` contains a pull request this session has not yet opened a tab for. */
+export function hasUnseenPr(sessionId: string, urls: readonly string[]): boolean {
+  if (urls.length === 0) return false
+  const saved = loadTabs(CHAT_TABS, sessionId)
+  if (!saved.prs) return false
+  return urls.some((u) => !saved.prs!.includes(u))
+}
+
 /** Opens a tab: focuses it when it is already open, else adds it at the end and focuses it. */
 export function openTab<K extends string>(s: OpenTabs<K>, key: K): OpenTabs<K> {
   return s.keys.includes(key) ? { ...s, selected: key } : { ...s, keys: [...s.keys, key], selected: key }
@@ -81,10 +89,11 @@ export function useOpenTabs<K extends string = TabKey>(sessionId?: string, confi
   const open = useCallback((key: K) => setState((s) => openTab(s, key)), [])
   /** Opens a tab for each of the session's PRs that has not had one yet (the last one comes up); a PR's tab the owner closed stays closed. */
   const openNewPrs = useCallback(
-    (urls: string[]) =>
+    (urls: string[], initializeLegacy = true) =>
       setState((s) => {
-        if (!s.prs) return { ...s, prs: urls }
-        const fresh = urls.filter((u) => !s.prs!.includes(u))
+        const unique = [...new Set(urls)]
+        if (!s.prs) return initializeLegacy ? { ...s, prs: unique } : s
+        const fresh = unique.filter((u) => !s.prs!.includes(u))
         if (fresh.length === 0) return s
         const added = fresh.map((u) => `pr:${u}` as K).filter((k) => !s.keys.includes(k))
         return { keys: [...s.keys, ...added], selected: `pr:${fresh.at(-1)}` as K, prs: [...s.prs, ...fresh] }

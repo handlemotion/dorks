@@ -42,22 +42,22 @@ export type PreviewServer = {
  * Calls `onShown` with each server that appears after the first render: the agent just showed it (preview_show). The servers there
  * from the start are not new, so opening Chat details never jumps anywhere by itself.
  */
-export function useShownServers(servers: PreviewServer[] | undefined, onShown: (server: PreviewServer) => void) {
-  const seen = useRef<Set<string> | null>(null)
+export function useShownServers(servers: PreviewServer[] | undefined, onShown: (server: PreviewServer) => void, sessionId?: string) {
+  const seen = useRef<{ id?: string; urls: Set<string> } | null>(null)
   const latest = useRef(onShown)
   latest.current = onShown
   const key = (servers ?? []).map((s) => s.url).join('\n')
   useEffect(() => {
     const list = servers ?? []
-    if (!seen.current) {
-      seen.current = new Set(list.map((s) => s.url))
+    if (!seen.current || seen.current.id !== sessionId) {
+      seen.current = { id: sessionId, urls: new Set(list.map((s) => s.url)) }
       return
     }
-    const fresh = list.filter((s) => !seen.current!.has(s.url))
-    for (const s of fresh) seen.current.add(s.url)
+    const fresh = list.filter((s) => !seen.current!.urls.has(s.url))
+    for (const s of fresh) seen.current.urls.add(s.url)
     if (fresh.length) latest.current(fresh[fresh.length - 1])
-    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the URLs, not the array identity
-  }, [key])
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- keyed on the URLs and sessionId, not the array identity
+  }, [key, sessionId])
 }
 
 /** The buttons in Chat details' bars (tabs row, browser bar): 30px, muted, the tabs' hover. */

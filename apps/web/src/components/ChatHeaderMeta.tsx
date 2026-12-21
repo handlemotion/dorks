@@ -1,7 +1,5 @@
 import type { ReactNode } from 'react'
 import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, ListChecksIcon, type LucideIcon } from 'lucide-react'
-import type { SubscriptionView } from '@dorks/shared'
-import { Logo, LOGOS } from '@dorks/ui/logo'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { openExternal } from '../lib/desktop'
@@ -13,23 +11,12 @@ import { Tip } from './Tip'
 import { ChatProperties } from './ChatProperties'
 
 /**
- * The right side of the chat header: what the session is linked to as compact icon and label chips (each pull request it opened or
- * watches, the Sentry issue it was started on), then its to-do list and its Properties (who is in it, where it works, what its agent
- * is given). Each chip opens its page; the rest are one quiet button that opens a menu.
+ * The right side of the chat header: the Sentry issue the session was started on (when any), its to-do list and its Properties
+ * (who is in it, where it works, what its agent is given).
  */
-export function ChatHeaderMeta({ dork, tasks, subscriptions, issue }: { dork: DorkView; tasks: readonly ProgressTask[]; subscriptions?: readonly SubscriptionView[]; issue?: SentryIssue }) {
-  const prs = trackedPrs(dork, subscriptions)
+export function ChatHeaderMeta({ dork, tasks, issue }: { dork: DorkView; tasks: readonly ProgressTask[]; issue?: SentryIssue }) {
   return (
     <div className="flex min-w-0 shrink items-center gap-0.5">
-      {prs.map((pr) => (
-        <LinkChip
-          key={pr.url}
-          url={pr.url}
-          label={`#${pr.number}`}
-          title={`${pr.title ?? `${pr.repo}#${pr.number}`}${pr.state ? ` · ${pr.state}` : ''}${pr.subscribed ? ' · Subscribed' : ''}`}
-          icon={<Logo {...LOGOS.github} className="size-3.5" />}
-        />
-      ))}
       {issue && <LinkChip url={issue.url} label={issue.id} title={`Sentry issue ${issue.id}`} icon={<SentryMark />} />}
       {tasks.length > 0 && <TasksMenu tasks={tasks} />}
       <ChatProperties dork={dork} />
@@ -59,21 +46,6 @@ export function SentryMark() {
 }
 
 const META_BUTTON = `${BAR_BUTTON} h-[30px] w-auto! min-w-0 gap-1.5 px-2 text-sm font-normal`
-
-type TrackedPr = { url: string; repo: string; number: number; title?: string; state?: 'open' | 'merged' | 'closed'; subscribed: boolean }
-
-/** The session's pull requests and the ones it is subscribed to, once each; the subscribed ones first. */
-function trackedPrs(dork: DorkView, subscriptions: readonly SubscriptionView[] | undefined): TrackedPr[] {
-  const byUrl = new Map<string, TrackedPr>()
-  for (const s of subscriptions ?? []) {
-    if (s.status === 'ended') continue
-    byUrl.set(s.url, { url: s.url, repo: s.repo, number: s.number, title: s.title, state: s.state, subscribed: true })
-  }
-  for (const p of dork.prs ?? []) {
-    if (!byUrl.has(p.url)) byUrl.set(p.url, { url: p.url, repo: p.repo, number: p.number, title: p.title, state: p.state, subscribed: false })
-  }
-  return [...byUrl.values()].sort((a, b) => Number(b.subscribed) - Number(a.subscribed))
-}
 
 const TASK_ICONS: Record<ProgressTask['status'], { icon: LucideIcon; className: string; label: string }> = {
   completed: { icon: CircleCheckIcon, className: 'fill-muted-foreground/70 text-popover', label: 'Done' },

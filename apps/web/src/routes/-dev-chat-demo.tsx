@@ -15,7 +15,6 @@ import { DorkHeader } from '../components/DorkHeader'
 import { ChatSummary } from '../components/ChatSummary'
 import { LinkChip, SentryMark } from '../components/ChatHeaderMeta'
 import { chatStats } from '../lib/chatSummary'
-import { Logo, LOGOS } from '@dorks/ui/logo'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
 import type { DorkView } from '../components/SessionChat'
 import { ChatDetails } from '../components/ChatDetails'
@@ -422,12 +421,7 @@ function DemoHeader({ messages, stopped, showNew, detailsOpen, onShowDetails }: 
       title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'}
       actions={
         <>
-          {!showNew && (
-            <>
-              <LinkChip url="https://github.com/acme/demo/pull/412" label="#412" title="Fix flaky bridge reconnect · open" icon={<Logo {...LOGOS.github} className="size-3.5" />} />
-              <LinkChip url="https://acme.sentry.io/issues/4518/" label="4518" title="Sentry issue 4518" icon={<SentryMark />} />
-            </>
-          )}
+          {!showNew && <LinkChip url="https://acme.sentry.io/issues/4518/" label="4518" title="Sentry issue 4518" icon={<SentryMark />} />}
           {!detailsOpen && !showNew && <ShowDetailsButton onClick={onShowDetails} />}
         </>
       }
@@ -1097,7 +1091,7 @@ export function Demo() {
   }
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
-  const [detailsOpen, setDetailsOpen] = useDetailsOpen()
+  const [detailsOpen, setDetailsOpen] = useDetailsOpen(undefined, true)
   // `#/dev/chat?worker=1&top=1` (hash): the transcript from its top, details closed, as a preview link to the heading.
   const fromTop = window.location.hash.includes('top=1')
   useEffect(() => {
