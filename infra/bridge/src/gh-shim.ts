@@ -29,11 +29,7 @@ const GATE_WAIT_MS = 45_000;
 const LOOKUP_WAIT_MS = 5_000;
 
 function hasFlag(argv: string[], names: string[]): boolean {
-  return argv.some(
-    (a, i) =>
-      i >= 2 &&
-      names.some((n) => (n.startsWith("--") ? a === n || a.startsWith(`${n}=`) : a === n || (a.length > 2 && a.startsWith(n) && !a.startsWith("--")))),
-  );
+  return argv.some((a, i) => i >= 2 && names.some((n) => (n.startsWith("--") ? a === n || a.startsWith(`${n}=`) : a === n || (a.length > 2 && a.startsWith(n) && !a.startsWith("--")))));
 }
 
 /**
@@ -47,10 +43,7 @@ export function shouldCapture(rule: { args: string[]; stderrToo: boolean } | und
   if (env.GH_PROMPT_DISABLED && env.GH_PROMPT_DISABLED !== "0" && env.GH_PROMPT_DISABLED !== "false") return true;
   const cmd = rule.args.join(" ");
   if (cmd === "pr create") {
-    return (
-      hasFlag(argv, ["--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w"]) ||
-      (hasFlag(argv, ["--title", "-t"]) && hasFlag(argv, ["--body", "-b", "--body-file", "-F"]))
-    );
+    return hasFlag(argv, ["--fill", "-f", "--fill-first", "--fill-verbose", "--web", "-w"]) || (hasFlag(argv, ["--title", "-t"]) && hasFlag(argv, ["--body", "-b", "--body-file", "-F"]));
   }
   if (cmd === "stack submit") return hasFlag(argv, ["--auto"]);
   if (cmd === "stack link") return true;
@@ -208,14 +201,7 @@ export async function runGhShim(given: string[], env: NodeJS.ProcessEnv, self: s
   return code;
 }
 
-async function createdPrOutput(
-  gh: string,
-  rule: { args: string[]; stderrToo: boolean },
-  argv: string[],
-  env: NodeJS.ProcessEnv,
-  capture: boolean,
-  seen: string,
-): Promise<string> {
+async function createdPrOutput(gh: string, rule: { args: string[]; stderrToo: boolean }, argv: string[], env: NodeJS.ProcessEnv, capture: boolean, seen: string): Promise<string> {
   if (capture || rule.args.join(" ") !== "pr create") return seen;
   return lookupCreatedPr(gh, argv, env);
 }
