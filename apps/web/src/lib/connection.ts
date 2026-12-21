@@ -19,16 +19,19 @@ export function webCloudUrl(): string {
 
 interface ResolveInput {
   desktop?: Partial<Pick<RuntimeConfig, 'apiUrl' | 'ownerToken'>>
+  /** True when running inside the Tauri desktop shell (`window.__TAURI__`). Never fall back to browser direct-cloud mode. */
+  isDesktopShell?: boolean
   storage: Pick<Storage, 'getItem' | 'setItem'>
   search: string
   dev: boolean
-  /** When set, plain browsers with no desktop shell or dev companion connect directly to this Dorks Cloud API origin. */
+  /** When set, plain browsers with no desktop shell or dev companion connect directly to Dorks Cloud. */
   cloudUrl?: string | null
 }
 
 /** The shell provides the companion connection; Vite dev accepts the launch URL; plain browsers connect directly to Dorks Cloud. */
-export function resolveConnection({ desktop, storage, search, dev, cloudUrl }: ResolveInput): Connection | null {
+export function resolveConnection({ desktop, isDesktopShell, storage, search, dev, cloudUrl }: ResolveInput): Connection | null {
   if (desktop?.apiUrl && desktop.ownerToken) return { serverUrl: desktop.apiUrl, token: desktop.ownerToken, source: 'desktop' }
+  if (isDesktopShell) return null
   if (!dev) return cloudUrl ? { serverUrl: cloudUrl.replace(/\/+$/, ''), token: '', source: 'web' } : null
 
   const q = new URLSearchParams(search)
@@ -53,6 +56,7 @@ export function currentConnection(): Connection | null {
   const config = desktop || import.meta.env.DEV ? shellConfig() : undefined
   const found = resolveConnection({
     desktop: config,
+    isDesktopShell: desktop,
     storage: sessionStorage,
     search: location.search,
     dev: import.meta.env.DEV,

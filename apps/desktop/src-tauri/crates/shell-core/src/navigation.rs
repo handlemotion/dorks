@@ -13,6 +13,44 @@
 /// Falls back to the bundled `index.html` when offline or when `DORKS_UI_URL=local`.
 pub const DEFAULT_REMOTE_UI_URL: &str = "https://dorks.build/app";
 
+/// Origin of [`DEFAULT_REMOTE_UI_URL`], trusted to receive `window.__DORKS__` in the top-level webview.
+pub const DEFAULT_REMOTE_UI_ORIGIN: &str = "https://dorks.build";
+
+/// Extracts `scheme://host[:port]` from an `http://` or `https://` URL.
+pub fn origin_of(url: &str) -> Option<String> {
+    let (scheme, rest) = url.trim().split_once("://")?;
+    let scheme = scheme.to_ascii_lowercase();
+    if !matches!(scheme.as_str(), "http" | "https") {
+        return None;
+    }
+    let authority = rest.split(['/', '?', '#']).next()?;
+    if authority.is_empty() || authority.contains('@') {
+        return None;
+    }
+    Some(format!("{scheme}://{}", authority.to_ascii_lowercase()))
+}
+
+/// JavaScript condition guarding `window.__DORKS__` injection in the main webview.
+///
+/// Only the top-level document on the bundled UI origins (`tauri:`, `http://tauri.localhost`),
+/// the hosted UI origin (`https://dorks.build`), or an explicit `DORKS_UI_URL` override origin
+/// receives the runtime config and owner token. Embedded iframes (Boat desktop, previews) never do.
+pub fn init_script_guard(extra_origin: Option<&str>) -> String {
+    let mut origins = vec![
+        "location.protocol==='tauri:'".to_string(),
+        "location.origin==='http://tauri.localhost'".to_string(),
+        format!("location.origin==='{DEFAULT_REMOTE_UI_ORIGIN}'"),
+    ];
+    if let Some(extra) = extra_origin.and_then(origin_of) {
+        if extra != "http://tauri.localhost" && extra != DEFAULT_REMOTE_UI_ORIGIN {
+            if let Ok(quoted) = serde_json::to_string(&extra) {
+                origins.push(format!("location.origin==={quoted}"));
+            }
+        }
+    }
+    format!("window===window.top&&({})", origins.join("||"))
+}
+
 /// Resolves the remote UI URL from `DORKS_UI_URL`:
 /// - unset/empty -> `Some(DEFAULT_REMOTE_UI_URL)`
 /// - `"local"` / `"bundled"` / `"off"` -> `None` (load bundled `index.html`)
@@ -52,7 +90,30 @@ fn is_boat_subdomain(host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{allow_in_webview, remote_ui_url, DEFAULT_REMOTE_UI_URL};
+    use super::{allow_in_webview, init_script_guard, origin_of, remote_ui_url, DEFAULT_REMOTE_UI_URL};
+
+    #[test]
+    fn extracts_http_and_https_origins() {
+        assert_eq!(origin_of("https://dorks.build/app").as_deref(), Some("https://dorks.build"));
+        assert_eq!(origin_of("HTTPS://DORKS.BUILD/acme/dorks?x=1").as_deref(), Some("https://dorks.build"));
+        assert_eq!(origin_of("http://127.0.0.1:8788/app").as_deref(), Some("http://127.0.0.1:8788"));
+        assert_eq!(origin_of("tauri://localhost"), None);
+        assert_eq!(origin_of("https://user@dorks.build/app"), None);
+    }
+
+    #[test]
+    fn builds_top_level_init_script_guard_for_bundled_and_hosted_origins() {
+        let default = init_script_guard(None);
+        assert!(default.starts_with("window===window.top&&("));
+        assert!(default.contains("location.protocol==='tauri:'"));
+        assert!(default.contains("location.origin==='http://tauri.localhost'"));
+        assert!(default.contains("location.origin==='https://dorks.build'"));
+
+        assert_eq!(init_script_guard(Some("https://dorks.build/app")), default);
+
+        let custom = init_script_guard(Some("http://127.0.0.1:8788/app"));
+        assert!(custom.contains(r#"location.origin==="http://127.0.0.1:8788""#));
+    }
 
     #[test]
     fn resolves_remote_ui_url_overrides() {

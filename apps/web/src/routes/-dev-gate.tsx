@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react'
-import { Connecting, SignInScreen } from '#/components/ConnectionGate'
+import { Connecting, DesktopShellUpdate, SignInScreen } from '#/components/ConnectionGate'
 
 /**
  * The connection gate's full-screen pages, for review (`/#/dev/gate?screen=loader`): `loader` (Connecting) and `signin` (the desktop's sign-in). The theme follows the system's;
@@ -28,5 +28,6 @@ export function Gate() {
     return () => cancelAnimationFrame(id)
   }, [t])
   if (screen === 'signin') return <SignInScreen opened={opened} onSignIn={() => setOpened(true)} />
+  if (screen === 'update') return <DesktopShellUpdate />
   return <Connecting />
 }
