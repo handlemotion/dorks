@@ -52,15 +52,18 @@ pub fn init_script_guard(extra_origin: Option<&str>) -> String {
 }
 
 /// Resolves the remote UI URL from `DORKS_UI_URL`:
-/// - unset/empty -> `Some(DEFAULT_REMOTE_UI_URL)`
-/// - `"local"` / `"bundled"` / `"off"` -> `None` (load bundled `index.html`)
+/// - unset/empty -> `None` (load bundled `index.html` on `tauri://localhost`; WKWebView blocks
+///   `https://dorks.build` -> `http://127.0.0.1` / `ws://127.0.0.1` companion requests as mixed content)
+/// - `"remote"` -> `Some(DEFAULT_REMOTE_UI_URL)`
+/// - `"local"` / `"bundled"` / `"off"` -> `None`
 /// - `http(s)://...` -> `Some(url)`
 pub fn remote_ui_url(override_val: Option<&str>) -> Option<String> {
     match override_val.map(str::trim) {
-        None | Some("") => Some(DEFAULT_REMOTE_UI_URL.to_string()),
+        None | Some("") => None,
+        Some(v) if v.eq_ignore_ascii_case("remote") => Some(DEFAULT_REMOTE_UI_URL.to_string()),
         Some(v) if v.eq_ignore_ascii_case("local") || v.eq_ignore_ascii_case("bundled") || v.eq_ignore_ascii_case("off") => None,
         Some(v) if v.starts_with("https://") || v.starts_with("http://") => Some(v.to_string()),
-        Some(_) => Some(DEFAULT_REMOTE_UI_URL.to_string()),
+        Some(_) => None,
     }
 }
 
@@ -117,10 +120,11 @@ mod tests {
 
     #[test]
     fn resolves_remote_ui_url_overrides() {
-        assert_eq!(remote_ui_url(None).as_deref(), Some(DEFAULT_REMOTE_UI_URL));
-        assert_eq!(remote_ui_url(Some("")).as_deref(), Some(DEFAULT_REMOTE_UI_URL));
+        assert_eq!(remote_ui_url(None), None);
+        assert_eq!(remote_ui_url(Some("")), None);
         assert_eq!(remote_ui_url(Some("local")), None);
         assert_eq!(remote_ui_url(Some("bundled")), None);
+        assert_eq!(remote_ui_url(Some("remote")).as_deref(), Some(DEFAULT_REMOTE_UI_URL));
         assert_eq!(remote_ui_url(Some("https://dorks.build/app")).as_deref(), Some("https://dorks.build/app"));
         assert_eq!(remote_ui_url(Some("http://127.0.0.1:8788/app")).as_deref(), Some("http://127.0.0.1:8788/app"));
     }
