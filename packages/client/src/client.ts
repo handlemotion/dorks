@@ -221,6 +221,7 @@ export class DorksClient {
       const live = connectCloudLive({
         cloud: this.cfg.cloud,
         token: this.cfg.token,
+        credentials: this.cfg.credentials,
         client: this.clientId,
         viewing: () => this.viewingDorkId,
         fetch: this.cfg.fetch,
@@ -230,7 +231,9 @@ export class DorksClient {
       });
       this.beat = live.beat;
       this.closeLive = live.close;
-    } else this.closeLive = connectLive({ baseUrl: this.cfg.baseUrl, token: this.cfg.token, client: this.clientId, fetch: this.cfg.fetch, backoff: this.cfg.retryDelay, onStatus, onMessage });
+    } else if (!this.cfg.directCloud) {
+      this.closeLive = connectLive({ baseUrl: this.cfg.baseUrl, token: this.cfg.token ?? "", client: this.clientId, fetch: this.cfg.fetch, backoff: this.cfg.retryDelay, onStatus, onMessage });
+    }
   }
 
   /** Closes the live stream now, whoever holds it (the app is going away). */
@@ -705,6 +708,7 @@ export class DorksClient {
             followSession({
               cloud,
               token: this.cfg.token,
+              credentials: this.cfg.credentials,
               fetch: this.cfg.fetch,
               backoff: this.cfg.retryDelay,
               dorkId,

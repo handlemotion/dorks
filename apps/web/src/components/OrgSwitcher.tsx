@@ -127,7 +127,7 @@ export function OrgSwitcher({
   const teams = places?.orgs.filter((o) => !o.personal) ?? []
   const name = orgName(current, cloud)
   const pick = (id: string) => {
-    if (id === (current?.id ?? PERSONAL)) return
+    if (!place.missingSlug && id === (current?.id ?? PERSONAL)) return
     place.chooseOrg(id === PERSONAL ? null : id)
     void navigate({ to: '/dorks', search: {} })
   }

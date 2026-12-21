@@ -165,7 +165,8 @@ pub fn show_main(app: &AppHandle) {
     let script = state.window_config().init_script();
     let handle = app.clone();
     let opener = app.clone();
-    let builder = WebviewWindowBuilder::new(app, "main", WebviewUrl::App("index.html".into()))
+    let webview_url = choose_webview_url();
+    let builder = WebviewWindowBuilder::new(app, "main", webview_url)
         .title("Dorks")
         .inner_size(spec.size.0, spec.size.1)
         .min_inner_size(spec.min_size.0, spec.min_size.1)
@@ -200,7 +201,41 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// The window shows the bundled UI and its embedded frames (Boat desktop/previews, local previews).
+/// Picks the hosted UI (`https://dorks.build/app`) for instant OTA updates when reachable, falling back to
+/// the bundled `index.html` when offline or when `DORKS_UI_URL=local` is set.
+fn choose_webview_url() -> WebviewUrl {
+    let override_val = std::env::var("DORKS_UI_URL").ok();
+    let Some(raw) = dorks_shell_core::navigation::remote_ui_url(override_val.as_deref()) else {
+        return WebviewUrl::App("index.html".into());
+    };
+    let Ok(url) = tauri::Url::parse(&raw) else {
+        return WebviewUrl::App("index.html".into());
+    };
+    if is_remote_reachable(&url) {
+        WebviewUrl::External(url)
+    } else {
+        eprintln!("dorks: {raw} unreachable; falling back to bundled UI");
+        WebviewUrl::App("index.html".into())
+    }
+}
+
+fn is_remote_reachable(url: &tauri::Url) -> bool {
+    use std::net::{TcpStream, ToSocketAddrs};
+    use std::time::Duration;
+    let Some(host) = url.host_str() else {
+        return false;
+    };
+    let Some(port) = url.port_or_known_default() else {
+        return false;
+    };
+    let Ok(addrs) = (host, port).to_socket_addrs() else {
+        return false;
+    };
+    let timeout = Duration::from_millis(1500);
+    addrs.take(3).any(|addr| TcpStream::connect_timeout(&addr, timeout).is_ok())
+}
+
+/// The window shows the hosted/bundled UI and its embedded frames (Boat desktop/previews, local previews).
 /// Other http(s) links open in the browser instead.
 ///
 /// WKWebView invokes `on_navigation` for `<iframe>` loads as well as top-level navigations without

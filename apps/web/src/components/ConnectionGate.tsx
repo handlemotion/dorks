@@ -39,9 +39,14 @@ export function ConnectionGate({ children }: { children: ReactNode }) {
   )
 }
 
-/** A browser without a development launch URL uses the website's hosted sign-in. */
+/** A signed-out browser redirects to /login with ?next= pointing back to the current workspace path. */
 function BrowserSignIn() {
-  useEffect(() => window.location.replace('https://dorks.build/login?next=/onboarding'), [])
+  useEffect(() => {
+    const next = `${window.location.pathname}${window.location.search}`
+    const target = next && next !== '/' ? `/login?next=${encodeURIComponent(next)}` : '/login?next=%2Fapp'
+    const loginBase = window.location.hostname === 'dorks.build' || window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1' ? '' : 'https://dorks.build'
+    window.location.replace(`${loginBase}${target}`)
+  }, [])
   return <Connecting />
 }
 
@@ -61,11 +66,15 @@ function Connected({ place, children }: { place: CloudPlace; children: ReactNode
     )
   // Signed out of a development launch, the mock server plays the org itself (`pnpm dev:mock`).
   if (place.target.kind === 'cloud' || (place.development && !place.cloud?.user)) return <Probe>{children}</Probe>
-  if (!place.cloud?.user) return <SignIn place={place} />
+  if (!place.cloud?.user) return place.directCloud ? <BrowserSignIn /> : <SignIn place={place} />
   if (/^\/(settings\/(account|cloud|organization|billing)|invite\/[\w-]+)$/.test(pathname)) return children
   return (
     <GateScreen>
-      <EmptyState face="sad" title="Workspace unavailable" description="Choose another organization to continue.">
+      <EmptyState
+        face="sad"
+        title={place.missingSlug ? 'Workspace not found' : 'Workspace unavailable'}
+        description={place.missingSlug ? `No workspace named “${place.missingSlug}” is available on this account.` : 'Choose another organization to continue.'}
+      >
         <div className="flex min-w-40">
           <OrgSwitcher />
         </div>

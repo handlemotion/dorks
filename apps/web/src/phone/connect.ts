@@ -93,6 +93,8 @@ export function connectPhone(config: ThreadConfig) {
         cloudError: undefined,
         places: undefined,
         development: false,
+        directCloud: false,
+        missingSlug: null,
         org: config.org,
         personal: config.org.personal ? config.org : null,
         target: { kind: 'cloud', org: config.org },

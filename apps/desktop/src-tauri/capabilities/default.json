@@ -3,5 +3,8 @@
   "identifier": "default",
   "description": "What the bundled UI window may do. App commands (set_window_mode, take_open_route, ...) are defined in src/commands.rs and listed in shell.ts. The window permissions exist for the header drag region (data-tauri-drag-region) and its double-click to zoom.",
   "windows": ["main"],
+  "remote": {
+    "urls": ["https://dorks.build/*"]
+  },
   "permissions": ["core:default", "core:window:allow-start-dragging", "core:window:allow-internal-toggle-maximize", "core:window:allow-toggle-maximize"]
 }

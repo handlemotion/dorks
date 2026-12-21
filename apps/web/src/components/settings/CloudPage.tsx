@@ -105,7 +105,7 @@ function SignOutRow() {
   const { run, pending } = usePending()
   return (
     <SettingsRow
-      label="Sign out of this computer"
+      label={place.directCloud ? 'Sign out of this browser' : 'Sign out of this computer'}
       control={
         <Button
           size="sm"

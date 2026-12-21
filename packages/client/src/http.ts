@@ -1,6 +1,8 @@
 import type { Roster, RosterView } from "@dorks/shared/roster";
 import {
   appError,
+  decodeCloudOrg,
+  decodeCloudOrgs,
   type AppError,
   type LinkCard,
   type QuestionSubmission,
@@ -132,10 +134,14 @@ function errorFromStatus(status: number): AppError {
 }
 
 export interface ApiConfig {
-  /** Origin of the UI listener, e.g. `http://127.0.0.1:4747`. */
+  /** Origin of the UI listener, e.g. `http://127.0.0.1:4747`, or the Dorks Cloud API origin in direct-cloud mode. */
   baseUrl: string;
-  /** Owner bearer token. */
-  token: string;
+  /** Owner bearer token (omitted when authenticating with the browser's session cookie). */
+  token?: string;
+  /** Fetch credentials mode (e.g. `"include"` when talking directly to `api.dorks.build` from `dorks.build`). */
+  credentials?: RequestCredentials;
+  /** When true, `baseUrl` is the Dorks Cloud API origin (`https://api.dorks.build`) rather than the local companion. */
+  directCloud?: boolean;
   fetch?: typeof fetch;
   /** See `READ_TIMEOUT_MS`. */
   readTimeoutMs?: number;
@@ -164,6 +170,20 @@ export function createApi(config: ApiConfig) {
   const base = config.baseUrl.replace(/\/+$/, "");
   const doFetch = config.fetch ?? ((...a: Parameters<typeof fetch>) => fetch(...a));
 
+  function buildInit(method: string, body: unknown, signal?: AbortSignal): RequestInit {
+    const headers: Record<string, string> = {};
+    if (config.token) headers.authorization = `Bearer ${config.token}`;
+    if (body instanceof Blob) headers["content-type"] = body.type || "application/octet-stream";
+    else if (body !== undefined) headers["content-type"] = "application/json";
+    return {
+      method,
+      ...(config.credentials ? { credentials: config.credentials } : {}),
+      headers,
+      body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
+      signal,
+    };
+  }
+
   async function request<T>(method: string, path: string, body?: unknown, query?: Record<string, string | number | boolean | undefined>): Promise<T> {
     const qs = query
       ? Object.entries(query)
@@ -176,15 +196,7 @@ export function createApi(config: ApiConfig) {
     let res: Response;
     let text: string;
     try {
-      res = await doFetch(`${base}${path}${qs ? `?${qs}` : ""}`, {
-        method,
-        headers: {
-          authorization: `Bearer ${config.token}`,
-          ...(body instanceof Blob ? { "content-type": body.type || "application/octet-stream" } : body !== undefined ? { "content-type": "application/json" } : {}),
-        },
-        body: body instanceof Blob ? body : body !== undefined ? JSON.stringify(body) : undefined,
-        signal: abort?.signal,
-      });
+      res = await doFetch(`${base}${path}${qs ? `?${qs}` : ""}`, buildInit(method, body, abort?.signal));
       text = await res.text();
     } catch {
       throw new ApiError(0, abort?.signal.aborted ? TIMED_OUT : NETWORK);
@@ -337,33 +349,99 @@ export function createApi(config: ApiConfig) {
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
     phone: () => request<PhoneStatus>("GET", "/api/phone"),
     /** The Dorks Cloud account this server is signed in to (docs/mobile.md, "Desktop: Dorks Cloud"). */
-    cloud: () => request<CloudStatus>("GET", "/api/cloud"),
+    cloud: async (): Promise<CloudStatus> => {
+      if (!config.directCloud) return request<CloudStatus>("GET", "/api/cloud");
+      const raw = await request<{ user?: { id?: string; email?: string; name?: string | null; image?: string | null } } | null>("GET", "/api/auth/get-session");
+      const u = raw?.user;
+      const user: CloudUser | null = u?.id ? { id: u.id, email: u.email ?? "", name: u.name || u.email || "", image: u.image ?? null } : null;
+      return { cloudUrl: base, user };
+    },
     /** Starts the browser sign-in: the site's URL (with a one-time state) to open; a `dorks://auth` link brings back the code. */
     cloudStartSignIn: () => request<{ url: string }>("POST", "/api/cloud/sign-in"),
     cloudFinishSignIn: (code: string, state: string) => request<CloudStatus>("POST", "/api/cloud/sign-in/finish", { code, state }),
-    cloudSignOut: () => request<object>("DELETE", "/api/cloud/session"),
+    cloudSignOut: () => (config.directCloud ? request<object>("POST", "/api/auth/sign-out", {}) : request<object>("DELETE", "/api/cloud/session")),
     /** Settings › Account: the profile and sessions; the picture is a PNG, JPEG or WebP of at most 2 MB, cropped square by the cloud. */
-    cloudAccount: () => request<CloudAccount>("GET", "/api/cloud/account"),
-    cloudRename: (name: string) => request<CloudUser>("PATCH", "/api/cloud/account", { name }),
-    cloudSetAvatar: (image: Blob) => request<CloudUser>("PUT", "/api/cloud/account/avatar", image),
-    cloudRemoveAvatar: () => request<CloudUser>("DELETE", "/api/cloud/account/avatar"),
-    cloudSignOutSession: (id: string) => request<object>("DELETE", `/api/cloud/account/sessions/${encodeURIComponent(id)}`),
-    cloudSignOutOthers: () => request<{ signedOut: number }>("DELETE", "/api/cloud/account/sessions"),
+    cloudAccount: async (): Promise<CloudAccount> => {
+      if (!config.directCloud) return request<CloudAccount>("GET", "/api/cloud/account");
+      const [session, sessions] = await Promise.all([
+        request<{ user?: { id?: string; email?: string; name?: string | null; image?: string | null } } | null>("GET", "/api/auth/get-session"),
+        request<CloudAccount["sessions"]>("GET", "/v1/me/sessions"),
+      ]);
+      const u = session?.user;
+      if (!u?.id) throw new ApiError(401, { code: "forbidden", message: "Sign in first" });
+      return { user: { id: u.id, email: u.email ?? "", name: u.name || u.email || "", image: u.image ?? null }, sessions };
+    },
+    cloudRename: async (name: string): Promise<CloudUser> => {
+      if (!config.directCloud) return request<CloudUser>("PATCH", "/api/cloud/account", { name });
+      await request<object>("POST", "/api/auth/update-user", { name });
+      const raw = await request<{ user?: { id?: string; email?: string; name?: string | null; image?: string | null } } | null>("GET", "/api/auth/get-session");
+      const u = raw?.user;
+      if (!u?.id) throw new ApiError(401, { code: "forbidden", message: "Sign in first" });
+      return { id: u.id, email: u.email ?? "", name: u.name || u.email || "", image: u.image ?? null };
+    },
+    cloudSetAvatar: async (image: Blob): Promise<CloudUser> => {
+      if (!config.directCloud) return request<CloudUser>("PUT", "/api/cloud/account/avatar", image);
+      await request<{ image: string }>("POST", "/v1/me/avatar", image);
+      const raw = await request<{ user?: { id?: string; email?: string; name?: string | null; image?: string | null } } | null>("GET", "/api/auth/get-session");
+      const u = raw?.user;
+      if (!u?.id) throw new ApiError(401, { code: "forbidden", message: "Sign in first" });
+      return { id: u.id, email: u.email ?? "", name: u.name || u.email || "", image: u.image ?? null };
+    },
+    cloudRemoveAvatar: async (): Promise<CloudUser> => {
+      if (!config.directCloud) return request<CloudUser>("DELETE", "/api/cloud/account/avatar");
+      await request<object>("DELETE", "/v1/me/avatar");
+      const raw = await request<{ user?: { id?: string; email?: string; name?: string | null; image?: string | null } } | null>("GET", "/api/auth/get-session");
+      const u = raw?.user;
+      if (!u?.id) throw new ApiError(401, { code: "forbidden", message: "Sign in first" });
+      return { id: u.id, email: u.email ?? "", name: u.name || u.email || "", image: u.image ?? null };
+    },
+    cloudSignOutSession: (id: string) => request<object>("DELETE", config.directCloud ? `/v1/me/sessions/${encodeURIComponent(id)}` : `/api/cloud/account/sessions/${encodeURIComponent(id)}`),
+    cloudSignOutOthers: () => request<{ signedOut: number }>("DELETE", config.directCloud ? "/v1/me/sessions" : "/api/cloud/account/sessions"),
     /** An org's logo (owners and admins), same rules as the picture; null removes it. */
-    cloudSetOrgLogo: (orgId: string, image: Blob | null) => request<{ logo: string | null }>(image ? "PUT" : "DELETE", `/api/cloud/orgs/${encodeURIComponent(orgId)}/logo`, image ?? undefined),
-    cloudPlaces: () => request<CloudPlaces>("GET", "/api/cloud/places"),
+    cloudSetOrgLogo: (orgId: string, image: Blob | null) =>
+      request<{ logo: string | null }>(
+        image ? (config.directCloud ? "POST" : "PUT") : "DELETE",
+        config.directCloud ? `/v1/orgs/${encodeURIComponent(orgId)}/logo` : `/api/cloud/orgs/${encodeURIComponent(orgId)}/logo`,
+        image ?? undefined,
+      ),
+    cloudPlaces: async (): Promise<CloudPlaces> => {
+      if (!config.directCloud) return request<CloudPlaces>("GET", "/api/cloud/places");
+      const raw = await request<unknown>("GET", "/v1/orgs");
+      const orgs = decodeCloudOrgs(raw).toSorted((a, b) => Number(b.personal) - Number(a.personal));
+      return { orgs };
+    },
     /** An org's plan and its limits, from Dorks Cloud. */
-    cloudEntitlements: (orgId: string) => request<CloudEntitlements>("GET", `/api/cloud/orgs/${encodeURIComponent(orgId)}/entitlements`),
+    cloudEntitlements: (orgId: string) =>
+      request<CloudEntitlements>("GET", config.directCloud ? `/v1/orgs/${encodeURIComponent(orgId)}/entitlements` : `/api/cloud/orgs/${encodeURIComponent(orgId)}/entitlements`),
     /** A Stripe page for the org, to open in the browser: the customer portal, or Checkout for Dorks Teams, monthly or yearly (owner only). */
-    cloudBillingPortal: (orgId: string) => request<{ url: string }>("POST", `/api/cloud/orgs/${encodeURIComponent(orgId)}/billing/portal`, {}),
+    cloudBillingPortal: (orgId: string) =>
+      request<{ url: string }>("POST", config.directCloud ? `/v1/billing/orgs/${encodeURIComponent(orgId)}/portal` : `/api/cloud/orgs/${encodeURIComponent(orgId)}/billing/portal`, {}),
     cloudCheckout: (orgId: string, opts: { annual?: boolean } = {}) =>
-      request<{ url: string }>("POST", `/api/cloud/orgs/${encodeURIComponent(orgId)}/billing/checkout`, { plan: "teams", ...(opts.annual ? { annual: true } : {}) }),
-    cloudCreateOrg: (name: string) => request<CloudOrg>("POST", "/api/cloud/orgs", { name }),
+      request<{ url: string }>("POST", config.directCloud ? `/v1/billing/orgs/${encodeURIComponent(orgId)}/checkout` : `/api/cloud/orgs/${encodeURIComponent(orgId)}/billing/checkout`, {
+        plan: "teams",
+        ...(opts.annual ? { annual: true } : {}),
+      }),
+    cloudCreateOrg: async (name: string): Promise<CloudOrg> => {
+      if (!config.directCloud) return request<CloudOrg>("POST", "/api/cloud/orgs", { name });
+      const baseSlug =
+        name
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .replace(/^-|-$/g, "")
+          .slice(0, 40) || "team";
+      const suffix = (typeof crypto !== "undefined" && crypto.randomUUID ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).slice(2)).slice(0, 6);
+      const created = await request<Record<string, unknown>>("POST", "/api/auth/organization/create", { name, slug: `${baseSlug}-${suffix}` });
+      const org = decodeCloudOrg({ ...created, role: "owner", active: true, runtime: "cloud", cloudAvailable: true });
+      if (!org) throw new ApiError(500, { code: "failed", message: "Dorks Cloud answered without an organization" });
+      return org;
+    },
     /** Team management, Better Auth's organization endpoints through this server (docs/mobile.md, "Desktop: Dorks Cloud"). */
-    cloudOrgDetail: (organizationId: string) => request<CloudOrgDetail>("GET", "/api/cloud/auth/organization/get-full-organization", undefined, { organizationId }),
-    cloudMyInvitations: () => request<CloudInvitation[]>("GET", "/api/cloud/auth/organization/list-user-invitations"),
-    cloudInvitation: (id: string) => request<CloudInvitation>("GET", "/api/cloud/auth/organization/get-invitation", undefined, { id }),
-    cloudOrgAction: (action: CloudOrgAction, body: Record<string, unknown>) => request<unknown>("POST", `/api/cloud/auth/organization/${action}`, body),
+    cloudOrgDetail: (organizationId: string) =>
+      request<CloudOrgDetail>("GET", config.directCloud ? "/api/auth/organization/get-full-organization" : "/api/cloud/auth/organization/get-full-organization", undefined, { organizationId }),
+    cloudMyInvitations: () => request<CloudInvitation[]>("GET", config.directCloud ? "/api/auth/organization/list-user-invitations" : "/api/cloud/auth/organization/list-user-invitations"),
+    cloudInvitation: (id: string) => request<CloudInvitation>("GET", config.directCloud ? "/api/auth/organization/get-invitation" : "/api/cloud/auth/organization/get-invitation", undefined, { id }),
+    cloudOrgAction: (action: CloudOrgAction, body: Record<string, unknown>) =>
+      request<unknown>("POST", config.directCloud ? `/api/auth/organization/${action}` : `/api/cloud/auth/organization/${action}`, body),
     setLocalAccess: (enabled: boolean) => request<object>("PUT", "/api/local-access", { enabled }),
     /** `account: "personal"`: the reader's own subscriptions (their personal workspace's), from a team on the Worker. */
     updateSettings: (patch: SettingsPatch, account?: AccountScope) => request<object>("PUT", "/api/settings", patch, { account }),

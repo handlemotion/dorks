@@ -20,7 +20,7 @@ export function SignIn({ invitationId }: { invitationId?: string }) {
   const session = authClient.useSession();
   const [step, setStep] = useState<Step>({ kind: "choose" });
   const [params] = useState(() => new URLSearchParams(window.location.search));
-  const next = appNext(params) ?? safeNext(params.get("next"));
+  const next = appNext(params) ?? safeNext(params.get("next")) ?? (!invitationId ? "/app" : null);
   const user = session.data?.user;
 
   useEffect(() => {
@@ -34,7 +34,6 @@ export function SignIn({ invitationId }: { invitationId?: string }) {
       </Screen>
     );
   if (user && invitationId) return <Invite id={invitationId} next={next} user={user} />;
-  if (user) return <SignedIn user={user} />;
   if (step.kind === "email") return <EmailStep onBack={() => setStep({ kind: "choose" })} onSent={(email) => setStep({ kind: "code", email })} />;
   if (step.kind === "code") return <CodeStep email={step.email} onBack={() => setStep({ kind: "email" })} />;
   return <Choose invite={!!invitationId} providerError={params.get("error")} onEmail={() => setStep({ kind: "email" })} />;
@@ -246,17 +245,6 @@ function CodeBoxes({ value, onChange, onSubmit, invalid, disabled }: { value: st
 
 type User = { id: string; name: string; email: string };
 
-function SignedIn({ user }: { user: User }) {
-  return (
-    <Layout title="You're signed in" footer={<Account user={user} />}>
-      <DownloadButton />
-      <Button variant="outline" size="lg" nativeButton={false} render={<a href="/docs/quickstart" />}>
-        Get started
-      </Button>
-    </Layout>
-  );
-}
-
 function Invite({ id, next, user }: { id: string; next: string | null; user: User }) {
   const [state, setState] = useState<{ kind: "joining" } | { kind: "joined"; org: string } | { kind: "failed"; message: string }>({ kind: "joining" });
   const started = useRef(false);
@@ -282,6 +270,9 @@ function Invite({ id, next, user }: { id: string; next: string | null; user: Use
   // No dorks://invite/<id> once joined: the invitation is accepted now, and the app's /invite/<id> only opens pending ones.
   return state.kind === "joined" ? (
     <Layout title={`You joined ${state.org}`} footer={<Account user={user} />}>
+      <Button size="lg" nativeButton={false} render={<a href="/app" />}>
+        Open Dorks in browser
+      </Button>
       <DownloadButton />
     </Layout>
   ) : (

@@ -11,7 +11,7 @@ const mockPort = process.env.MOCK_PORT
 const mockToken = process.env.MOCK_TOKEN ?? 'mock-owner-token'
 
 export default defineConfig(({ mode }) => ({
-  base: './',
+  base: mode === 'phone' ? './' : (process.env.VITE_BASE ?? './'),
   build: {
     outDir: 'dist/client',
     emptyOutDir: true,

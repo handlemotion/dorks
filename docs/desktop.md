@@ -6,7 +6,7 @@
 Dorks.app
  ├─ dorks-desktop        Tauri shell (Rust): supervision, tray, commands
  ├─ dorks-server         sidecar, supervised by the shell
- └─ UI                   static SPA from apps/web, in a webview (tauri://localhost)
+ └─ UI                   loads https://dorks.build/app for OTA updates; falls back to the bundled static SPA from apps/web (tauri://localhost) when offline or when DORKS_UI_URL=local
 ```
 
 ## What the shell does

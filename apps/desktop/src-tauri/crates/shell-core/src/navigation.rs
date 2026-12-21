@@ -9,8 +9,25 @@
 //! Explicit external links (`target="_blank"`, `window.open`) go through `on_new_window`, so
 //! "Open in a window" / "Open in a new tab" still opens in the default browser even for Boat URLs.
 
+/// Hosted web app entry point loaded by the desktop shell for OTA UI updates.
+/// Falls back to the bundled `index.html` when offline or when `DORKS_UI_URL=local`.
+pub const DEFAULT_REMOTE_UI_URL: &str = "https://dorks.build/app";
+
+/// Resolves the remote UI URL from `DORKS_UI_URL`:
+/// - unset/empty -> `Some(DEFAULT_REMOTE_UI_URL)`
+/// - `"local"` / `"bundled"` / `"off"` -> `None` (load bundled `index.html`)
+/// - `http(s)://...` -> `Some(url)`
+pub fn remote_ui_url(override_val: Option<&str>) -> Option<String> {
+    match override_val.map(str::trim) {
+        None | Some("") => Some(DEFAULT_REMOTE_UI_URL.to_string()),
+        Some(v) if v.eq_ignore_ascii_case("local") || v.eq_ignore_ascii_case("bundled") || v.eq_ignore_ascii_case("off") => None,
+        Some(v) if v.starts_with("https://") || v.starts_with("http://") => Some(v.to_string()),
+        Some(_) => Some(DEFAULT_REMOTE_UI_URL.to_string()),
+    }
+}
+
 /// Returns `true` when `url` (given as its scheme and optional host) may load inside the desktop
-/// webview (either as the bundled UI or inside an embedded `<iframe>`).
+/// webview (either as the bundled/hosted UI or inside an embedded `<iframe>`).
 pub fn allow_in_webview(scheme: &str, host: Option<&str>) -> bool {
     let scheme = scheme.to_ascii_lowercase();
     if matches!(scheme.as_str(), "tauri" | "about" | "data" | "blob") {
@@ -22,6 +39,7 @@ pub fn allow_in_webview(scheme: &str, host: Option<&str>) -> bool {
     let host = host.to_ascii_lowercase();
     match scheme.as_str() {
         "http" | "https" if matches!(host.as_str(), "tauri.localhost" | "localhost" | "127.0.0.1") => true,
+        "https" if host == "dorks.build" => true,
         "https" => is_boat_subdomain(&host),
         _ => false,
     }
@@ -34,7 +52,25 @@ fn is_boat_subdomain(host: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::allow_in_webview;
+    use super::{allow_in_webview, remote_ui_url, DEFAULT_REMOTE_UI_URL};
+
+    #[test]
+    fn resolves_remote_ui_url_overrides() {
+        assert_eq!(remote_ui_url(None).as_deref(), Some(DEFAULT_REMOTE_UI_URL));
+        assert_eq!(remote_ui_url(Some("")).as_deref(), Some(DEFAULT_REMOTE_UI_URL));
+        assert_eq!(remote_ui_url(Some("local")), None);
+        assert_eq!(remote_ui_url(Some("bundled")), None);
+        assert_eq!(remote_ui_url(Some("https://dorks.build/app")).as_deref(), Some("https://dorks.build/app"));
+        assert_eq!(remote_ui_url(Some("http://127.0.0.1:8788/app")).as_deref(), Some("http://127.0.0.1:8788/app"));
+    }
+
+    #[test]
+    fn allows_hosted_dorks_build_over_https() {
+        assert!(allow_in_webview("https", Some("dorks.build")));
+        assert!(allow_in_webview("HTTPS", Some("DORKS.BUILD")));
+        assert!(!allow_in_webview("http", Some("dorks.build")));
+        assert!(!allow_in_webview("https", Some("evil-dorks.build")));
+    }
 
     #[test]
     fn allows_bundled_ui_and_local_schemes() {
