@@ -10,9 +10,10 @@ node -e 'const [major, minor] = process.versions.node.split(".").map(Number); pr
 sudo install -m 0755 "$HOME/dorks-bridge.mjs" /usr/local/bin/dorks-bridge
 sudo ln -sf dorks-bridge /usr/local/bin/dorks
 sudo npm install -g @openai/codex@0.166.0
-# Pinned so the agent offers the current models by version (Opus 5.5, Sonnet 5.5, Fable 5.2, Haiku 5.5), not the image's older CLI.
+# Pinned so the agent offers the current models by version (Opus 5.6, Sonnet 5.6, Fable 5.2, Haiku 5.5), not the image's older CLI.
+# The CLI decides what `opus` and `sonnet` run: bump it whenever packages/shared/src/claudeModels.ts gets a new version.
 # 2.1.330 or later: the first that turns on Code Mode in claude -p (from the env block of --settings).
-sudo npm install -g @anthropic-ai/claude-code@2.1.330
+sudo npm install -g @anthropic-ai/claude-code@2.1.355
 # OpenCode, the third agent (infra/bridge/src/opencode.ts): pinned for its server API (`opencode serve`, /session, /event).
 sudo npm install -g opencode-ai@1.19.5
 # Antigravity CLI (agy), the fourth agent (infra/bridge/src/antigravity.ts). Google's installer (checksum-verified, latest only: it has no
@@ -40,7 +41,7 @@ sudo ln -sf dorks-bridge /usr/local/bin/gh
 
 git --version
 claude --version
-test "$(claude --version | cut -d" " -f1)" = 2.1.330
+test "$(claude --version | cut -d" " -f1)" = 2.1.355
 codex --version
 test "$(opencode --version)" = 1.19.5
 agy --version
