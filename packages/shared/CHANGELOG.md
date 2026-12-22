@@ -1,5 +1,13 @@
 # @dorks/shared
 
+## 0.12.3
+
+### Patch Changes
+
+- **Opus 5.6 and Sonnet 5.6 replace 5.5 in the model list**
+
+  The model picker, default roster, and default Claude models now use Claude Opus 5.6 and Sonnet 5.6 instead of 5.5. ([#1076](https://github.com/handlemotion/dorks/pull/1076))
+
 ## 0.12.2
 
 ### Patch Changes

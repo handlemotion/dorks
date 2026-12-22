@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.61.2
+
+PR and web links stay inside agent sentences
+
+### Fixes and polish
+
+- **PR and web links stay inside agent sentences**
+
+  Agents are no longer told to paste shared links on their own line after a message, so links appear inline in the sentence where they belong. ([#1075](https://github.com/handlemotion/dorks/pull/1075))
+
+- **Shared links stay on their own line**
+
+  Shared links in chat no longer run into adjacent text when placed next to a sentence or on a single line break. Links used inside a sentence stay inline. ([#1074](https://github.com/handlemotion/dorks/pull/1074))
+
 ## 0.61.1
 
 Mac app connects to your account again on launch
