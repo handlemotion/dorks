@@ -38,15 +38,16 @@ export function SettingsSidebar() {
           {back}
         </nav>
       )}
-      <Group label="Personal" pages={shown.filter((p) => p.group === 'personal')} />
+      {/* In a browser Back to app is in the top row: the same 16px before the first group as between groups. */}
+      <Group className={WEB_CHROME ? 'mt-3.5' : undefined} label="Personal" pages={shown.filter((p) => p.group === 'personal')} />
       <Group label="Workspace" pages={shown.filter((p) => p.group === 'workspace')} />
     </SidebarShell>
   )
 }
 
-function Group({ label, pages }: { label: string; pages: SettingsPageDef[] }) {
+function Group({ label, pages, className }: { label: string; pages: SettingsPageDef[]; className?: string }) {
   return (
-    <nav aria-label={label} className="flex shrink-0 flex-col gap-0.5">
+    <nav aria-label={label} className={cn('flex shrink-0 flex-col gap-0.5', className)}>
       <div className={SIDEBAR_SECTION}>{label}</div>
       {pages.map((p) => (
         <PageLink key={p.id} page={p} />
