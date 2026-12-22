@@ -1,5 +1,13 @@
 # @dorks/shared
 
+## 0.12.4
+
+### Patch Changes
+
+- **New Claude versions show in the Mac app without an update**
+
+  The model picker now gets Claude's model names from Dorks Cloud, so the Mac app and the web list the same versions. A running worker shows the version it actually runs. ([#1078](https://github.com/handlemotion/dorks/pull/1078))
+
 ## 0.12.3
 
 ### Patch Changes
