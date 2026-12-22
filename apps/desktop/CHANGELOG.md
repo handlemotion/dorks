@@ -1,5 +1,23 @@
 # @dorks/desktop
 
+## 0.61.3
+
+New worker choosers are now inside the message box
+
+### Fixes and polish
+
+- **New worker choosers are now inside the message box**
+
+  Where a worker runs and which project it uses sit next to the attach button. The box is taller on this page, and a single dork face replaces the ring of five. ([#1080](https://github.com/handlemotion/dorks/pull/1080))
+
+- **New Claude versions show in the Mac app without an update**
+
+  The model picker now gets Claude's model names from Dorks Cloud, so the Mac app and the web list the same versions. A running worker shows the version it actually runs. ([#1078](https://github.com/handlemotion/dorks/pull/1078))
+
+- **The web sidebar starts with your organization**
+
+  On the web, the organization switcher is now the sidebar's top row and is only as wide as its name, with the collapse button across from it. The back and forward arrows are gone there because the browser has its own. ([#1079](https://github.com/handlemotion/dorks/pull/1079))
+
 ## 0.61.2
 
 PR and web links stay inside agent sentences
