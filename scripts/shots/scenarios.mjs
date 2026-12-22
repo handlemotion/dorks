@@ -317,7 +317,7 @@ export const scenarios = [
   },
   {
     name: "sleeping-dorks",
-    about: "Three sleeping dorks: their sidebar faces and profile balls in colour and awake, the grey asleep face only in the Details header",
+    about: "Three sleeping dorks and a sleeping worker: their faces dimmed in the sidebar and on the worker's status line, the grey asleep face only in the Details header",
     path: (ids) => `/dorks?dork=${ids.juno}`,
     widths: [1440],
     ready: { has: "Keep the onboarding flow fast" },
@@ -325,6 +325,8 @@ export const scenarios = [
       const names = ["Wren", "Finch", "Robin"];
       const made = [];
       for (const title of names) made.push((await api("POST", "/api/dorks", { title, mode: "nerd", faceSeed: title.toLowerCase(), message: "Rest a while [mock: sleep]" })).id);
+      const worker = (await api("POST", "/api/dorks", { title: "Tidy the release notes", repo: "acme/web", faceSeed: "tidy", message: "Tidy the release notes [mock: sleep]" })).id;
+      made.push(worker);
       const end = Date.now() + 20000;
       while (!(await api("GET", "/api/dorks")).filter((d) => made.includes(d.id)).every((d) => d.state === "sleeping")) {
         if (Date.now() > end) throw new Error("the dorks never fell asleep");
@@ -335,6 +337,10 @@ export const scenarios = [
       await page.waitFor({ has: "Rest a while" });
       await page.settle();
       await shot();
+      await page.goto(`${root}#/dorks?dork=${worker}`);
+      await page.waitFor("[data-testid=agent-status]");
+      await page.settle();
+      await shot("worker");
     },
   },
   {

@@ -74,7 +74,7 @@ export function DorkFace({
   seed?: string;
   /** Its status: asleep is the grey sleeping face, error is red; the rest keep its face. */
   state?: FaceState;
-  /** Draws `asleep` as asleep (grey orb, eyes closed). Off, an asleep dork wears its own colour and an awake face, so sleeping dorks
+  /** Draws `asleep` as asleep (grey orb, eyes closed). Off, an asleep dork wears its own colour and face, faded, so sleeping dorks
    * stay told apart: only the dork's own page and the empty states pass it (the desktop's Details header). */
   asleep?: boolean;
   size?: number;
@@ -89,7 +89,10 @@ export function DorkFace({
   /** `grey`: the asleep grey orb with the face awake, in any mood (empty states). */
   tone?: "grey";
 }) {
-  const state: FaceState = status === "asleep" && !showAsleep ? "awake" : status;
+  const dim = status === "asleep" && !showAsleep;
+  const state: FaceState = dim ? "awake" : status;
+  // An asleep dork that keeps its own face fades back, as the desktop's dims (dork-face.tsx DIM).
+  const box = { width: size, height: size, ...(dim ? { opacity: 0.5 } : {}) };
   const dark = useIsDark();
   const c = useColors();
   const uid = useId().replace(/[^a-zA-Z0-9_-]/g, "");
@@ -117,14 +120,14 @@ export function DorkFace({
   );
   if (d.fit)
     return (
-      <View accessibilityRole="image" accessibilityLabel={label ?? DORK_STATE_LABEL[status]} style={{ width: size, height: size }}>
+      <View accessibilityRole="image" accessibilityLabel={label ?? DORK_STATE_LABEL[status]} style={box}>
         <Svg width={size} height={size} viewBox="0 0 100 100" color={state === "error" ? c.danger : c.muted}>
           {face}
         </Svg>
       </View>
     );
   return (
-    <View accessibilityRole="image" accessibilityLabel={label ?? DORK_STATE_LABEL[status]} style={{ width: size, height: size }}>
+    <View accessibilityRole="image" accessibilityLabel={label ?? DORK_STATE_LABEL[status]} style={box}>
       <Svg width={size} height={size} viewBox="0 0 100 100">
         <Defs>
           <ClipPath id={id("clip")}>

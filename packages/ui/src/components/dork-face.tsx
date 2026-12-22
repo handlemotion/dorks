@@ -22,7 +22,7 @@ export const DORK_FACE_LABEL: Record<FaceState, string> = {
  * none, eyes close or apart, small or big, and a resting mood (`FaceMood`), which it may change. Its status shows on the orb:
  * - `working`: the whole face sways side to side and tilts, as if reading, while the orb's colours slowly swirl.
  * - `asleep`: every dork gets the same sleeping face (`SLEEPING`), eyes closed and looking down, on a plain grey orb, only where
- *   the caller opts in (`asleep`: the Details header). Everywhere else an asleep dork keeps its colour and awake face.
+ *   the caller opts in (`asleep`: the Details header). Everywhere else an asleep dork keeps its colour and face, dimmed (`DIM`).
  * - `error`: the orb turns red.
  * Colour is the dork's own; grey (asleep) and red (error) are the only colours that mean a status. Unread and attention show in its
  * row (ChatList), not on the face. In dark mode the orb's edge glows; in light mode it deepens into the orb's own colour.
@@ -42,6 +42,13 @@ export const DORK_FACE_LABEL: Record<FaceState, string> = {
 const BARE_TONE: Partial<Record<DorkIconState, string>> = { error: "text-destructive" }
 
 const bareTone = (state: DorkIconState) => BARE_TONE[state] ?? "text-muted-foreground"
+
+/**
+ * An asleep dork that keeps its own face: drained of most of its colour and pushed toward the page (lighter in light mode, darker in
+ * dark), so a sleeping dork reads as resting at a glance and still differs from the next. Filters only, so the orb stays opaque. A
+ * bare face, already muted, just fades.
+ */
+const DIM = { ball: "saturate-[.35] brightness-[1.12] contrast-[.72] dark:brightness-[.62] dark:contrast-100", none: "opacity-55" } as const
 
 /**
  * Big oval eyes (`faceDrawing`'s `openEyes`, already wrapped onto the ball), as HTML boxes so blinking and reading move by transform
@@ -172,7 +179,7 @@ export function DorkFace({
   className,
 }: {
   state: DorkIconState
-  /** Draws `asleep` as asleep (grey orb, eyes closed). Off, an asleep dork wears its own colour and an awake face, so sleeping dorks
+  /** Draws `asleep` as asleep (grey orb, eyes closed). Off, an asleep dork wears its own colour and face, dimmed, so sleeping dorks
    * stay told apart: only the dork's Details header and the empty states pass it. */
   asleep?: boolean
   /** How it feels now, its own choice; without one, its resting mood. Asleep, its eyes close whatever it feels. */
@@ -204,7 +211,8 @@ export function DorkFace({
   inherit?: boolean
   className?: string
 }) {
-  const state: DorkIconState = status === "asleep" && !showAsleep ? "awake" : status
+  const dim = status === "asleep" && !showAsleep
+  const state: DorkIconState = dim ? "awake" : status
   const asleep = state === "asleep"
   const bare = fill === "none"
   const d = faceDrawing({ state, seed, traits: fixed, mood, turn, lookUp, fill, ink: inkOf, size, linePx, tone })
@@ -240,9 +248,10 @@ export function DorkFace({
       role="img"
       aria-label={label ?? DORK_FACE_LABEL[status]}
       data-dork-face={state}
+      data-dim={dim || undefined}
       data-fill={bare ? "none" : undefined}
       data-moving={d.moving || undefined}
-      className={`dork-face relative inline-block shrink-0 ${bare && !(inherit && state !== "error") ? bareTone(state) : ""} ${className ?? ""}`}
+      className={`dork-face relative inline-block shrink-0 ${bare && !(inherit && state !== "error") ? bareTone(state) : ""} ${dim ? DIM[bare ? "none" : "ball"] : ""} ${className ?? ""}`}
       style={{ width: size, height: size }}
     >
       {!bare && <Orb ids={ids} p={p} edge={d.edge} bloom={bloom} grain={grain} size={size} asleep={asleep} />}
