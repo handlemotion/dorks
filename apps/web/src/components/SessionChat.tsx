@@ -366,8 +366,8 @@ export function ThreadEnd({ end, avatar, ...status }: ComponentProps<typeof Agen
 }
 
 type ThreadLook = ScreenChrome['look']
-/** A transcript's text lines up with the composer's text (20px out — 36px from `sm:` up so the left-edge message index has breathing room — plus 1px border and 12px field inset); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
-const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[33px] sm:px-[49px]' }
+/** A transcript's text lines up with the composer's text (20px out — 28px from `sm:` up so the left-edge message index has breathing room — plus 1px border and 12px field inset); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
+const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[33px] sm:px-[41px]' }
 /** A worker in a dork's narrow panel (or the phone): the panel already sits in from the window, so its transcript runs close to the panel's edges. */
 const COMPACT_GAP = 'gap-6 px-3'
 const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look === 'transcript' ? COMPACT_GAP : CONTENT_GAP[look])
@@ -656,7 +656,7 @@ export function SessionChat({
             aria-label="Worker transcript"
             className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${scrollPad(floating)} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
-            {/* Match the composer: 20px outer padding (36px from sm: up to clear the TOC), 1px border, and 12px text inset. */}
+            {/* Match the composer: 20px outer padding (28px from sm: up to clear the TOC), 1px border, and 12px text inset. */}
             <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
                 {/* A worker's transcript opens on its title and what it has used; a phone's top rail is native, and a dork's thread has neither. */}
