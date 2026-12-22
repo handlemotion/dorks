@@ -45,15 +45,12 @@ const CSS = `
   .dork-loader { animation: none; }
   .dork-loader-upright { animation: dork-loader-breathe 2400ms ease-in-out infinite; }
 }
-.dork-loader[data-still],
-.dork-loader[data-still] .dork-loader-spin,
-.dork-loader[data-still] .dork-loader-upright { animation: none; }
 `
 
-export function DorkLoader({ size = 120, label = "Loading", still, className }: { size?: number; label?: string; still?: boolean; className?: string }) {
+export function DorkLoader({ size = 120, label = "Loading", className }: { size?: number; label?: string; className?: string }) {
   const ball = Math.round(size * LOADER_BALL)
   return (
-    <span role="status" aria-label={label} data-still={still ? "" : undefined} className={`dork-loader ${className ?? ""}`} style={{ width: size, height: size }}>
+    <span role="status" aria-label={label} className={`dork-loader ${className ?? ""}`} style={{ width: size, height: size }}>
       <style href="dork-loader" precedence="default">
         {CSS}
       </style>
@@ -61,7 +58,7 @@ export function DorkLoader({ size = 120, label = "Loading", still, className }: 
         const angle = (360 / LOADER_DORKS.length) * i
         // Each ball is a beat behind the one behind it, so they close up as they speed and open up as they slow; the gap opens behind the
         // leader (the top ball, a whole beat per ball ahead of the last), so no two ever touch.
-        const delay = still ? undefined : { animationDelay: `${-(LOADER_DORKS.length - 1 - i) * TRAIL_MS}ms` }
+        const delay = { animationDelay: `${-(LOADER_DORKS.length - 1 - i) * TRAIL_MS}ms` }
         return (
           <span key={seed} aria-hidden className="dork-loader-arm" style={{ rotate: `${angle}deg` }}>
             <span className="dork-loader-spin" style={delay}>

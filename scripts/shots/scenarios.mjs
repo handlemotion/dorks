@@ -171,9 +171,27 @@ export const scenarios = [
   },
   {
     name: "new-session",
-    about: "New session: the prompt and its property pills",
+    about: "New worker page: the prompt, with its choosers in the composer, and the project menu open",
     path: () => "/dorks",
     ready: "textarea",
+    run: async (page, shot) => {
+      await shot("idle");
+      await page.click("[data-testid=location-menu]");
+      await page.waitFor("[role=menu]");
+      await page.settle();
+      await shot("location");
+      await page.press("Escape");
+      await page.settle();
+      await page.click("[data-testid=environment]");
+      await page.waitFor("[cmdk-list]");
+      await page.settle();
+      await shot("project");
+      // Picking from the menu closes it and leaves the choice in the row.
+      await page.click("[data-value='acme/demo']");
+      await page.waitFor({ label: "Environment: acme/demo" });
+      await page.settle();
+      await shot("picked");
+    },
   },
   {
     name: "settings-connections",

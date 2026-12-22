@@ -34,12 +34,12 @@ export function LocationMenu({ choice, disabled }: { choice: LocationChoice; dis
             variant="ghost"
             data-testid="location-menu"
             aria-label={`Runs on: ${LOCATION_NAMES[choice.value]}`}
-            className="h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+            className="h-7 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground @max-[440px]/composer:[&>svg:last-child]:hidden"
           />
         }
       >
         <Icon className="size-3.5" />
-        <span>{LOCATION_NAMES[choice.value]}</span>
+        <span className="@max-[440px]/composer:hidden">{LOCATION_NAMES[choice.value]}</span>
         <ChevronDownIcon />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="start" className="min-w-40">
