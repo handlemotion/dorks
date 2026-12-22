@@ -27,7 +27,7 @@ RUN useradd -m -s /bin/bash agent \
   && chmod 0711 /var/lib/dorks-bridge
 
 # Claude Code CLI pinned to the same version as `infra/snapshot/boat-install.sh`.
-RUN npm install -g @anthropic-ai/claude-code@2.1.330 \
+RUN npm install -g @anthropic-ai/claude-code@2.1.355 \
   && npm cache clean --force
 
 # Antigravity CLI (`agy`): Google's official checksum-verified installer (latest, no version pin).
@@ -45,7 +45,7 @@ COPY entrypoint.mjs /usr/local/lib/dorks-container/entrypoint.mjs
 RUN node --version \
   && git --version \
   && claude --version \
-  && test "$(claude --version | cut -d' ' -f1)" = "2.1.330" \
+  && test "$(claude --version | cut -d' ' -f1)" = "2.1.355" \
   && agy --version \
   && dorks --help >/dev/null \
   && command -v setpriv >/dev/null \

@@ -2,7 +2,7 @@
 
 Versions below are those installed by the [Boat snapshot](../infra/snapshot/boat-install.sh). Local installations and older snapshots can use different versions.
 
-## Claude Code 2.1.330
+## Claude Code 2.1.355
 
 Add `--fork-session` to `claude --resume <source-id>` to copy the saved conversation into a new session. The source stays available under its original ID. Claude saves the source as JSONL under `~/.claude/projects/`. `--resume` accepts either a session ID or an absolute transcript path. In streaming JSON mode, the pinned CLI accepts `--session-id <fork-uuid>` with both flags and emits the fork ID in `system/init`. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference), [Claude Code session storage](https://code.claude.com/docs/en/how-claude-code-works#resume-or-fork-sessions).
 

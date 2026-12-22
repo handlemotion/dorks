@@ -8,6 +8,7 @@
 // subscription the reader's sessions use for Claude Code and Codex (src/runtime/agentAccounts.ts).
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
+import { KNOWN_CLAUDE_MODELS } from "@dorks/shared/claudeModels";
 import { session, type AppEnv } from "../session";
 import { can, workspaceRole } from "../teams";
 import { fail } from "../util";
@@ -178,7 +179,8 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     ...(dictation ? { dictation } : {}),
     localAlwaysAllow: false,
     boxProvider: "boat",
-    claudeModels: [],
+    // The picker's Claude names and versions: from here, so an installed Mac app shows a new model as soon as the Worker deploys.
+    claudeModels: KNOWN_CLAUDE_MODELS,
     defaultBuildId: defaultBuild,
     sentry: { connected: false, org: null, url: null },
   };

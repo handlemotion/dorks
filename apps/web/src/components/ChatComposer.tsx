@@ -2,7 +2,7 @@ import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
 import { ArrowUpIcon, BoxIcon, ChevronDownIcon, CornerDownLeftIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, MicIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
 import { Link } from '@tanstack/react-router'
-import { modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
+import { KNOWN_CLAUDE_MODELS, modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode, type UIEvent } from 'react'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
@@ -551,7 +551,7 @@ function modelMenuState(provider: AgentProvider, picker: ModelPicker | undefined
 /** The model the picker's trigger names: the short list's name for it ("Gemini Neon"), else the agent's own name or the chosen one's. */
 export function pickedModelName(provider: AgentProvider, picker: ModelPicker | undefined, catalog: Partial<Record<AgentProvider, AgentModelChoice[]>> = {}, agentLabel?: string) {
   const { models, choices, active, label } = modelMenuState(provider, picker, agentLabel)
-  return curated(geminiKnown(provider, choices, catalog)).find(modelSelection(provider, models, choices, active))?.name ?? label
+  return curated(geminiKnown(provider, choices, catalog), claudeKnown(provider, choices, catalog)).find(modelSelection(provider, models, choices, active))?.name ?? label
 }
 
 /** A model in the menu: an agent and one of its models (none: the agent's own default). The effort it starts at is `startingEffort`'s. */
@@ -561,17 +561,18 @@ type ModelEntry = { key: string; provider: AgentProvider; model?: string; name: 
  * The menu's short list, in this order: the owner's pick across the agents. Everything else (older Claude models, every Antigravity and
  * OpenCode model the agent reported, the ChatGPT plan's Codex models) is one search away. Two Codex models are
  * named here for a first session, before any Codex session has listed the plan's; one the plan cannot use pauses the session and asks
- * for another.
+ * for another. Claude's versions are not written here: `curated` names them from the list the server or the session reports, so an
+ * installed Mac app shows a new version without an update.
  */
 const CURATED: ModelEntry[] = [
-  { key: 'claude:opus', provider: 'claude', model: 'opus', name: 'Claude Opus 5.6' },
+  { key: 'claude:opus', provider: 'claude', model: 'opus', name: claudeName('opus', KNOWN_CLAUDE_MODELS) },
   { key: 'codex:gpt-6.2-sol', provider: 'codex', model: 'gpt-6.2-sol', name: 'GPT Sol 6.2' },
-  { key: 'claude:fable', provider: 'claude', model: 'fable', name: 'Fable 5.2' },
+  { key: 'claude:fable', provider: 'claude', model: 'fable', name: claudeName('fable', KNOWN_CLAUDE_MODELS) },
   // Antigravity's effort is part of the slug: these name the family, and `curated` fills in the effort it starts at.
   { key: 'antigravity:gemini-4-carbon', provider: 'antigravity', model: 'gemini-4-carbon', name: 'Gemini Carbon' },
   { key: 'antigravity:gemini-4-neon', provider: 'antigravity', model: 'gemini-4-neon', name: 'Gemini Neon' },
   { key: 'devin:default', provider: 'devin', name: 'Devin' },
-  { key: 'claude:sonnet', provider: 'claude', model: 'sonnet', name: 'Sonnet 5.6' },
+  { key: 'claude:sonnet', provider: 'claude', model: 'sonnet', name: claudeName('sonnet', KNOWN_CLAUDE_MODELS) },
   { key: 'codex:gpt-6.2-astra', provider: 'codex', model: 'gpt-6.2-astra', name: 'GPT Astra 6.2' },
 ]
 
@@ -617,11 +618,23 @@ const geminiKnown = (provider: AgentProvider, choices: AgentModelChoice[], catal
   ...(provider === 'antigravity' ? choices : []),
 ]
 
-/** The short list with each Antigravity family on the slug for the effort it starts at, named in grey beside it. */
-function curated(known: readonly AgentModelChoice[]): ModelEntry[] {
+/** The Claude models known: a running Claude session's own (what its CLI really runs), else the list the server gave. */
+const claudeKnown = (provider: AgentProvider, choices: AgentModelChoice[], catalog?: Partial<Record<AgentProvider, AgentModelChoice[]>>) =>
+  provider === 'claude' && choices.length ? choices : (catalog?.claude ?? [])
+
+/** A Claude alias's name with its version (`opus` is "Claude Opus 5.6"), from `known`, else from the models this build knows. */
+function claudeName(alias: string, known: readonly AgentModelChoice[]): string {
+  const choice = known.find((c) => c.model === alias) ?? KNOWN_CLAUDE_MODELS.find((c) => c.model === alias)
+  const name = choice ? modelLabel(choice) : alias
+  return alias === PREFERRED && !name.startsWith('Claude ') ? `Claude ${name}` : name
+}
+
+/** The short list with Claude's current versions, and each Antigravity family on the slug for the effort it starts at, named in grey beside it. */
+function curated(gemini: readonly AgentModelChoice[], claude: readonly AgentModelChoice[]): ModelEntry[] {
   return CURATED.map((e) => {
+    if (e.provider === 'claude' && e.model) return { ...e, name: claudeName(e.model, claude) }
     if (e.provider !== 'antigravity' || !e.model) return e
-    const effort = startingEffort('antigravity', e.model, geminiEfforts(e.model, known)) ?? 'medium'
+    const effort = startingEffort('antigravity', e.model, geminiEfforts(e.model, gemini)) ?? 'medium'
     return { ...e, key: `antigravity:${e.model}-${effort}`, model: `${e.model}-${effort}`, detail: effortName(effort) }
   })
 }
@@ -1044,7 +1057,7 @@ export function ModelControls({
   const effortNow = effortChoice(provider, models, choices, catalog, active)
   // Codex is hidden where it cannot run at all (a cloud without it); a provider that is only not connected keeps its tab, greyed.
   const offered = (p: AgentProvider) => p !== 'codex' || !codexHidden || provider === 'codex'
-  const short = curated(geminiKnown(provider, choices, catalog)).filter((entry) => offered(entry.provider))
+  const short = curated(geminiKnown(provider, choices, catalog), claudeKnown(provider, choices, catalog)).filter((entry) => offered(entry.provider))
   const selected = short.find(isCurrent)
   const shownLabel = selected ? selected.name : label
   const q = query.trim().toLowerCase()
