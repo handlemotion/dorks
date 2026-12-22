@@ -1208,7 +1208,7 @@ export function Demo() {
                     <MessageScroller>
                       <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                         <MessageScrollerContent
-                          className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'pt-6 pb-12 gap-6 px-10'}`}
+                          className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'gap-6 px-[33px] pt-6 pb-12 sm:px-[49px]'}`}
                           data-testid="transcript"
                         >
                           <DemoSummary show={!messages} blocks={blocks} />
@@ -1267,6 +1267,7 @@ export function Demo() {
                       mentions={demoMentions}
                       sendTo={() => () => send()}
                       bare={chrome.composer === 'message'}
+                      indented={chrome.toc}
                       placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to send now, Alt Enter to queue')}
                       onStop={stopped ? undefined : stop}
                     />
