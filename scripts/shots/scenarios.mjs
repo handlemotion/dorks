@@ -203,10 +203,25 @@ export const scenarios = [
     path: (ids) => `/dorks?dork=${ids.juno}`,
     ready: { has: "Keep the onboarding flow fast" },
     run: async (page, shot, ids, width) => {
-      // The window bar's sidebar button (it has no label yet): the button just before Back.
-      if (width < 768) await page.click({ before: "Back" });
+      if (width < 768) await page.click("[data-sidebar=trigger]");
       await page.waitFor("nav[aria-label=App]");
       await shot();
+    },
+  },
+  {
+    name: "sidebar-collapsed",
+    about: "The sidebar collapsed from its toggle opposite the org switcher, then opened again from the page's corner",
+    path: (ids) => `/dorks?dork=${ids.juno}`,
+    widths: [1440],
+    ready: { has: "Keep the onboarding flow fast" },
+    run: async (page, shot) => {
+      await page.click("[data-sidebar=trigger]");
+      await page.settle();
+      await shot();
+      await page.click("[data-sidebar=trigger]");
+      await page.waitFor("[data-sidebar-panel] nav[aria-label=App]");
+      await page.settle();
+      await shot("reopened");
     },
   },
   {

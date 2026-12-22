@@ -117,7 +117,7 @@ function Connected({ place, children }: { place: CloudPlace; children: ReactNode
         title={place.missingSlug ? 'Workspace not found' : 'Workspace unavailable'}
         description={place.missingSlug ? `No workspace named “${place.missingSlug}” is available on this account.` : 'Choose another organization to continue.'}
       >
-        <div className="flex min-w-40">
+        <div className="flex min-w-40 justify-center">
           <OrgSwitcher />
         </div>
         <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: 'account' }} />}>
