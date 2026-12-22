@@ -31,6 +31,25 @@ export { BoatError, BOX_ID, DEFAULT_BASE_URL, READY, type BoatCall, type BoatOpt
 const WAIT_MS = 240_000;
 /** Where a replacement bridge is uploaded before it is installed over the box's own (tmpfs, outside the lazily restored home). */
 const BRIDGE_UPLOAD = "/tmp/dorks-bridge.upload.mjs";
+/**
+ * The Claude Code every box runs (infra/snapshot/boat-install.sh pins the same). The CLI decides what `opus` and `sonnet` run and
+ * refuses a model id it does not know, so a box made from an older image keeps running the older models until it is upgraded here.
+ */
+export const CLAUDE_CODE_VERSION = "2.1.355";
+/** Printed after the start check: the box's Claude Code version, if it has one. */
+const CLAUDE_VERSION_CHECK = "{ claude --version 2>/dev/null || true; }";
+
+/** Whether `claude --version` output names a version older than `pinned` (nothing printed: no Claude Code, nothing to upgrade). */
+export function claudeCodeOutdated(stdout: string, pinned = CLAUDE_CODE_VERSION): boolean {
+  const m = /^(\d+)\.(\d+)\.(\d+) \(Claude Code\)/m.exec(stdout);
+  if (!m) return false;
+  const want = pinned.split(".").map(Number);
+  for (let i = 0; i < 3; i++) {
+    const have = Number(m[i + 1]);
+    if (have !== want[i]) return have < want[i]!;
+  }
+  return false;
+}
 /** How long a `provisioning` desktop (the first noVNC start) is waited for before the caller is told to retry. */
 const DESKTOP_WAIT_MS = 30_000;
 const DESKTOP_POLL_MS = 1_000;
@@ -177,6 +196,16 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
       if (done?.exitCode !== 0) return yield* new BoatError("boat: could not update the bridge on the sandbox");
     });
 
+  /**
+   * Upgrades a box's Claude Code to `CLAUDE_CODE_VERSION`, so a worker made from an older image runs the same models as a new one.
+   * A failed upgrade still starts the bridge on the CLI the box has: an older model beats a worker that cannot start.
+   */
+  const refreshClaude = (commands: string) =>
+    call("upgrade claude", "POST", commands, {
+      body: { command: `sudo npm install -g @anthropic-ai/claude-code@${CLAUDE_CODE_VERSION} >/dev/null 2>&1`, timeoutSeconds: 240 },
+      timeoutMs: 270_000,
+    }).pipe(Effect.ignore);
+
   /** Starts the bridge once; the `flock` keeps a second start (a resume racing a create) from running two. */
   const start = (id: string) =>
     Effect.gen(function* () {
@@ -186,13 +215,17 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
       const bridge = opts.bridge ? yield* Effect.promise(() => opts.bridge!().catch(() => undefined)) : undefined;
       const check = yield* retry(
         call("check", "POST", commands, {
-          body: { command: bridge ? 'command -v flock >/dev/null && sha256sum "$(command -v dorks-bridge)"' : "command -v flock >/dev/null && command -v dorks-bridge >/dev/null", timeoutSeconds: 10 },
+          body: {
+            command: `${bridge ? 'command -v flock >/dev/null && sha256sum "$(command -v dorks-bridge)"' : "command -v flock >/dev/null && command -v dorks-bridge >/dev/null"} && ${CLAUDE_VERSION_CHECK}`,
+            timeoutSeconds: 10,
+          },
           timeoutMs: 75_000,
         }),
         canRetry,
       );
       if (check?.exitCode !== 0) return yield* new BoatError("boat: base snapshot is missing flock or dorks-bridge");
       if (bridge && !String(check?.stdout ?? "").startsWith(bridge.sha256)) yield* refreshBridge(id, commands, bridge);
+      if (claudeCodeOutdated(String(check?.stdout ?? ""))) yield* refreshClaude(commands);
       yield* retry(call("start", "POST", commands, { body: { command: "flock -n /tmp/dorks-bridge.lock dorks-bridge", detached: true } }), canRetry);
     });
 
