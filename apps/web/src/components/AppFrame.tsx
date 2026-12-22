@@ -5,7 +5,7 @@ import { SidebarInset, SidebarProvider, useSidebar } from '@dorks/ui/sidebar'
 import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './sidebarChrome'
-import { TITLEBAR_START, WindowControls } from './WindowControls'
+import { TITLEBAR_START, WEB_CHROME, WindowControls } from './WindowControls'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 import { useEscape } from '../lib/useEscape'
 import { MenuCommands } from './MenuCommands'
@@ -82,10 +82,11 @@ function Frame({ sidebar }: { sidebar: ReactNode }) {
         </div>
       )}
       {/* The title bar controls float over the frame's top-left corner, after the traffic lights, so opening or closing the sidebar never
-          moves them; the sidebar's top bar and, while it is hidden, the page header leave room for them. */}
+          moves them; the sidebar's top bar and, while it is hidden, the page header leave room for them. In a browser an open sidebar has
+          the toggle in its own top row, so nothing floats. */}
       <div className="pointer-events-none absolute top-0 left-0 z-20 flex h-12 items-center *:pointer-events-auto" style={{ paddingLeft: TITLEBAR_START }}>
         {/* Back and forward float here only while no sidebar shows them: an open or peeking sidebar has them in its own title bar. */}
-        <WindowControls history={isMobile || (!open && !shown)} onToggleEnter={show} onToggleLeave={hide} />
+        {(!WEB_CHROME || isMobile || !open) && <WindowControls history={!WEB_CHROME && (isMobile || (!open && !shown))} onToggleEnter={show} onToggleLeave={hide} />}
       </div>
     </>
   )

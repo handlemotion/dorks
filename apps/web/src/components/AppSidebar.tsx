@@ -25,6 +25,7 @@ import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
 import { SidebarShell } from './SidebarShell'
+import { WEB_CHROME } from './WindowControls'
 import { openContextMenu } from '../lib/contextMenu'
 import { openNewDork } from './NewDorkDialog'
 
@@ -311,8 +312,10 @@ export function AppSidebarView({
   const [collapsed, toggle] = useCollapsedRepos()
   const rowLink = (active: boolean) => ({ 'data-active': active || undefined, 'aria-current': active ? ('page' as const) : undefined, className: SIDEBAR_ROW })
   const listProps = { orderKey, to: chatTo, activeId: selected, onArchive }
+  const orgs = switcher ?? <StaticOrgSwitcher login={accounts?.login} />
   return (
     <SidebarShell
+      lead={orgs}
       footer={
         <>
           {usage}
@@ -321,7 +324,7 @@ export function AppSidebarView({
       }
     >
       <nav aria-label="App" className="flex shrink-0 flex-col gap-0.5">
-        {switcher ?? <StaticOrgSwitcher login={accounts?.login} />}
+        {!WEB_CHROME && orgs}
         <NewSessionLink active={pathname === '/dorks' && !selected} />
         {PAGES.map(({ to, label, icon: Icon }) => (
           <Link key={to} to={to} {...rowLink(pathname === to)}>

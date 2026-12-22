@@ -12,6 +12,9 @@ export const SIDEBAR_ROW = [
   'data-fluid-hover-active:data-[active=true]:bg-foreground/[0.08] data-fluid-hover-active:aria-[current=page]:bg-foreground/[0.08]',
 ].join(' ')
 
+/** A row that hugs its content in the title bar (the org switcher in a browser): outside the rows' shared hover, so it paints its own. */
+export const SIDEBAR_ROW_HUG = 'w-auto shrink hover:bg-foreground/[0.05]'
+
 /** A group's label: 28px, the small size, muted. */
 export const SIDEBAR_SECTION = 'flex h-7 min-w-0 shrink-0 items-center px-2 text-xs text-muted-foreground'
 

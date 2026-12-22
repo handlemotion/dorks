@@ -2,8 +2,15 @@ import { useCanGoBack, useRouter } from '@tanstack/react-router'
 import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { SidebarTrigger } from '@dorks/ui/sidebar'
+import { isDesktop } from '../lib/desktop'
 import { SIDEBAR_ICON_BUTTON } from './sidebarChrome'
 import { Tip } from './Tip'
+
+/**
+ * In a browser there are no traffic lights and the browser has its own back and forward: the sidebar's top row holds what it lists first
+ * (the org switcher) with the toggle opposite, and the toggle floats only while the sidebar is hidden.
+ */
+export const WEB_CHROME = typeof window !== 'undefined' && !isDesktop()
 
 /**
  * The title bar's floating controls: the sidebar toggle, and back and forward while the sidebar is hidden (shown, the sidebar's own
@@ -47,5 +54,5 @@ export const TITLEBAR_START = 'max(6px, var(--titlebar-inset-left, 0px))'
 /** Where the sidebar's title bar starts its own controls: after the floating toggle (28px) and the controls' 2px gap. */
 export const TITLEBAR_AFTER_TOGGLE = `calc(${TITLEBAR_START} + 28px + 2px)`
 
-/** Where a page header's title starts while the sidebar is hidden: after the controls (three 28px buttons, 2px apart) and an 8px gap. */
-export const TITLEBAR_CONTROLS_END = `calc(${TITLEBAR_START} + 88px + 8px)`
+/** Where a page header's title starts while the sidebar is hidden: after the controls (three 28px buttons, 2px apart; in a browser the toggle alone) and an 8px gap. */
+export const TITLEBAR_CONTROLS_END = `calc(${TITLEBAR_START} + ${WEB_CHROME ? 28 : 88}px + 8px)`

@@ -1,7 +1,9 @@
 import { Link, useCanGoBack, useLocation, useRouter } from '@tanstack/react-router'
 import { ChevronLeftIcon } from 'lucide-react'
 import { SidebarShell } from '../SidebarShell'
-import { SIDEBAR_ROW, SIDEBAR_SECTION } from '../sidebarChrome'
+import { cn } from '@dorks/ui/cn'
+import { SIDEBAR_ROW, SIDEBAR_ROW_HUG, SIDEBAR_SECTION } from '../sidebarChrome'
+import { WEB_CHROME } from '../WindowControls'
 import { PAGES, pageShows, useSettingsWhere, type SettingsPageDef } from './pages'
 
 /**
@@ -14,32 +16,38 @@ export function SettingsSidebar() {
   const canGoBack = useCanGoBack()
   const where = useSettingsWhere()
   const shown = PAGES.filter((p) => pageShows(p, where))
+  const back = (
+    <Link
+      to="/dorks"
+      search={{}}
+      className={cn(SIDEBAR_ROW, WEB_CHROME && SIDEBAR_ROW_HUG)}
+      onClick={(e) => {
+        if (!canGoBack) return
+        e.preventDefault()
+        router.history.back()
+      }}
+    >
+      <ChevronLeftIcon />
+      Back to app
+    </Link>
+  )
   return (
-    <SidebarShell>
-      <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5">
-        <Link
-          to="/dorks"
-          search={{}}
-          className={SIDEBAR_ROW}
-          onClick={(e) => {
-            if (!canGoBack) return
-            e.preventDefault()
-            router.history.back()
-          }}
-        >
-          <ChevronLeftIcon />
-          Back to app
-        </Link>
-      </nav>
-      <Group label="Personal" pages={shown.filter((p) => p.group === 'personal')} />
+    <SidebarShell lead={back}>
+      {!WEB_CHROME && (
+        <nav aria-label="Settings" className="flex shrink-0 flex-col gap-0.5">
+          {back}
+        </nav>
+      )}
+      {/* In a browser Back to app is in the top row: the same 16px before the first group as between groups. */}
+      <Group className={WEB_CHROME ? 'mt-3.5' : undefined} label="Personal" pages={shown.filter((p) => p.group === 'personal')} />
       <Group label="Workspace" pages={shown.filter((p) => p.group === 'workspace')} />
     </SidebarShell>
   )
 }
 
-function Group({ label, pages }: { label: string; pages: SettingsPageDef[] }) {
+function Group({ label, pages, className }: { label: string; pages: SettingsPageDef[]; className?: string }) {
   return (
-    <nav aria-label={label} className="flex shrink-0 flex-col gap-0.5">
+    <nav aria-label={label} className={cn('flex shrink-0 flex-col gap-0.5', className)}>
       <div className={SIDEBAR_SECTION}>{label}</div>
       {pages.map((p) => (
         <PageLink key={p.id} page={p} />

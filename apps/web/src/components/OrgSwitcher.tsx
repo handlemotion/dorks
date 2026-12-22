@@ -25,10 +25,11 @@ import { orgName, useCloudPlace, useCloudInvitations } from './CloudPlace'
 import { cn } from '@dorks/ui/cn'
 import { Keys } from './Keys'
 import { Tip } from './Tip'
-import { SIDEBAR_ROW } from './sidebarChrome'
+import { SIDEBAR_ROW, SIDEBAR_ROW_HUG } from './sidebarChrome'
+import { WEB_CHROME } from './WindowControls'
 
-/** The switcher's row: the sidebar's first row, matching the nav rows beneath it. */
-const SWITCHER_ROW = SIDEBAR_ROW
+/** The switcher's row: the sidebar's first row, matching the nav rows beneath it. In a browser it hugs its name, opposite the sidebar toggle. */
+const SWITCHER_ROW = cn(SIDEBAR_ROW, WEB_CHROME && SIDEBAR_ROW_HUG)
 
 const PERSONAL = 'personal'
 
