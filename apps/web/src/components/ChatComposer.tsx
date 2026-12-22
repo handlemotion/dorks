@@ -1287,6 +1287,7 @@ export function Composer({
   const { routing, primary, send } = useSendRouting({ onQueue, onStop, secondary, isNewSession, canSend, submit })
   // Where it runs is chosen only in a form that starts a session: a running chat's build and usage are in its header.
   const repository = <RepositoryControl repo={repo} build={build} machine={machine} environment={environment} disabled={locked} hidden={showRepo === false} needsRepo={needsRepo} local={local} />
+  const properties = isNewSession && <NewSessionProperties location={location} disabled={locked} repository={discussion ? null : repository} />
   const modelControls = (
     <ModelControls
       provider={provider}
@@ -1405,8 +1406,8 @@ export function Composer({
                 readOnly={pending || dictation.recording}
                 ref={textRef}
                 rows={1}
-                // 14px in, 12px from the top; the row of controls sits under it.
-                className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
+                // 14px in, 12px from the top; the row of controls sits under it. The new worker page's box starts taller.
+                className={`relative max-h-[40vh] ${fieldMinHeight(isNewSession)} ${FIELD_TEXT}`}
               />
             </div>
             <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
@@ -1415,6 +1416,7 @@ export function Composer({
               ) : (
                 <ComposerRow
                   attach={canAttach ? () => fileRef.current?.click() : undefined}
+                  properties={properties}
                   model={discussion ? null : modelControls}
                   secondary={routing.secondary ? secondary : undefined}
                   onStop={onStop}
@@ -1433,16 +1435,23 @@ export function Composer({
         </QueueFrame>
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
         <DictationConnect dictation={dictation} />
-        {isNewSession && (
-          <div data-testid="new-session-properties" className="flex flex-wrap items-center justify-center gap-1.5 pt-2.5 text-[13px] [--control-radius:6px]">
-            {location && <LocationMenu choice={location} disabled={locked} />}
-            {!discussion && repository}
-          </div>
-        )}
       </form>
     </div>
   )
 }
+
+/** A new worker's location and repository, in the row beside attach. */
+function NewSessionProperties({ location, disabled, repository }: { location?: LocationChoice; disabled: boolean; repository: ReactNode }) {
+  return (
+    <div data-testid="new-session-properties" className="flex min-w-0 items-center [--control-radius:8px]">
+      {location && <LocationMenu choice={location} disabled={disabled} />}
+      {repository}
+    </div>
+  )
+}
+
+/** The new worker page's box starts taller than a chat's. */
+const fieldMinHeight = (tall: boolean) => (tall ? 'min-h-24' : 'min-h-0')
 
 /** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
 const FIELD_TEXT = 'px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
@@ -1545,6 +1554,7 @@ function sendOnKey(e: KeyboardEvent<HTMLTextAreaElement>, routing: SendContext, 
  */
 function ComposerRow(p: {
   attach?: () => void
+  properties?: ReactNode
   model: ReactNode
   secondary?: SecondarySend
   onStop?: () => void
@@ -1559,8 +1569,9 @@ function ComposerRow(p: {
 }) {
   return (
     <div data-testid="composer-controls" className="flex w-full min-w-0 items-center gap-1.5">
-      <div className="flex flex-1 items-center gap-1.5">
+      <div className="flex min-w-0 flex-auto items-center gap-1.5">
         <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
+        {p.properties}
       </div>
       {p.model}
       {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}

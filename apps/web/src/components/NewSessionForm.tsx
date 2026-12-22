@@ -1,4 +1,4 @@
-import { DorkLoader } from '@dorks/ui/dork-loader'
+import { DorksLogo } from '@dorks/ui/dork-face'
 import type { AgentModelChoice } from '@dorks/shared'
 import { Composer, type AgentProvider, type AttachedImage, type ModelPicker } from './ChatComposer'
 import type { Mentions } from './ComposerMenu'
@@ -14,8 +14,8 @@ export function taskTitle(text: string): string | undefined {
 }
 
 /**
- * New worker page: the dorks spinner and a calm prompt heading on top, then the standard composer box (with attach, model,
- * dictation and Start inside it), and the worker's metadata properties (location, build/repository) right underneath.
+ * New worker page: one dork face and a calm prompt heading on top, then the composer box, taller here than in a chat, holding
+ * attach, the worker's location and build/repository, the model, dictation and Start.
  */
 export function NewSessionForm({
   heading = 'What should we work on?',
@@ -65,7 +65,7 @@ export function NewSessionForm({
   return (
     <div data-testid="new-session-form" className="flex w-full flex-col">
       <div className="mb-7 flex flex-col items-center gap-4 text-center">
-        <DorkLoader size={88} label="New worker" still />
+        <DorksLogo size={36} label="New worker" />
         <h1 className="text-[22px] leading-7 font-normal! tracking-[-0.02em] text-foreground">{heading}</h1>
       </div>
       <Composer

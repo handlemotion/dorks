@@ -149,7 +149,7 @@ export function EnvironmentPicker({ choice, disabled }: { choice: EnvironmentCho
           <InputGroupButton
             size="sm"
             variant="ghost"
-            className="h-7 min-w-0 gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground"
+            className="h-7 min-w-0 shrink gap-1.5 px-2 text-[13px] text-muted-foreground hover:text-foreground @max-[440px]/composer:px-1.5 @max-[440px]/composer:[&>svg:last-child]:hidden"
             aria-label={`Environment: ${label}`}
             title={value.repo}
             data-testid="environment"
