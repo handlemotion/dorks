@@ -1,7 +1,8 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { BoxNotFoundError } from "../src/box";
-import { boatBox, BoatError, desktopUrl, type BoatCall, type BoatOptions } from "../src/boat";
+import { readFileSync } from "node:fs";
+import { boatBox, BoatError, CLAUDE_CODE_VERSION, claudeCodeOutdated, desktopUrl, type BoatCall, type BoatOptions } from "../src/boat";
 
 const KEY = "boat_secret_test";
 const NAME = "dork-123";
@@ -18,6 +19,7 @@ function fake() {
   const keys = new Map<string, string>();
   let next = 0;
   let boxBridgeSha = "a".repeat(64);
+  let boxClaude = "2.1.355";
   let fail: ((method: string, path: string) => Response | undefined) | undefined;
   const json = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
   type Req = { method: string; url: URL; body?: any; headers: Record<string, string> };
@@ -41,7 +43,15 @@ function fake() {
   const actions: Record<string, (box: { id: string; state: string }, body: any) => Response> = {
     "GET ": get,
     "POST /commands": (_box, body) =>
-      json(body.detached ? { ok: true, processId: "p1" } : { ok: true, exitCode: 0, stdout: body.command.includes('sha256sum "$(') ? `${boxBridgeSha}  /usr/local/bin/dorks-bridge\n` : "" }),
+      json(
+        body.detached
+          ? { ok: true, processId: "p1" }
+          : {
+              ok: true,
+              exitCode: 0,
+              stdout: `${body.command.includes('sha256sum "$(') ? `${boxBridgeSha}  /usr/local/bin/dorks-bridge\n` : ""}${body.command.includes("claude --version") ? `${boxClaude} (Claude Code)\n` : ""}`,
+            },
+      ),
     "PUT /files": () => json({ ok: true }),
     "POST /stop": (box) => json({ ok: true, status: "archiving", sandbox: Object.assign(box, { state: "archiving" }) }, 202),
     "POST /resume": (box) => json({ ok: true, sandbox: Object.assign(box, { state: box.state === "archiving" ? "idle" : "resuming" }) }, 202),
@@ -74,6 +84,9 @@ function fake() {
     setBoxBridge: (sha: string) => {
       boxBridgeSha = sha;
     },
+    setBoxClaude: (version: string) => {
+      boxClaude = version;
+    },
     setFail: (value: typeof fail) => {
       fail = value;
     },
@@ -98,6 +111,48 @@ describe("Boat sandbox provider", () => {
     expect(after(mark).some((r) => r.path.endsWith("/files"))).toBe(false);
     expect(after(mark).some((r) => r.body?.detached)).toBe(true);
   });
+  it("upgrades a box's older Claude Code before starting the bridge, so an older worker runs the current models", async () => {
+    const f = fake();
+    const bridge = { base64: Buffer.from("new bridge").toString("base64"), sha256: "a".repeat(64) };
+    const provider = f.withBridge(async () => bridge);
+    f.setBoxClaude("2.1.330");
+    const { id } = await provider.createFromSnapshot("dorks-base", CREATE);
+    const after = (i: number) => f.requests.slice(i).filter((r) => r.path.endsWith("/commands"));
+    const steps = after(0).map((r) => (r.body?.detached ? "start" : r.body?.command?.includes("npm install") ? "upgrade" : "check"));
+    expect(steps.slice(-2)).toEqual(["upgrade", "start"]);
+    expect(after(0).find((r) => r.body?.command?.includes("npm install"))?.body.command).toContain(`@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}`);
+
+    f.setBoxClaude(CLAUDE_CODE_VERSION);
+    const mark = f.requests.length;
+    f.boxes.get(id)!.state = "archived";
+    await provider.resume(id);
+    expect(after(mark).some((r) => r.body?.command?.includes("npm install"))).toBe(false);
+    expect(after(mark).some((r) => r.body?.detached)).toBe(true);
+  });
+
+  it("still starts the bridge when the Claude Code upgrade fails", async () => {
+    const f = fake();
+    f.setBoxClaude("2.1.330");
+    f.setFail((method, path) =>
+      method === "POST" && path.endsWith("/commands") && f.requests.at(-1)?.body?.command?.includes("npm install")
+        ? new Response(JSON.stringify({ ok: false, code: "bad_request" }), { status: 400 })
+        : undefined,
+    );
+    await f.provider.createFromSnapshot("dorks-base", CREATE);
+    expect(f.requests.some((r) => r.body?.command?.includes("npm install"))).toBe(true);
+    expect(f.requests.some((r) => r.body?.detached)).toBe(true);
+  });
+
+  it("reads which Claude Code versions are older than the pin, and pins what the Boat image installs", () => {
+    expect(claudeCodeOutdated("a  /usr/local/bin/dorks-bridge\n2.1.330 (Claude Code)\n", "2.1.355")).toBe(true);
+    expect(claudeCodeOutdated("2.1.355 (Claude Code)", "2.1.355")).toBe(false);
+    expect(claudeCodeOutdated("2.2.1 (Claude Code)", "2.1.355")).toBe(false);
+    expect(claudeCodeOutdated("1.9.999 (Claude Code)", "2.1.355")).toBe(true);
+    expect(claudeCodeOutdated("", "2.1.355")).toBe(false);
+    const install = readFileSync(new URL("../../../infra/snapshot/boat-install.sh", import.meta.url), "utf8");
+    expect(install).toContain(`@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}`);
+  });
+
   it("creates from a saved snapshot with a 30-minute auto-stop and without account secrets, and starts the bridge without putting secrets in commands", async () => {
     const f = fake();
     const { id } = await f.provider.createFromSnapshot("dorks-base", CREATE);
