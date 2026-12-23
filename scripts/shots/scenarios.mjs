@@ -48,7 +48,7 @@ export const scenarios = [
   },
   {
     name: "mention-refs",
-    about: "The @ menu with Dorks, Workers, Pull requests and Repos; a draft with a PR chip and a repo chip; the sent message's references",
+    about: "The @ menu with Dorks, Workers and Repos; the # menu with pull requests; a draft with a PR chip and a repo chip; the sent message's references",
     path: (ids) => `/dorks?dork=${ids.pr}`,
     ready: "textarea",
     run: async (page, shot, ids, width) => {
@@ -60,12 +60,18 @@ export const scenarios = [
       await page.press("Backspace");
       await page.type("textarea", "Review ");
       await page.type(null, "@");
-      await page.waitFor("[data-testid=composer-menu] [data-value^='pr:']");
+      await page.waitFor("[data-testid=composer-menu] [data-value^='repo:']");
       await page.settle();
       // With nothing typed after the @, the sections come in this order.
       const order = await page.eval(() => [...document.querySelectorAll("[data-testid=composer-menu] [cmdk-group-heading]")].map((h) => h.textContent));
-      if (order.slice(0, 4).join(",") !== "Dorks,Workers,Pull requests,Repos") throw new Error(`sections: ${order}`);
+      if (order.slice(0, 3).join(",") !== "Dorks,Workers,Repos" || order.includes("Pull requests")) throw new Error(`sections: ${order}`);
       await shot("menu");
+      // Pull requests have their own key.
+      await page.press("Backspace");
+      await page.type(null, "#");
+      await page.waitFor("[data-testid=composer-menu] [data-value^='pr:']");
+      await page.settle();
+      await shot("prs");
       await page.click("[data-testid=composer-menu] [data-value^='pr:']");
       await page.type(null, "against ");
       await page.type(null, "@web");
@@ -293,6 +299,30 @@ export const scenarios = [
     // The details panel shows beside the thread on wide windows only.
     widths: [1440],
     ready: { text: "Squash and merge" },
+  },
+  {
+    name: "panel-scroll",
+    about: "A worker's right panel (the demo's, in a short window) at rest and scrolled: it fades under the tab bar as the thread does",
+    path: () => "/dev/chat?worker=1",
+    widths: [1440],
+    ready: "[data-details-panel] [data-top-fade]",
+    run: async (page, shot, ids, width) => {
+      await page.size(width, 400);
+      await page.eval(() => [...document.querySelectorAll("[data-details-panel] [role=tab]")].find((tab) => tab.textContent.includes("#142")).click());
+      const scrollTo = async (top) => {
+        const at = await page.eval((top) => {
+          const panel = document.querySelector("[data-details-panel] [data-top-fade]").previousElementSibling;
+          panel.scrollTop = top;
+          return panel.scrollTop;
+        }, top);
+        if (at !== top) throw new Error(`the panel scrolled to ${at}, not ${top}`);
+        await page.settle();
+      };
+      await page.settle();
+      await shot("rest");
+      await scrollTo(75);
+      await shot("scrolled");
+    },
   },
   {
     name: "thread-scroll",

@@ -1,4 +1,4 @@
-import type { CSSProperties, ReactNode } from 'react'
+import type { ReactNode } from 'react'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { cn } from '@dorks/ui/cn'
 import { Sidebar, SidebarTrigger, useSidebar } from '@dorks/ui/sidebar'
@@ -14,7 +14,7 @@ import { HistoryButtons, TITLEBAR_AFTER_TOGGLE, WEB_CHROME } from './WindowContr
  * `data-app-sidebar` gives it the sidebar's solid fill, selection and hover (styles.css).
  * It sits in a resizable panel (see AppFrame); on phones it is shadcn's sheet.
  */
-export function SidebarShell({ children, lead, footer, actions, rowRadius = 6 }: { children: ReactNode; lead?: ReactNode; footer?: ReactNode; actions?: ReactNode; rowRadius?: number }) {
+export function SidebarShell({ children, lead, footer, actions }: { children: ReactNode; lead?: ReactNode; footer?: ReactNode; actions?: ReactNode }) {
   const { isMobile, open } = useSidebar()
   // Peeking over the page (AppFrame), the floating toggle stays under the pointer at the start of the bar, so the bar starts after it.
   const docked = isMobile || open
@@ -33,9 +33,9 @@ export function SidebarShell({ children, lead, footer, actions, rowRadius = 6 }:
           {actions}
           {WEB_CHROME && docked && <SidebarTrigger className={SIDEBAR_ICON_BUTTON} />}
         </div>
-        {/* The hover fill takes its rows' corners: 6px for the settings pages' rows, rounder for the dorks' two-line rows. */}
-        <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5" style={{ '--sidebar-row-radius': `${rowRadius}px` } as CSSProperties}>
-          <FluidHoverHighlight className="z-0 rounded-(--sidebar-row-radius) bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />
+        {/* The hover fill takes its rows' corners (SIDEBAR_ROW). */}
+        <div ref={hover.containerRef} className="relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden px-1.5 pb-1.5">
+          <FluidHoverHighlight className="z-0 rounded-[9px] bg-(--app-sidebar-hover)" rect={hover.rect} session={hover.session} />
           <div className="flex min-h-0 min-w-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">{children}</div>
           {footer && <div className="flex shrink-0 flex-col gap-2 pt-1.5">{footer}</div>}
         </div>

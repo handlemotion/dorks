@@ -122,7 +122,7 @@
 }
 
 /* The page's rounded left corners beside an open sidebar, drawn over the page in the sidebar's grey with the hairline round the curve. Not a
-   border radius: Chrome drops the masks of backdrop blurs under a rounded clip, which cut ThreadTopFade off in a hard line. */
+   border radius: Chrome drops the masks of backdrop blurs under a rounded clip, which cut TopFade off in a hard line. */
 [data-island]::before,
 [data-island]::after {
   --corner: 18px;
@@ -152,33 +152,35 @@
   bottom: 0;
 }
 
-/* A worker's transcript passing behind its title bar (ThreadTopFade): the page's fill eases out along an S curve, solid behind the title
-   and gone 32px under the bar, over four backdrop blurs that weaken on the way down. */
-[data-thread-fade] {
+/* What scrolls behind a title bar or a right panel's tab bar (TopFade): the page's fill eases out along an S curve, solid behind the
+   labels and gone 40px under the bar, over four backdrop blurs that weaken on the way down. `--fade-in` (0 to 40px) slides it out from
+   behind the bar as a panel starts to scroll (PanelScroll). */
+[data-top-fade] {
   position: absolute;
   inset: 0 0 auto;
   z-index: 10;
-  height: 80px;
+  height: 88px;
+  translate: 0 calc(var(--fade-in, 40px) - 40px);
   pointer-events: none;
 }
-[data-thread-fade]::after {
+[data-top-fade]::after {
   content: '';
   position: absolute;
   inset: 0;
   background-image: linear-gradient(
     to bottom,
-    var(--page-fill) 16px,
-    color-mix(in oklab, var(--page-fill) 95%, transparent) 24px,
-    color-mix(in oklab, var(--page-fill) 84%, transparent) 32px,
-    color-mix(in oklab, var(--page-fill) 66%, transparent) 40px,
-    color-mix(in oklab, var(--page-fill) 45%, transparent) 48px,
-    color-mix(in oklab, var(--page-fill) 25%, transparent) 56px,
-    color-mix(in oklab, var(--page-fill) 10%, transparent) 64px,
-    color-mix(in oklab, var(--page-fill) 2%, transparent) 72px,
+    var(--page-fill) 24px,
+    color-mix(in oklab, var(--page-fill) 95%, transparent) 32px,
+    color-mix(in oklab, var(--page-fill) 84%, transparent) 40px,
+    color-mix(in oklab, var(--page-fill) 66%, transparent) 48px,
+    color-mix(in oklab, var(--page-fill) 45%, transparent) 56px,
+    color-mix(in oklab, var(--page-fill) 25%, transparent) 64px,
+    color-mix(in oklab, var(--page-fill) 10%, transparent) 72px,
+    color-mix(in oklab, var(--page-fill) 2%, transparent) 80px,
     transparent
   );
 }
-[data-thread-fade] > div {
+[data-top-fade] > div {
   position: absolute;
   inset: 0;
   -webkit-mask-image: linear-gradient(to bottom, #000 var(--fade-solid), transparent var(--fade-clear));
@@ -186,25 +188,25 @@
   -webkit-backdrop-filter: blur(var(--fade-blur));
   backdrop-filter: blur(var(--fade-blur));
 }
-[data-thread-fade] > div:nth-child(1) {
+[data-top-fade] > div:nth-child(1) {
   --fade-blur: 0.5px;
-  --fade-solid: 56px;
-  --fade-clear: 80px;
+  --fade-solid: 64px;
+  --fade-clear: 88px;
 }
-[data-thread-fade] > div:nth-child(2) {
+[data-top-fade] > div:nth-child(2) {
   --fade-blur: 1px;
-  --fade-solid: 40px;
-  --fade-clear: 68px;
+  --fade-solid: 48px;
+  --fade-clear: 76px;
 }
-[data-thread-fade] > div:nth-child(3) {
+[data-top-fade] > div:nth-child(3) {
   --fade-blur: 2px;
-  --fade-solid: 28px;
-  --fade-clear: 56px;
+  --fade-solid: 36px;
+  --fade-clear: 64px;
 }
-[data-thread-fade] > div:nth-child(4) {
+[data-top-fade] > div:nth-child(4) {
   --fade-blur: 4px;
-  --fade-solid: 12px;
-  --fade-clear: 44px;
+  --fade-solid: 20px;
+  --fade-clear: 52px;
 }
 
 /* The sidebar sits on a light grey fill in light mode (dark: the frame), with grey-on-grey hover and selection. */

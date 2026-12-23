@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { peopleItems, referenceItems, triggerAt } from './ComposerMenu'
+import { peopleItems, prItems, repoItems, triggerAt } from './ComposerMenu'
 import { prTarget, type MentionPerson } from '../lib/mentionTokens'
 
 const people: MentionPerson[] = [
@@ -12,45 +12,54 @@ const prs = [
   prTarget('acme/web', 1200, { state: 'merged', name: 'Sidebar badges' }),
 ]
 const repos = ['acme/web', 'acme/api', 'octocat/hello-world']
-const all = (q: string) => [...peopleItems(people, q), ...referenceItems(prs, repos, q, 'acme/web')]
-const rows = (q: string) => all(q).map((i) => `${i.group}: ${i.name}`)
+const at = (q: string) => [...peopleItems(people, q), ...repoItems(repos, q)].map((i) => `${i.group}: ${i.name}`)
+const hash = (q: string) => prItems(prs, q, 'acme/web').map((i) => i.name)
 
-describe('the @ menu across sections', () => {
-  it('lists dorks, workers, pull requests, then repositories', () => {
-    expect(rows('')).toEqual(['Dorks: Dove', 'Workers: Fix login', 'Pull requests: #1234', 'Pull requests: #77', 'Repos: acme/web', 'Repos: acme/api'])
+describe('the @ menu', () => {
+  it('lists dorks, workers, then repositories, and no pull requests', () => {
+    expect(at('')).toEqual(['Dorks: Dove', 'Workers: Fix login', 'Repos: acme/web', 'Repos: acme/api'])
   })
 
-  it('filters every section with one query: a name, a PR title word or branch, a repository', () => {
-    expect(rows('login')).toEqual(['Workers: Fix login', 'Pull requests: #1234'])
-    expect(rows('fix-log')).toEqual(['Pull requests: #1234'])
-    expect(rows('api')).toEqual(['Pull requests: #77', 'Repos: acme/api'])
-    expect(rows('hello')).toEqual(['Repos: octocat/hello-world'])
+  it('filters every section with one query', () => {
+    expect(at('login')).toEqual(['Workers: Fix login'])
+    expect(at('hello')).toEqual(['Repos: octocat/hello-world'])
+  })
+})
+
+describe('the # menu', () => {
+  it('opens on # at the start of a word, and not on a heading', () => {
+    expect(triggerAt('see #12', 7)).toEqual({ kind: 'pr', start: 4, query: '12' })
+    expect(triggerAt('#', 1)).toMatchObject({ kind: 'pr', query: '' })
+    expect(triggerAt('##', 2)).toBeNull()
+    expect(triggerAt('acme/web#12', 11)).toBeNull()
   })
 
-  it('finds a PR by its number, with or without #', () => {
-    expect(rows('#12')).toEqual(['Pull requests: #12', 'Pull requests: #1234', 'Pull requests: #1200'])
-    expect(rows('1234')).toEqual(['Pull requests: #1234'])
+  it('finds a PR by its title, branch or repository', () => {
+    expect(hash('')).toEqual(['#1234', '#77', '#1200'])
+    expect(hash('login')).toEqual(['#1234'])
+    expect(hash('fix-log')).toEqual(['#1234'])
+    expect(hash('api')).toEqual(['#77'])
+    expect(hash('fff')).toEqual([])
+  })
+
+  it('finds a PR by its number, the exact one first even when it is not listed', () => {
+    expect(hash('12')).toEqual(['#12', '#1234', '#1200'])
+    expect(hash('1234')).toEqual(['#1234'])
   })
 
   it('offers a pasted PR address that is not listed, as a mention of owner/name#number', () => {
-    const pasted = referenceItems(prs, repos, 'https://github.com/other/thing/pull/9/files', 'acme/web')
-    expect(pasted[0]).toMatchObject({
+    expect(prItems(prs, 'https://github.com/other/thing/pull/9/files', 'acme/web')[0]).toMatchObject({
       group: 'Pull requests',
       name: '#9',
       insert: '@other/thing#9',
       target: { title: 'other/thing#9', url: 'https://github.com/other/thing/pull/9' },
     })
     // A listed one is not offered twice.
-    expect(referenceItems(prs, repos, 'https://github.com/acme/web/pull/1234', 'acme/web').filter((i) => i.group === 'Pull requests')).toHaveLength(1)
+    expect(prItems(prs, 'https://github.com/acme/web/pull/1234', 'acme/web')).toHaveLength(1)
   })
 
-  it('keeps each section to a few rows', () => {
+  it('keeps to a few rows', () => {
     const many = Array.from({ length: 10 }, (_, n) => prTarget('acme/web', n + 1, { state: 'open' as const }))
-    expect(referenceItems(many, [], '', 'acme/web')).toHaveLength(2)
-    expect(referenceItems(many, [], 'acme', 'acme/web')).toHaveLength(4)
-  })
-
-  it('opens on a pasted address after @', () => {
-    expect(triggerAt('see @https://github.com/a/b/pull/1', 34)).toMatchObject({ kind: 'file', query: 'https://github.com/a/b/pull/1' })
+    expect(prItems(many, '', 'acme/web')).toHaveLength(6)
   })
 })

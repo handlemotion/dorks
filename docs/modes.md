@@ -87,8 +87,8 @@ the ADE always grouped sessions, with the dorks as the coordinators, switched li
 one orchestrates large pieces of development by running workers. The phone app stays chat-first (one dork per page).
 
 - **The sidebar** (`AppSidebar.tsx`) is the one the app had before it became a list of dorks (desktop-v0.41.0): the picked dork's row,
-  **New session**, the pages, then the sessions in build groups, with the profile bar at the foot. Rows are
-  32px and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
+  **New session**, the pages, then the sessions in repository groups, with the profile bar at the foot. Rows are
+  32px with 9px corners and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
 - **Pages**, under New session: **Builds** (`/builds`, with the count of machine changes to review) and **Plugins** (`/plugins`). Routines
   live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork, and old `/settings/builds` and
   `/settings/plugins` links redirect to the pages.
@@ -106,17 +106,15 @@ one orchestrates large pieces of development by running workers. The phone app s
   after them opens New dork; past seven profiles the rest sit in a `…` menu (marked amber or red when one of them needs a look), with
   New dork at its end, and the picked one always keeps a place in the bar. Dorks are workspaces: picking one shows its workers above,
   and New session or a group's `+` starts a worker in it.
-- **Build groups** (`SessionsSection` in `AppSidebar.tsx`): the picked dork's workers (under the primary, also any session with no
-  dork). Each is a compact row (the worker's face, the title, the PRs at the right edge) that opens
-  the session full width in the main area. They are grouped by the build they run on, then the rest by repository and place (a
-  repository's cloud group before its local one, Other last; once any session runs locally every group says where). Each group folds
-  shut (remembered) and keeps its own row order. Every build shows, an empty one with New session (or Set up build while it has no
-  image), and a group header's `+` starts a session there (a worker in the picked dork). A header's right click holds its New session,
-  All sessions, Archived sessions and **Customize sidebar** (`SessionGroupsDialog.tsx`), which picks the builds and repositories that
-  show (per browser and per org).
+- **Repository groups** (`SessionsSection` in `AppSidebar.tsx`): the workers with no dork, one group per repository whatever build or
+  place they run on, by name, Other (no repository) last. Each is a compact row (the worker's face, the title, the PRs, then where it
+  runs at the right edge: the Ubuntu, Apple or laptop mark, with its build in the row's tooltip) that opens the session full width in the
+  main area. Hovering a row puts Mark done over the mark. Each group folds shut (remembered) and keeps its own row order. A group
+  header's `+` starts a session in that repository, where the group's newest worker runs; its right click holds the same, All workers
+  and Archived workers.
 - **Done**, under a dork only, the last group, shut until opened: the dork's resolved workers (not working, not failed, not waiting,
   every PR merged or closed) and its archived ones, across every build, newest first, with their count in the header. Active ones
-  stay in their build groups.
+  stay in their repository groups.
 - **New session** (`/dorks` with no chat open) is a page written like a Linear issue (`NewSessionForm.tsx`): a ball at the column's
   left edge (the dork's face it starts in, else the owner's avatar), then the session's properties as pills: **Dork** (which dork;
   picking one reopens the page in it), where it runs, its build and repository, the model with its effort. Then one borderless,

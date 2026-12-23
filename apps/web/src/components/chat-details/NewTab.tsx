@@ -9,6 +9,7 @@ import { ImageLightbox, ImageTrigger, type LightboxImage } from '../ImageLightbo
 import { port, type PreviewServer } from '../PreviewBrowser'
 import { Stat } from '../PullRequestPanel'
 import { PrIcon } from '../PrStatus'
+import { PanelScroll } from '../TopFade'
 import type { IndexPr } from './prStack'
 import type { Artifact } from './types'
 
@@ -69,8 +70,8 @@ export function NewTab<P extends string>({
     setQuery(value)
   }
   return (
-    <div className="min-h-0 flex-1 overflow-y-auto">
-      <div className="mx-auto flex min-h-full w-full max-w-[420px] flex-col px-5 pt-14 pb-22">
+    <PanelScroll>
+      <div className="mx-auto flex min-h-full w-full max-w-[420px] flex-col px-5 pt-[calc(var(--bar)+56px)] pb-22">
         <div ref={indexRef} className="my-auto flex flex-col gap-6" style={q ? { marginTop: unfilteredTop } : undefined}>
           <InputGroup className="h-[30px] rounded-(--control-radius) border-border bg-transparent dark:bg-transparent">
             <InputGroupAddon className="pl-2">
@@ -191,7 +192,7 @@ export function NewTab<P extends string>({
           )}
         </div>
       </div>
-    </div>
+    </PanelScroll>
   )
 }
 

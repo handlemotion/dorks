@@ -6,6 +6,7 @@ import { EmptyState } from '../EmptyState'
 import { ImageLightbox, ImageTrigger, type LightboxImage } from '../ImageLightbox'
 import { port, type PreviewServer } from '../PreviewBrowser'
 import { Stat, sum, type FileChange } from '../PullRequestPanel'
+import { PanelScroll } from '../TopFade'
 import type { Artifact } from './types'
 import { PREVIEW_SANDBOX } from '../../lib/previewSandbox'
 
@@ -93,7 +94,7 @@ export function Artifacts({
     )
   })
   return (
-    <div ref={scroller} className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+    <PanelScroll ref={scroller} className="flex flex-col pt-(--bar)">
       <ImageLightbox images={images} label="Artifacts">
         {/* shrink-0: clipping would otherwise let it shrink to the panel's height and cut the grid off instead of scrolling it. */}
         <div className="@container shrink-0 overflow-hidden">
@@ -123,7 +124,7 @@ export function Artifacts({
           </ul>
         </div>
       </ImageLightbox>
-    </div>
+    </PanelScroll>
   )
 }
 

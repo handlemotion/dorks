@@ -3,10 +3,10 @@ import { ROW } from '@dorks/ui/row'
 /**
  * The sidebar's rows and labels. Rows are 32px with 2px between them; a hover fill (`useRowHover`) springs between rows instead of
  * each row painting its own, and the selected row keeps a quiet fill that darkens one step while the hover sits on it.
- * `sidebar-row` is what the hover measures. The row itself is `@dorks/ui`'s `ROW`, which the menus' rows share, 2px taller.
+ * `sidebar-row` is what the hover measures. The row itself is `@dorks/ui`'s `ROW`, which the menus' rows share, 2px taller and rounder (9px).
  */
 export const SIDEBAR_ROW = [
-  ROW.replace('h-[30px]', 'h-8'),
+  ROW.replace('h-[30px]', 'h-8').replace('rounded-[6px]', 'rounded-[9px]'),
   'sidebar-row z-10 w-full cursor-pointer',
   'data-[active=true]:bg-foreground/[0.05] data-[active=true]:text-foreground aria-[current=page]:bg-foreground/[0.05] aria-[current=page]:text-foreground',
   'data-fluid-hover-active:data-[active=true]:bg-foreground/[0.08] data-fluid-hover-active:aria-[current=page]:bg-foreground/[0.08]',

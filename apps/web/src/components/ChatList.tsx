@@ -1,4 +1,4 @@
-import type { DorkLocation, DorkMode, DorkState, SessionPr, SubscriptionView } from '@dorks/shared'
+import { LOCATION_NAMES, type DorkLocation, type DorkMode, type DorkState, type SessionPr, type SubscriptionView } from '@dorks/shared'
 import { Link, useRouter, type RegisteredRouter } from '@tanstack/react-router'
 import { move } from '@dnd-kit/helpers'
 import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
@@ -16,6 +16,7 @@ import { DORK_ICON_LABEL, dorkIconState, type DorkIconState } from './DorkIcon'
 import { DorkFace, WorkerFace } from './DorkFace'
 import { faceSeedOf } from '../lib/faceSeed'
 import { isDork } from '../lib/screenKind'
+import { LOCATION_ICONS } from './LocationMenu'
 import { SIDEBAR_ROW } from './sidebarChrome'
 import { PrIcon, prStatus } from './PrStatus'
 import { STAGE_ICON } from './ShipCard'
@@ -33,10 +34,12 @@ export type Chat = {
   /** Dork id, passed through as the `dork` search param of the chat route. */
   id: string
   title: string
-  /** `owner/name`; the sidebar groups sessions without a build by repository. */
+  /** `owner/name`; the sidebar groups workers by it. */
   repo?: string
   buildId?: string | null
-  /** Where it runs: a repository's local sessions are a section of their own (docs/local-dorks.md). Absent: cloud. */
+  /** Its build's name, for the row's tooltip. */
+  buildName?: string
+  /** Where it runs: a worker's row shows its mark at the right edge. Absent: no mark. */
   location?: DorkLocation
   /** Something is moving in this chat. */
   working: boolean
@@ -164,18 +167,25 @@ export function ChatList({
   )
 }
 
-/** Room for the PRs (and the conflict mark or the spinner) at the right edge, and for the archive button beside them on hover. Literal, for Tailwind. */
-function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean) {
-  // On hover Mark done takes the row's right edge when the row can be archived.
+/**
+ * Room at the right edge for where a worker runs, or on hover Mark done in its place, and for the PRs (with the conflict mark or the
+ * spinner) left of it. A dork's row has no place: only hover takes the edge. Literal, for Tailwind.
+ */
+function rowPad(hasPrs: boolean, marked: boolean, archivable: boolean, placed: boolean) {
+  if (placed) return !hasPrs ? 'pr-8' : marked ? 'pr-[5.5rem]' : 'pr-[4.5rem]'
   if (!hasPrs) return archivable ? 'group-hover/row:pr-8' : ''
   if (marked) return archivable ? 'pr-16 group-hover/row:pr-[5.5rem]' : 'pr-16'
   return archivable ? 'pr-12 group-hover/row:pr-[4.5rem]' : 'pr-12'
 }
 
+/** Where the PRs sit: left of the place, or at the edge until hover brings Mark done. */
+const prsAt = (archivable: boolean, placed: boolean) => (placed ? 'right-8' : archivable ? 'right-2 group-hover/row:right-8' : 'right-2')
+
 /**
  * A chat row. The leading DorkIcon (flat colours, no gradients) animates in grey while the chat is working (and its title shimmers),
  * is yellow while the dork waits on the owner (moving while its turn still runs), blue while a finished turn is unread, still grey
- * once read and a grey outline when asleep. The right edge shows the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
+ * once read and a grey outline when asleep. A worker's right edge shows where it runs (the marks of LocationMenu), which gives way to Mark
+ * done on hover. Before it come the chat's pull requests (`PrBadge`) and a spinner while a merge is shipping; hovering them lists the PRs and the checks still running. The row is
  * active (`data-active`, `aria-current`) while its chat is the one in the URL. Hovering the row shows Mark done at its edge (with
  * `onArchive`; the PRs move left of it); a right click opens the chat's menu (ChatActions' ChatRowMenuItems) in the app's own menu.
  */
@@ -217,7 +227,8 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
   const shipping = prs.some((p) => p.ship?.status === 'watching')
   const conflict = prs.some((p) => p.state === 'open' && p.conflict)
   const [at, setAt] = useState<{ x: number; y: number }>()
-  const pad = rowPad(prs.length > 0, shipping || conflict, !!onArchive)
+  const placed = !isDork(chat) && !!chat.location
+  const pad = rowPad(prs.length > 0, shipping || conflict, !!onArchive, placed)
   const link = () => {
     const { href } = router.buildLocation({ to, search: { dork: chat.id } })
     // `createHref` adds the history's own prefix (the `#` of hash routing).
@@ -232,10 +243,8 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
         data-dragging={isDragging || undefined}
         className={`group/row relative flex min-w-0 data-[dragging]:z-30 data-[dragging]:opacity-60`}
       >
-        <ChatLink chat={chat} to={to} active={active} linkRef={handleRef} rowPadding={pad} />
-        {prs.length > 0 && (
-          <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={onArchive ? 'group-hover/row:right-8' : ''} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />
-        )}
+        <ChatLink chat={chat} to={to} active={active} linkRef={handleRef} rowPadding={pad} archivable={!!onArchive} />
+        {prs.length > 0 && <PrBadge prs={prs} shipping={shipping} conflict={conflict} className={prsAt(!!onArchive, placed)} onClick={() => void router.navigate({ to, search: { dork: chat.id } })} />}
         {onArchive && (
           <Tip label="Mark done">
             <button type="button" aria-label={`Mark ${chat.title} done`} onClick={() => onArchive(chat.id)} className={`${ROW_BUTTON} right-1`}>
@@ -251,7 +260,7 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
   )
 }
 
-function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: ChatRoute; active: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string }) {
+function ChatLink({ chat, to, active, linkRef, rowPadding, archivable }: { chat: Chat; to: ChatRoute; active: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string; archivable: boolean }) {
   const intent = usePrefetchIntent(chat.id)
   const iconState = dorkIconState(chat.state, { working: chat.working, attention: chat.attention, unread: chat.unread })
   const iconLabel = DORK_ICON_LABEL[iconState]
@@ -260,7 +269,7 @@ function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: C
   const starter = team && chat.createdBy && !isSelf(chat.createdBy.id) ? chat.createdBy : undefined
   const named = starter ? `${chat.title} · started by ${starter.name}` : chat.title
   // A failed session says why where it is listed, not only once it is opened.
-  const title = chat.state === 'error' && chat.error ? `${named} · ${chat.error}` : named
+  const title = [named, chat.state === 'error' && chat.error, placeOf(chat)].filter(Boolean).join(' · ')
   const anchor = (
     <Link
       ref={linkRef}
@@ -286,6 +295,7 @@ function ChatLink({ chat, to, active, linkRef, rowPadding }: { chat: Chat; to: C
         <DorkFace state={iconState} seed={faceSeedOf(chat)} size={16} label={iconLabel} className="-mx-px" />
       )}
       <RowText id={chat.id} title={chat.title} starter={starter} working={chat.working} />
+      <RowPlace chat={chat} archivable={archivable} />
     </Link>
   )
   return anchor
@@ -313,6 +323,26 @@ export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; 
 /** A worker face's line width in a row, in screen pixels: as thin as the row's Lucide icons (2 units of 24 at 14px, about 1.2px) look
  * beside a face's solid eyes, so the face reads as one of them rather than a heavier mark. */
 const ROW_FACE_LINE_PX = 1
+
+/** Where a worker runs, in words: `Ubuntu, web` (the place, then its build), or `Local`. */
+const placeOf = (chat: Chat) => !isDork(chat) && chat.location && [LOCATION_NAMES[chat.location], chat.buildName].filter(Boolean).join(', ')
+
+/** Where a worker runs, at its row's right edge; Mark done takes its place on hover (`archivable`). */
+function RowPlace({ chat, archivable }: { chat: Chat; archivable: boolean }) {
+  const place = placeOf(chat)
+  if (!place) return null
+  const Icon = LOCATION_ICONS[chat.location!]
+  return (
+    <span
+      role="img"
+      aria-label={`Runs on ${place}`}
+      data-testid="chat-place"
+      className={`absolute top-1/2 right-2 flex -translate-y-1/2 text-muted-foreground ${archivable ? 'group-hover/row:opacity-0 group-has-[button:focus-visible]/row:opacity-0' : ''}`}
+    >
+      <Icon aria-hidden />
+    </span>
+  )
+}
 
 function RowText({ id, title, starter, working }: { id: string; title: string; starter?: Chat['createdBy']; working: boolean }) {
   return (
@@ -368,7 +398,7 @@ function PrBadge({ prs, shipping, conflict, className, onClick }: { prs: ChatPr[
             data-conflict={conflict || undefined}
             data-testid="chat-prs"
             onClick={onClick}
-            className={`absolute top-1/2 right-2 z-20 flex h-6 -translate-y-1/2 cursor-pointer items-center gap-1.5 text-xs tabular-nums ${className}`}
+            className={`absolute top-1/2 z-20 flex h-6 -translate-y-1/2 cursor-pointer items-center gap-1.5 text-xs tabular-nums ${className}`}
           />
         }
       >

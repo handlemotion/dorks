@@ -21,7 +21,6 @@ import { ChatList, ChatPrefetch, type Chat, type ChatPr, type ChatRoute, type Pr
 import { OrgSwitcher, StaticOrgSwitcher } from './OrgSwitcher'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW, SIDEBAR_SECTION } from './sidebarChrome'
 import { useCloudPlace, useIsTeamOrg } from './CloudPlace'
-import { HERE, LOCATION_ICONS } from './LocationMenu'
 import { UpdatePrompt } from './UpdatePrompt'
 import { shellConfig } from '../lib/desktop'
 import { SidebarShell } from './SidebarShell'
@@ -47,7 +46,7 @@ const MOVING: ReadonlySet<DorkState> = new Set(['creating', 'working', 'waking']
 /**
  * Splits active chats into:
  * - `nerds`: top-level nerds (`mode: 'nerd'`, no `parentId`),
- * - `sessions`: standalone active workers (shown in their build and repository groups; a nerd's workers live in its right-side Workers panel).
+ * - `sessions`: standalone active workers (shown in their repository's group; a nerd's workers live in its right-side Workers panel).
  */
 export function sidebarScope(chats: Chat[], search: Record<string, unknown>) {
   const dork = search.dork
@@ -71,13 +70,15 @@ export function AppSidebar() {
   const archive = useArchiveDork()
   const client = useDorksClient()
   const builds = useBuilds()
+  const buildNames = new Map((builds ?? []).map((b) => [b.id, b.name]))
   // Newest first by creation, never by activity: rows stay where they are until the owner drags them (ChatList remembers that order).
   const toChat = (d: NonNullable<typeof dorks>[number]): Chat => ({
     id: d.id,
     title: d.title,
     repo: d.repo,
     buildId: d.buildId,
-    location: d.location,
+    location: d.location ?? 'cloud',
+    buildName: d.buildId && d.location !== 'local' ? buildNames.get(d.buildId) : undefined,
     // A box changing size (Grow on Demand) is a turn carrying on: it reads as working.
     working: MOVING.has(d.state) || !!d.resizing,
     state: d.resizing && d.state !== 'error' ? 'working' : d.state,
@@ -123,33 +124,19 @@ export function AppSidebar() {
 }
 
 /**
- * Sessions without a listed build stay grouped by repository and place (docs/local-dorks.md, docs/mac-workers.md).
- * Alphabetical by repository name, a repository's Linux section before its Mac one and its local one, Other last. A Linux
- * section keeps the repository as its key (folded state and row order remembered from before local sessions). Once any session runs
- * locally (`placed`), every section says where its sessions run. A section is named by the repository alone (`dorks`), with its owner
- * only when two owners share the name.
+ * The workers' groups: one per repository, whatever build or place they run on (each row shows that at its right edge). Alphabetical by
+ * repository name, Other (no repository) last. A group is named by the repository alone (`dorks`), with its owner only when two owners
+ * share the name.
  */
-function repoSections(sessions: Chat[]) {
-  const sections = new Map<string, { repo: string; location: DorkLocation; list: Chat[] }>()
-  for (const chat of sessions) {
-    const repo = chat.repo ?? ''
-    const location = chat.location ?? 'cloud'
-    const key = location === 'cloud' ? repo || 'other' : `${location}:${repo || 'other'}`
-    const section = sections.get(key) ?? { repo, location, list: [] }
-    section.list.push(chat)
-    sections.set(key, section)
-  }
-  const groups = [...sections].sort(
-    ([, a], [, b]) =>
-      (a.repo === '' ? 1 : 0) - (b.repo === '' ? 1 : 0) || nameOf(a.repo).localeCompare(nameOf(b.repo)) || a.repo.localeCompare(b.repo) || PLACE_ORDER[a.location] - PLACE_ORDER[b.location],
-  )
-  const placed = groups.some(([, g]) => g.location !== 'cloud')
-  const names = [...new Set(groups.map(([, g]) => g.repo))].map(nameOf)
+export function repoSections(sessions: Chat[]) {
+  const groups = new Map<string, Chat[]>()
+  for (const chat of sessions) groups.set(chat.repo ?? '', [...(groups.get(chat.repo ?? '') ?? []), chat])
+  const names = [...groups.keys()].map(nameOf)
   const label = (repo: string) => (!repo ? 'Other' : names.filter((n) => n === nameOf(repo)).length > 1 ? repo : nameOf(repo))
-  return { groups, placed, label }
+  return [...groups]
+    .sort(([a], [b]) => (a === '' ? 1 : 0) - (b === '' ? 1 : 0) || nameOf(a).localeCompare(nameOf(b)) || a.localeCompare(b))
+    .map(([repo, list]) => ({ key: repo || 'other', repo, label: label(repo), list }))
 }
-
-const PLACE_ORDER: Record<DorkLocation, number> = { cloud: 0, mac: 1, local: 2 }
 
 const COLLAPSED_KEY = 'dorks.collapsed-repos'
 
@@ -259,8 +246,7 @@ function NewSessionLink({
 
 /**
  * The app's sidebar: a 48px title bar (traffic lights, the toggle, back and forward); the org switcher, New worker and
- * the app's pages; then the Nerds section and standalone workers grouped by build (only builds with open workers) or
- * repository and location. Settings and Help sit at the foot.
+ * the app's pages; then the Nerds section and standalone workers grouped by repository. Settings and Help sit at the foot.
  */
 export function AppSidebarView({
   chats,
@@ -393,22 +379,6 @@ function focusedSessionSearch(chat: Chat | undefined, builds: BuildView[]): Sess
   return undefined
 }
 
-/**
- * Build groups shown in the worker list: only builds with active workers.
- * Empty builds stay out of the sidebar since the New worker page lets you pick any build or repository.
- */
-export function buildSections(builds: BuildView[], sessions: Chat[]) {
-  return builds
-    .toSorted((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id))
-    .flatMap((build) => {
-      const list = sessions.filter((c) => c.buildId === build.id && c.location !== 'local')
-      if (list.length === 0) return []
-      const search: SessionSearch = { buildId: build.id, repo: list[0]?.repo || undefined, location: 'cloud' }
-      const add = build.image && build.repos.length > 0 ? { search, label: `New worker in ${build.name}` } : undefined
-      return [{ build, key: `build:${build.id}`, list, search, add }]
-    })
-}
-
 function SessionsSection({
   builds,
   sessions,
@@ -430,12 +400,8 @@ function SessionsSection({
 }) {
   const { isMobile, setOpenMobile } = useSidebar()
   const navigate = useNavigate()
-  const sections = buildSections(builds, sessions)
-  const ids = new Set(builds.map((b) => b.id))
-  const unbuilt = sessions.filter((c) => c.location === 'local' || !c.buildId || !ids.has(c.buildId))
-  const { groups, placed, label } = repoSections(unbuilt)
+  const groups = repoSections(sessions)
   const groupState = (id: string) => ({ id, open: !collapsed.has(id), onOpenChange: (open: boolean) => toggle(id, open) })
-  const listFor = (id: string, list: Chat[]) => <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${id}`} />
   const search = focusedSessionSearch(focused, builds) ?? lastBuildSearch ?? {}
   const go = (to: '/dorks' | '/sessions', opts: { search?: SessionSearch; hash?: string }) => {
     if (isMobile) setOpenMobile(false)
@@ -449,27 +415,13 @@ function SessionsSection({
     ])
   return (
     <div className="flex shrink-0 flex-col gap-4">
-      {loaded && groups.length === 0 && sections.length === 0 && <NewSessionLink search={search} secondary />}
-      {sections.map(({ build, key, list, search, add }) => (
-        <Group key={key} {...groupState(key)} label={build.name} add={add} onContextMenu={groupMenu(add)}>
-          {list.length > 0 || !loaded ? listFor(key, list) : <NewSessionLink search={search} secondary />}
-        </Group>
-      ))}
-      {groups.map(([key, { repo, location, list }]) => {
-        const where = location === 'local' ? ` on ${HERE}` : location === 'mac' ? ' on a Mac' : placed ? ' on Ubuntu' : ''
-        const search: SessionSearch = { repo, buildId: null, location }
+      {loaded && groups.length === 0 && <NewSessionLink search={search} secondary />}
+      {groups.map(({ key, repo, label, list }) => {
+        // The + starts a worker where the group's newest one runs.
+        const add = repo ? { search: focusedSessionSearch(list[0], builds) ?? { repo }, label: `New worker in ${repo}` } : undefined
         return (
-          <Group
-            key={key}
-            {...groupState(key)}
-            label={label(repo)}
-            icon={placed ? LOCATION_ICONS[location] : undefined}
-            title={repo ? `${repo}${where}` : undefined}
-            navLabel={`${repo || 'Other chats'}${where}`}
-            add={repo ? { search, label: `New worker in ${repo}${where}` } : undefined}
-            onContextMenu={groupMenu(repo ? { search, label: `New worker in ${repo}${where}` } : undefined)}
-          >
-            {list.length === 0 ? <NewSessionLink search={search} secondary /> : listFor(key, list)}
+          <Group key={key} {...groupState(key)} label={label} title={repo || undefined} navLabel={repo || 'Other chats'} add={add} onContextMenu={groupMenu(add)}>
+            <ChatList {...listProps} chats={list} orderKey={`${listProps.orderKey}.${key}`} />
           </Group>
         )
       })}
@@ -483,7 +435,6 @@ function SessionsSection({
 function Group({
   id,
   label,
-  icon: Icon,
   title,
   navLabel,
   add,
@@ -502,8 +453,6 @@ function Group({
   emphasized?: boolean
   /** The gap between the group's children: rows sit 2px apart, nested groups 16px. */
   contentClassName?: string
-  /** Where the section's sessions run, before its label: shown once some sessions run locally. */
-  icon?: (typeof LOCATION_ICONS)[DorkLocation]
   title?: string
   navLabel?: string
   add?: SessionAction
@@ -521,7 +470,6 @@ function Group({
       <div className={cn(SIDEBAR_SECTION, 'group/section pr-0.5 pl-0', emphasized && 'font-medium text-foreground')} title={title} onContextMenu={onContextMenu}>
         {hasContent ? (
           <CollapsibleTrigger className="flex h-full min-w-0 flex-1 cursor-pointer items-center gap-1 rounded-[6px] pl-2 text-left outline-none hover:text-foreground focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring">
-            {Icon && <Icon aria-hidden className="size-3 shrink-0" />}
             <span className="min-w-0 truncate">{label}</span>
             {count !== undefined && <span className="shrink-0 tabular-nums">{count}</span>}
             <ChevronRightIcon aria-hidden className={`size-3 shrink-0 transition-transform duration-150 motion-reduce:transition-none ${open ? 'rotate-90' : ''}`} />

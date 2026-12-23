@@ -7,7 +7,7 @@ import { TITLEBAR_CONTROLS_END } from './WindowControls'
 /**
  * The toolbar of a page in the app frame, one line (48px): the title (after its `parent` crumb on a nested page), then the page's actions,
  * on the page's solid fill with no line under it. It stays above a transcript, which scrolls up
- * behind it (ThreadTopFade). The sidebar toggle shows here only while the sidebar is hidden; otherwise it lives in the
+ * behind it (TopFade). The sidebar toggle shows here only while the sidebar is hidden; otherwise it lives in the
  * sidebar's own header. `titleActions` sit right after the title. The whole bar moves the window in the desktop app, except its controls.
  */
 type HeaderProps = {

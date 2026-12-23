@@ -52,12 +52,13 @@ import { PrIcon } from './PrStatus'
 import { caretPoint } from '../lib/caretPoint'
 import { crewPeople, crewPrs, orgRepos, repoTarget, typedPr, type MentionPerson, type MentionPr, type MentionTarget } from '../lib/mentionTokens'
 
-// The composer's `/` and `@` menus (docs/architecture.md, "Mentions"): typing `/` at the start of a message offers the agent's skills
+// The composer's `/`, `@` and `#` menus (docs/architecture.md, "Mentions"): typing `/` at the start of a message offers the agent's skills
 // and commands, typing `@` after a space (or at the start) offers the dorks, the workers of the chat's crew and on its build, and the
 // repository's files. A worker or dork goes in as a mention (lib/mentionTokens): the box shows `@title` as a chip, the draft keeps
-// `@[title](dork:id)` so the agent reaches it by that id with its dork_* tools (docs/crew.md). The menu is small and floats at the
-// caret, the text keeps focus: arrows move, Enter or Tab picks, Escape closes. Picking replaces what was typed with `/name `, `@title `
-// or `@path `. After the people come the crew's pull requests and the org's repositories, mentioned the same way (`@owner/name#12`).
+// `@[title](dork:id)` so the agent reaches it by that id with its dork_* tools (docs/crew.md). After the people come the org's
+// repositories, mentioned the same way (`@owner/name`). Typing `#` offers the crew's pull requests, which go in as `@owner/name#12`.
+// The menu is small and floats at the caret, the text keeps focus: arrows move, Enter or Tab picks, Escape closes. Picking replaces
+// what was typed with `/name `, `@title ` or `@path `.
 
 /** What the composer offers: the agent's commands (or the owner's skills before it has reported any) and a search over the repo's files. */
 export interface Mentions {
@@ -67,7 +68,7 @@ export interface Mentions {
   searchFiles?: (query: string) => Promise<string[]>
   /** Who `@` offers to mention: the dorks, then the workers of the chat's crew and on its build (lib/mentionTokens crewPeople). */
   people?: MentionPerson[]
-  /** The pull requests `@` offers: the crew's, open first (lib/mentionTokens crewPrs). */
+  /** The pull requests `#` offers: the crew's, open first (lib/mentionTokens crewPrs). */
   prs?: MentionPr[]
   /** The repositories `@` offers (owner/name): the chat's and its crew's, its builds', then the GitHub connection's. */
   repos?: string[]
@@ -105,14 +106,15 @@ export function useMentions(provider: string, dorkId?: string, commands?: AgentC
 }
 
 /** `inline`: a `/` after the first word, where only skills apply (a command runs only as the message's first word). */
-type Trigger = { kind: 'command' | 'file'; start: number; query: string; inline?: boolean }
+type Trigger = { kind: 'command' | 'file' | 'pr'; start: number; query: string; inline?: boolean }
 
-/** The `/` or `@` token the caret is in, if any: `/` as the message's first word offers commands and skills, later skills only; `@` anywhere. */
+/** The `/`, `@` or `#` token the caret is in, if any: `/` as the message's first word offers commands and skills, later skills only; `@` and `#` anywhere (`##` is a heading). */
 export function triggerAt(text: string, caret: number): Trigger | null {
   let start = caret
   while (start > 0 && !/\s/.test(text[start - 1]!)) start--
   const token = text.slice(start, caret)
   if (token.startsWith('@')) return { kind: 'file', start, query: token.slice(1) }
+  if (token.startsWith('#') && token[1] !== '#') return { kind: 'pr', start, query: token.slice(1) }
   if (token.startsWith('/') && !token.slice(1).includes('/')) return { kind: 'command', start, query: token.slice(1), ...(text.slice(0, start).trim() ? { inline: true } : {}) }
   return null
 }
@@ -138,7 +140,7 @@ type Group = 'Skills' | 'Commands' | 'Dorks' | 'Workers' | 'Pull requests' | 'Re
 /** A row. `target`: what a pick mentions (the draft keeps its id or address); `label`: a pull request's title; `state`: its state. */
 type Item = { value: string; insert: string; group: Group; name: string; detail: string; seed?: string; target?: MentionTarget; label?: string; state?: MentionPr['state'] }
 
-/** Rows per section before anything is typed after the `@`: all four sections fit at once, and typing reaches the rest. */
+/** Rows per section before anything is typed after the `@`: all the sections fit at once, and typing reaches the rest. */
 const IDLE_ROWS = 2
 
 /** The dorks and workers whose name (or a worker's repository) matches: a name prefix, a word in the name, then anywhere; at most 6 of each (2 with nothing typed). */
@@ -170,8 +172,10 @@ export function peopleItems(people: readonly MentionPerson[], query: string): It
   return [...of('dork'), ...of('worker')]
 }
 
-/** At most this many pull requests and repositories show for a query (IDLE_ROWS with none). */
-const REFERENCE_ROWS = 4
+/** At most this many repositories show for a query (IDLE_ROWS with none). */
+const REPO_ROWS = 4
+/** At most this many pull requests show: they have the `#` menu to themselves. */
+const PR_ROWS = 6
 
 /** Ranked matches: the best rank first, then the list's own order; -1 leaves one out. */
 const ranked = <T,>(list: readonly T[], rank: (t: T) => number) =>
@@ -184,22 +188,21 @@ const ranked = <T,>(list: readonly T[], rank: (t: T) => number) =>
 const shortRepo = (repo: string) => repo.slice(repo.indexOf('/') + 1)
 
 /**
- * The pull requests and repositories matching what was typed: a PR by its number, a word of its title, its branch or repository; a
- * repository by its name, then anywhere in owner/name. A pasted PR address, `owner/name#12` or `#12` not in the list is offered first.
+ * What `#` offers for a query: the pull requests matching it by number, a word of the title, branch or repository. A typed number
+ * (`#12`), `#owner/name#12` or a PR address pasted after the `#` comes first, listed or not.
  */
-export function referenceItems(prs: readonly MentionPr[], repos: readonly string[], query: string, home?: string): Item[] {
-  const q = query.toLowerCase().replace(/^#/, '')
-  const prRank = (p: MentionPr) => {
+export function prItems(prs: readonly MentionPr[], query: string, home?: string): Item[] {
+  const q = query.toLowerCase()
+  const rank = (p: MentionPr) => {
     if (!q || String(p.number).startsWith(q) || p.title.toLowerCase() === q) return 0
     const name = p.name?.toLowerCase() ?? ''
     if (name.split(/\s+/).some((w) => w.startsWith(q))) return 1
     return name.includes(q) || !!p.branch?.toLowerCase().includes(q) || p.title.toLowerCase().includes(q) ? 2 : -1
   }
-  const rows = q ? REFERENCE_ROWS : IDLE_ROWS
-  const typed = q ? typedPr(query, home) : undefined
-  // A typed PR comes first: the listed one (its state and title) when the menu has it, else as typed.
+  const typed = typedPr(query, home)
+  // The listed one (its state and title) when the menu has it, else as typed.
   const named = typed && (prs.find((p) => p.url === typed.url) ?? typed)
-  const prRows = [...(named ? [named] : []), ...ranked(prs, prRank).filter((p) => p !== named)].slice(0, rows).map((p): Item => ({
+  return [...(named ? [named] : []), ...ranked(prs, rank).filter((p) => p !== named)].slice(0, PR_ROWS).map((p) => ({
     value: `pr:${p.url}`,
     insert: `@${p.title}`,
     group: 'Pull requests',
@@ -209,11 +212,14 @@ export function referenceItems(prs: readonly MentionPr[], repos: readonly string
     target: { id: p.id, title: p.title, url: p.url },
     ...(p.state ? { state: p.state } : {}),
   }))
-  const repoRank = (r: string) => (!q || shortRepo(r).toLowerCase().startsWith(q) ? 0 : r.toLowerCase().includes(q) ? 1 : -1)
-  const repoRows = ranked(repos, repoRank)
-    .slice(0, rows)
-    .map((r): Item => ({ value: `repo:${r}`, insert: `@${r}`, group: 'Repos', name: r, detail: '', target: repoTarget(r) }))
-  return [...prRows, ...repoRows]
+}
+
+/** The repositories matching what was typed: by name, then anywhere in owner/name. */
+export function repoItems(repos: readonly string[], query: string): Item[] {
+  const q = query.toLowerCase()
+  return ranked(repos, (r) => (!q || shortRepo(r).toLowerCase().startsWith(q) ? 0 : r.toLowerCase().includes(q) ? 1 : -1))
+    .slice(0, q ? REPO_ROWS : IDLE_ROWS)
+    .map((r) => ({ value: `repo:${r}`, insert: `@${r}`, group: 'Repos', name: r, detail: '', target: repoTarget(r) }))
 }
 
 const fileItems = (files: string[]): Item[] =>
@@ -222,10 +228,10 @@ const fileItems = (files: string[]): Item[] =>
     return { value: `file:${p}`, insert: `@${p}`, group: 'Files', name: p.slice(slash + 1), detail: slash > 0 ? p.slice(0, slash) : '' }
   })
 
-/** What `@` offers for a query: the dorks and workers, the pull requests and repositories, then the files. */
+/** What `@` offers for a query: the dorks and workers, the repositories, then the files. */
 function mentionItems(mentions: Mentions | undefined, query: string, files: string[]): Item[] {
-  const { people = [], prs = [], repos = [], home } = mentions ?? {}
-  return [...peopleItems(people, query), ...referenceItems(prs, repos, query, home), ...fileItems(files)]
+  const { people = [], repos = [] } = mentions ?? {}
+  return [...peopleItems(people, query), ...repoItems(repos, query), ...fileItems(files)]
 }
 
 /** Skills first, then the other commands (none `inline`). */
@@ -234,6 +240,13 @@ function commandItems(commands: AgentCommand[], query: string, skills: Set<strin
   const toItem = (c: AgentCommand, group: Item['group']): Item => ({ value: `cmd:${c.name}`, insert: `/${c.name}`, group, name: `/${c.name}`, detail: describe(c) })
   const commandsToo = inline ? [] : matched.filter((c) => !isSkill(c, skills)).map((c) => toItem(c, 'Commands'))
   return [...matched.filter((c) => isSkill(c, skills)).map((c) => toItem(c, 'Skills')), ...commandsToo]
+}
+
+/** The rows for the token at the caret. */
+function triggerItems(trigger: Trigger, mentions: Mentions | undefined, files: string[], skills: Set<string>): Item[] {
+  if (trigger.kind === 'file') return mentionItems(mentions, trigger.query, files)
+  if (trigger.kind === 'pr') return prItems(mentions?.prs ?? [], trigger.query, mentions?.home)
+  return commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)
 }
 
 /** The files matching the query, fetched as it changes; the previous answer stays shown until the next one lands. */
@@ -258,22 +271,24 @@ function useFileMatches(search: Mentions['searchFiles'], query: string | null) {
 
 /**
  * Whether an open menu shows: rows, or No matches once there is an answer. A file search still on its way shows the last rows; a `/`
- * mid-message with no skill to match stays quiet, as it is more likely a path or an `and/or` than a skill.
+ * mid-message with no skill to match stays quiet, as it is more likely a path or an `and/or` than a skill. A `#` stays quiet too: it may be a color or a tag.
  */
 function menuShown(trigger: Trigger | null, rows: number, settled: boolean) {
   if (rows > 0) return true
+  if (trigger?.kind === 'pr') return false
   return trigger?.kind === 'command' ? !trigger.inline : settled
 }
 
 /** A token's identity, so a menu closed with Escape stays closed while the caret is in the same token. */
 const keyOf = (t: Trigger | null) => (t ? `${t.kind}:${t.start}` : null)
 
-/** The trigger at the caret when there is something to offer for it: files need a search, `/` needs commands. */
+/** The trigger at the caret when there is something to offer for it: files need a search, `/` needs commands, `#` a pull request or a repository to number one in. */
 function offeredTrigger(text: string, caret: number | null, mentions?: Mentions): Trigger | null {
   const found = caret === null ? null : triggerAt(text, Math.min(caret, text.length))
   if (!found) return null
-  const mentionable = !!mentions?.searchFiles || !!mentions?.people?.length || !!mentions?.prs?.length || !!mentions?.repos?.length || !!mentions?.home
-  return (found.kind === 'file' ? mentionable : !!mentions?.commands?.length) ? found : null
+  const mentionable = !!mentions?.searchFiles || !!mentions?.people?.length || !!mentions?.repos?.length
+  const offered = { file: mentionable, pr: !!mentions?.prs?.length || !!mentions?.home, command: !!mentions?.commands?.length }
+  return offered[found.kind] ? found : null
 }
 
 /** The text with the typed token replaced by the picked item and one space after it, and where the caret goes. */
@@ -323,7 +338,7 @@ export function useComposerMenu({
   const skills = useMemo(() => new Set(mentions?.skills ?? []), [mentions?.skills])
 
   const items = useMemo(
-    () => (open && trigger ? (trigger.kind === 'file' ? mentionItems(mentions, trigger.query, files) : commandItems(mentions?.commands ?? [], trigger.query, skills, trigger.inline)) : []),
+    () => (open && trigger ? triggerItems(trigger, mentions, files, skills) : []),
     // `mentions` is one memoized object (useMentions), so it changes only when what it offers does.
     [open, trigger?.kind, trigger?.query, trigger?.inline, files, mentions, skills],
   )
@@ -395,7 +410,7 @@ const MENU_WIDTH = 300
 type Anchor = { left: number; bottom: number; width: number }
 
 /**
- * Where the menu sits, in px within the composer's form: its bottom edge above the line the typed `@` or `/` (`start`) is on,
+ * Where the menu sits, in px within the composer's form: its bottom edge above the line the typed `@`, `#` or `/` (`start`) is on,
  * its left edge under that character, moved in so it stays inside the form. Measured before paint, again as the text or window changes.
  */
 function useCaretAnchor(textRef: RefObject<HTMLTextAreaElement | null>, start: number, text: string) {
@@ -492,7 +507,7 @@ function ComposerMenuList({
   start,
   text,
 }: {
-  /** The field and where its `@` or `/` is: the menu sits there. */
+  /** The field and where its `@`, `#` or `/` is: the menu sits there. */
   textRef: RefObject<HTMLTextAreaElement | null>
   start: number
   text: string
