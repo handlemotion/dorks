@@ -23,7 +23,7 @@ interface Step {
 }
 
 /**
- * "Set up Dorks", under the new-session composer: the whole first run. Every step between the owner and a working session, one
+ * "Set up Dorks", above the new-session composer: the whole first run. Every step between the owner and a working session, one
  * line each (a dot, the title, at most one button on the far right), checked off as it lands, with the Boat snapshot build shown in
  * its row. Agent sign-ins are in Connections and Boat is in Machine; GitHub is the Dorks Agents app, installed from here. It also appears, with everything else checked, while a newer app
  * rebuilds an existing snapshot. Renders nothing once every step is done and no build is running.

@@ -1409,8 +1409,8 @@ export function Composer({
                 readOnly={pending || dictation.recording}
                 ref={textRef}
                 rows={1}
-                // 14px in, 12px from the top; the row of controls sits under it. The new worker page's box starts taller.
-                className={`relative max-h-[40vh] ${fieldMinHeight(isNewSession)} ${FIELD_TEXT}`}
+                // 14px in, 12px from the top; the row of controls sits under it.
+                className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
               />
             </div>
             <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
@@ -1452,9 +1452,6 @@ function NewSessionProperties({ location, disabled, repository }: { location?: L
     </div>
   )
 }
-
-/** The new worker page's box starts taller than a chat's. */
-const fieldMinHeight = (tall: boolean) => (tall ? 'min-h-24' : 'min-h-0')
 
 /** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
 const FIELD_TEXT = 'px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
