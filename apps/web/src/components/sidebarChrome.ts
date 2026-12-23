@@ -19,7 +19,7 @@ export const SIDEBAR_ROW_HUG = 'w-auto shrink hover:bg-foreground/[0.05]'
 export const SIDEBAR_SECTION = 'flex h-7 min-w-0 shrink-0 items-center px-2 text-xs text-muted-foreground'
 
 /** The title bar's icon buttons (the toggle, back and forward): 28px square, as tall as the workspace switcher, with a 14px icon, filled only on hover. */
-export const SIDEBAR_ICON_BUTTON = 'size-7 rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground aria-expanded:bg-foreground/[0.05] [&_svg]:size-3.5!'
+export const SIDEBAR_ICON_BUTTON = "size-7 rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground aria-expanded:bg-foreground/[0.05] [&_svg:not([class*='size-'])]:size-4"
 
 /** The main sidebar's default width in px. */
 export const SIDEBAR_WIDTH = 320
