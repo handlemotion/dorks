@@ -57,8 +57,6 @@ export type SimulatorSource =
 
 type TouchRipple = { id: number; x: number; y: number }
 
-const BACKDROP = 'bg-[color-mix(in_oklab,var(--app),var(--background)_55%)]'
-
 /**
  * Local macOS iOS Simulator right panel: renders Xcode's booted iPhone simulator inside a real-life-sized iPhone frame,
  * streaming live frames from the local companion server with touch/swipe forwarding, hardware buttons, and screenshots.
@@ -249,7 +247,7 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
   }
 
   if (loading && !status) {
-    return <div className={`flex flex-1 items-center justify-center text-xs text-muted-foreground ${BACKDROP}`}>Checking Xcode Simulators…</div>
+    return <div className="flex flex-1 items-center justify-center text-xs text-muted-foreground">Checking Xcode Simulators…</div>
   }
 
   if (error) {
@@ -274,6 +272,106 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
 
   return (
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+      {/* Top control bar right under the panel tabs */}
+      <div className="flex h-10 shrink-0 items-center gap-0.5 border-b px-(--details-edge)">
+        <SimStatusDot state={booting ? 'booting' : active && streamReady ? 'live' : active ? 'connecting' : 'offline'} />
+
+        <DropdownMenu>
+          <DropdownMenuTrigger
+            render={
+              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs font-normal text-muted-foreground hover:text-foreground">
+                <span className="max-w-32 truncate">{active ? active.name : 'Select iPhone'}</span>
+                <ChevronDownIcon className="size-3 opacity-60" />
+              </Button>
+            }
+          />
+          <DropdownMenuContent align="start" className="w-60">
+            <DropdownMenuLabel className="text-xs">Xcode Simulators</DropdownMenuLabel>
+            <DropdownMenuSeparator />
+            {(status?.devices ?? []).map((d) => (
+              <DropdownMenuItem key={d.udid} onClick={() => void boot(d.udid)} className="flex items-center justify-between gap-2 text-xs">
+                <span className="truncate font-medium">{d.name}</span>
+                <span className="shrink-0 text-[11px] text-muted-foreground">{d.state === 'Booted' ? 'Live' : d.runtime}</span>
+              </DropdownMenuItem>
+            ))}
+            {active && source.kind === 'companion' && (
+              <>
+                <DropdownMenuSeparator />
+                <DropdownMenuItem onClick={() => void shutdown()} className="text-xs text-destructive focus:text-destructive">
+                  <PowerIcon className="mr-1.5 size-3.5" />
+                  Shut down {active.name}
+                </DropdownMenuItem>
+              </>
+            )}
+          </DropdownMenuContent>
+        </DropdownMenu>
+
+        <div className="ml-auto flex items-center gap-0.5">
+          <Tip side="bottom" label={realSize ? 'Fit to panel' : 'Real-life size (1:1)'}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={BAR_BUTTON}
+              aria-label={realSize ? 'Fit to panel' : 'Real-life size'}
+              aria-pressed={realSize}
+              disabled={!active}
+              onClick={() => setRealSize((v) => !v)}
+            >
+              {realSize ? <Minimize2Icon /> : <Maximize2Icon />}
+            </Button>
+          </Tip>
+          <Tip side="bottom" label="Home">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={BAR_BUTTON}
+              aria-label="Home"
+              disabled={!active}
+              onClick={() => void sendAction({ action: 'button', button: 'home' })}
+            >
+              <HomeIcon />
+            </Button>
+          </Tip>
+          <Tip side="bottom" label={darkAppearance ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={BAR_BUTTON}
+              aria-label="Toggle iOS appearance"
+              disabled={!active}
+              onClick={() => {
+                const next = !darkAppearance
+                setDarkAppearance(next)
+                void sendAction({ action: 'appearance', mode: next ? 'dark' : 'light' })
+              }}
+            >
+              {darkAppearance ? <SunIcon /> : <MoonIcon />}
+            </Button>
+          </Tip>
+          <Tip side="bottom" label="Take screenshot">
+            <Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label="Take screenshot" disabled={!active} onClick={() => void takeScreenshot()}>
+              <CameraIcon />
+            </Button>
+          </Tip>
+          <Tip side="bottom" label="Reload stream">
+            <Button
+              variant="ghost"
+              size="icon-sm"
+              className={BAR_BUTTON}
+              aria-label="Reload stream"
+              disabled={!active}
+              onClick={() => {
+                setStreamReady(false)
+                setReloads((n) => n + 1)
+                void refreshStatus()
+              }}
+            >
+              <RotateCwIcon />
+            </Button>
+          </Tip>
+        </div>
+      </div>
+
       {!active ? (
         <EmptyState
           face="calm"
@@ -288,7 +386,7 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
           )}
         </EmptyState>
       ) : (
-        <div className={`flex min-h-0 flex-1 justify-center p-5 ${BACKDROP} ${realSize ? 'overflow-auto items-start' : 'items-center overflow-hidden [container-type:size]'}`}>
+        <div className={`flex min-h-0 flex-1 justify-center p-5 ${realSize ? 'overflow-auto items-start' : 'items-center overflow-hidden [container-type:size]'}`}>
           {/* Real-life-sized iPhone Pro chassis (393pt logical screen width, 19.5:9 ratio) */}
           <div
             className={`relative shrink-0 rounded-[54px] bg-[#18181b] p-[12px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.45),inset_0_0_0_1.5px_rgba(255,255,255,0.14)] ring-1 ring-black/40 transition-[width] duration-200 ${
@@ -343,106 +441,6 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
           </div>
         </div>
       )}
-
-      {/* Bottom control bar matching ComputerView & PreviewBrowser */}
-      <div className="flex h-10 shrink-0 items-center gap-0.5 border-t px-(--details-edge)">
-        <SimStatusDot state={booting ? 'booting' : active && streamReady ? 'live' : active ? 'connecting' : 'offline'} />
-
-        <DropdownMenu>
-          <DropdownMenuTrigger
-            render={
-              <Button variant="ghost" size="sm" className="h-7 gap-1 px-2 text-xs font-normal text-muted-foreground hover:text-foreground">
-                <span className="max-w-32 truncate">{active ? active.name : 'Select iPhone'}</span>
-                <ChevronDownIcon className="size-3 opacity-60" />
-              </Button>
-            }
-          />
-          <DropdownMenuContent align="start" className="w-60">
-            <DropdownMenuLabel className="text-xs">Xcode Simulators</DropdownMenuLabel>
-            <DropdownMenuSeparator />
-            {(status?.devices ?? []).map((d) => (
-              <DropdownMenuItem key={d.udid} onClick={() => void boot(d.udid)} className="flex items-center justify-between gap-2 text-xs">
-                <span className="truncate font-medium">{d.name}</span>
-                <span className="shrink-0 text-[11px] text-muted-foreground">{d.state === 'Booted' ? 'Live' : d.runtime}</span>
-              </DropdownMenuItem>
-            ))}
-            {active && source.kind === 'companion' && (
-              <>
-                <DropdownMenuSeparator />
-                <DropdownMenuItem onClick={() => void shutdown()} className="text-xs text-destructive focus:text-destructive">
-                  <PowerIcon className="mr-1.5 size-3.5" />
-                  Shut down {active.name}
-                </DropdownMenuItem>
-              </>
-            )}
-          </DropdownMenuContent>
-        </DropdownMenu>
-
-        <div className="ml-auto flex items-center gap-0.5">
-          <Tip side="top" label={realSize ? 'Fit to panel' : 'Real-life size (1:1)'}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={BAR_BUTTON}
-              aria-label={realSize ? 'Fit to panel' : 'Real-life size'}
-              aria-pressed={realSize}
-              disabled={!active}
-              onClick={() => setRealSize((v) => !v)}
-            >
-              {realSize ? <Minimize2Icon /> : <Maximize2Icon />}
-            </Button>
-          </Tip>
-          <Tip side="top" label="Home">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={BAR_BUTTON}
-              aria-label="Home"
-              disabled={!active}
-              onClick={() => void sendAction({ action: 'button', button: 'home' })}
-            >
-              <HomeIcon />
-            </Button>
-          </Tip>
-          <Tip side="top" label={darkAppearance ? 'Switch to Light Mode' : 'Switch to Dark Mode'}>
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={BAR_BUTTON}
-              aria-label="Toggle iOS appearance"
-              disabled={!active}
-              onClick={() => {
-                const next = !darkAppearance
-                setDarkAppearance(next)
-                void sendAction({ action: 'appearance', mode: next ? 'dark' : 'light' })
-              }}
-            >
-              {darkAppearance ? <SunIcon /> : <MoonIcon />}
-            </Button>
-          </Tip>
-          <Tip side="top" label="Take screenshot">
-            <Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label="Take screenshot" disabled={!active} onClick={() => void takeScreenshot()}>
-              <CameraIcon />
-            </Button>
-          </Tip>
-          <Tip side="top" label="Reload stream">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={BAR_BUTTON}
-              aria-label="Reload stream"
-              disabled={!active}
-              onClick={() => {
-                setStreamReady(false)
-                setReloads((n) => n + 1)
-                void refreshStatus()
-              }}
-            >
-              <RotateCwIcon />
-            </Button>
-          </Tip>
-        </div>
-      </div>
     </div>
   )
 }
