@@ -66,6 +66,7 @@ import { useDraft, useDraftSetter } from '../../../lib/draft'
 import { THUMB_WIDTH } from '../../../lib/images'
 import { isDork, screenChrome, screenKind } from '../../../lib/screenKind'
 import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
+import { useCloudPlace } from '../../../components/CloudPlace'
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
@@ -811,6 +812,7 @@ function Thread({ dorkId }: { dorkId: string }) {
   // The phone's tab bar is its only one: it holds the chat as its first tab and has no hide button. Chat details is the whole page
   // there, so it fills the row (otherwise its width is its content's: a chat with few tabs and short messages would not span the screen).
   const phoneDetails = phone ? { thread: threadSection, className: 'flex-1 border-l-0' } : { onClose: () => setDetailsOpen(false) }
+  const place = useCloudPlace()
   const details =
     !hasDetails || !detailsOpen || (phone && crew) ? undefined : crew ? (
       <CrewDetails dork={dork} onClose={() => setDetailsOpen(false)} onAsk={setText} />
@@ -822,6 +824,7 @@ function Thread({ dorkId }: { dorkId: string }) {
         onSideChatOpened={sideChatCommand.clear}
         data={{
           ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
+          simulator: place?.companion ? { kind: 'companion', baseUrl: place.companion.baseUrl, token: place.companion.token } : undefined,
           changes,
           subscriptions,
           transcriptLoading: loading,

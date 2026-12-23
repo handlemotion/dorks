@@ -8,6 +8,7 @@ import { settingsRoutes } from "./ui/settings";
 import { liveRoutes } from "./ui/live";
 import { linkStatusRoutes } from "./ui/phone";
 import { cloudRoutes } from "./ui/cloud";
+import { simulatorRoutes } from "./ui/simulator";
 
 const LOOPBACK_HOSTS = new Set(["127.0.0.1", "localhost", "[::1]"]);
 
@@ -37,7 +38,8 @@ export function uiApp(app: App): Hono {
   api.use("/api/*", async (c, next) => {
     if (c.req.path === "/api/health") return next();
     const header = c.req.header("authorization");
-    const presented = header?.startsWith("Bearer ") ? header.slice(7) : c.req.path === "/api/live" ? c.req.query("access_token") : undefined;
+    const allowQueryToken = c.req.path === "/api/live" || c.req.path === "/api/simulator/stream" || c.req.path === "/api/simulator/screenshot";
+    const presented = header?.startsWith("Bearer ") ? header.slice(7) : allowQueryToken ? c.req.query("access_token") : undefined;
     if (!presented || !safeEqual(presented, app.cfg.ownerToken)) return c.json(errBody({ code: "forbidden", message: "forbidden" }), 401);
     return next();
   });
@@ -55,5 +57,6 @@ export function uiApp(app: App): Hono {
   // boxes of local sessions (services/macBoxes.ts).
   localAccessRoutes(api, app);
   linkStatusRoutes(api, app);
+  simulatorRoutes(api, app);
   return api;
 }

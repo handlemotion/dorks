@@ -15,6 +15,18 @@ export const scenarios = [
     ready: { has: "Ship invoices this week" },
   },
   {
+    name: "ios-simulator",
+    about: "The iPhone right panel showing the real-life-sized iOS Simulator in Chat details",
+    path: () => "/dev/chat",
+    ready: { label: "Search PRs, artifacts and tools" },
+    run: async (page, shot) => {
+      await page.click({ text: "iPhone" });
+      await page.waitFor({ has: "iPhone 18 Pro" });
+      await page.settle();
+      await shot("panel");
+    },
+  },
+  {
     name: "worker-turn",
     about: "A worker thread in the middle of a long turn (tool calls streaming, the header clock running)",
     path: (ids) => `/dorks?dork=${ids.marathon}`,

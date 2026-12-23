@@ -1,5 +1,6 @@
 import type { Block, SubscriptionView } from '@dorks/shared'
 import type { ComputerSource } from '../ComputerView'
+import type { SimulatorSource } from '../IosSimulatorView'
 import type { PreviewServer } from '../PreviewBrowser'
 import type { ProgressTask, ProgressTurn } from '../../lib/progress'
 import type { FileChange, PullRequestPanelData } from '../PullRequestPanel'
@@ -42,6 +43,8 @@ export type ChatDetailsData = {
   previews?: PreviewServer[]
   /** The agent's own computer, streamed live in the Computer tab. */
   computer?: ComputerSource
+  /** Local macOS Xcode iOS Simulator, streamed live in the iPhone tab. */
+  simulator?: SimulatorSource
   /** The session runs on the owner's computer (docs/local-dorks.md): it has no screen of its own to stream. */
   local?: boolean
   /** The pull requests the session has (it opened them, or the agent or the owner subscribed; merged and closed ones too): each gets a tab. */
@@ -56,7 +59,7 @@ export type ChatDetailsData = {
 }
 
 /** A panel Chat details can show in a tab. */
-export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer'
+export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer' | 'simulator'
 /**
  * An open tab: a panel, a pull request (by url: a session can hold several), a file the agent linked (by its path as written), a
  * subagent's chat (by its call's id) or a New tab. `changes` is the checkout's diff against its fork point, uncommitted edits included,
@@ -64,5 +67,5 @@ export type Panel = 'progress' | 'artifacts' | 'changes' | 'files' | 'computer'
  */
 export type TabKey = Panel | `pr:${string}` | `file:${string}` | `agent:${string}` | `new:${string}` | `side:${string}` | `side-draft:${string}`
 
-export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer']
-export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer' }
+export const PANELS: Panel[] = ['progress', 'artifacts', 'changes', 'files', 'computer', 'simulator']
+export const PANEL_LABEL: Record<Panel, string> = { progress: 'Progress', artifacts: 'Artifacts', changes: 'Changes', files: 'Files', computer: 'Computer', simulator: 'iPhone' }
