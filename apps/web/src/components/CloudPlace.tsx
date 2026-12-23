@@ -22,6 +22,8 @@ export interface CloudPlace {
   development: boolean
   /** True when running directly in a browser against Dorks Cloud with no local companion. */
   directCloud: boolean
+  /** The local macOS companion server connection, when running in desktop or local dev mode. */
+  companion?: { baseUrl: string; token: string }
   /** Non-null when the browser URL names an org slug this account does not belong to. */
   missingSlug: string | null
   cloud: CloudStatus | undefined
@@ -123,6 +125,7 @@ export function CloudPlaceProvider({ conn, children }: { conn: Connection; child
     home,
     development: conn.source === 'dev',
     directCloud,
+    companion: !directCloud && conn.serverUrl && conn.token ? { baseUrl: conn.serverUrl, token: conn.token } : undefined,
     missingSlug,
     cloud,
     cloudError: cloudState.error ?? placesState.error,

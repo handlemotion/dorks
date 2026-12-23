@@ -15,7 +15,7 @@ import { DorkHeader } from '../components/DorkHeader'
 import { LinkChip, SentryMark } from '../components/ChatHeaderMeta'
 import { ComposerSlot } from '../components/FloatingComposer'
 import { threadEdges, ThreadTopFade, type DorkView } from '../components/SessionChat'
-import { ChatDetails } from '../components/ChatDetails'
+import { ChatDetails, requestSimulator } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
 import type { ChatDetailsData } from '../components/chat-details/types'
@@ -479,6 +479,11 @@ const DEMO_SCREEN = `<!doctype html><meta charset="utf-8"><body style="margin:0;
 <div style="padding:32px;font:15px system-ui">The agent's Chrome, on its own desktop.</div></div></body>`
 
 const details: ChatDetailsData = {
+  simulator: {
+    kind: 'demo',
+    deviceName: 'iPhone 18 Pro',
+    runtime: 'iOS 27.0',
+  },
   computer: {
     awake: true,
     working: true,
@@ -1145,6 +1150,10 @@ export function Demo() {
       return [...current, { kind: 'turn', id: crypto.randomUUID(), outcome: 'stopped', durationMs: at - (prompt?.at ?? at), at }]
     })
   }
+
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get('tab') === 'simulator') requestSimulator()
+  }, [])
 
   return (
     <DictationHostProvider host={demoDictation}>

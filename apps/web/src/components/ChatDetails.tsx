@@ -1,9 +1,10 @@
 import type { SideChatSummary, VerificationRun } from '@dorks/shared'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ActivityIcon, MessageSquareIcon, BotIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, XIcon } from 'lucide-react'
+import { ActivityIcon, MessageSquareIcon, BotIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, SmartphoneIcon, XIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
+import { IosSimulatorView } from './IosSimulatorView'
 import { BAR_BUTTON, PreviewBrowser, useShownServers, type PreviewSession } from './PreviewBrowser'
 import { Tip } from './Tip'
 import { EmptyState } from './EmptyState'
@@ -32,6 +33,7 @@ const PANEL_ICON: Record<Panel, ReactNode> = {
   changes: <GitPullRequestIcon />,
   files: <FolderTreeIcon />,
   computer: <MonitorIcon />,
+  simulator: <SmartphoneIcon />,
 }
 /** The Files tab (Pierre's tree and editor) loads when it is first opened. */
 const Files = lazy(() => import('./chat-details/Files'))
@@ -56,6 +58,20 @@ let handledFile = 0
 let handledAgent = 0
 /** The same for the agent reaching for its computer while the panel was hidden. */
 let handledComputer = 0
+/** The same for opening the iPhone simulator panel. */
+let handledSimulator = 0
+
+let askedSimulatorVersion = 0
+const askedSimulatorListeners = new Set<() => void>()
+export function requestSimulator() {
+  askedSimulatorVersion++
+  for (const l of askedSimulatorListeners) l()
+}
+const subscribeAskedSimulator = (l: () => void) => {
+  askedSimulatorListeners.add(l)
+  return () => void askedSimulatorListeners.delete(l)
+}
+const readAskedSimulator = () => askedSimulatorVersion
 
 let askedComputerVersion = 0
 const askedComputerListeners = new Set<() => void>()
@@ -183,6 +199,11 @@ export function ChatDetails({
     if (computerAsk !== handledComputer) open('computer')
     handledComputer = computerAsk
   }, [computerAsk, open])
+  const simulatorAsk = useSyncExternalStore(subscribeAskedSimulator, readAskedSimulator, readAskedSimulator)
+  useEffect(() => {
+    if (simulatorAsk !== handledSimulator) open('simulator')
+    handledSimulator = simulatorAsk
+  }, [simulatorAsk, open])
   // The preview open in Artifacts, by URL. The agent just showed a dev server: bring Artifacts up with it open. Held here, since the
   // tab's content unmounts while hidden.
   const [preview, setPreview] = useState<string>()
@@ -332,6 +353,12 @@ export function ChatDetails({
         return (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
             <ComputerView source={data.computer} />
+          </div>
+        )
+      case 'simulator':
+        return (
+          <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
+            <IosSimulatorView source={data.simulator} />
           </div>
         )
     }
