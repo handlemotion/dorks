@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.62.2
+
+Sleeping dorks show their sleeping face
+
+### Fixes and polish
+
+- **Sleeping dorks show their sleeping face**
+
+  A sleeping dork or worker now turns grey and closes its eyes everywhere its face appears, where before it only faded. You can see at a glance who is asleep. ([#1091](https://github.com/handlemotion/dorks/pull/1091))
+
 ## 0.62.1
 
 Antigravity now works on local Mac workers
