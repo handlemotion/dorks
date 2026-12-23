@@ -792,6 +792,23 @@ export const scenarios = [
       console.error(`sidebar-peek (${isDark ? "dark" : "light"}): enter=${JSON.stringify(enterSample)} open=${JSON.stringify(settledSample)} exit=${JSON.stringify(exitSample)}`);
     },
   },
+  {
+    name: "artifacts-previews",
+    about: "Artifacts panel showing running preview tiles without live scaled iframes",
+    path: () => "/dev/chat",
+    widths: [1440],
+    ready: { text: "New tab" },
+    async run(page, shot) {
+      await page.click({ text: "New tab" });
+      await page.waitFor({ text: "Artifacts" });
+      await page.click({ text: "Artifacts" });
+      await page.waitFor({ text: "Running" });
+      await page.settle();
+      const iframes = await page.eval(() => document.querySelectorAll("iframe").length);
+      console.error(`artifacts-previews: iframes=${iframes}`);
+      await shot();
+    },
+  },
 ];
 
 /**
