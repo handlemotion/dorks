@@ -1,8 +1,10 @@
-import { chmodSync, existsSync, readFileSync, symlinkSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { createHash } from "node:crypto";
+import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { lightAgyModel } from "../src/antigravity";
+import { ensureAgy, lightAgyModel } from "../src/antigravity";
 import { Bridge } from "../src/bridge";
 import { loadConfig } from "../src/config";
 import { makeLogger, Redactor } from "../src/redact";
@@ -261,5 +263,88 @@ describe("lightAgyModel", () => {
     expect(lightAgyModel(["gemini-4-neon-high", "gemini-3.8-flash-high", "gemini-3.8-flash-medium"])).toBe("gemini-3.8-flash-medium");
     expect(lightAgyModel(["gemini-4-neon-high", "claude-opus-5-5-thinking"])).toBeNull();
     expect(lightAgyModel([])).toBeNull();
+  });
+});
+
+describe("ensureAgy", () => {
+  it("finds an existing agy in ~/.local/bin even when PATH is empty", async () => {
+    const home = tmp("agy-home-");
+    const binDir = join(home, ".local", "bin");
+    mkdirSync(binDir, { recursive: true });
+    const bin = join(binDir, "agy");
+    writeFileSync(bin, "#!/bin/sh\necho ok\n", { mode: 0o755 });
+    const logs: string[] = [];
+    const found = await ensureAgy({ HOME: home, PATH: "" }, makeLogger("test", new Redactor(), (s) => logs.push(s)), {
+      fallbackDirs: [binDir],
+    });
+    expect(found).toBe(bin);
+  });
+
+  it("downloads and installs the macOS build into ~/.local/bin/agy when missing", async () => {
+    const home = tmp("agy-home-");
+    const pkgDir = tmp("agy-pkg-");
+    const payload = "#!/bin/sh\necho agy-darwin-arm64\n";
+    writeFileSync(join(pkgDir, "antigravity"), payload, { mode: 0o755 });
+    const tarPath = join(pkgDir, "cli_mac_arm64.tar.gz");
+    execFileSync("tar", ["-czf", tarPath, "-C", pkgDir, "antigravity"]);
+    const tarBytes = readFileSync(tarPath);
+    const sha512 = createHash("sha512").update(tarBytes).digest("hex");
+    const requested: string[] = [];
+    const fakeFetch = (async (input: string | URL) => {
+      const url = String(input);
+      requested.push(url);
+      if (url.endsWith("/darwin_arm64.json")) {
+        return new Response(JSON.stringify({ version: "1.6.3", url: "https://example.test/cli_mac_arm64.tar.gz", sha512 }), { status: 200 });
+      }
+      if (url === "https://example.test/cli_mac_arm64.tar.gz") {
+        return new Response(tarBytes, { status: 200 });
+      }
+      return new Response("not found", { status: 404 });
+    }) as typeof fetch;
+
+    const logs: string[] = [];
+    const installed = await ensureAgy({ HOME: home, PATH: "" }, makeLogger("test", new Redactor(), (s) => logs.push(s)), {
+      platform: "darwin",
+      arch: "arm64",
+      uid: 501,
+      manifestsUrl: "https://example.test/manifests",
+      fetch: fakeFetch,
+      fallbackDirs: [join(home, ".local", "bin")],
+    });
+    expect(installed).toBe(join(home, ".local", "bin", "agy"));
+    expect(requested).toEqual(["https://example.test/manifests/darwin_arm64.json", "https://example.test/cli_mac_arm64.tar.gz"]);
+    accessSync(installed, constants.X_OK);
+    expect(readFileSync(installed, "utf8")).toBe(payload);
+  });
+
+  it("rejects checksum mismatch and unsupported platforms", async () => {
+    const home = tmp("agy-home-");
+    const log = makeLogger("test", new Redactor(), () => {});
+    const badFetch = (async (input: string | URL) => {
+      const url = String(input);
+      if (url.endsWith("/darwin_arm64.json")) {
+        return new Response(JSON.stringify({ version: "1.6.3", url: "https://example.test/agy", sha512: "0".repeat(128) }), { status: 200 });
+      }
+      return new Response("tampered", { status: 200 });
+    }) as typeof fetch;
+
+    await expect(
+      ensureAgy({ HOME: home, PATH: "" }, log, {
+        platform: "darwin",
+        arch: "arm64",
+        uid: 501,
+        manifestsUrl: "https://example.test/manifests",
+        fetch: badFetch,
+        fallbackDirs: [join(home, ".local", "bin")],
+      }),
+    ).rejects.toThrow("agy checksum mismatch");
+
+    await expect(
+      ensureAgy({ HOME: home, PATH: "" }, log, {
+        platform: "win32",
+        arch: "x64",
+        fallbackDirs: [join(home, ".local", "bin")],
+      }),
+    ).rejects.toThrow("no agy for win32/x64");
   });
 });
