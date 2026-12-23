@@ -1,5 +1,33 @@
 # @dorks/desktop
 
+## 0.62.0
+
+Automatic UI updates & more breathing fix
+
+### New
+
+- **Mac app gets interface updates automatically** <!-- headline: Automatic UI updates -->
+
+  The desktop app now loads and caches the latest interface over a local protocol, so visual changes arrive on launch or reload without waiting for a full app download. If you are offline, it uses the cached copy or the bundled interface. ([#1087](https://github.com/handlemotion/dorks/pull/1087))
+
+### Fixes and polish
+
+- **More breathing room beside the chat message index**
+
+  Worker transcripts and their composer now sit slightly further in on desktop screens so the left message index has clear space beside your messages. ([#1082](https://github.com/handlemotion/dorks/pull/1082))
+
+- **New worker page has suggestions and the composer at the bottom** <!-- headline: Worker suggestions -->
+
+  The composer now sits at the bottom of the page at the same height as in a chat. Three suggestions above it fill in a prompt you can edit before you start. ([#1086](https://github.com/handlemotion/dorks/pull/1086))
+
+- **Older workers run the newest Claude models after they wake**
+
+  A worker made before a model update upgrades its Claude Code the next time it wakes, so it runs the same Opus and Sonnet as a new worker and its composer names that version. ([#1085](https://github.com/handlemotion/dorks/pull/1085))
+
+- **Sleeping dorks and workers fade in the sidebar**
+
+  A dork or worker that is asleep keeps its own face but fades, in the sidebar and on its status line, so you can tell at a glance which ones are resting. ([#1084](https://github.com/handlemotion/dorks/pull/1084))
+
 ## 0.61.3
 
 New worker choosers are now inside the message box
