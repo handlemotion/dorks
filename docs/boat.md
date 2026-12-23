@@ -131,6 +131,8 @@ as a running preview. See [hosting](https://docs.boat.dev/hosting).
 - What Boat hosts is normally the bridge's preview proxy in front of the dev server (`via`), on `127.0.0.1` with `localhost: true`: it
   adds the element picker's overlay and makes requests look local ([architecture](architecture.md#preview-proxy)).
 - The Worker refuses ports Boat uses itself (22, 6080, 8090, 8911, 47984 to 48010) and 4748.
+- A preview is listed while its server runs. The bridge probes the ports it showed (`infra/bridge/src/preview-watch.ts`) and sends
+  `hide_previews` when a service is stopped or a port stays dead for two sweeps, 15 s apart; one that answers again is shown again.
 - The URL survives a pause and resume, the dev server does not: the agent starts it again. A new box gets a new subdomain, and the old
   box's previews are dropped.
 

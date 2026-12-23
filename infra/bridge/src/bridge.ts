@@ -58,6 +58,7 @@ import { TurnEvidence } from "./grounding";
 import { PrFactsLedger } from "./pr-facts";
 import { callBackend } from "./prs";
 import { PreviewProxies } from "./preview-proxy";
+import { PreviewWatch } from "./preview-watch";
 import { prLabel } from "./pr-ref";
 import { prLookup } from "./pr-lookup";
 import { PrSubscriptions } from "./prs";
@@ -227,6 +228,7 @@ export class Bridge {
   private readonly log: Log;
   private readonly redactor: Redactor;
   private readonly previews: PreviewProxies;
+  private readonly previewWatch: PreviewWatch;
   /** The URLs this session opened in the user's Artifacts (preview_show, a UI service, a screenshot's page). */
   private readonly shownPreviews = new Set<string>();
   /** What pr_status read this turn: the Stop hook holds a coordinator's PR claims to it (pr-facts.ts). */
@@ -318,7 +320,11 @@ export class Bridge {
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, provider: this.provider, runtime: this.cfg.runtime }), this.previews, {
       shared: () => void this.live.shown(),
-      shown: (p) => void this.shownPreviews.add(p.url),
+      shown: (p, { localhost }) => {
+        this.shownPreviews.add(p.url);
+        this.previewWatch.track({ port: p.port, title: p.title, localhost });
+      },
+      listed: (port) => this.previewWatch.isListed(port),
       crew: (r) => this.prFacts.note(r),
       verified: (repo, tree, masked) => this.live.verifiedCandidate(repo, tree, masked),
       ended: (run) => this.live.candidateEnded(run),
@@ -329,7 +335,14 @@ export class Bridge {
       runAs: this.runAs,
       env: () => this.agentCtx?.env ?? null,
       showPreview: async (port, title) => obj(await this.previewRpc["preview.show"]({ port, title })).url as string | undefined,
+      hidePreview: (port) => void this.previewWatch.gone(port),
       onExercise: (e) => void this.live.exercised(e),
+      log: this.log,
+    });
+    this.previewWatch = new PreviewWatch({
+      alive: (port) => this.services.alive(port),
+      hide: (ports) => callBackend(this.t, this.log, () => this.t.hidePreviews(ports)),
+      show: async (p) => this.previewRpc["preview.show"]!({ ...p }),
       log: this.log,
     });
     // With privilege separation the socket lives in a directory only the Claude user can enter (the state dir itself stays root-only,
@@ -374,6 +387,9 @@ export class Bridge {
     this.interrupted = readOpenTurn(turnPath(this.cfg.stateDir));
     if (this.interrupted?.sessionId) this.lastSessionId ??= this.interrupted.sessionId;
     await this.handshake(true);
+    // After a resume the dev servers are gone and their previews still listed: the first sweeps take those down.
+    for (const p of this.previews.targets()) this.previewWatch.track(p);
+    this.previewWatch.start();
     this.prs.start();
     this.unsubs.push(
       this.t.subscribeCommands(
@@ -448,6 +464,7 @@ export class Bridge {
     this.outbox.stop();
     this.prs.stop();
     this.files?.stop();
+    this.previewWatch.stop();
     this.services.stopAll();
     this.rpc.close();
     this.mcpProxy.close();

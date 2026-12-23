@@ -55,6 +55,8 @@ interface Running {
   /** The port the service was told to listen on (PORT), behind the recorder. */
   internal: number | null;
   recorder?: Recorder;
+  /** The port the service itself listens on, behind the recorder. */
+  target?: number;
 }
 
 export interface ServiceDeps {
@@ -66,6 +68,8 @@ export interface ServiceDeps {
   env: () => NodeJS.ProcessEnv | null;
   /** Shows a port in the user's Artifacts (preview.show); resolves the URL. */
   showPreview: (port: number, title: string) => Promise<string | undefined>;
+  /** The service on this port was stopped: its preview goes. */
+  hidePreview?: (port: number) => void;
   /** A request reached a service through its recorder, or a service without a port started (it ran the program): the live-test gate. */
   onExercise?: (e: { service: string } & Partial<SeenRequest>) => void;
   log: Log;
@@ -74,6 +78,8 @@ export interface ServiceDeps {
 export class Services {
   private defs = new Map<string, BuildService & { source: "build" | "adhoc" }>();
   private procs = new Map<string, Running>();
+  /** The other port a service that ignores PORT got its recorder on: a restart takes the same one, so its preview keeps its URL. */
+  private sidePorts = new Map<string, number>();
 
   constructor(private d: ServiceDeps) {}
 
@@ -149,6 +155,12 @@ export class Services {
     return def;
   }
 
+  /** Whether the server behind a shown port runs. A recorder outlives its service, so behind one the service's own port is asked. */
+  alive(port: number): Promise<boolean> {
+    for (const p of this.procs.values()) if (p.recorder?.port === port && p.target) return listening(p.target);
+    return listening(port);
+  }
+
   private isUp(name: string) {
     const p = this.procs.get(name);
     return !!p && !p.exited;
@@ -160,7 +172,7 @@ export class Services {
     const env = this.d.env();
     if (!env) throw new RpcError("unavailable", "The agent is not configured yet: try again in a moment.");
     const waitS = typeof args.waitSeconds === "number" && args.waitSeconds > 0 ? Math.min(args.waitSeconds, MAX_WAIT_S) : DEFAULT_WAIT_S;
-    if (args.restart === true) await this.stop(def.name);
+    if (args.restart === true) await this.stop(def.name, true);
     let p = this.procs.get(def.name);
     const already = !!p && !p.exited;
     if (!p || p.exited) p = await this.launch(def, env, p);
@@ -242,14 +254,20 @@ export class Services {
   /** Puts the recorder in front of a service that listens. Without one (no port could be bound) it runs unrecorded, and says so in the log. */
   private async record(def: BuildService, p: Running, inside: boolean) {
     const onRequest = (r: SeenRequest) => this.d.onExercise?.({ service: def.name, ...r });
+    const target = inside ? p.internal! : def.port!;
+    const side = this.sidePorts.get(def.name);
+    const on = (port: number) => startRecorder({ port, target, onRequest, log: this.d.log });
     try {
-      p.recorder = await startRecorder({ port: inside ? def.port! : 0, target: inside ? p.internal! : def.port!, onRequest, log: this.d.log });
+      p.recorder = inside ? await on(def.port!) : side ? await on(side).catch(() => on(0)) : await on(0);
+      p.target = target;
+      if (!inside) this.sidePorts.set(def.name, p.recorder.port);
     } catch (e) {
       this.d.log("service recorder failed:", def.name, String((e as Error)?.message ?? e));
     }
   }
 
-  async stop(name: unknown): Promise<ServiceStatus> {
+  /** `restarting`: it comes back on the same port, so its preview stays. */
+  async stop(name: unknown, restarting = false): Promise<ServiceStatus> {
     const def = typeof name === "string" ? this.defs.get(name) : undefined;
     if (!def) throw new RpcError("invalid", `No service named "${String(name)}".`);
     const p = this.procs.get(def.name);
@@ -259,6 +277,8 @@ export class Services {
       this.d.log("service stopped:", def.name);
     }
     p?.recorder?.close();
+    const shown = p?.url ? (p.recorder?.port ?? def.port) : undefined;
+    if (shown && !restarting) this.d.hidePreview?.(shown);
     this.procs.delete(def.name);
     return this.status(def.name)!;
   }

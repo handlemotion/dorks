@@ -97,11 +97,13 @@ describe("preview proxy", () => {
     const other = await devServer(); // two calls at once for one port share one proxy
     const [a, b] = await Promise.all([first.proxies.forTarget(other.port), first.proxies.forTarget(other.port)]);
     expect(a).toBe(b);
+    first.proxies.setTitle(dev.port, "Shop");
     first.proxies.close();
     const again = new PreviewProxies(first.file, () => {});
     closers.push(() => again.close());
     await again.restore();
     expect(await again.forTarget(dev.port)).toBe(first.port);
+    expect(again.targets()).toContainEqual({ port: dev.port, title: "Shop" });
     const nothing = await proxyFor(1);
     const res = await fetch(`http://127.0.0.1:${nothing.port}/`, { headers: { "sec-fetch-dest": "document" } });
     expect(res.status).toBe(502);
