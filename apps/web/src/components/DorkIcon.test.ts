@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { faceRestState } from './DorkIcon'
+import { dorkIconState, faceRestState } from './DorkIcon'
+
+describe('dorkIconState', () => {
+  it('keeps the sleeping face on a sleeping dork with an unread turn', () => {
+    expect(dorkIconState('sleeping', { unread: true })).toBe('asleep')
+    expect(dorkIconState('idle', { unread: true })).toBe('unread')
+  })
+})
 
 describe('faceRestState', () => {
   it('is red once the dork failed and grey asleep, as its ball shows', () => {

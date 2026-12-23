@@ -15,10 +15,10 @@ export const DORK_STATE_LABEL: Record<FaceState, string> = {
 /** The face each lifecycle state shows when nothing else (attention, unread) takes over. */
 const BY_STATE: Partial<Record<DorkState, FaceState>> = { creating: "working", waking: "working", working: "working", idle: "awake", error: "error" };
 
-/** Attention first (moving while the turn still runs), then movement, then an unread finished turn on an awake or sleeping dork (the desktop's rule). */
+/** Attention first (moving while the turn still runs), then movement, then an unread finished turn on an awake dork (the desktop's rule). */
 export function dorkFaceState(state: DorkState | undefined, opts: { attention?: boolean; unread?: boolean } = {}): FaceState {
   const base = (state && BY_STATE[state]) ?? "asleep";
   if (opts.attention) return base === "working" ? "asking" : "attention";
-  if (opts.unread && (base === "awake" || base === "asleep")) return "unread";
+  if (opts.unread && base === "awake") return "unread";
   return base;
 }

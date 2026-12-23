@@ -46,7 +46,7 @@ or one from before this rule) gets a **base dork** the first time their app list
 worker: `ensureBaseDork` in `apps/cloud/src/runtime/baseDork.ts`. It is named after a bird no dork in the org wears yet
 (`BASE_DORK_NAMES` in `@dorks/shared`: Wren, Finch, Robin, Pip, Lark, Kestrel, Heron, Sparrow, Swift, Plover, Ibis, Tern; never
 Dove), has a random face, and becomes the primary. It waits asleep with no box, so nothing boots until the owner first messages it.
-The app draws it, like every dork, in its own colour and awake; only its Details header shows the grey asleep face.
+The app draws it, like every sleeping dork, with the grey asleep face.
 The insert is conditional, so two racing calls make one dork.
 
 - **Workers always have a dork.** `POST /api/dorks` starts a worker named with no `parentId` in the caller's primary. Workers from
