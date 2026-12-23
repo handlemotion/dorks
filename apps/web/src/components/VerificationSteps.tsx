@@ -1,4 +1,4 @@
-import { CircleXIcon } from 'lucide-react'
+import { CircleXFilledIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import type { VerificationRun, VerificationStep, VerificationCheck } from '@dorks/shared'
@@ -78,14 +78,14 @@ function Issues({ step, issues }: { step: VerificationStep; issues: string[] }) 
         className="ml-auto flex h-7 shrink-0 items-center gap-1.5 rounded-[6px] pr-1 pl-2 text-destructive tabular-nums hover:bg-foreground/[0.05] data-popup-open:bg-foreground/[0.05]"
       >
         {issues.length}
-        <CircleXIcon className="size-4 fill-red-500 text-surface dark:fill-red-400" />
+        <CircleXFilledIcon className="size-4 text-red-500 dark:text-red-400" />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className="w-80">
         <DropdownMenuGroup>
           {step.detail && <DropdownMenuLabel>{step.detail}</DropdownMenuLabel>}
           {issues.map((t, i) => (
             <DropdownMenuItem key={i} onClick={() => void navigator.clipboard?.writeText(t)} className="h-auto items-start py-1.5">
-              <CircleXIcon className="mt-0.5 size-4 shrink-0 fill-red-500 text-white! dark:fill-red-400" />
+              <CircleXFilledIcon className="mt-0.5 size-4 shrink-0 text-red-500! dark:text-red-400!" />
               <span className="min-w-0 break-words whitespace-normal">{t}</span>
             </DropdownMenuItem>
           ))}

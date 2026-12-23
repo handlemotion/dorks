@@ -1,4 +1,4 @@
-import { CheckIcon, RepeatIcon } from 'lucide-react'
+import { CheckIcon, RepeatIcon } from '@dorks/ui/icons'
 import type { Block } from '@dorks/shared'
 import { toast } from 'sonner'
 import { errorMessage, useDorksClient } from '@dorks/client/react'

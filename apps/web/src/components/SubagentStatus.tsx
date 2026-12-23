@@ -1,4 +1,4 @@
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon } from '@dorks/ui/icons'
 import { workedFor } from '../lib/duration'
 import type { Subagent } from '../lib/progress'
 import { WorkerFace } from './DorkFace'

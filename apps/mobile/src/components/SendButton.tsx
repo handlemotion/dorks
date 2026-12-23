@@ -1,4 +1,4 @@
-import Square from "lucide-react-native/icons/square";
+import { StopFilled } from "@/components/icons";
 import { ActivityIndicator, Pressable, StyleSheet, View } from "react-native";
 import { Icon, SendArrow } from "@/components/Icon";
 import { composerControl, useColors } from "@/lib/theme";
@@ -44,7 +44,7 @@ export function SendButton({
         {sending ? (
           <ActivityIndicator size="small" color={c.muted} />
         ) : (
-          <View style={disabled ? s.disabledIcon : undefined}>{stopping ? <Icon icon={Square} size={12} color={on} fill /> : <SendArrow size={16} color={disabled ? c.muted : on} />}</View>
+          <View style={disabled ? s.disabledIcon : undefined}>{stopping ? <Icon icon={StopFilled} size={14} color={on} /> : <SendArrow size={16} color={disabled ? c.muted : on} />}</View>
         )}
       </View>
     </Pressable>

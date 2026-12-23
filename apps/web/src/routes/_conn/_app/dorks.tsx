@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
 import type { LocationChoice } from '../../../components/LocationMenu'
-import { ChevronDownIcon, InfoIcon } from 'lucide-react'
+import { ChevronDownIcon, InfoIcon } from '@dorks/ui/icons'
 import type { Settings } from '@dorks/client'
 import {
   useBuilds,

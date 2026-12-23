@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation } from '@tanstack/react-router'
-import { ArchiveIcon, PlusIcon } from 'lucide-react'
+import { ArchiveIcon, PlusIcon } from '@dorks/ui/icons'
 import type { Dork } from '@dorks/client'
 import { useDorks, useGithubRepos } from '@dorks/client/react'
 import { Button, buttonVariants } from '@dorks/ui/button'

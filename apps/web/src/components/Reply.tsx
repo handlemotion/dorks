@@ -1,6 +1,6 @@
 import { SessionImage } from './SessionImage'
 import { createContext, useContext, useEffect, useRef, useState } from 'react'
-import { ArrowUpIcon, ReplyIcon, XIcon } from 'lucide-react'
+import { ArrowUpIcon, ReplyIcon, XIcon } from '@dorks/ui/icons'
 import { Popover, PopoverContent } from '@dorks/ui/popover'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupInput } from '@dorks/ui/input-group'
 import { quoteText, replyLabel, type Reply } from '../lib/reply'

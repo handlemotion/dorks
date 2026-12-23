@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { BookOpenIcon, ExternalLinkIcon } from 'lucide-react'
+import { BookOpenIcon, ExternalLinkIcon } from '@dorks/ui/icons'
 import type { McpServerView, SkillView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

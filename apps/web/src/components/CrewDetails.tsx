@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDorks } from '@dorks/client/react'
-import { CircleUserIcon, PanelLeftIcon, UsersIcon } from 'lucide-react'
+import { CircleUserIcon, IconSidebarHiddenRightWide, UsersIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
@@ -79,7 +79,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
           {onClose && (
             <Tip label="Hide nerd details">
               <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${BAR_BUTTON} size-7!`} aria-label="Hide nerd details" onClick={onClose}>
-                <PanelLeftIcon className="rotate-180" />
+                <IconSidebarHiddenRightWide />
               </Button>
             </Tip>
           )}

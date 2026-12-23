@@ -5,7 +5,7 @@ import { Dialog as DialogPrimitive } from "@base-ui/react/dialog"
 import { cn } from "cn"
 
 import { Button } from "#ui/button"
-import { XIcon } from "lucide-react"
+import { XIcon } from "#lib/icons"
 import { LocalBoundary } from "../local-boundary"
 
 function Dialog({ ...props }: DialogPrimitive.Root.Props) {

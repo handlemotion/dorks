@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Trash2Icon } from 'lucide-react'
+import { Trash2Icon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import type { BuildVarView, BuildView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'

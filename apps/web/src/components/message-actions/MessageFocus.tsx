@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent, type ReactNode } from 'react'
 import { createPortal } from 'react-dom'
-import { CopyIcon, FoldVerticalIcon, ReplyIcon, TextSelectIcon, ThumbsDownIcon, ThumbsUpIcon, UnfoldVerticalIcon } from 'lucide-react'
+import { CopyIcon, FoldVerticalIcon, ReplyIcon, TextSelectIcon, ThumbsDownIcon, ThumbsUpIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
 import { postToHost } from '../../phone/transport'
 import { DeliveryIcon, type Delivery } from './Delivery'
 
@@ -481,21 +481,21 @@ function FocusMenu({
       {rate && (
         <div ref={tapback} role="group" aria-label="Rate response" data-tapback="" className={cn('absolute flex items-center gap-1 rounded-full p-1', GLASS)}>
           <Reaction label="Good response" on={vote === 'up'} onSelect={() => close(() => choose('up'))}>
-            <ThumbsUpIcon aria-hidden className="size-5" strokeWidth={1.75} />
+            <ThumbsUpIcon aria-hidden className="size-5" />
           </Reaction>
           <Reaction label="Bad response" on={vote === 'down'} onSelect={() => close(() => choose('down'))}>
-            <ThumbsDownIcon aria-hidden className="size-5" strokeWidth={1.75} />
+            <ThumbsDownIcon aria-hidden className="size-5" />
           </Reaction>
         </div>
       )}
       <div ref={menu} role="menu" tabIndex={-1} aria-label="Message actions" className={cn('absolute overflow-hidden rounded-[22px] outline-none', GLASS, SYSTEM_TEXT)}>
-        <MenuItem label="Copy" icon={<CopyIcon aria-hidden className={SYMBOL} strokeWidth={1.6} />} onSelect={() => close(copy)} />
-        <MenuItem label="Select Text" icon={<TextSelectIcon aria-hidden className={SYMBOL} strokeWidth={1.6} />} onSelect={() => close(onSelectText)} />
-        {onReply && <MenuItem label="Reply" icon={<ReplyIcon aria-hidden className={SYMBOL} strokeWidth={1.6} />} onSelect={() => close(onReply)} />}
+        <MenuItem label="Copy" icon={<CopyIcon aria-hidden className={SYMBOL} />} onSelect={() => close(copy)} />
+        <MenuItem label="Select Text" icon={<TextSelectIcon aria-hidden className={SYMBOL} />} onSelect={() => close(onSelectText)} />
+        {onReply && <MenuItem label="Reply" icon={<ReplyIcon aria-hidden className={SYMBOL} />} onSelect={() => close(onReply)} />}
         {length && (
           <MenuItem
             label={length.full ? 'Show Short Answer' : 'Show Full Answer'}
-            icon={length.full ? <FoldVerticalIcon aria-hidden className={SYMBOL} strokeWidth={1.6} /> : <UnfoldVerticalIcon aria-hidden className={SYMBOL} strokeWidth={1.6} />}
+            icon={length.full ? <FoldVerticalIcon aria-hidden className={SYMBOL} /> : <UnfoldVerticalIcon aria-hidden className={SYMBOL} />}
             onSelect={() => close(length.onToggle)}
           />
         )}

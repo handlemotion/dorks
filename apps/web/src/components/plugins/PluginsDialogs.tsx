@@ -1,6 +1,6 @@
 import { MountedDialog } from '../MountedDialog'
 import { useState } from 'react'
-import { XIcon } from 'lucide-react'
+import { XIcon } from '@dorks/ui/icons'
 import type { McpServerInput, McpServerView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

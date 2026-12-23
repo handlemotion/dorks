@@ -1,4 +1,4 @@
-import { CheckCheckIcon, CheckIcon, Clock3Icon } from 'lucide-react'
+import { CheckCheckIcon, CheckIcon, Clock3Icon } from '@dorks/ui/icons'
 
 /**
  * Where a message you sent has got to, from real acks (EventsFeed): `sending` until the server accepts it, `sent` once it has, `read`
@@ -18,7 +18,7 @@ export function DeliveryIcon({ delivery, className }: { delivery: Delivery; clas
   const Icon = delivery === 'sending' ? Clock3Icon : delivery === 'sent' ? CheckIcon : CheckCheckIcon
   return (
     <span data-delivery={delivery} role="img" aria-label={LABEL[delivery]} title={LABEL[delivery]} className={className ?? 'inline-flex shrink-0 text-muted-foreground'}>
-      <Icon aria-hidden className="size-3.5" strokeWidth={2} />
+      <Icon aria-hidden className="size-3.5" />
     </span>
   )
 }

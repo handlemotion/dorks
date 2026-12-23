@@ -4,7 +4,7 @@ import { SymbolView, type SFSymbol } from "expo-symbols";
 import type { ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, View, type StyleProp, type ViewStyle } from "react-native";
 import Animated from "react-native-reanimated";
-import { Icon, type LucideIcon } from "@/components/Icon";
+import { Icon, type AppIcon } from "@/components/Icon";
 import { NativeCircleButton } from "@/components/NativeControls";
 import { useColors, useIsDark } from "@/lib/theme";
 
@@ -35,8 +35,8 @@ export function GlassSurface({ children, style, interactive }: { children?: Reac
   );
 }
 
-/** An SF Symbol, with the desktop's Lucide glyph where SF Symbols do not exist (web, Android). */
-export function Glyph({ symbol, icon, size = 17, color, weight = "medium" }: { symbol: SFSymbol; icon: LucideIcon; size?: number; color: string; weight?: "regular" | "medium" | "semibold" }) {
+/** An SF Symbol, with the desktop's Central glyph where SF Symbols do not exist (web, Android). */
+export function Glyph({ symbol, icon, size = 17, color, weight = "medium" }: { symbol: SFSymbol; icon: AppIcon; size?: number; color: string; weight?: "regular" | "medium" | "semibold" }) {
   if (Platform.OS !== "ios") return <Icon icon={icon} size={size} color={color} />;
   return <SymbolView name={symbol} size={size} tintColor={color} weight={weight} />;
 }
@@ -54,7 +54,7 @@ export function GlassCircle({
   children,
 }: {
   symbol?: SFSymbol;
-  icon?: LucideIcon;
+  icon?: AppIcon;
   label: string;
   onPress?: () => void;
   size?: number;

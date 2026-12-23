@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CircleCheckIcon, CircleDashedIcon, CircleIcon, CircleMinusIcon, CircleXIcon, ExternalLinkIcon, LoaderCircleIcon, RocketIcon } from 'lucide-react'
+import { CircleCheckFilledIcon, CircleDashedIcon, CircleIcon, CircleMinusIcon, CircleXFilledIcon, ExternalLinkIcon, LoaderCircleIcon, RocketIcon } from '@dorks/ui/icons'
 import type { Block, ShipStage, ShipStageState, ShipView } from '@dorks/shared'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { workedFor } from '../lib/duration'
@@ -21,9 +21,8 @@ type ShipBlock = Extract<Block, { kind: 'ship' }>
 export const STAGE_ICON: Record<ShipStageState, { icon: typeof CircleIcon; className: string; label: string }> = {
   pending: { icon: CircleDashedIcon, className: 'text-muted-foreground', label: 'Waiting' },
   running: { icon: LoaderCircleIcon, className: 'animate-spin text-muted-foreground motion-reduce:animate-none', label: 'Running' },
-  // The stroke takes the card's fill, so the check and the x read as cut out of a filled circle.
-  passed: { icon: CircleCheckIcon, className: 'fill-emerald-500 text-surface dark:fill-emerald-400', label: 'Passed' },
-  failed: { icon: CircleXIcon, className: 'fill-red-500 text-surface dark:fill-red-400', label: 'Failed' },
+  passed: { icon: CircleCheckFilledIcon, className: 'text-emerald-500 dark:text-emerald-400', label: 'Passed' },
+  failed: { icon: CircleXFilledIcon, className: 'text-red-500 dark:text-red-400', label: 'Failed' },
   skipped: { icon: CircleMinusIcon, className: 'text-muted-foreground/60', label: 'Skipped' },
 }
 

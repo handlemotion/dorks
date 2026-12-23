@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CheckIcon, LoaderCircleIcon } from 'lucide-react'
+import { CheckIcon, LoaderCircleIcon } from '@dorks/ui/icons'
 import { useDorksClient, useSnapshot } from '@dorks/client/react'
 import type { BoatSignIn, Settings, SnapshotStatus } from '@dorks/client'
 import { Button } from '@dorks/ui/button'
@@ -96,7 +96,7 @@ function StepMark({ state }: { state: StepState }) {
   if (state === 'done')
     return (
       <span aria-label="Done" className="grid size-3.5 shrink-0 place-items-center rounded-full bg-brand text-brand-foreground">
-        <CheckIcon className="size-2" strokeWidth={3.5} />
+        <CheckIcon className="size-2" />
       </span>
     )
   if (state === 'running') return <LoaderCircleIcon aria-label="In progress" className="size-3.5 shrink-0 animate-spin text-muted-foreground motion-reduce:animate-none" />

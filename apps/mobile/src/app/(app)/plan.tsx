@@ -1,7 +1,7 @@
 import type { CloudEntitlements } from "@dorks/client";
 import { PLAN_FEATURES, PLAN_NAMES, PLAN_SUMMARIES, type PlanId } from "@dorks/shared";
 import { useFocusEffect } from "expo-router";
-import Check from "lucide-react-native/icons/check";
+import { Check } from "@/components/icons";
 import { useCallback, useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet } from "react-native";
 import { Glyph } from "@/components/Glass";

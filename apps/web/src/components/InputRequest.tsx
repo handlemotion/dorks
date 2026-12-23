@@ -1,5 +1,5 @@
 import { useContext, useId, useState } from 'react'
-import { ArrowUpRightIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, LockIcon, TimerOffIcon, VaultIcon, XIcon } from 'lucide-react'
+import { ArrowUpRightIcon, EyeIcon, EyeOffIcon, KeyRoundIcon, LockIcon, TimerOffIcon, VaultIcon, XIcon } from '@dorks/ui/icons'
 import type { Block, InputField, VaultScope } from '@dorks/shared'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
 import { useDorksClient } from '@dorks/client/react'

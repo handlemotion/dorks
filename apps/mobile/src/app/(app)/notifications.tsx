@@ -1,6 +1,6 @@
 import { useDorks } from "@dorks/client/react";
 import { useFocusEffect } from "expo-router";
-import Bell from "lucide-react-native/icons/bell";
+import { Bell } from "@/components/icons";
 import { useCallback, useMemo, useState } from "react";
 import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch } from "react-native";
 import { DorkFace } from "@/components/DorkFace";

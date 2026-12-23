@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { Trash2Icon } from 'lucide-react'
+import { Trash2Icon } from '@dorks/ui/icons'
 import type { AutomationView } from '@dorks/client'
 import { claudeModelChoices, modelLabel } from '@dorks/shared'
 import { workerModelLabel } from '@dorks/shared/roster'

@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { CircleSlashIcon, CreditCardIcon, GlobeLockIcon, KeyRoundIcon, LockIcon, StickyNoteIcon, TimerOffIcon, TriangleAlertIcon, UserRoundIcon, VaultIcon } from 'lucide-react'
+import { CircleSlashIcon, CreditCardIcon, GlobeLockIcon, KeyRoundIcon, LockIcon, StickyNoteIcon, TimerOffIcon, TriangleAlertIcon, UserRoundIcon, VaultIcon } from '@dorks/ui/icons'
 import type { Block, VaultKind, VaultRequestItem } from '@dorks/shared'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

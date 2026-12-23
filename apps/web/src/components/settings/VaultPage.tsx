@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { Trash2Icon } from 'lucide-react'
+import { Trash2Icon } from '@dorks/ui/icons'
 import { VAULT_KIND_LABEL, VAULT_KINDS, VAULT_TEMPLATES, type VaultField, type VaultItemView, type VaultKind, type VaultScope } from '@dorks/shared'
 import { useDorksClient, useStoreValue } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

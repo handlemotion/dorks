@@ -1,5 +1,5 @@
 import { createContext, useContext, useId, useRef, useState } from 'react'
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MessageSquareIcon } from 'lucide-react'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, MessageSquareIcon } from '@dorks/ui/icons'
 import { type Block, type QuestionSubmission } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { Kbd } from '@dorks/ui/kbd'

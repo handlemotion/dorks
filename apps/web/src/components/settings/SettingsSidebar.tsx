@@ -1,5 +1,5 @@
 import { Link, useCanGoBack, useLocation, useRouter } from '@tanstack/react-router'
-import { ChevronLeftIcon } from 'lucide-react'
+import { ChevronLeftIcon } from '@dorks/ui/icons'
 import { SidebarShell } from '../SidebarShell'
 import { cn } from '@dorks/ui/cn'
 import { SIDEBAR_ROW, SIDEBAR_ROW_HUG, SIDEBAR_SECTION } from '../sidebarChrome'

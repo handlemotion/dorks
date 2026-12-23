@@ -1,22 +1,18 @@
-import { siApple, siUbuntu } from 'simple-icons'
+import type { SVGProps } from 'react'
+import { siUbuntu } from 'simple-icons'
+import { AppleIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 
 /**
- * The Ubuntu (Circle of Friends) and Apple marks from simple-icons, drawn like a Lucide icon so they drop in wherever one goes: a 24-unit box with
- * the same 2-unit inset Lucide's strokes leave, filled in `currentColor`, sized by the surrounding `size-*` rules (16px in menus,
- * whole pixels, so they stay sharp). The Ubuntu mark keeps its brand orange; Apple follows the text colour. Where a new session runs (LocationMenu), Mac Workers in Settings and the usage menu use them.
+ * Where a session runs (LocationMenu, Mac Workers in Settings, the usage menu): Apple's mark is Central's. Central has no Ubuntu mark, so the
+ * Circle of Friends is the brand's own from simple-icons, in its orange, with an icon's 2-unit inset so it drops in wherever one goes.
  */
-function brandMark(path: string, name: string, color = 'currentColor') {
-  function Mark({ className, ...props }: React.SVGProps<SVGSVGElement>) {
-    return (
-      <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-2 -2 28 28" fill={color} aria-hidden data-mark={name} className={cn('shrink-0', className)} {...props}>
-        <path d={path} />
-      </svg>
-    )
-  }
-  Mark.displayName = `${name}Logo`
-  return Mark
+export function UbuntuLogo({ className, ...props }: SVGProps<SVGSVGElement>) {
+  return (
+    <svg xmlns="http://www.w3.org/2000/svg" width="24" height="24" viewBox="-2 -2 28 28" fill={`#${siUbuntu.hex}`} aria-hidden data-mark="Ubuntu" className={cn('shrink-0', className)} {...props}>
+      <path d={siUbuntu.path} />
+    </svg>
+  )
 }
 
-export const UbuntuLogo = brandMark(siUbuntu.path, 'Ubuntu', `#${siUbuntu.hex}`)
-export const AppleLogo = brandMark(siApple.path, 'Apple')
+export const AppleLogo = AppleIcon

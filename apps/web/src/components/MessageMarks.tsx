@@ -1,4 +1,4 @@
-import { ForwardIcon } from 'lucide-react'
+import { ForwardIcon } from '@dorks/ui/icons'
 import { WORKER_ATTACHMENT } from '@dorks/shared'
 import { Reference } from './Reference'
 

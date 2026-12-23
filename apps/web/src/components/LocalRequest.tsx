@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from 'react'
-import { FileTextIcon, LaptopIcon, MousePointerClickIcon, ShieldCheckIcon, ShieldXIcon, TerminalIcon, TimerOffIcon } from 'lucide-react'
+import { FileTextIcon, LaptopIcon, MousePointerClickIcon, ShieldCheckIcon, ShieldXIcon, TerminalIcon, TimerOffIcon } from '@dorks/ui/icons'
 import type { Block } from '@dorks/shared'
 import type { LocalDecision } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'

@@ -1,7 +1,7 @@
 import { toast } from 'sonner'
 import { useCallback, useEffect, useMemo, useRef, useState, type CSSProperties } from 'react'
 import { useTheme } from 'next-themes'
-import { CheckIcon, ChevronDownIcon, GitBranchIcon, LoaderIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, GitBranchIcon, LoaderIcon } from '@dorks/ui/icons'
 import { FileTree, useFileTree } from '@pierre/trees/react'
 import type { WorkspaceFile, WorkspaceRoot, WorkspaceTree } from '@dorks/client'
 import { Button } from '@dorks/ui/button'

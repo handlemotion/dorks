@@ -1,4 +1,4 @@
-import { ChevronDownIcon, LaptopIcon } from 'lucide-react'
+import { ChevronDownIcon, LaptopIcon } from '@dorks/ui/icons'
 import { DORK_LOCATIONS, LOCATION_NAMES, type DorkLocation } from '@dorks/shared'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroupButton } from '@dorks/ui/input-group'

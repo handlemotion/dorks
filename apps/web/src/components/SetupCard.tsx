@@ -1,4 +1,4 @@
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon } from '@dorks/ui/icons'
 import { setupNeedOf, type Block, type SetupNeed } from '@dorks/shared'
 import { errorMessage, useDorksClient, useOptionalDorksClient, useSettings } from '@dorks/client/react'
 import { useState } from 'react'

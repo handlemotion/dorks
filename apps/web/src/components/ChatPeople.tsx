@@ -1,5 +1,5 @@
 import { useSyncExternalStore } from 'react'
-import { UserPlusIcon } from 'lucide-react'
+import { UserPlusIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import type { Person } from '@dorks/client'
 import { useDorks, usePresence } from '@dorks/client/react'
@@ -32,6 +32,8 @@ export function ChatPeople({ chat }: { chat: PeopleChat }) {
     .sort((a, b) => Number(here.has(b.id)) - Number(here.has(a.id)))
   const shown = faces.slice(0, SHOWN)
   const rest = faces.slice(SHOWN)
+  // Nobody to show or add: no empty group holding the header's buttons apart.
+  if (!faces.length && !edit?.candidates.length) return null
   const label = (p: Person) => `${p.name}${p.id === chat.createdBy?.id ? ', started it' : ''}${here.has(p.id) ? ', here now' : ''}`
   return (
     <div role="group" aria-label="People in this chat" className="mr-0.5 flex items-center gap-0.5">

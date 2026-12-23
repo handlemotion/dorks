@@ -1,5 +1,5 @@
 import { useContext } from 'react'
-import { BotIcon, CircleSlashIcon, PlugIcon, RefreshCwIcon, SparklesIcon, TriangleAlertIcon, WrenchIcon } from 'lucide-react'
+import { BotIcon, CircleSlashIcon, PlugIcon, RefreshCwIcon, SparklesIcon, TriangleAlertIcon, WrenchIcon } from '@dorks/ui/icons'
 import { APPROVAL_RULES, type ApprovalDecision, type ApprovalKind, type Block } from '@dorks/shared'
 import { useDork, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

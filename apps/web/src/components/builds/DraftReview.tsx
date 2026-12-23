@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { SettingsDialogHeader } from '../settings/kit/dialog'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ChevronRightIcon, GitBranchIcon, ServerIcon, SparklesIcon } from 'lucide-react'
+import { ChevronRightIcon, GitBranchIcon, ServerIcon, SparklesIcon } from '@dorks/ui/icons'
 import { toast } from 'sonner'
 import { cn } from '@dorks/ui/cn'
 import type { BuildVerification, BuildView, DraftView } from '@dorks/client'

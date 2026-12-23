@@ -13,13 +13,13 @@ import {
   MessageSquareDiffIcon,
   RocketIcon,
   TriangleAlertIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  type AppIcon,
+} from '@dorks/ui/icons'
 
 // Autonomy events (docs/autonomy.md) as the thread and Progress show them: one plain line saying what happened ("Got a comment from
 // octocat on #12"), with an icon for its kind. The agent receives the full digest; people read this.
 
-export type HookLine = { title: string; icon: LucideIcon }
+export type HookLine = { title: string; icon: AppIcon }
 
 type Item = { kind: string; summary: string }
 type Section = { number: string; items: Item[] }
@@ -65,7 +65,7 @@ function phrases({ number, items }: Section): string[] {
 }
 
 /** The icon of the most telling kind in a digest. */
-const NOTIFY_ICONS: [string, LucideIcon][] = [
+const NOTIFY_ICONS: [string, AppIcon][] = [
   ['ship_failed', CircleXIcon],
   ['ci_failed', CircleXIcon],
   ['pushed_after_merge', TriangleAlertIcon],

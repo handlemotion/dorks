@@ -1,6 +1,6 @@
 import { useState, type FormEvent } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronUpIcon, ChevronDownIcon, LogInIcon, MailIcon, PlusIcon, SettingsIcon } from 'lucide-react'
+import { ChevronUpIcon, ChevronDownIcon, LogInIcon, MailIcon, PlusIcon, SettingsIcon } from '@dorks/ui/icons'
 import type { CloudOrg, CloudStatus } from '@dorks/client'
 import { PLAN_NAMES, type PlanId } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'

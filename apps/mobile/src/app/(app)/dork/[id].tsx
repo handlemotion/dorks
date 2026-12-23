@@ -1,8 +1,7 @@
 import { useDork, useDorks, useDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import CircleCheck from "lucide-react-native/icons/circle-check";
-import Pin from "lucide-react-native/icons/pin";
+import { CircleCheck, Pin } from "@/components/icons";
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";

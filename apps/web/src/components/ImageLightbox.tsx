@@ -1,6 +1,6 @@
 import { SessionImage } from './SessionImage'
 import { createContext, useCallback, useContext, useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type CSSProperties, type ReactNode } from 'react'
-import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from 'lucide-react'
+import { CheckIcon, ChevronLeftIcon, ChevronRightIcon, CopyIcon, DownloadIcon, EyeIcon, EyeOffIcon, MessageSquarePlusIcon, XIcon } from '@dorks/ui/icons'
 import * as Lightbox from '@ramka/react/lightbox'
 import type { CommentThread } from '@dorks/shared'
 import { toast } from 'sonner'

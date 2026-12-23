@@ -1,6 +1,20 @@
 import { toast } from 'sonner'
 import { SessionImage } from './SessionImage'
-import { ArrowUpIcon, BoxIcon, ChevronDownIcon, CornerDownLeftIcon, FolderIcon, LaptopIcon, LoaderCircleIcon, MicIcon, PiIcon, PlusIcon, SquareIcon, XIcon, ZapIcon } from 'lucide-react'
+import {
+  ArrowUpIcon,
+  BoxIcon,
+  ChevronDownIcon,
+  CornerDownLeftIcon,
+  FolderIcon,
+  LaptopIcon,
+  LoaderCircleIcon,
+  MicFilledIcon,
+  PiIcon,
+  PlusIcon,
+  StopFilledIcon,
+  XIcon,
+  ZapFilledIcon,
+} from '@dorks/ui/icons'
 import { Link } from '@tanstack/react-router'
 import { KNOWN_CLAUDE_MODELS, modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
@@ -360,7 +374,7 @@ function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
       className={`inline-flex h-[18px] items-center gap-0.5 rounded-[4px] px-1 text-[11px] leading-none @max-[440px]/composer:hidden ${primary ? 'bg-background/15 text-background/75 in-disabled:bg-foreground/[0.06] in-disabled:text-foreground/35' : 'bg-foreground/[0.06] text-muted-foreground'}`}
     >
       {mod && <span>{MOD_GLYPH}</span>}
-      <CornerDownLeftIcon className="size-3!" strokeWidth={2.25} />
+      <CornerDownLeftIcon className="size-3!" />
     </span>
   )
 }
@@ -428,7 +442,7 @@ function PrimaryButton({
     return (
       <Tip label="Stop agent">
         <button type="button" data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label="Stop agent" onClick={onStop}>
-          <SquareIcon className="size-3! fill-current" />
+          <StopFilledIcon className="size-3.5!" />
         </button>
       </Tip>
     )
@@ -438,7 +452,7 @@ function PrimaryButton({
     return (
       <Tip label={<DictateHint dictation={dictation} />}>
         <button type="button" data-dictation-trigger data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label="Dictate" disabled={locked} onClick={dictation.start}>
-          <MicIcon className="size-3.5! [&_rect]:fill-current" />
+          <MicFilledIcon className="size-3.5!" />
         </button>
       </Tip>
     )
@@ -453,7 +467,7 @@ function PrimaryButton({
   return (
     <Tip label={<KeyHints hints={hints} />}>
       <button type="submit" data-testid="composer-primary" className={CIRCLE_PRIMARY} aria-label={label === 'Send' ? 'Send message' : label} disabled={!canSend}>
-        {pending ? <LoaderCircleIcon className="size-3.5! animate-spin" /> : <ArrowUpIcon className="size-3.5!" strokeWidth={2.25} />}
+        {pending ? <LoaderCircleIcon className="size-3.5! animate-spin" /> : <ArrowUpIcon className="size-3.5!" />}
       </button>
     </Tip>
   )
@@ -704,7 +718,7 @@ function ownModels(provider: AgentProvider, choices: AgentModelChoice[], short: 
 function FastModeSetting({ models, fast }: { models: ModelPicker; fast: boolean }) {
   return (
     <label className="flex shrink-0 cursor-pointer items-center gap-1.5 text-xs text-muted-foreground">
-      <ZapIcon aria-hidden className="size-3 fill-current" />
+      <ZapFilledIcon aria-hidden className="size-3" />
       Fast
       <Switch size="sm" checked={fast} onCheckedChange={(on) => models.onChange(models.model, models.effort, on)} aria-label="Fast mode" />
     </label>
@@ -958,7 +972,7 @@ function ModelMenuTrigger({
     >
       <ModelTriggerLabel provider={provider} model={model} label={label} />
       {effort && <span className="shrink-0 text-muted-foreground @max-[420px]/composer:hidden">{effortName(effort)}</span>}
-      {fast && <ZapIcon className="fill-current text-muted-foreground" />}
+      {fast && <ZapFilledIcon className="text-muted-foreground" />}
       <ChevronDownIcon className="size-3.5" />
     </PopoverTrigger>
   )

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { CheckIcon, CopyIcon, SearchIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, SearchIcon } from '@dorks/ui/icons'
 import { toast } from 'sonner'
 import { cn } from '@dorks/ui/cn'
 import type { RunView } from '@dorks/client'

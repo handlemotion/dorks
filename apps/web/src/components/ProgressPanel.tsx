@@ -1,5 +1,5 @@
 import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { BotIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ListFilterIcon, MessageSquareIcon, MessageSquareTextIcon, PauseIcon, PlayIcon, SearchIcon, XIcon } from 'lucide-react'
+import { BotIcon, CheckIcon, ChevronDownIcon, ChevronUpIcon, CopyIcon, ListFilterIcon, MessageSquareIcon, MessageSquareTextIcon, PauseIcon, PlayIcon, SearchIcon, XIcon } from '@dorks/ui/icons'
 import { MultiFileDiff } from './diffs'
 import { useTheme } from 'next-themes'
 import { Button } from '@dorks/ui/button'

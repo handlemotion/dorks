@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { BoxIcon, ChevronDownIcon, ExternalLinkIcon, FolderIcon, PlusIcon, RefreshCwIcon } from 'lucide-react'
+import { BoxIcon, ChevronDownIcon, ExternalLinkIcon, FolderIcon, PlusIcon, RefreshCwIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

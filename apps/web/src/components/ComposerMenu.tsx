@@ -40,8 +40,8 @@ import {
   TargetIcon,
   WebhookIcon,
   ZapIcon,
-  type LucideIcon,
-} from 'lucide-react'
+  type AppIcon,
+} from '@dorks/ui/icons'
 import type { AgentCommand } from '@dorks/shared'
 import { useCallback, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type RefObject } from 'react'
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSkills } from '@dorks/client/react'
@@ -438,7 +438,7 @@ function useCaretAnchor(textRef: RefObject<HTMLTextAreaElement | null>, start: n
 
 const ROW = 'h-8 gap-2 rounded-[6px] px-2 py-0 font-normal data-selected:bg-foreground/[0.05] transition-none [&>svg]:size-3.5 [&>svg]:shrink-0 [&>svg]:text-muted-foreground'
 /** Claude Code's built-in commands by what they do; any other command gets a terminal. Skills are all sparkles, chats all speech bubbles, files all files. */
-const COMMAND_ICON: Record<string, LucideIcon> = {
+const COMMAND_ICON: Record<string, AppIcon> = {
   compact: FoldVerticalIcon,
   autocompact: FoldVerticalIcon,
   context: GaugeIcon,

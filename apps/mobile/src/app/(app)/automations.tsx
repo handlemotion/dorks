@@ -2,7 +2,7 @@ import type { AutomationView } from "@dorks/shared";
 import { useAutomations, useDorksClient } from "@dorks/client/react";
 import { Button, Host, Menu } from "@expo/ui/swift-ui";
 import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
-import Ellipsis from "lucide-react-native/icons/ellipsis";
+import { Ellipsis } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, ScrollView, StyleSheet, Switch, Text, View } from "react-native";
 import { HostedIcon } from "@/components/Icon";

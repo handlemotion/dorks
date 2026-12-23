@@ -1,6 +1,6 @@
 import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
-import { BlocksIcon, BoxIcon, ChevronRightIcon, PlusIcon } from 'lucide-react'
+import { BlocksIcon, BoxIcon, ChevronRightIcon, PlusIcon } from '@dorks/ui/icons'
 import { type DorkLocation, type DorkState } from '@dorks/shared'
 import type { BuildView, Usage } from '@dorks/client'
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useUsage } from '@dorks/client/react'

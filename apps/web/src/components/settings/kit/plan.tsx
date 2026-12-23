@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CheckIcon } from 'lucide-react'
+import { CheckIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 
 /**
@@ -78,7 +78,7 @@ export function SettingsPlanCard({
         {features.map((f) => (
           <li key={f} className="flex items-center gap-2.5">
             <span aria-hidden className="grid size-4 shrink-0 place-items-center rounded-full bg-foreground/6">
-              <CheckIcon className="size-2.5" strokeWidth={3} />
+              <CheckIcon className="size-2.5" />
             </span>
             {f}
           </li>

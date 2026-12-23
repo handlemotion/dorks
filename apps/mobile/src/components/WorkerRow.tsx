@@ -1,7 +1,6 @@
 import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
-import GitCompareArrows from "lucide-react-native/icons/git-compare-arrows";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
+import { ChevronRight, GitCompareArrows } from "@/components/icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { DorkFace } from "@/components/DorkFace";
 import { Glyph } from "@/components/Glass";

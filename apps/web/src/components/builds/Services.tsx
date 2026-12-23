@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ServerIcon } from 'lucide-react'
+import { ServerIcon } from '@dorks/ui/icons'
 import type { BuildService, BuildView } from '@dorks/client'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
 import { Button } from '@dorks/ui/button'

@@ -1,5 +1,5 @@
 import { useState, type ReactNode } from 'react'
-import { PlusIcon } from 'lucide-react'
+import { PlusIcon } from '@dorks/ui/icons'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { SETTINGS_ADD_ROW } from '../kit'

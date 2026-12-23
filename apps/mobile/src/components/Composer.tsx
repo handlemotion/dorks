@@ -18,9 +18,7 @@ import {
   shapes,
   textInputAutocapitalization,
 } from "@expo/ui/swift-ui/modifiers";
-import Plus from "lucide-react-native/icons/plus";
-import TriangleAlert from "lucide-react-native/icons/triangle-alert";
-import X from "lucide-react-native/icons/x";
+import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { GLASS_CIRCLE, GlassSurface, Glyph, LIQUID } from "@/components/Glass";

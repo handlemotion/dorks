@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ArrowBigUpIcon, CommandIcon, CornerDownLeftIcon, OptionIcon } from 'lucide-react'
+import { ArrowBigUpIcon, CommandIcon, CornerDownLeftIcon, OptionIcon } from '@dorks/ui/icons'
 import { Kbd, KbdGroup } from '@dorks/ui/kbd'
 
 /** Apple platforms write ⌘; the rest Ctrl (as `SEND_KEY` in Reply). */

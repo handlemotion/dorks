@@ -1,3 +1,4 @@
+import { ChevronLeftIcon, ChevronRightIcon, LockIcon } from "@dorks/ui/icons";
 import type { HTMLAttributes, ReactNode } from "react";
 import { useLook } from "./looks";
 import "./window.css";
@@ -72,20 +73,12 @@ function Lights() {
 }
 
 function Lock() {
-  return (
-    <svg className="ss-window__lock" width="7" height="8" viewBox="0 0 7 8" aria-hidden>
-      <path d="M1.5 3.3V2.4a2 2 0 0 1 4 0v.9" fill="none" stroke="currentColor" strokeWidth="1.1" />
-      <rect x="0" y="3.3" width="7" height="4.7" rx="1.2" fill="currentColor" />
-    </svg>
-  );
+  return <LockIcon className="ss-window__lock" size={9} />;
 }
 
 function Chevron({ back }: { back?: boolean }) {
-  return (
-    <svg className="ss-window__chev" width="10" height="10" viewBox="0 0 10 10" aria-hidden>
-      <path d={back ? "M6.5 1.5 3 5l3.5 3.5" : "M3.5 1.5 7 5 3.5 8.5"} fill="none" stroke="currentColor" strokeWidth="1.4" strokeLinecap="round" strokeLinejoin="round" />
-    </svg>
-  );
+  const Icon = back ? ChevronLeftIcon : ChevronRightIcon;
+  return <Icon className="ss-window__chev" size={12} />;
 }
 
 /**

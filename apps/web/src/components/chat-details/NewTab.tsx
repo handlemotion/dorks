@@ -1,6 +1,6 @@
 import { SessionImage } from '../SessionImage'
 import { useRef, useState, type ReactNode } from 'react'
-import { AppWindowIcon, FileIcon, MessageSquareIcon, PlusIcon, SearchIcon, SmartphoneIcon } from 'lucide-react'
+import { AppWindowIcon, FileIcon, MessageSquareIcon, PlusIcon, SearchIcon, SmartphoneIcon } from '@dorks/ui/icons'
 import type { SideChatSummary } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@dorks/ui/input-group'

@@ -1,5 +1,5 @@
 import { Link } from '@tanstack/react-router'
-import { CircleCheckIcon, CircleIcon } from 'lucide-react'
+import { CircleCheckIcon, CircleIcon } from '@dorks/ui/icons'
 import { useTheme } from 'next-themes'
 import type { Settings } from '@dorks/client'
 import { errorMessage, useDorksClient, useMemberSettings } from '@dorks/client/react'

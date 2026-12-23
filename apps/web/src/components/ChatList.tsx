@@ -5,7 +5,7 @@ import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstrai
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
 import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
-import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from 'lucide-react'
+import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from '@dorks/ui/icons'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
 import { ChatRowMenuItems } from './ChatActions'
@@ -320,7 +320,7 @@ export function DorkAvatar({ state, icon, seed, fill }: { state: DorkIconState; 
 }
 
 /** A row's words after its mark: the title (shimmering while the chat works) and the initials of a teammate who started it. */
-/** A worker face's line width in a row, in screen pixels: as thin as the row's Lucide icons (2 units of 24 at 14px, about 1.2px) look
+/** A worker face's line width in a row, in screen pixels: as thin as the row's icons (about 1px) look
  * beside a face's solid eyes, so the face reads as one of them rather than a heavier mark. */
 const ROW_FACE_LINE_PX = 1
 

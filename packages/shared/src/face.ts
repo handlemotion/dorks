@@ -433,7 +433,7 @@ export type FaceDrawingOptions = {
   ink?: "light" | "dark";
   /** The face's size in pixels: a bare face's lines keep a minimum width on screen. */
   size?: number;
-  /** Every line's width on screen in pixels, for a small bare face set among icons (a sidebar row's, as thin as its Lucide icons);
+  /** Every line's width on screen in pixels, for a small bare face set among icons (a sidebar row's, as thin as its icons);
    * without it, FACE_STROKE floored at FACE_MIN_LINE_PX. */
   linePx?: number;
   /** `grey`: the asleep grey orb whatever its state and mood (an empty state's face); error stays red. */

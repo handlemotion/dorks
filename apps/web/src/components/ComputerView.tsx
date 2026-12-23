@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { ExternalLinkIcon, HandIcon, RotateCwIcon } from 'lucide-react'
+import { ExternalLinkIcon, HandIcon, RotateCwIcon } from '@dorks/ui/icons'
 import { useTheme } from 'next-themes'
 import { toAppError, type DesktopOptions } from '@dorks/client'
 import { Button } from '@dorks/ui/button'

@@ -1,7 +1,7 @@
 import { useEffect, useState, useSyncExternalStore } from 'react'
 import { useNavigate } from '@tanstack/react-router'
 import { useDorks, useDorksClient, useSettings } from '@dorks/client/react'
-import { DicesIcon } from 'lucide-react'
+import { DicesIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
 import { Field, FieldLabel } from '@dorks/ui/field'

@@ -1,5 +1,5 @@
 import { useErrorToast } from '../lib/errorToast'
-import { ArrowUpRightIcon, SmartphoneIcon } from 'lucide-react'
+import { ArrowUpRightIcon, SmartphoneIcon } from '@dorks/ui/icons'
 import { AppleLogo } from './OsLogos'
 import { useUsage } from '@dorks/client/react'
 import type { Usage, UsageWindow } from '@dorks/client'

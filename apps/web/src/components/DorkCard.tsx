@@ -1,5 +1,5 @@
 import { createContext, useContext, useMemo, useState } from 'react'
-import { CheckIcon, ExternalLinkIcon } from 'lucide-react'
+import { CheckIcon, ExternalLinkIcon } from '@dorks/ui/icons'
 import { cardChoice, parseCard, type Block } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { usePending } from '../lib/pending'

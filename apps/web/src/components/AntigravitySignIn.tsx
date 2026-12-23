@@ -1,6 +1,6 @@
 import { useErrorToast } from '../lib/errorToast'
 import { useState } from 'react'
-import { CheckIcon, CopyIcon, LoaderCircleIcon } from 'lucide-react'
+import { CheckIcon, CopyIcon, LoaderCircleIcon } from '@dorks/ui/icons'
 import { useDorksClient } from '@dorks/client/react'
 import type { AccountScope, Settings } from '@dorks/client'
 import { Button } from '@dorks/ui/button'

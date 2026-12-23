@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BlocksIcon, CircleUserIcon, CopyIcon, FolderIcon, GitBranchIcon, GitPullRequestIcon, InfoIcon, type LucideIcon, PackageIcon, UsersIcon } from 'lucide-react'
+import { BlocksIcon, CircleUserIcon, CopyIcon, FolderIcon, GitBranchIcon, GitPullRequestIcon, InfoIcon, type AppIcon, PackageIcon, UsersIcon } from '@dorks/ui/icons'
 import type { Person } from '@dorks/client'
 import { useDorkProperties, useSubscriptions, useViewers } from '@dorks/client/react'
 import type { DorkProperties, SubscriptionView } from '@dorks/shared'
@@ -73,7 +73,7 @@ function PropertiesList({ dork }: { dork: DorkView }) {
 }
 
 /** A row that only says something: an icon, its name and the value at the end. */
-function Static({ icon: Icon, label, children }: { icon: LucideIcon; label: string; children: ReactNode }) {
+function Static({ icon: Icon, label, children }: { icon: AppIcon; label: string; children: ReactNode }) {
   return (
     <div className="flex h-[30px] min-w-0 items-center gap-2 px-2 text-sm text-foreground/75">
       <Icon aria-hidden className="size-3.5 shrink-0" />
@@ -93,7 +93,7 @@ function PersonValue({ person }: { person: Person }) {
 }
 
 /** A row that opens a list: an icon, its name, a count or value, then the chevron. */
-function SubRow({ icon: Icon, label, value, children }: { icon: LucideIcon | (() => ReactNode); label: string; value?: ReactNode; children: ReactNode }) {
+function SubRow({ icon: Icon, label, value, children }: { icon: AppIcon | (() => ReactNode); label: string; value?: ReactNode; children: ReactNode }) {
   return (
     <DropdownMenuSub>
       <DropdownMenuSubTrigger>

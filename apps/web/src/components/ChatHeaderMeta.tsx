@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, ListChecksIcon, type LucideIcon } from 'lucide-react'
+import { CircleArrowRightFilledIcon, CircleCheckFilledIcon, CircleDashedIcon, ListChecksIcon, type AppIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { openExternal } from '../lib/desktop'
@@ -47,9 +47,9 @@ export function SentryMark() {
 
 const META_BUTTON = `${BAR_BUTTON} h-[30px] w-auto! min-w-0 gap-1.5 px-2 text-sm font-normal`
 
-const TASK_ICONS: Record<ProgressTask['status'], { icon: LucideIcon; className: string; label: string }> = {
-  completed: { icon: CircleCheckIcon, className: 'fill-muted-foreground/70 text-popover', label: 'Done' },
-  in_progress: { icon: CircleArrowRightIcon, className: 'fill-foreground text-popover', label: 'In progress' },
+const TASK_ICONS: Record<ProgressTask['status'], { icon: AppIcon; className: string; label: string }> = {
+  completed: { icon: CircleCheckFilledIcon, className: 'text-muted-foreground/70', label: 'Done' },
+  in_progress: { icon: CircleArrowRightFilledIcon, className: 'text-foreground', label: 'In progress' },
   pending: { icon: CircleDashedIcon, className: 'text-muted-foreground', label: 'To do' },
 }
 

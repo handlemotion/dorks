@@ -1,7 +1,7 @@
 import { useState, type ReactNode } from 'react'
 import { SettingsDialogHeader } from './kit/dialog'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDownIcon } from 'lucide-react'
+import { ChevronDownIcon } from '@dorks/ui/icons'
 import { type CloudMember, type CloudOrg, type CloudOrgDetail } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
 import { toast } from 'sonner'

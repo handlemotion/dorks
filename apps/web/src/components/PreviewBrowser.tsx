@@ -14,7 +14,7 @@ import {
   SquareDashedIcon,
   SquareMousePointerIcon,
   TextCursorIcon,
-} from 'lucide-react'
+} from '@dorks/ui/icons'
 import { commentThreads, type CommentAnchor, type CommentView } from '@dorks/shared'
 import type { DorksClient, QueryState, Store } from '@dorks/client'
 import { useOptionalDorksClient } from '@dorks/client/react'
