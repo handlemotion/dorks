@@ -14,7 +14,8 @@ import { ChatToc } from '../components/ChatToc'
 import { DorkHeader } from '../components/DorkHeader'
 import { LinkChip, SentryMark } from '../components/ChatHeaderMeta'
 import { ComposerSlot } from '../components/FloatingComposer'
-import { threadEdges, ThreadTopFade, type DorkView } from '../components/SessionChat'
+import type { DorkView } from '../components/SessionChat'
+import { threadEdges, TopFade } from '../components/TopFade'
 import { ChatDetails, requestSimulator } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
@@ -25,6 +26,7 @@ import type { PullRequestView, WorkspaceTree } from '@dorks/client'
 import { currentStep, latestTasks, progressStore, progressTurns, subagents } from '../lib/progress'
 import { Composer, type AgentProvider, type ModelPicker } from '../components/ChatComposer'
 import type { Mentions } from '../components/ComposerMenu'
+import { prTarget } from '../lib/mentionTokens'
 import { PageHeader } from '../components/PageHeader'
 import { withReply, type Reply } from '../lib/reply'
 import { composerPlaceholder, screenChrome } from '../lib/screenKind'
@@ -331,11 +333,20 @@ const demoBlocks: Block[] = [
 ]
 
 const chats = [
-  { id: 'preview', title: 'Fix flaky bridge reconnect after wake', repo: 'acme/demo', working: true, state: 'working' as const, prs: [{ number: 142, state: 'open' as const }] },
+  {
+    id: 'preview',
+    title: 'Fix flaky bridge reconnect after wake',
+    repo: 'acme/demo',
+    location: 'cloud' as const,
+    working: true,
+    state: 'working' as const,
+    prs: [{ number: 142, state: 'open' as const }],
+  },
   {
     id: 'two',
     title: 'Add dark mode toggle',
     repo: 'acme/web',
+    location: 'local' as const,
     working: false,
     state: 'idle' as const,
     prs: [
@@ -348,6 +359,7 @@ const chats = [
     id: 'three',
     title: 'Upgrade to Node 24',
     repo: 'vercel/next.js',
+    location: 'cloud' as const,
     working: false,
     state: 'sleeping' as const,
     prs: [
@@ -367,7 +379,16 @@ const chats = [
       },
     ],
   },
-  { id: 'four', title: 'Document the bridge protocol', repo: 'acme/demo', working: true, state: 'working' as const, attention: true, prs: [{ number: 101, state: 'closed' as const }] },
+  {
+    id: 'four',
+    title: 'Document the bridge protocol',
+    repo: 'acme/demo',
+    location: 'mac' as const,
+    working: true,
+    state: 'working' as const,
+    attention: true,
+    prs: [{ number: 101, state: 'closed' as const }],
+  },
 ]
 
 /** The dorks of the `look=messages` demo: named, each with its own face. The open one is Dewey (id `preview`, what `?dork=` selects). */
@@ -393,7 +414,7 @@ const DEMO_PEERS = { dewey: 'dork', 'api-dork': 'dork', 'demo-api': 'dork', 'dem
 /** The open dork as the thread's header reads it. */
 const DEWEY = { id: 'preview', title: 'Dewey', faceSeed: 'dewey', mode: 'nerd', state: 'working' } as unknown as DorkView
 
-/** Who the demo composer's `@` menu offers: two dorks and Dewey's crew. */
+/** Who the demo composer's `@` menu offers, two dorks and Dewey's crew, and the pull requests its `#` menu does. */
 const demoMentions: Mentions = {
   people: [
     { id: 'demo-dove', title: 'Dove', kind: 'dork', seed: 'dove' },
@@ -402,6 +423,12 @@ const demoMentions: Mentions = {
     { id: 'demo-invoices', title: 'Invoice export', kind: 'worker', seed: 'invoices', detail: 'api' },
     { id: 'demo-flaky', title: 'Flaky e2e', kind: 'worker', seed: 'flaky', detail: 'web' },
   ],
+  prs: [
+    prTarget('acme/demo', 142, { state: 'open', name: 'Fix flaky bridge reconnect after wake' }),
+    prTarget('acme/demo', 143, { state: 'open', name: 'Retry the socket with backoff' }),
+    prTarget('acme/demo', 57, { state: 'merged', name: 'Document the bridge protocol' }),
+  ],
+  home: 'acme/demo',
 }
 
 /** The sidebar's rows: a dork's thread (Dewey) beside other dorks, a worker's page beside other workers. */
@@ -1209,7 +1236,7 @@ export function Demo() {
                   <MessageScrollerProvider autoScroll={!fromTop} defaultScrollPosition={SCROLL_START[String(fromTop) as 'true' | 'false']}>
                     <MessageScroller className={`@container/thread ${edges.scroller}`}>
                       <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                        <MessageScrollerContent className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[25px]'} ${edges.content}`} data-testid="transcript">
+                        <MessageScrollerContent className={`mx-auto w-full max-w-3xl [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[25px]'} ${edges.content}`} data-testid="transcript">
                           <ShownPreviews.Provider value={demoPreviews}>
                             <DemoCardsProvider on={!!connect}>
                               <SendControls.Provider value={sendControls}>
@@ -1247,7 +1274,7 @@ export function Demo() {
                           )}
                         </MessageScrollerContent>
                       </MessageScrollerViewport>
-                      <ThreadTopFade hidden={messages} />
+                      <TopFade hidden={messages} />
                       <ChatToc blocks={blocks} hidden={!chrome.toc} />
                       <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]" />
                     </MessageScroller>

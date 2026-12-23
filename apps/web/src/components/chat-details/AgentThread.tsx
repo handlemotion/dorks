@@ -8,6 +8,8 @@ import { ChatMessages } from '../ChatBlock'
 import { EmptyState } from '../EmptyState'
 import { ShimmerStatus } from '../ShimmerTitle'
 import { useSeconds } from '../AgentStatus'
+import { TopFade, threadEdges } from '../TopFade'
+import { usePhoneThread } from '../../phone/context'
 import { workedFor } from '../../lib/duration'
 import { progressStore, subagentOf, subagentThread } from '../../lib/progress'
 
@@ -44,13 +46,14 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
   const thread = useMemo(() => (agent ? subagentThread(blocks, agent) : []), [blocks, agent])
   const running = agent?.status === 'running'
   const now = useSeconds(running)
+  const edges = threadEdges(false, usePhoneThread())
   useErrorToast(agent?.status === 'failed' ? `${agent.title} failed.` : undefined)
   if (!agent) return <EmptyState face="calm" title="This agent is not loaded" description="Its chat shows here once the part of the transcript that ran it is loaded." />
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
-      <MessageScroller>
+      <MessageScroller className={edges.scroller}>
         <MessageScrollerViewport aria-label={`Agent: ${agent.title}`} className="mask-none! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-          <MessageScrollerContent className="w-full gap-6 px-6 pt-6 pb-12 [--card-inset:11px]" data-testid="agent-thread">
+          <MessageScrollerContent className={`w-full gap-6 px-6 ${edges.content} [--card-inset:11px]`} data-testid="agent-thread">
             <ChatMessages blocks={thread} imageUrl={actions.imageUrl} agent={agent.title} working={running} onOpenSteps={(keys) => progressStore.show(keys)} />
             {running && (
               <p role="status" className="flex min-w-0 items-center gap-2 text-(length:--text-message) text-muted-foreground select-none">
@@ -66,6 +69,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
             )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
+        <TopFade />
       </MessageScroller>
     </MessageScrollerProvider>
   )

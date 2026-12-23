@@ -1,11 +1,9 @@
-import type { BuildView } from '@dorks/client'
 import { describe, expect, it } from 'vite-plus/test'
-import { buildSections, sidebarScope } from './AppSidebar'
+import { repoSections, sidebarScope } from './AppSidebar'
 import type { Chat } from './ChatList'
 
 const nerd = (id: string): Chat => ({ id, title: id, working: false, mode: 'nerd', parentId: null }) as Chat
-const worker = (id: string, parentId?: string, buildId?: string): Chat => ({ id, title: id, working: false, mode: 'code', parentId: parentId ?? null, buildId }) as Chat
-const build = (id: string, name: string, ready: boolean): BuildView => ({ id, name, image: ready ? 'img' : null, repos: ready ? [{ repo: 'acme/app' }] : [] }) as unknown as BuildView
+const worker = (id: string, parentId?: string): Chat => ({ id, title: id, working: false, mode: 'code', parentId: parentId ?? null }) as Chat
 const chats = [nerd('d1'), nerd('d2'), worker('w1', 'd1'), worker('w2', 'd2'), worker('loose'), worker('orphan', 'gone')]
 
 describe('sidebarScope', () => {
@@ -22,16 +20,19 @@ describe('sidebarScope', () => {
   })
 })
 
-describe('buildSections', () => {
-  it('omits builds that have no open workers', () => {
-    const sections = buildSections([build('b1', 'Eevee', false), build('b2', 'API', true)], [])
-    expect(sections).toEqual([])
+describe('repoSections', () => {
+  const on = (id: string, repo?: string, more: Partial<Chat> = {}): Chat => ({ ...worker(id), repo, ...more })
+
+  it('keeps one group per repository whatever build or place its workers run on, Other last', () => {
+    const sections = repoSections([on('none'), on('cloud', 'acme/web', { buildId: 'b1', location: 'cloud' }), on('here', 'acme/web', { location: 'local' }), on('api', 'acme/api')])
+    expect(sections.map((s) => [s.label, s.list.map((c) => c.id)])).toEqual([
+      ['api', ['api']],
+      ['web', ['cloud', 'here']],
+      ['Other', ['none']],
+    ])
   })
 
-  it('keeps builds that have open workers', () => {
-    const sections = buildSections([build('b1', 'Eevee', false), build('b2', 'API', true)], [worker('w1', undefined, 'b1'), worker('w2', undefined, 'b2')])
-    expect(sections.map((s) => s.build.name)).toEqual(['API', 'Eevee'])
-    expect(sections.find((s) => s.build.id === 'b1')?.list.map((c) => c.id)).toEqual(['w1'])
-    expect(sections.find((s) => s.build.id === 'b2')?.list.map((c) => c.id)).toEqual(['w2'])
+  it('names the owner when two repositories share a name', () => {
+    expect(repoSections([on('a', 'acme/web'), on('b', 'octo/web')]).map((s) => s.label)).toEqual(['acme/web', 'octo/web'])
   })
 })

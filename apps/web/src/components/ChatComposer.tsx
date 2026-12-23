@@ -1310,7 +1310,7 @@ export function Composer({
   return (
     // One rounded field: the text on top, a row of controls under it. A container, so the row can drop its key hints when narrow.
     <div
-      className={`@container/composer flex w-full shrink-0 flex-col gap-4 ${flush ? '' : `mx-auto max-w-4xl ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : snug ? 'px-3 pb-3' : 'px-5 pb-3'}`} [--control-radius:18px]`}
+      className={`@container/composer flex w-full shrink-0 flex-col gap-4 ${flush ? '' : `mx-auto max-w-3xl ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : snug ? 'px-3 pb-3' : 'px-5 pb-3'}`} [--control-radius:18px]`}
     >
       {status}
       <form

@@ -18,6 +18,7 @@ import { AGENT_NAMES, claudePicker, type DorkView } from './SessionChat'
 import { since, upcoming } from '../lib/time'
 import { faceSeedOf, pickFaceSeed } from '../lib/faceSeed'
 import { DorkFace } from './DorkFace'
+import { PanelScroll } from './TopFade'
 import { faceRestState } from './DorkIcon'
 import { FaceShuffle } from './NewDorkDialog'
 
@@ -40,7 +41,7 @@ export function DorkProfile({ dork, onAsk }: { dork: DorkView; onAsk?: (text: st
   )
   const [deleting, setDeleting] = useState<AutomationView>()
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-5 overflow-y-auto px-(--details-edge) pt-6 pb-6" data-testid="dork-profile">
+    <PanelScroll className="flex flex-col gap-5 px-(--details-edge) pt-[calc(var(--bar)+24px)] pb-6" data-testid="dork-profile">
       <DorkIdentity dork={dork} />
       <RunsOn dork={dork} />
       <ProfileSection title="Routines">
@@ -54,7 +55,7 @@ export function DorkProfile({ dork, onAsk }: { dork: DorkView; onAsk?: (text: st
       </ProfileSection>
       <DeleteRoutine routine={deleting} onClose={() => setDeleting(undefined)} />
       <DorkSetup dork={dork} />
-    </div>
+    </PanelScroll>
   )
 }
 

@@ -31,6 +31,7 @@ import { PrIcon, type PrStatusState } from './PrStatus'
 import { Artifacts } from './chat-details/Artifacts'
 import { FileView } from './chat-details/FileView'
 import { useFileRequest } from './FileLink'
+import { PanelScroll } from './TopFade'
 import { AgentThread, agentTitle, useAgentRequest } from './chat-details/AgentThread'
 import { SideChat, useSideChats, type SideChatParent } from './chat-details/SideChat'
 import { NewTab } from './chat-details/NewTab'
@@ -288,7 +289,7 @@ export function ChatDetails({
     const isHeadline = url === headline || view?.url === url
     const listed = prs.find((p) => p.url === url)
     return (
-      <div className="min-h-0 flex-1 overflow-y-auto">
+      <PanelScroll className="pt-(--bar)">
         {data.usePullRequest && !(isHeadline && data.pullRequest) ? (
           <LivePrPanel url={url} state={listed?.state} usePr={data.usePullRequest} stack={stackOf(prs, url)} verifications={verifications} onOpenPr={openPr} onAsk={onAsk} />
         ) : isHeadline ? (
@@ -296,7 +297,7 @@ export function ChatDetails({
         ) : (
           <PullRequestPanel changes={[]} pr={listed ?? { url }} stack={stackOf(prs, url)} verifications={verifications} onOpenPr={openPr} onAsk={onAsk} />
         )}
-      </div>
+      </PanelScroll>
     )
   }
 
@@ -349,10 +350,10 @@ export function ChatDetails({
         )
       case 'changes':
         return (
-          <div className="min-h-0 flex-1 overflow-y-auto">
+          <PanelScroll className="pt-(--bar)">
             {/* The checkout as it is now, committed or not: with a PR, this is also what has not reached it yet. */}
             <PullRequestPanel changes={changes} onAsk={onAsk} emptyLabel={changesLabel} />
-          </div>
+          </PanelScroll>
         )
       case 'files':
         return data.workspace ? (
@@ -387,7 +388,7 @@ export function ChatDetails({
       >
         <Tabs value={tabs.selected} onValueChange={(value) => tabs.select(value as TabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
           {/* 48px, matching PageHeader: labels sit on the chat title's 24px line. The bar moves the window, except its tabs and buttons. */}
-          <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
+          <div data-tauri-drag-region="deep" className="relative z-20 flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
             <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
               {thread !== undefined && (
                 <TabsTrigger value="thread" title={threadTitle} className={`${TAB_CLASS} max-w-48`}>

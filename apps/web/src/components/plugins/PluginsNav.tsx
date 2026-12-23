@@ -42,7 +42,7 @@ export function PluginsNav({
         <span className="truncate text-sm font-normal text-foreground">Plugins</span>
       </div>
       <div ref={hover.containerRef} className="relative flex min-h-0 flex-1 flex-col overflow-hidden px-1.5 pb-2">
-        <FluidHoverHighlight className="z-0 rounded-[6px] bg-foreground/[0.05]" rect={hover.rect} session={hover.session} />
+        <FluidHoverHighlight className="z-0 rounded-[9px] bg-foreground/[0.05]" rect={hover.rect} session={hover.session} />
         <div className="flex min-h-0 flex-1 flex-col gap-4 overflow-x-hidden overflow-y-auto overscroll-y-none">
           <nav aria-label="Browse" className="flex shrink-0 flex-col gap-0.5">
             <button

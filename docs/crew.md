@@ -35,7 +35,7 @@ bridge's `crew` op for each scope and sends each finished worker turn to its dor
 | At most 8 live workers per coordinator, 16 worker starts per hour, 30 crew notes per sender per hour (`MAX_LIVE_WORKERS`, `MAX_WORKER_STARTS_PER_HOUR`, `MAX_NOTES_PER_HOUR`) | Runaway fan-out and ping-pong loops are the documented failure modes |
 | A worker starts where `dork_create`'s `target` says: a build id from build_list, `local` (the member's connected Dorks desktop, a Mac box: `src/runtime/macBox.ts`; refused with a clear message when none is connected) or `none` (no project: no repository, the base machine). Without one, a build that clones its repository (the default build first), else the dork's build. `buildId` is the older name for a build id | A dork has no repository; its worker needs the machine set up for the one it works in, and the owner sometimes wants it on their own computer. The guidance tells dorks to call build_list and pick the build holding the repo, not the default by habit |
 | A dork's own workers are reached wherever they run (a local one too); the rest of the org only in the cloud | A local worker is still the dork's crew; another member's local chat runs on their computer |
-| New session can start a worker under one of the member's dorks (`POST /dorks` `parentId`, the `parent` search param) and with No project (a chat, no repository) | The sidebar groups every worker by build, repository and place (cloud or local); no project lands in Other |
+| New session can start a worker under one of the member's dorks (`POST /dorks` `parentId`, the `parent` search param) and with No project (a chat, no repository) | The sidebar groups every worker by repository; no project lands in Other |
 | Reports are sent from the worker's `turn_idle`, once per finished turn (the command id comes from the turn's `turn_complete`) | The bridge sends `turn_idle` after the turn's events are durable, and may send a state batch again |
 | The worker's final answer is its report | `turn_complete.finalMessageId` already names it; guidance tells workers to make it a report (outcome, PR, verification, blockers) |
 | A report that needs nothing waits | A user-opened worker's turns (unless the coordinator messaged it that turn), a direct user message to a coordinator-opened worker that ended done, and a turn that only handled PR comments, reviews, a CI failure, a conflict or a retarget (`QUIET_KINDS`) are held (`crew_held_reports`, their card shown at once) and reach the coordinator with the next report, note or user message that wakes it. A cloud coordinator that is busy gets the reports that land meanwhile as one follow-up run (`brain.ts` `flushBatched`) |
@@ -172,7 +172,7 @@ dork (`parentId`), still with no reports.
 
 | Choice | Why |
 |---|---|
-| Scope is the build, not the org | Workers on one machine setup work on the same code and services; the sidebar groups workers the same way |
+| Scope is the build, not the org | Workers on one machine setup work on the same code and services |
 | Notes, never user messages | A peer's note: what it writes is information for the other agent, not the owner's instruction |
 | Notes only on conditions (the owner asked, the other worker needs something only this one has, or their work collides) | Agents left free message each other far more than helps; the guidance (`PEER_GUIDANCE`) and the tool description say when, and that a note needing nothing gets no answer |
 | `MAX_PEER_NOTES_PER_HOUR` (6) per sender, `MAX_PEER_NOTES_PER_PAIR_PER_HOUR` (2) to one worker, `MAX_PEER_CREATES_PER_HOUR` (5) | A reply loop between two agents runs out within the hour; runaway fan-out is capped |
@@ -191,7 +191,7 @@ bubble shows it as a link to that chat (`splitChatMentions`).
 
 ## Web
 
-- **Sidebar:** the owner's ball, then each dork's ball; a picked dork's workers are its rows, in build groups with a Done group
+- **Sidebar:** the owner's ball, then each dork's ball; a picked dork's workers are its rows, in repository groups with a Done group
   last ([modes](modes.md)). A worker opens full width in the main area.
 - **The dork's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text, a run of them one line that opens to each; notes it receives are messages (above).
 - **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: one narrow panel in the thread's card, no tabs. Its

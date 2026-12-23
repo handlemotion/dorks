@@ -16,7 +16,8 @@ import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages, OpenPullRequest, OpenSession, PauseAnswerFollow, ReferenceHome, SendControls } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
-import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
+import { ComposerSlot } from './FloatingComposer'
+import { TopFade, threadEdges } from './TopFade'
 import { useMentions } from './ComposerMenu'
 import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker, type SecondarySend } from './ChatComposer'
 import { forwardTo } from '../lib/sendRouting'
@@ -493,32 +494,7 @@ function sideChatPrompt(text: string): string | undefined {
  * In the iPhone app the box is the app's own, under the thread, and PhoneComposer links it to the same sending, queue and model logic.
  */
 /** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
-/** A dork's thread scrolls under its floating header and composer, so the content is padded by their height (and anchors clear the header). */
-const PILL_EDGES = { scroller: '', anchor: 'scroll-pt-16', content: `${FLOAT_TOP} ${FLOAT_BOTTOM}` }
-/** A worker's transcript runs up behind its whole title bar (48px), where ThreadTopFade softens it; it rests, and anchors stop, clear of the fade. */
-const BAR_EDGES = { scroller: '-mt-12', anchor: 'scroll-pt-[72px]', content: 'pt-[72px] pb-12' }
-/** The phone's top rail is native. */
-const PHONE_EDGES = { scroller: '', anchor: '', content: 'pt-6 pb-12' }
-export const threadEdges = (floating: boolean, phone: boolean) => (floating ? PILL_EDGES : phone ? PHONE_EDGES : BAR_EDGES)
-
 const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
-
-/**
- * Messages soften and fade as they pass behind the title bar: four backdrop blurs, each stronger and shorter than the last, under the
- * page's fill (styles.css). The transcript's top padding is empty, so nothing shows until it scrolls. The phone's top rail is native.
- */
-export function ThreadTopFade({ hidden }: { hidden?: boolean }) {
-  const phone = usePhoneThread()
-  if (hidden || phone) return null
-  return (
-    <div aria-hidden data-thread-fade>
-      <div />
-      <div />
-      <div />
-      <div />
-    </div>
-  )
-}
 
 /** The transcript, or the circle of dorks centred where it goes while its messages load (the header and the composer stay). */
 function TranscriptBody({ loading, children }: { loading?: boolean; children: ReactNode }) {
@@ -679,7 +655,7 @@ export function SessionChat({
             className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${edges.anchor} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Match the composer: 12px outer padding, 1px border, and 12px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-3xl ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
                 {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>
@@ -731,7 +707,7 @@ export function SessionChat({
               </TranscriptBody>
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <ThreadTopFade hidden={floating} />
+          <TopFade hidden={floating} />
           <ChatToc blocks={shown} hidden={!chrome.toc || compact} />
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />

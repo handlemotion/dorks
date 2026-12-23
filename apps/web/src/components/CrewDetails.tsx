@@ -17,6 +17,7 @@ import type { DorkView } from './SessionChat'
 import { SESSION_GROUPS, SessionGroupSection, sessionGroup, type SessionGroup } from './SessionGroups'
 import { ShimmerTitle } from './ShimmerTitle'
 import { Tip } from './Tip'
+import { PanelScroll } from './TopFade'
 
 type Worker = NonNullable<ReturnType<typeof useDorks>>[number]
 type CrewTab = 'workers' | 'details'
@@ -63,7 +64,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     <aside aria-label="Nerd details" data-details-panel data-dork-details className="relative flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
       <Tabs value={tab} onValueChange={(v) => setTab(v as CrewTab)} className="min-h-0 min-w-0 flex-1 gap-0">
         {/* 48px, matching ChatDetails and PageHeader. */}
-        <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
+        <div data-tauri-drag-region="deep" className="relative z-20 flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
           <TabsList data-dork-tabs className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
             <TabsTrigger value="workers" className={TAB_CLASS}>
               <UsersIcon />
@@ -120,7 +121,7 @@ function WorkersList({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: stri
   }
   const sorted = [...workers].sort((a, b) => b.lastActivityAt - a.lastActivityAt)
   return (
-    <div aria-label="Workers" className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto p-2.5">
+    <PanelScroll aria-label="Workers" className="flex flex-col gap-2 p-2.5 pt-[calc(var(--bar)+10px)]">
       {SESSION_GROUPS.map(({ id, label }) => {
         const rows = sorted.filter((w) => sessionGroup(w) === id)
         if (!rows.length) return null
@@ -135,7 +136,7 @@ function WorkersList({ dorkId, workers, loading, onOpen, onAsk }: { dorkId: stri
           </SessionGroupSection>
         )
       })}
-    </div>
+    </PanelScroll>
   )
 }
 
