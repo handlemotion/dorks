@@ -721,7 +721,8 @@ export const scenarios = [
         () =>
           new Promise((resolve, reject) => {
             const end = performance.now() + 10000;
-            const check = () => (document.querySelector("[data-sidebar-peek]") ? resolve(true) : performance.now() > end ? reject(new Error("Timed out waiting for [data-sidebar-peek]")) : requestAnimationFrame(check));
+            const check = () =>
+              document.querySelector("[data-sidebar-peek]") ? resolve(true) : performance.now() > end ? reject(new Error("Timed out waiting for [data-sidebar-peek]")) : requestAnimationFrame(check);
             check();
           }),
       );
