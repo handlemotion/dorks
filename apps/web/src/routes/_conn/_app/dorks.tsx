@@ -67,6 +67,11 @@ import { THUMB_WIDTH } from '../../../lib/images'
 import { isDork, screenChrome, screenKind } from '../../../lib/screenKind'
 import { showAuthorizeGithub, useCloudGithub } from '../../../lib/githubApp'
 import { useCloudPlace } from '../../../components/CloudPlace'
+import type { SimulatorSource } from '../../../components/IosSimulatorView'
+
+function simulatorSourceOf(companion?: { baseUrl: string; token: string }): SimulatorSource | undefined {
+  return companion ? { kind: 'companion', baseUrl: companion.baseUrl, token: companion.token } : undefined
+}
 
 // The selected dork lives in the `dork` search param (not local state) so the sidebar can highlight it and the URL is shareable.
 export const Route = createFileRoute('/_conn/_app/dorks')({
@@ -824,7 +829,7 @@ function Thread({ dorkId }: { dorkId: string }) {
         onSideChatOpened={sideChatCommand.clear}
         data={{
           ...detailsData(dork, work!, { used: computerUsed, fetchUrl: fetchDesktopUrl, interrupt: interruptAgent }),
-          simulator: place?.companion ? { kind: 'companion', baseUrl: place.companion.baseUrl, token: place.companion.token } : undefined,
+          simulator: simulatorSourceOf(place?.companion),
           changes,
           subscriptions,
           transcriptLoading: loading,

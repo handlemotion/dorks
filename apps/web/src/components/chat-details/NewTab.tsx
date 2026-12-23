@@ -1,11 +1,12 @@
 import { SessionImage } from '../SessionImage'
 import { useRef, useState, type ReactNode } from 'react'
-import { AppWindowIcon, FileIcon, MessageSquareIcon, PlusIcon, SearchIcon } from 'lucide-react'
+import { AppWindowIcon, FileIcon, MessageSquareIcon, PlusIcon, SearchIcon, SmartphoneIcon } from 'lucide-react'
 import type { SideChatSummary } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { InputGroup, InputGroupAddon, InputGroupInput } from '@dorks/ui/input-group'
 import { EmptyState } from '../EmptyState'
 import { ImageLightbox, ImageTrigger, type LightboxImage } from '../ImageLightbox'
+import type { SimulatorDevice } from '../IosSimulatorView'
 import { port, type PreviewServer } from '../PreviewBrowser'
 import { Stat } from '../PullRequestPanel'
 import { PrIcon } from '../PrStatus'
@@ -28,11 +29,13 @@ export function NewTab<P extends string>({
   onOpenSideChat,
   artifacts,
   previews,
+  simulators = [],
   panels,
   panelLabel,
   panelIcon,
   onOpen,
   onOpenPreview,
+  onOpenSimulator,
 }: {
   prs: IndexPr[]
   sideChats?: SideChatSummary[]
@@ -40,11 +43,13 @@ export function NewTab<P extends string>({
   onOpenSideChat?: (id: string) => void
   artifacts: Artifact[]
   previews: PreviewServer[]
+  /** Booted local iOS Simulators, each listed as its own row. */ simulators?: SimulatorDevice[]
   /** The panels to list under Tools (without those another section already lists, such as the local diff once PRs have rows). */ panels: P[]
   panelLabel: (p: P) => string
   panelIcon: (p: P) => ReactNode
   onOpen: (target: P | `pr:${string}`) => void
   onOpenPreview: (server: PreviewServer) => void
+  onOpenSimulator?: (udid: string) => void
 }) {
   const [query, setQuery] = useState('')
   const q = query.trim().toLowerCase()
@@ -52,6 +57,7 @@ export function NewTab<P extends string>({
   const manyRepos = new Set(prs.map((p) => p.repo)).size > 1
   const shownPrs = prs.filter((p) => match(p.title, p.repo, p.number ? `#${p.number}` : undefined))
   const shownPreviews = previews.filter((s) => match(s.name))
+  const shownSimulators = simulators.filter((s) => match(s.name, s.runtime, 'iphone', 'ios', 'simulator'))
   const shownArtifacts = artifacts.filter((a) => (a.src || a.href) && match(a.name, a.type))
   const shownPanels = panels.filter((p) => match(panelLabel(p)))
   const images: LightboxImage[] = artifacts
@@ -59,7 +65,7 @@ export function NewTab<P extends string>({
     .map((a) => ({ id: a.id, src: a.src!, thumb: a.thumb, alt: a.name, caption: a.name, width: a.width, height: a.height, imageId: a.imageId }))
   const showNewSideChat = sideChats !== undefined && match('New side chat')
   const shownSideChats = sideChats?.filter((chat) => match(chat.title, 'side chat')) ?? []
-  const nothing = shownPrs.length + shownPreviews.length + shownArtifacts.length + shownPanels.length === 0 && !showNewSideChat && !shownSideChats.length
+  const nothing = shownPrs.length + shownPreviews.length + shownSimulators.length + shownArtifacts.length + shownPanels.length === 0 && !showNewSideChat && !shownSideChats.length
   // The index sits centred a little above the middle (32px more room below it than above) and, as it grows, rises until it meets
   // the top padding, then scrolls. While searching its top stays where the unfiltered index put it, so the search box holds still
   // as rows filter out or the empty state replaces them.
@@ -121,6 +127,22 @@ export function NewTab<P extends string>({
                 <li key={p.url} className="relative">
                   {!q && <TreeGuides prs={shownPrs} at={i} />}
                   <PrRow pr={p} showRepo={manyRepos} indent={!q} onOpen={() => onOpen(`pr:${p.url}`)} />
+                </li>
+              ))}
+            </IndexSection>
+          )}
+          {shownSimulators.length > 0 && (
+            <IndexSection title="Simulators">
+              {shownSimulators.map((sim) => (
+                <li key={sim.udid}>
+                  <button type="button" className={INDEX_ROW} onClick={() => onOpenSimulator?.(sim.udid)}>
+                    <SmartphoneIcon />
+                    <span className="min-w-0 flex-1 truncate">{sim.name}</span>
+                    <span className="flex shrink-0 items-center gap-1.5 text-xs text-muted-foreground tabular-nums">
+                      <span aria-hidden className="size-1.5 rounded-full bg-emerald-500" />
+                      {sim.runtime}
+                    </span>
+                  </button>
                 </li>
               ))}
             </IndexSection>

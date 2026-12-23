@@ -30,6 +30,7 @@ const ActionBody = Schema.Union([
     mode: Schema.Literals(["light", "dark"]),
   }),
   Schema.Struct({ action: Schema.Literal("openUrl"), udid: Schema.optional(Schema.String), url: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("launch"), udid: Schema.optional(Schema.String), bundleId: Schema.String }),
   Schema.Struct({ action: Schema.Literal("text"), udid: Schema.optional(Schema.String), text: Schema.String }),
 ]);
 
@@ -47,6 +48,22 @@ export const simulatorRoutes: Routes = (api, app) => {
     on((c) =>
       body(c, UdidBody).pipe(
         Effect.flatMap((b) => serviceAsync(() => bootSimulator(b.udid))),
+        Effect.map((s) => c.json(s)),
+      ),
+    ),
+  );
+
+  api.post(
+    "/api/simulator/show",
+    on((c) =>
+      body(c, UdidBody).pipe(
+        Effect.flatMap((b) =>
+          serviceAsync(async (a) => {
+            const s = await bootSimulator(b.udid);
+            a.hub.emit({ t: "simulator", udid: s.activeDevice?.udid });
+            return s;
+          }),
+        ),
         Effect.map((s) => c.json(s)),
       ),
     ),
