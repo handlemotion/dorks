@@ -1,26 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import {
-  CameraIcon,
-  ChevronDownIcon,
-  HomeIcon,
-  Maximize2Icon,
-  Minimize2Icon,
-  MoonIcon,
-  PlayIcon,
-  PowerIcon,
-  RotateCwIcon,
-  SunIcon,
-} from 'lucide-react'
+import { CameraIcon, ChevronDownIcon, HomeIcon, Maximize2Icon, Minimize2Icon, MoonIcon, PlayIcon, PowerIcon, RotateCwIcon, SunIcon } from 'lucide-react'
 import { Button } from '@dorks/ui/button'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@dorks/ui/dropdown-menu'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { EmptyState } from './EmptyState'
 import { BAR_BUTTON } from './PreviewBrowser'
 import { Tip } from './Tip'
@@ -237,13 +219,7 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
   }
 
   if (!source) {
-    return (
-      <EmptyState
-        face="calm"
-        title="iOS Simulator is local only"
-        description="Open Dorks on macOS with Xcode installed to preview and touch an iOS Simulator here."
-      />
-    )
+    return <EmptyState face="calm" title="iOS Simulator is local only" description="Open Dorks on macOS with Xcode installed to preview and touch an iOS Simulator here." />
   }
 
   if (loading && !status) {
@@ -321,14 +297,7 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
             </Button>
           </Tip>
           <Tip side="bottom" label="Home">
-            <Button
-              variant="ghost"
-              size="icon-sm"
-              className={BAR_BUTTON}
-              aria-label="Home"
-              disabled={!active}
-              onClick={() => void sendAction({ action: 'button', button: 'home' })}
-            >
+            <Button variant="ghost" size="icon-sm" className={BAR_BUTTON} aria-label="Home" disabled={!active} onClick={() => void sendAction({ action: 'button', button: 'home' })}>
               <HomeIcon />
             </Button>
           </Tip>
@@ -459,11 +428,7 @@ function SimStatusDot({ state }: { state: 'live' | 'booting' | 'connecting' | 'o
 
 function DemoIosScreen({ name, runtime, dark }: { name: string; runtime: string; dark: boolean }) {
   return (
-    <div
-      className={`flex size-full flex-col justify-between px-6 pt-14 pb-8 transition-colors ${
-        dark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-50 text-zinc-950'
-      }`}
-    >
+    <div className={`flex size-full flex-col justify-between px-6 pt-14 pb-8 transition-colors ${dark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-50 text-zinc-950'}`}>
       <div className="flex items-center justify-between text-xs font-semibold opacity-80">
         <span>9:41</span>
         <span>5G</span>
