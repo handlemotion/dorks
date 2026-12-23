@@ -1,6 +1,20 @@
 import type { SideChatSummary, VerificationRun } from '@dorks/shared'
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore, type ReactNode } from 'react'
-import { ActivityIcon, MessageSquareIcon, BotIcon, FileIcon, FolderTreeIcon, GitPullRequestIcon, LayersIcon, MonitorIcon, PanelLeftIcon, PlusIcon, SearchIcon, SmartphoneIcon, XIcon } from 'lucide-react'
+import {
+  ActivityIcon,
+  MessageSquareIcon,
+  BotIcon,
+  FileIcon,
+  FolderTreeIcon,
+  GitPullRequestIcon,
+  LayersIcon,
+  MonitorIcon,
+  PanelLeftIcon,
+  PlusIcon,
+  SearchIcon,
+  SmartphoneIcon,
+  XIcon,
+} from 'lucide-react'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'

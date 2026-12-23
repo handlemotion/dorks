@@ -210,8 +210,8 @@ export async function sendSimulatorAction(input: SimulatorAction): Promise<{ ok:
       home: 'keystroke "h" using {command down, shift down}',
       lock: 'keystroke "l" using {command down}',
       shake: 'keystroke "z" using {control down, command down}',
-      rotateLeft: 'key code 123 using {command down}',
-      rotateRight: 'key code 124 using {command down}',
+      rotateLeft: "key code 123 using {command down}",
+      rotateRight: "key code 124 using {command down}",
     };
     const script = `tell application "Simulator" to activate\ndelay 0.05\ntell application "System Events" to ${keyMap[input.button]}`;
     await execFileAsync("osascript", ["-e", script], { timeout: 5_000 }).catch((e) => {

@@ -1,13 +1,6 @@
 import { Effect, Schema } from "effect";
 import { stream } from "hono/streaming";
-import {
-  bootSimulator,
-  captureSimulatorFrame,
-  sendSimulatorAction,
-  shutdownSimulator,
-  simulatorStatus,
-  type SimulatorAction,
-} from "../../services/iosSimulator";
+import { bootSimulator, captureSimulatorFrame, sendSimulatorAction, shutdownSimulator, simulatorStatus, type SimulatorAction } from "../../services/iosSimulator";
 import { body, serviceAsync } from "../route";
 import { handler, type Routes } from "./shared";
 
@@ -108,9 +101,7 @@ export const simulatorRoutes: Routes = (api, app) => {
         try {
           const jpeg = await captureSimulatorFrame(udid, "jpeg");
           if (!alive) break;
-          await s.write(
-            `--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`,
-          );
+          await s.write(`--frame\r\nContent-Type: image/jpeg\r\nContent-Length: ${jpeg.length}\r\n\r\n`);
           await s.write(new Uint8Array(jpeg));
           await s.write("\r\n");
         } catch {
