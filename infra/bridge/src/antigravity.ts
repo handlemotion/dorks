@@ -705,46 +705,35 @@ export interface EnsureAgyOptions {
   fallbackDirs?: string[];
 }
 
-/**
- * The agy to run. A box whose image predates Antigravity (a build made on an older base snapshot) or a Mac without `agy` installed
- * has none: downloads Google's current build, checksum-verified against Google's manifest (the same file infra/snapshot/boat-install.sh
- * and Google's own installer fetch), into /usr/local/bin when running as root on Linux or ~/.local/bin otherwise. Once per machine.
- */
-export async function ensureAgy(env: NodeJS.ProcessEnv, log: Log, opts?: EnsureAgyOptions): Promise<string> {
-  const home = env.HOME || homedir();
-  const userBin = join(home, ".local", "bin");
-  const fallbackDirs = opts?.fallbackDirs ?? [userBin, "/opt/homebrew/bin", "/usr/local/bin"];
+function findAgy(env: NodeJS.ProcessEnv, fallbackDirs: string[]): string | null {
   for (const d of [...(env.PATH ?? "").split(delimiter).filter(Boolean), ...fallbackDirs]) {
     if (executable(join(d, "agy"))) return join(d, "agy");
   }
-  const platform = opts?.platform ?? process.platform;
-  const rawArch = opts?.arch ?? process.arch;
-  const os = platform === "darwin" ? "darwin" : platform === "linux" ? "linux" : null;
-  const arch = rawArch === "arm64" ? "arm64" : rawArch === "x64" ? "amd64" : null;
-  if (!os || !arch) throw new Error(`no agy for ${platform}/${rawArch}`);
-  const uid = opts?.uid !== undefined ? opts.uid : typeof process.getuid === "function" ? process.getuid() : null;
-  const targetDir = os === "linux" && uid === 0 ? "/usr/local/bin" : userBin;
-  const target = join(targetDir, "agy");
-  const get = opts?.fetch ?? fetch;
-  const manifests = opts?.manifestsUrl ?? MANIFESTS;
-  log(`antigravity: agy is not installed, downloading ${os}_${arch} into ${target}`);
+  return null;
+}
+
+async function fetchAgyArchive(os: "darwin" | "linux", arch: "arm64" | "amd64", manifests: string, allowHttp: boolean, get: typeof fetch): Promise<{ url: string; body: Buffer }> {
   const manifestRes = await get(`${manifests}/${os}_${arch}.json`);
   if (!manifestRes.ok) throw new Error(`agy manifest ${manifestRes.status}`);
   const manifest = await manifestRes.text();
   const field = (k: string) => new RegExp(`"${k}"\\s*:\\s*"([^"]*)"`).exec(manifest)?.[1];
   const url = field("url");
   const sha512 = field("sha512");
-  const validUrl = url && (url.startsWith("https://") || (opts?.manifestsUrl && url.startsWith("http://")));
-  if (!validUrl || !sha512) throw new Error("bad agy manifest");
+  const validUrl = Boolean(url && (url.startsWith("https://") || (allowHttp && url.startsWith("http://"))));
+  if (!validUrl || !url || !sha512) throw new Error("bad agy manifest");
   const res = await get(url);
   if (!res.ok) throw new Error(`agy download ${res.status}`);
   const body = Buffer.from(await res.arrayBuffer());
   if (createHash("sha512").update(body).digest("hex") !== sha512) throw new Error("agy checksum mismatch");
+  return { url, body };
+}
+
+async function installAgyBinary(body: Buffer, isTarGz: boolean, os: "darwin" | "linux", targetDir: string, target: string): Promise<void> {
   const work = mkdtempSync(join(tmpdir(), "agy-install-"));
   let staged: string | null = null;
   try {
     const extracted = join(work, "agy");
-    if (url.includes(".tar.gz")) {
+    if (isTarGz) {
       writeFileSync(join(work, "pkg.tar.gz"), body);
       await new Promise<void>((resolve, reject) => execFile("tar", ["-xzf", join(work, "pkg.tar.gz"), "-C", work, "antigravity"], (e) => (e ? reject(e) : resolve())));
       renameSync(join(work, "antigravity"), extracted);
@@ -766,6 +755,33 @@ export async function ensureAgy(env: NodeJS.ProcessEnv, log: Log, opts?: EnsureA
     if (staged) rmSync(staged, { force: true });
     rmSync(work, { recursive: true, force: true });
   }
+}
+
+function agyTarget(opts: EnsureAgyOptions, userBin: string): { os: "darwin" | "linux"; arch: "arm64" | "amd64"; targetDir: string; target: string } {
+  const platform = opts.platform ?? process.platform;
+  const rawArch = opts.arch ?? process.arch;
+  const os = platform === "darwin" ? "darwin" : platform === "linux" ? "linux" : null;
+  const arch = rawArch === "arm64" ? "arm64" : rawArch === "x64" ? "amd64" : null;
+  if (!os || !arch) throw new Error(`no agy for ${platform}/${rawArch}`);
+  const uid = opts.uid !== undefined ? opts.uid : typeof process.getuid === "function" ? process.getuid() : null;
+  const targetDir = os === "linux" && uid === 0 ? "/usr/local/bin" : userBin;
+  return { os, arch, targetDir, target: join(targetDir, "agy") };
+}
+
+/**
+ * The agy to run. A box whose image predates Antigravity (a build made on an older base snapshot) or a Mac without `agy` installed
+ * has none: downloads Google's current build, checksum-verified against Google's manifest (the same file infra/snapshot/boat-install.sh
+ * and Google's own installer fetch), into /usr/local/bin when running as root on Linux or ~/.local/bin otherwise. Once per machine.
+ */
+export async function ensureAgy(env: NodeJS.ProcessEnv, log: Log, opts: EnsureAgyOptions = {}): Promise<string> {
+  const home = env.HOME || homedir();
+  const userBin = join(home, ".local", "bin");
+  const existing = findAgy(env, opts.fallbackDirs ?? [userBin, "/opt/homebrew/bin", "/usr/local/bin"]);
+  if (existing) return existing;
+  const { os, arch, targetDir, target } = agyTarget(opts, userBin);
+  log(`antigravity: agy is not installed, downloading ${os}_${arch} into ${target}`);
+  const { url, body } = await fetchAgyArchive(os, arch, opts.manifestsUrl ?? MANIFESTS, Boolean(opts.manifestsUrl), opts.fetch ?? fetch);
+  await installAgyBinary(body, url.includes(".tar.gz"), os, targetDir, target);
   log(`antigravity: installed agy at ${target}`);
   return target;
 }

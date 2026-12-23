@@ -274,9 +274,13 @@ describe("ensureAgy", () => {
     const bin = join(binDir, "agy");
     writeFileSync(bin, "#!/bin/sh\necho ok\n", { mode: 0o755 });
     const logs: string[] = [];
-    const found = await ensureAgy({ HOME: home, PATH: "" }, makeLogger("test", new Redactor(), (s) => logs.push(s)), {
-      fallbackDirs: [binDir],
-    });
+    const found = await ensureAgy(
+      { HOME: home, PATH: "" },
+      makeLogger("test", new Redactor(), (s) => logs.push(s)),
+      {
+        fallbackDirs: [binDir],
+      },
+    );
     expect(found).toBe(bin);
   });
 
@@ -303,14 +307,18 @@ describe("ensureAgy", () => {
     }) as typeof fetch;
 
     const logs: string[] = [];
-    const installed = await ensureAgy({ HOME: home, PATH: "" }, makeLogger("test", new Redactor(), (s) => logs.push(s)), {
-      platform: "darwin",
-      arch: "arm64",
-      uid: 501,
-      manifestsUrl: "https://example.test/manifests",
-      fetch: fakeFetch,
-      fallbackDirs: [join(home, ".local", "bin")],
-    });
+    const installed = await ensureAgy(
+      { HOME: home, PATH: "" },
+      makeLogger("test", new Redactor(), (s) => logs.push(s)),
+      {
+        platform: "darwin",
+        arch: "arm64",
+        uid: 501,
+        manifestsUrl: "https://example.test/manifests",
+        fetch: fakeFetch,
+        fallbackDirs: [join(home, ".local", "bin")],
+      },
+    );
     expect(installed).toBe(join(home, ".local", "bin", "agy"));
     expect(requested).toEqual(["https://example.test/manifests/darwin_arm64.json", "https://example.test/cli_mac_arm64.tar.gz"]);
     accessSync(installed, constants.X_OK);
