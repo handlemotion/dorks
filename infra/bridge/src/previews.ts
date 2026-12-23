@@ -34,7 +34,9 @@ export function previewMethods(
     /** A screenshot went to the chat: the live-test record stamps the trees as shown (verify.ts). */
     shared?: () => void;
     /** A port opened in the user's Artifacts: the Stop hook asks for its URL in a visual answer (hooks.ts). */
-    shown?: (p: ShownPreview) => void;
+    shown?: (p: ShownPreview, opts: { localhost: boolean }) => void;
+    /** Artifacts still lists this port; one taken down when its server ended has to be shown again, also with `reuse`. */
+    listed?: (port: number) => boolean;
     verified?: (repo: string, tree: string, masked: boolean) => Promise<void>;
     /** A candidate verification ended, passed or not: the gates ask for another run after one that did not pass (verify.ts). */
     ended?: (run: EndedRun) => void;
@@ -60,7 +62,7 @@ export function previewMethods(
       const title = typeof p.title === "string" && p.title.trim() ? p.title.trim() : undefined;
       const port = p.port;
       // `reuse`: screenshot_share opening the page it rendered; a port this bridge already showed keeps its URL.
-      const open = p.reuse === true ? shown.get(port) : undefined;
+      const open = p.reuse === true && (on.listed?.(port) ?? true) ? shown.get(port) : undefined;
       if (open) return open;
       let via: number | undefined;
       if (proxies && !reserved(port)) {
@@ -72,7 +74,8 @@ export function previewMethods(
       }
       const r = await callBackend(t, log, () => t.showPreview(port, { title, localhost: p.localhost === true, ...(via ? { via } : {}) }), true);
       shown.set(port, r);
-      on.shown?.(r);
+      proxies?.setTitle(port, title);
+      on.shown?.(r, { localhost: p.localhost === true });
       return r;
     },
     // `job`: the job_* MCP tools (docs/automations.md, "Standing jobs"). The server scopes every call to this dork's own jobs.

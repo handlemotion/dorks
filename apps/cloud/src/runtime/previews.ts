@@ -66,6 +66,20 @@ export async function showPreview(env: RuntimeEnv, s: SessionRow, a: Record<stri
   return { port, url, ...(title ? { title } : {}) };
 }
 
+/** The bridge's hide_previews {ports}: their servers ended, so they leave Artifacts. Only the session's current box's own rows. */
+export async function hidePreviews(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>): Promise<{ hidden: number }> {
+  if (!Array.isArray(a.ports) || !a.ports.every(isPort)) throw new PreviewError(400, "invalid", "ports must be integers from 1 to 65535");
+  const r = await env.DB.prepare(
+    `delete from runtime_previews where session_id = ? and box_id = (select box_id from runtime_sessions where id = ?)
+       and port in (select value from json_each(?))`,
+  )
+    .bind(s.id, s.id, JSON.stringify(a.ports))
+    .run();
+  const hidden = r.meta.changes;
+  if (hidden) await publishChange(env, s.org_id, s.id);
+  return { hidden };
+}
+
 type PreviewRow = { session_id: string; port: number; url: string; title: string | null };
 const view = (r: PreviewRow): Preview => ({ port: r.port, url: r.url, ...(r.title ? { title: r.title } : {}) });
 

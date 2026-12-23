@@ -27,6 +27,8 @@ export interface Transport {
   /** Hosts a port of this box and shows it in the owner's Artifacts as a running preview; resolves with the stored preview. */
   /** `via`: the preview proxy's port in front of `port` (src/preview-proxy.ts); the provider hosts that one instead. */
   showPreview(port: number, opts: { title?: string; localhost?: boolean; via?: number }): Promise<{ port: number; url: string; title?: string }>;
+  /** Takes the previews of these ports out of the owner's Artifacts: their servers ended. */
+  hidePreviews(ports: number[]): Promise<unknown>;
   /** Stores a screenshot (base64 PNG/JPEG/WebP/GIF) for the owner; resolves with its id, which `dorks-image:<id>` names in markdown. */
   shareImage(data: string, caption?: string): Promise<{ id: string; width?: number; height?: number }>;
   /** A link's card (the backend reads the page's meta tags, guarded); `reason` says why a card is the fallback one. Markdown names it as `[text](url "dorks-link")`. */

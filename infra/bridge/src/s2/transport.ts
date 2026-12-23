@@ -398,6 +398,7 @@ export class S2Transport implements Transport {
     await this.readList();
   };
   showPreview = (port: number, opts: { title?: string; localhost?: boolean; via?: number }) => this.rpc<{ port: number; url: string; title?: string }>("show_preview", { port, ...opts });
+  hidePreviews = (ports: number[]) => this.rpc<unknown>("hide_previews", { ports });
   mcpToken = (name: string, stale?: string) => this.rpc<{ authorization: string; expiresAt: number | null }>("mcp_token", { name, ...(stale ? { stale } : {}) });
   codexToken = () => this.rpc<{ accessToken: string; accountId: string; planType: string | null }>("codex_token", {});
   skill = async (name: string) => skillBundle.parse(await this.rpc<unknown>("skill", { name }));

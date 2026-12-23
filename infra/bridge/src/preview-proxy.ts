@@ -198,20 +198,33 @@ export function startProxy(target: number, port = 0, log?: Log): Promise<{ port:
   });
 }
 
-type Entry = { target: number; port: number };
+type Entry = { target: number; port: number; title?: string };
 
 /**
  * The bridge's preview proxies, one per dev server port. The list is kept in the state dir: a hosted URL survives a pause, but the
  * bridge (and so every proxy) starts again on resume, so `restore` listens on the same ports again.
  */
 export class PreviewProxies {
-  private running = new Map<number, { port: number; server: Server }>();
+  private running = new Map<number, { port: number; server: Server; title?: string }>();
   /** Starts in flight, per target: two preview.show calls at once for one port share one proxy. */
   private starting = new Map<number, Promise<number>>();
   constructor(
     private file: string,
     private log: Log,
   ) {}
+
+  /** The dev server ports with a proxy, with the title each was last shown under. */
+  targets(): { port: number; title?: string }[] {
+    return [...this.running].map(([port, p]) => ({ port, title: p.title }));
+  }
+
+  /** Keeps the title a preview was shown under, so it can be shown again after a restart. */
+  setTitle(target: number, title: string | undefined) {
+    const p = this.running.get(target);
+    if (!p || p.title === title) return;
+    p.title = title;
+    this.save();
+  }
 
   /** The proxy port for the dev server on `target`, started if needed. Throws when no port can be bound. */
   async forTarget(target: number): Promise<number> {
@@ -243,7 +256,7 @@ export class PreviewProxies {
     for (const e of saved) {
       if (this.running.has(e.target)) continue;
       try {
-        this.running.set(e.target, await startProxy(e.target, e.port, this.log));
+        this.running.set(e.target, { ...(await startProxy(e.target, e.port, this.log)), title: typeof e.title === "string" ? e.title : undefined });
       } catch (err) {
         this.log("preview proxy: could not listen again on", e.port, errTag(err));
       }
@@ -261,7 +274,7 @@ export class PreviewProxies {
 
   private save() {
     try {
-      writeFileSync(this.file, JSON.stringify([...this.running].map(([target, p]) => ({ target, port: p.port }))), { mode: 0o600 });
+      writeFileSync(this.file, JSON.stringify([...this.running].map(([target, p]) => ({ target, port: p.port, title: p.title }))), { mode: 0o600 });
     } catch (e) {
       this.log("preview proxy: could not save the list", errTag(e));
     }
