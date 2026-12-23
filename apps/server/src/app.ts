@@ -8,7 +8,7 @@ import type { JwksVerifier } from "./lib/jwt";
  * What changed, for the live stream (`GET /api/live`): this computer's settings, its local access switches, its link to the relay
  * or the signed-in account. Published after the transaction commits, never on rollback.
  */
-export type Change = { t: "settings" };
+export type Change = { t: "settings" } | { t: "simulator"; udid?: string };
 
 export class Hub {
   private readonly listeners = new Set<(c: Change) => void>();

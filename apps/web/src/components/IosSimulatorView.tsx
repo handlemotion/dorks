@@ -40,10 +40,66 @@ export type SimulatorSource =
 type TouchRipple = { id: number; x: number; y: number }
 
 /**
+ * Polls/fetches the booted iOS Simulators from the local companion (or returns the demo device in demo mode)
+ * so the New tab index can list each running simulator as its own row, and listens to `/api/live` for agent
+ * `simulator` show events to open the iPhone panel automatically.
+ */
+export function useBootedSimulators(source?: SimulatorSource, onAgentShow?: (udid?: string) => void): SimulatorDevice[] {
+  const [devices, setDevices] = useState<SimulatorDevice[]>(() =>
+    source?.kind === 'demo' ? [{ udid: 'demo-udid', name: source.deviceName, state: 'Booted', runtime: source.runtime, deviceTypeIdentifier: 'iPhone' }] : [],
+  )
+  const onShowRef = useRef(onAgentShow)
+  onShowRef.current = onAgentShow
+
+  useEffect(() => {
+    if (!source) {
+      setDevices([])
+      return
+    }
+    if (source.kind === 'demo') {
+      setDevices([{ udid: 'demo-udid', name: source.deviceName, state: 'Booted', runtime: source.runtime, deviceTypeIdentifier: 'iPhone' }])
+      return
+    }
+    let live = true
+    const load = async () => {
+      try {
+        const res = await fetch(`${source.baseUrl.replace(/\/$/, '')}/api/simulator/status`, {
+          headers: { Authorization: `Bearer ${source.token}` },
+        })
+        if (!res.ok) return
+        const data = (await res.json()) as SimulatorStatus
+        if (live) setDevices(data.devices.filter((d) => d.state === 'Booted'))
+      } catch {
+        /* companion offline */
+      }
+    }
+    void load()
+
+    const es = new EventSource(`${source.baseUrl.replace(/\/$/, '')}/api/live?access_token=${encodeURIComponent(source.token)}`)
+    es.onmessage = (ev) => {
+      try {
+        const msg = JSON.parse(ev.data) as { t?: string; udid?: string }
+        if (msg.t === 'simulator') {
+          void load()
+          onShowRef.current?.(msg.udid)
+        }
+      } catch {
+        /* ignore non-JSON pings */
+      }
+    }
+    return () => {
+      live = false
+      es.close()
+    }
+  }, [source])
+  return devices
+}
+
+/**
  * Local macOS iOS Simulator right panel: renders Xcode's booted iPhone simulator inside a real-life-sized iPhone frame,
  * streaming live frames from the local companion server with touch/swipe forwarding, hardware buttons, and screenshots.
  */
-export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
+export function IosSimulatorView({ source, selectedUdid }: { source?: SimulatorSource; selectedUdid?: string }) {
   const [status, setStatus] = useState<SimulatorStatus | null>(() =>
     source?.kind === 'demo'
       ? {
@@ -240,7 +296,7 @@ export function IosSimulatorView({ source }: { source?: SimulatorSource }) {
     return <EmptyState face="asleep" title="Xcode Simulator unavailable" description={status.reason ?? 'Install Xcode on macOS to use iPhone preview.'} />
   }
 
-  const active = status?.activeDevice ?? null
+  const active = (selectedUdid ? status?.devices.find((d) => d.udid === selectedUdid && d.state === 'Booted') : null) ?? status?.activeDevice ?? null
   const streamUrl =
     source.kind === 'companion' && active
       ? `${source.baseUrl.replace(/\/$/, '')}/api/simulator/stream?udid=${encodeURIComponent(active.udid)}&fps=5&access_token=${encodeURIComponent(source.token)}&r=${reloads}`

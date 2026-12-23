@@ -18,7 +18,7 @@ import {
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
-import { IosSimulatorView } from './IosSimulatorView'
+import { IosSimulatorView, useBootedSimulators } from './IosSimulatorView'
 import { BAR_BUTTON, PreviewBrowser, useShownServers, type PreviewSession } from './PreviewBrowser'
 import { Tip } from './Tip'
 import { EmptyState } from './EmptyState'
@@ -76,8 +76,10 @@ let handledComputer = 0
 let handledSimulator = 0
 
 let askedSimulatorVersion = 0
+let askedSimulatorUdid: string | undefined
 const askedSimulatorListeners = new Set<() => void>()
-export function requestSimulator() {
+export function requestSimulator(udid?: string) {
+  askedSimulatorUdid = udid
   askedSimulatorVersion++
   for (const l of askedSimulatorListeners) l()
 }
@@ -213,9 +215,17 @@ export function ChatDetails({
     if (computerAsk !== handledComputer) open('computer')
     handledComputer = computerAsk
   }, [computerAsk, open])
+  const [selectedSimulatorUdid, setSelectedSimulatorUdid] = useState<string>()
+  const bootedSimulators = useBootedSimulators(data.simulator, (udid) => {
+    if (udid) setSelectedSimulatorUdid(udid)
+    open('simulator')
+  })
   const simulatorAsk = useSyncExternalStore(subscribeAskedSimulator, readAskedSimulator, readAskedSimulator)
   useEffect(() => {
-    if (simulatorAsk !== handledSimulator) open('simulator')
+    if (simulatorAsk !== handledSimulator) {
+      if (askedSimulatorUdid) setSelectedSimulatorUdid(askedSimulatorUdid)
+      open('simulator')
+    }
     handledSimulator = simulatorAsk
   }, [simulatorAsk, open])
   // The preview open in Artifacts, by URL. The agent just showed a dev server: bring Artifacts up with it open. Held here, since the
@@ -325,6 +335,7 @@ export function ChatDetails({
           onOpenSideChat={(id) => tabs.replace(key, `side:${id}`)}
           artifacts={data.artifacts ?? []}
           previews={data.previews ?? []}
+          simulators={bootedSimulators}
           panels={PANELS}
           panelLabel={(p) => PANEL_LABEL[p]}
           panelIcon={(p) => PANEL_ICON[p]}
@@ -332,6 +343,10 @@ export function ChatDetails({
           onOpenPreview={(s) => {
             setPreview(s.url)
             tabs.replace(key, 'artifacts')
+          }}
+          onOpenSimulator={(udid) => {
+            setSelectedSimulatorUdid(udid)
+            tabs.replace(key, 'simulator')
           }}
         />
       )
@@ -372,7 +387,7 @@ export function ChatDetails({
       case 'simulator':
         return (
           <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
-            <IosSimulatorView source={data.simulator} />
+            <IosSimulatorView source={data.simulator} selectedUdid={selectedSimulatorUdid} />
           </div>
         )
     }

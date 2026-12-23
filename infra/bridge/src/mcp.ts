@@ -248,6 +248,165 @@ const TOOLS: Tool[] = [
     },
   },
   {
+    name: "ios_simulator_list",
+    title: "List local Xcode iOS Simulators",
+    description: "List available and booted Xcode iPhone simulators on this Mac. Use this before booting or showing a simulator.",
+    runtimes: ["local"],
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run() {
+      if (process.platform !== "darwin") throw new ToolError("iOS Simulator is only available on macOS with Xcode.");
+      const { execFile } = await import("node:child_process");
+      const { promisify } = await import("node:util");
+      const execFileAsync = promisify(execFile);
+      const { stdout } = await execFileAsync("xcrun", ["simctl", "list", "devices", "available", "--json"], { timeout: 15_000, maxBuffer: 8 * 1024 * 1024 });
+      const parsed = JSON.parse(stdout) as { devices?: Record<string, Array<{ udid?: string; name?: string; state?: string; isAvailable?: boolean; deviceTypeIdentifier?: string }>> };
+      const lines: string[] = [];
+      for (const [runtime, list] of Object.entries(parsed.devices ?? {})) {
+        if (!runtime.includes("iOS")) continue;
+        const label = runtime.replace(/^.*SimRuntime\./, "").replace(/-/g, " ");
+        for (const d of list) {
+          if (!d.isAvailable || !d.udid || !d.name) continue;
+          if (d.deviceTypeIdentifier && !d.deviceTypeIdentifier.includes("iPhone")) continue;
+          lines.push(`${d.state === "Booted" ? "[Booted] " : ""}${d.name} (${label}) — ${d.udid}`);
+        }
+      }
+      return lines.length ? lines.join("\n") : "No available iPhone simulators found in Xcode.";
+    },
+  },
+  {
+    name: "ios_simulator_show",
+    title: "Boot and show local iOS Simulator",
+    description: "Boot an Xcode iOS Simulator on this Mac (or reuse the booted one) and open the iPhone right panel for the user so they can watch and interact with it.",
+    runtimes: ["local"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        udid: { type: "string", description: "Optional simulator UDID from ios_simulator_list. Omit to use the booted or default iPhone." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args) {
+      if (process.platform !== "darwin") throw new ToolError("iOS Simulator is only available on macOS with Xcode.");
+      const udid = typeof args.udid === "string" && args.udid.trim() ? args.udid.trim() : undefined;
+      const companionUrl = process.env.DORKS_COMPANION_URL?.replace(/\/$/, "");
+      const ownerToken = process.env.DORKS_OWNER_TOKEN;
+      if (companionUrl && ownerToken) {
+        const res = await fetch(`${companionUrl}/api/simulator/show`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${ownerToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify(udid ? { udid } : {}),
+        });
+        if (res.ok) {
+          const data = (await res.json()) as { activeDevice?: { name: string; udid: string; runtime: string } | null };
+          const d = data.activeDevice;
+          return d ? `Opened ${d.name} (${d.runtime}, ${d.udid}) in the iPhone right panel.` : "Opened iPhone right panel.";
+        }
+      }
+      const { execFile } = await import("node:child_process");
+      const { promisify } = await import("node:util");
+      const execFileAsync = promisify(execFile);
+      if (udid) {
+        await execFileAsync("xcrun", ["simctl", "boot", udid], { timeout: 30_000 }).catch(() => {});
+        await execFileAsync("open", ["-g", "-a", "Simulator", "--args", "-CurrentDeviceUDID", udid], { timeout: 10_000 }).catch(() => {});
+        return `Booted simulator ${udid} in Xcode Simulator.`;
+      }
+      await execFileAsync("open", ["-g", "-a", "Simulator"], { timeout: 10_000 }).catch(() => {});
+      return "Opened Xcode Simulator.";
+    },
+  },
+  {
+    name: "ios_simulator_screenshot",
+    title: "Screenshot local Xcode iOS Simulator",
+    description: "Capture a PNG screenshot directly from the booted Xcode iOS Simulator on this Mac so you can inspect the screen.",
+    runtimes: ["local"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        udid: { type: "string", description: "Optional simulator UDID. Defaults to the booted simulator." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    async run(args) {
+      if (process.platform !== "darwin") throw new ToolError("iOS Simulator is only available on macOS with Xcode.");
+      const udid = typeof args.udid === "string" && args.udid.trim() ? args.udid.trim() : "booted";
+      const { execFile } = await import("node:child_process");
+      const { promisify } = await import("node:util");
+      const execFileAsync = promisify(execFile);
+      const { stdout } = await execFileAsync("xcrun", ["simctl", "io", udid, "screenshot", "--type=png", "-"], {
+        encoding: "buffer",
+        timeout: 15_000,
+        maxBuffer: 15 * 1024 * 1024,
+      });
+      return [
+        { type: "text", text: `Captured PNG screenshot from simulator (${udid}).` },
+        { type: "image", data: stdout.toString("base64"), mimeType: "image/png" },
+      ];
+    },
+  },
+  {
+    name: "ios_simulator_action",
+    title: "Control local Xcode iOS Simulator",
+    description:
+      "Send an action to the booted Xcode iOS Simulator on this Mac: launch an app by bundleId, openUrl, toggle light/dark appearance, press hardware buttons (home, lock, shake, rotateLeft, rotateRight), or tap/swipe.",
+    runtimes: ["local"],
+    inputSchema: {
+      type: "object",
+      properties: {
+        action: { type: "string", enum: ["launch", "openUrl", "appearance", "button", "tap", "swipe", "text"] },
+        udid: { type: "string" },
+        bundleId: { type: "string", description: "For action='launch': iOS app bundle identifier." },
+        url: { type: "string", description: "For action='openUrl': URL or deep link." },
+        mode: { type: "string", enum: ["light", "dark"], description: "For action='appearance'." },
+        button: { type: "string", enum: ["home", "lock", "shake", "rotateLeft", "rotateRight"], description: "For action='button'." },
+        x: { type: "number", minimum: 0, maximum: 1, description: "For tap/swipe: normalized x (0..1)." },
+        y: { type: "number", minimum: 0, maximum: 1, description: "For tap/swipe: normalized y (0..1)." },
+        toX: { type: "number", minimum: 0, maximum: 1, description: "For swipe: destination x (0..1)." },
+        toY: { type: "number", minimum: 0, maximum: 1, description: "For swipe: destination y (0..1)." },
+        text: { type: "string", description: "For action='text': text to type." },
+      },
+      required: ["action"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args) {
+      if (process.platform !== "darwin") throw new ToolError("iOS Simulator is only available on macOS with Xcode.");
+      const companionUrl = process.env.DORKS_COMPANION_URL?.replace(/\/$/, "");
+      const ownerToken = process.env.DORKS_OWNER_TOKEN;
+      if (companionUrl && ownerToken) {
+        const res = await fetch(`${companionUrl}/api/simulator/action`, {
+          method: "POST",
+          headers: { Authorization: `Bearer ${ownerToken}`, "Content-Type": "application/json" },
+          body: JSON.stringify(args),
+        });
+        if (!res.ok) {
+          const err = (await res.json().catch(() => null)) as { error?: { message?: string } } | null;
+          throw new ToolError(err?.error?.message ?? `Simulator action failed (${res.status})`);
+        }
+        return `Sent ${String(args.action)} to local iOS Simulator.`;
+      }
+      const { execFile } = await import("node:child_process");
+      const { promisify } = await import("node:util");
+      const execFileAsync = promisify(execFile);
+      const udid = typeof args.udid === "string" && args.udid.trim() ? args.udid.trim() : "booted";
+      if (args.action === "launch" && typeof args.bundleId === "string") {
+        await execFileAsync("xcrun", ["simctl", "launch", udid, args.bundleId], { timeout: 15_000 });
+        return `Launched ${args.bundleId} on ${udid}.`;
+      }
+      if (args.action === "openUrl" && typeof args.url === "string") {
+        await execFileAsync("xcrun", ["simctl", "openurl", udid, args.url], { timeout: 15_000 });
+        return `Opened ${args.url} on ${udid}.`;
+      }
+      if (args.action === "appearance" && (args.mode === "light" || args.mode === "dark")) {
+        await execFileAsync("xcrun", ["simctl", "ui", udid, "appearance", args.mode], { timeout: 15_000 });
+        return `Set appearance to ${args.mode} on ${udid}.`;
+      }
+      throw new ToolError("Local companion server is required for touch/button/text actions.");
+    },
+  },
+  {
     name: "preview_show",
     title: "Show a dev server to the user",
     description:

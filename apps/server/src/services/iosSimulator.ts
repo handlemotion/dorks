@@ -31,6 +31,7 @@ export type SimulatorAction =
   | { action: "button"; udid?: string; button: "home" | "lock" | "shake" | "rotateLeft" | "rotateRight" }
   | { action: "appearance"; udid?: string; mode: "light" | "dark" }
   | { action: "openUrl"; udid?: string; url: string }
+  | { action: "launch"; udid?: string; bundleId: string }
   | { action: "text"; udid?: string; text: string };
 
 interface RawSimctlDevice {
@@ -202,6 +203,13 @@ export async function sendSimulatorAction(input: SimulatorAction): Promise<{ ok:
     const url = input.url.trim();
     if (!url || !/^[a-zA-Z][a-zA-Z0-9+.-]*:/.test(url)) fail("invalid", "URL must include a scheme (e.g. https:// or myapp://).");
     await runSimctl(["openurl", udid, url]);
+    return { ok: true };
+  }
+
+  if (input.action === "launch") {
+    const bundleId = input.bundleId.trim();
+    if (!bundleId || !/^[A-Za-z0-9.-]+$/.test(bundleId)) fail("invalid", "Invalid iOS bundle identifier.");
+    await runSimctl(["launch", udid, bundleId]);
     return { ok: true };
   }
 
