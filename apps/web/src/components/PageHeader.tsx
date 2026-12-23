@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon } from '@dorks/ui/icons'
 import { useSidebar } from '@dorks/ui/sidebar'
 import { usePhoneThread } from '../phone/context'
 import { TITLEBAR_CONTROLS_END } from './WindowControls'

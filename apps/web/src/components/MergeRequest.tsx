@@ -1,5 +1,5 @@
 import { useCallback, useContext, useRef, useState } from 'react'
-import { CircleSlashIcon, GitMergeIcon, GitPullRequestClosedIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from 'lucide-react'
+import { CircleSlashIcon, GitMergeIcon, GitPullRequestClosedIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from '@dorks/ui/icons'
 import { livePrOf, mergeCardState, mergeReadiness, type Block, type LivePr, type MergeCardState, type MergeFacts, type MergeReadiness, type SubscriptionView } from '@dorks/shared'
 import { errorMessage, useDorksClient, usePullRequest, useSubscriptions } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

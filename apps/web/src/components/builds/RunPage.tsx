@@ -1,7 +1,7 @@
 import { useErrorToast } from '../../lib/errorToast'
 import { useEffect, useState } from 'react'
 import { Link } from '@tanstack/react-router'
-import { CheckIcon, XIcon } from 'lucide-react'
+import { CheckIcon, XIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import type { BuildView, RunView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'

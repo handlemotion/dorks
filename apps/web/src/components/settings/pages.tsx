@@ -1,5 +1,5 @@
 import type { ReactNode } from 'react'
-import { BrainCircuitIcon, CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from 'lucide-react'
+import { BrainCircuitIcon, CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from '@dorks/ui/icons'
 import type { Settings } from '@dorks/client'
 import { useCloudPlace } from '../CloudPlace'
 import type { SettingsPageId } from './pageIds'

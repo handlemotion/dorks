@@ -15,7 +15,7 @@ import {
   PencilLineIcon,
   Trash2Icon,
   UserPlusIcon,
-} from 'lucide-react'
+} from '@dorks/ui/icons'
 import { toast } from 'sonner'
 import { ApiError, type Dork } from '@dorks/client'
 import { useDork, useDorksClient } from '@dorks/client/react'

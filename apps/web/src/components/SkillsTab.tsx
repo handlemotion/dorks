@@ -1,6 +1,6 @@
 import { MountedDialog } from './MountedDialog'
 import { useEffect, useState } from 'react'
-import { BookOpenIcon, CheckIcon, PlusIcon } from 'lucide-react'
+import { BookOpenIcon, CheckIcon, PlusIcon } from '@dorks/ui/icons'
 import type { SkillResolution, SkillView } from '@dorks/client'
 import { useDorksClient, useSkills } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

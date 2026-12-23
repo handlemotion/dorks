@@ -1,6 +1,6 @@
 import { useErrorToast } from '../lib/errorToast'
 import { useEffect, useState } from 'react'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon } from '@dorks/ui/icons'
 import { MAC_STAGE_LABELS, resizeLine, type DorkState, type MacStage, type Resizing, type TurnOutcome } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'

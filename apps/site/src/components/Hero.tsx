@@ -1,4 +1,4 @@
-import { ChevronDown } from "lucide-react";
+import { ChevronDownIcon as ChevronDown } from "@dorks/ui/icons";
 import { useEffect, useRef, useState, type Ref } from "react";
 import { DorksLogo } from "@dorks/ui/dork-face";
 import { AppleIcon } from "#/components/icons";

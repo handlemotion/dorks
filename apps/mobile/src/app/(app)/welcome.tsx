@@ -1,6 +1,5 @@
 import { useRouter } from "expo-router";
-import Cloud from "lucide-react-native/icons/cloud";
-import Settings from "lucide-react-native/icons/settings";
+import { Cloud, Settings } from "@/components/icons";
 import { Linking, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";

@@ -1,5 +1,5 @@
 import { createContext, useContext, useState, useSyncExternalStore } from 'react'
-import { ArrowUpRightIcon } from 'lucide-react'
+import { ArrowUpRightIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent, DialogTitle, DialogTrigger } from '@dorks/ui/dialog'
 import { PreviewBrowser, type PreviewServer, type PreviewSession } from './PreviewBrowser'

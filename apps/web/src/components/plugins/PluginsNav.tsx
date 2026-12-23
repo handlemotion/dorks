@@ -1,4 +1,4 @@
-import { BlocksIcon, BookOpenIcon } from 'lucide-react'
+import { BlocksIcon, BookOpenIcon } from '@dorks/ui/icons'
 import type { McpServerView, SkillView } from '@dorks/client'
 import { FluidHoverHighlight } from '@dorks/ui/fluid-hover-highlight'
 import { useSidebar } from '@dorks/ui/sidebar'

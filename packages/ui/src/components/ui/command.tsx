@@ -13,7 +13,7 @@ import {
   InputGroup,
   InputGroupAddon,
 } from "#ui/input-group"
-import { SearchIcon, CheckIcon } from "lucide-react"
+import { SearchIcon, CheckIcon } from "#lib/icons"
 
 function Command({
   className,

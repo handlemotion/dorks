@@ -1,10 +1,9 @@
-import Check from "lucide-react-native/icons/check";
-import ChevronRight from "lucide-react-native/icons/chevron-right";
+import { Check, ChevronRight } from "@/components/icons";
 import type { SFSymbol } from "expo-symbols";
 import type { ReactNode } from "react";
 import { Pressable, StyleSheet, Text, View } from "react-native";
 import { Glyph } from "@/components/Glass";
-import type { LucideIcon } from "@/components/Icon";
+import type { AppIcon } from "@/components/Icon";
 import { type as size, useColors } from "@/lib/theme";
 
 /**
@@ -59,7 +58,7 @@ export function Row({
   detail?: string;
   value?: string;
   symbol?: SFSymbol;
-  icon?: LucideIcon;
+  icon?: AppIcon;
   lead?: ReactNode;
   right?: ReactNode;
   onPress?: () => void;

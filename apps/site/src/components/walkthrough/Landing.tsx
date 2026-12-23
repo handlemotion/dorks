@@ -1,5 +1,5 @@
 import { useRef, useState, useSyncExternalStore } from "react";
-import { ArrowDownIcon, ChevronLeftIcon, ChevronRightIcon } from "lucide-react";
+import { ArrowDownIcon, ChevronLeftIcon, ChevronRightIcon } from "@dorks/ui/icons";
 import { AppleIcon } from "#/components/icons";
 import { Button } from "#/components/ui/button";
 import type { MacRelease } from "#/lib/release";
@@ -25,7 +25,7 @@ function SectionNav({ view, light, onJump }: { view: number; light: boolean; onJ
   if (view < 0)
     return (
       <Button variant={variant} size="icon-sm" aria-label="Start the walkthrough" onClick={() => onJump(0)}>
-        <ArrowDownIcon strokeWidth={1.5} />
+        <ArrowDownIcon />
       </Button>
     );
   const at = SECTIONS.findIndex((s) => s.includes(view));
@@ -33,13 +33,13 @@ function SectionNav({ view, light, onJump }: { view: number; light: boolean; onJ
   return (
     <div className="flex items-center" role="group" aria-label="Walkthrough sections">
       <Button variant={variant} size="icon-sm" aria-label="Previous section" disabled={at === 0} onClick={() => go(at - 1)}>
-        <ChevronLeftIcon strokeWidth={1.5} />
+        <ChevronLeftIcon />
       </Button>
       <span className={"min-w-7 text-center text-sm tabular-nums " + (light ? "text-neutral-500" : "text-white/80")} aria-live="polite">
         {at + 1}/{SECTIONS.length}
       </span>
       <Button variant={variant} size="icon-sm" aria-label="Next section" disabled={at === SECTIONS.length - 1} onClick={() => go(at + 1)}>
-        <ChevronRightIcon strokeWidth={1.5} />
+        <ChevronRightIcon />
       </Button>
     </div>
   );

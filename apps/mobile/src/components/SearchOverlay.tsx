@@ -4,18 +4,7 @@ import { Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swi
 import { accessibilityLabel, autocorrectionDisabled, keyboardType, onSubmit, submitLabel, textInputAutocapitalization } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import Bell from "lucide-react-native/icons/bell";
-import Clock from "lucide-react-native/icons/clock";
-import CreditCard from "lucide-react-native/icons/credit-card";
-import KeyRound from "lucide-react-native/icons/key-round";
-import GitBranch from "lucide-react-native/icons/git-branch";
-import Mail from "lucide-react-native/icons/mail";
-import Puzzle from "lucide-react-native/icons/puzzle";
-import Settings from "lucide-react-native/icons/settings";
-import User from "lucide-react-native/icons/user";
-import MessageCircle from "lucide-react-native/icons/message-circle";
-import Search from "lucide-react-native/icons/search";
-import X from "lucide-react-native/icons/x";
+import { Bell, Clock, CreditCard, GitBranch, KeyRound, Mail, MessageCircle, Puzzle, Search, Settings, User, X } from "@/components/icons";
 import type { SFSymbol } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -24,7 +13,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { dorkFaceState } from "@/lib/dorkState";
 import { Glyph } from "@/components/Glass";
-import { PrIcon, type LucideIcon } from "@/components/Icon";
+import { PrIcon, type AppIcon } from "@/components/Icon";
 import { useShowsAutomations } from "@/components/OrgSwitcher";
 import { ago, repoName } from "@/lib/format";
 import { readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
@@ -38,7 +27,7 @@ const MESSAGE_DELAY = 140;
 const RECENT = "recent-searches";
 /** Spotlight's arrival: the blur and the field fade in quickly, ease-out; leaving is a little quicker. */
 /** Each app page's mark, as its row on the account page has it. */
-const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: LucideIcon }> = {
+const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: AppIcon }> = {
   account: { symbol: "person.crop.circle", icon: User },
   settings: { symbol: "gearshape", icon: Settings },
   customize: { symbol: "puzzlepiece.extension", icon: Puzzle },

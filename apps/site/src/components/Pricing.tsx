@@ -1,4 +1,4 @@
-import { CircleCheck } from "lucide-react";
+import { CircleCheckIcon as CircleCheck } from "@dorks/ui/icons";
 import { useState } from "react";
 import { PLAN_PRICES, TEAMS_TRIAL_DAYS } from "@dorks/shared";
 import { Button } from "#/components/ui/button";

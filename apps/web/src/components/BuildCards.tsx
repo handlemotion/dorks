@@ -1,7 +1,7 @@
 import { Fragment, type ReactNode } from 'react'
 import { waitsOnOwner } from '../lib/chatWork'
 import { Link } from '@tanstack/react-router'
-import { BoxIcon, HammerIcon } from 'lucide-react'
+import { BoxIcon, HammerIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import type { Block, ChangeWhat, ChatRun, DraftChanges, RunStep } from '@dorks/shared'
 import { toast } from 'sonner'

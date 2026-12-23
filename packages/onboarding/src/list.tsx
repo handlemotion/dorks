@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { CheckIcon } from "lucide-react";
+import { CheckIcon } from "@dorks/ui/icons";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle } from "@dorks/ui/dialog";
 import { cn } from "@dorks/ui/cn";
 import { Card } from "./frame";

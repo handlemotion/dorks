@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react'
-import { ArrowUpIcon, CheckIcon, EllipsisIcon, PencilIcon, ReplyIcon, RotateCcwIcon, Trash2Icon, UserRoundIcon } from 'lucide-react'
+import { ArrowUpIcon, CheckIcon, EllipsisIcon, PencilIcon, ReplyIcon, RotateCcwIcon, Trash2Icon, UserRoundIcon } from '@dorks/ui/icons'
 import type { CommentThread, CommentView } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'

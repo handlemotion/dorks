@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { CheckIcon, LoaderCircleIcon, MicIcon, MicOffIcon, XIcon } from 'lucide-react'
+import { CheckIcon, LoaderCircleIcon, MicIcon, MicOffIcon, XIcon } from '@dorks/ui/icons'
 import { DICTATION_PROVIDER_INFO } from '@dorks/shared'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
@@ -82,7 +82,7 @@ export function DictationBar({ dictation, className }: { dictation: Dictation; c
           onClick={dictation.accept}
           className={`${ROUND} bg-foreground text-background hover:bg-foreground/85 disabled:opacity-100`}
         >
-          {finishing ? <LoaderCircleIcon className="size-4 animate-spin" /> : <CheckIcon className="size-4" strokeWidth={2.5} />}
+          {finishing ? <LoaderCircleIcon className="size-4 animate-spin" /> : <CheckIcon className="size-4" />}
         </InputGroupButton>
       </Tip>
       <span className="sr-only" role="status">

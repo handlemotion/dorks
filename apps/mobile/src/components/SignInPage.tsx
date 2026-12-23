@@ -1,5 +1,5 @@
 import { router } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
+import { ChevronLeft } from "@/components/icons";
 import { useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";

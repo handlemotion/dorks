@@ -1,6 +1,6 @@
 import { createContext, useContext } from 'react'
 import { CARD_FRAME } from './ShipCard'
-import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, type LucideIcon } from 'lucide-react'
+import { CircleArrowRightFilledIcon, CircleCheckFilledIcon, CircleDashedIcon, type AppIcon } from '@dorks/ui/icons'
 import type { ProgressTask } from '../lib/progress'
 
 // The agent's to-do list in the thread: a card where each run of to-do calls (`TodoWrite`, `TaskCreate`, `TaskUpdate`) happened,
@@ -10,10 +10,9 @@ import type { ProgressTask } from '../lib/progress'
 /** The list after each run of to-do calls, keyed by the run's first call (`taskSnapshots`). */
 export const TaskSnapshots = createContext<ReadonlyMap<string, ProgressTask[]>>(new Map())
 
-const LOOK: Record<ProgressTask['status'], { icon: LucideIcon; className: string; label: string }> = {
-  // The strokes take the card's fill, so the check and the arrow read as cut out of a filled circle.
-  completed: { icon: CircleCheckIcon, className: 'fill-muted-foreground/70 text-surface', label: 'Done' },
-  in_progress: { icon: CircleArrowRightIcon, className: 'fill-foreground text-surface', label: 'In progress' },
+const LOOK: Record<ProgressTask['status'], { icon: AppIcon; className: string; label: string }> = {
+  completed: { icon: CircleCheckFilledIcon, className: 'text-muted-foreground/70', label: 'Done' },
+  in_progress: { icon: CircleArrowRightFilledIcon, className: 'text-foreground', label: 'In progress' },
   pending: { icon: CircleDashedIcon, className: 'text-muted-foreground', label: 'To do' },
 }
 

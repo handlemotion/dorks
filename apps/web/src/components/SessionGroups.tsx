@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react'
 import type { Dork } from '@dorks/client'
-import { ChevronDownIcon } from 'lucide-react'
+import { ChevronDownIcon } from '@dorks/ui/icons'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
 
 export type SessionGroup = 'needs' | 'progress' | 'review' | 'failed' | 'done'

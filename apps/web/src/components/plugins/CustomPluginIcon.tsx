@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { ServerIcon } from 'lucide-react'
+import { ServerIcon } from '@dorks/ui/icons'
 import type { McpServerView } from '@dorks/client'
 
 function faviconOf(server: McpServerView) {

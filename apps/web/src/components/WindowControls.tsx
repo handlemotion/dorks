@@ -1,5 +1,5 @@
 import { useCanGoBack, useRouter } from '@tanstack/react-router'
-import { ArrowLeftIcon, ArrowRightIcon } from 'lucide-react'
+import { ArrowLeftIcon, ArrowRightIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { SidebarTrigger } from '@dorks/ui/sidebar'
 import { isDesktop } from '../lib/desktop'

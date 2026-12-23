@@ -29,7 +29,7 @@ describe('Reference: one inline chip for a worker, a pull request and a link', (
     const here = render(pr, ['acme/shop'])
     expect(here).toMatch(/^<a[^>]*href="https:\/\/github.com\/acme\/shop\/pull\/981"[^>]*data-kind="github"/)
     expect(here).toContain('target="_blank"')
-    expect(here).toContain('<svg viewBox="0 0 16 16"')
+    expect(here).toContain('IconGithub')
     expect(text(here)).toBe('#981')
     expect(text(render(pr, ['acme/site']))).toBe('acme/shop#981')
     expect(text(render(<Reference href="https://github.com/acme/shop/issues/7" text="#7" />))).toBe('#7')

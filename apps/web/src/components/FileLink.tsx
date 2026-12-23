@@ -1,5 +1,5 @@
 import { createContext, useContext, useSyncExternalStore } from 'react'
-import { FileIcon } from 'lucide-react'
+import { FileIcon } from '@dorks/ui/icons'
 import type { MarkdownFileLinkProps } from '@dorks/ui/markdown'
 
 // A file the agent linked in a message (`[fill-doppler.md](docs/operations/fill-doppler.md)`, `[card.png](/tmp/card.png)`): its icon

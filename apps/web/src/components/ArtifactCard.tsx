@@ -1,5 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react'
-import { ChevronRightIcon, FileTextIcon, TableIcon } from 'lucide-react'
+import { ChevronRightIcon, FileTextIcon, TableIcon } from '@dorks/ui/icons'
 import { parseArtifactCard, type Block, type BrainArtifact } from '@dorks/shared'
 import { useOptionalDorksClient } from '@dorks/client/react'
 import { AgentMarkdown } from './ChatBlock'

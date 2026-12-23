@@ -1,7 +1,6 @@
 import { useDork } from "@dorks/client/react";
 import { useLocalSearchParams, useRouter } from "expo-router";
-import ChevronLeft from "lucide-react-native/icons/chevron-left";
-import Plus from "lucide-react-native/icons/plus";
+import { ChevronLeft, Plus } from "@/components/icons";
 import { useEffect } from "react";
 import { FloatingBar } from "@/components/FloatingBar";
 import { GlassCircle } from "@/components/Glass";

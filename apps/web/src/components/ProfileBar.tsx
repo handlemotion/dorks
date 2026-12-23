@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState, type KeyboardEvent as ReactKeyboardEvent } from 'react'
 import { Link, useNavigate, useRouter } from '@tanstack/react-router'
-import { EllipsisIcon, PlusIcon } from 'lucide-react'
+import { EllipsisIcon, PlusIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'

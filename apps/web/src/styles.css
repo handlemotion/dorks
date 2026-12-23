@@ -256,9 +256,6 @@
 @theme {
   --animate-ma-thumb-up: ma-thumb-up 520ms cubic-bezier(0.22, 1.15, 0.36, 1);
   --animate-ma-thumb-down: ma-thumb-down 520ms cubic-bezier(0.22, 1.15, 0.36, 1);
-  --animate-ma-draw-check: ma-draw-check 420ms cubic-bezier(0.22, 1, 0.36, 1) forwards;
-  --animate-ma-reply-grow: ma-reply-grow 520ms cubic-bezier(0.22, 1.15, 0.36, 1);
-  --animate-ma-reply-head: ma-reply-head 520ms cubic-bezier(0.22, 1.15, 0.36, 1);
 
   @keyframes ma-thumb-up {
     0% {
@@ -280,32 +277,6 @@
     }
     100% {
       transform: none;
-    }
-  }
-  @keyframes ma-draw-check {
-    from {
-      stroke-dashoffset: 28;
-    }
-    to {
-      stroke-dashoffset: 0;
-    }
-  }
-  @keyframes ma-reply-grow {
-    0%,
-    100% {
-      transform: none;
-    }
-    46% {
-      transform: scaleX(1.25);
-    }
-  }
-  @keyframes ma-reply-head {
-    0%,
-    100% {
-      transform: none;
-    }
-    46% {
-      transform: translateX(-12.5%);
     }
   }
 }

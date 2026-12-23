@@ -1,5 +1,5 @@
 import { useContext, useState, useSyncExternalStore } from 'react'
-import { CheckIcon, FolderIcon, FolderInputIcon, FolderPlusIcon, PinIcon, PinOffIcon, StarIcon } from 'lucide-react'
+import { CheckIcon, FolderIcon, FolderInputIcon, FolderPlusIcon, PinIcon, PinOffIcon, StarIcon } from '@dorks/ui/icons'
 import { useDorksClient } from '@dorks/client/react'
 import { toast } from 'sonner'
 import { Button } from '@dorks/ui/button'

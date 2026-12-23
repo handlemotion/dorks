@@ -1,4 +1,4 @@
-import { ChevronLeft, Mail } from "lucide-react";
+import { ChevronLeftIcon as ChevronLeft, MailIcon as Mail } from "@dorks/ui/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { DorksLogo } from "@dorks/ui/dork-face";
 import { DorkLoader } from "@dorks/ui/dork-loader";

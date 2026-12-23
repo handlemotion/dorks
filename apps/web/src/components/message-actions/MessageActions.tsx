@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
+import { FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
 import { usePhoneThread } from '../../phone/context'
 import { Tip } from '../Tip'
 import { DeliveryIcon, type Delivery } from './Delivery'
@@ -154,7 +154,6 @@ export function MessageActions({
               )}
             />
             <CopiedIcon
-              drawing={copied}
               className={cn(
                 GLYPH,
                 'origin-[50%_82%] [grid-area:1/1] text-emerald-600 dark:text-emerald-400',
@@ -168,7 +167,7 @@ export function MessageActions({
       {onReply && (
         <Tip label="Reply">
           <button type="button" className={BUTTON} aria-label="Reply" onClick={reply}>
-            <ReplyIcon key={replyN} className={cn(GLYPH, 'origin-[50%_82%]', replyN > 0 && 'ma-play')} />
+            <ReplyIcon key={replyN} className={cn(GLYPH, 'origin-[50%_82%]')} />
           </button>
         </Tip>
       )}

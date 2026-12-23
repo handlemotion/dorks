@@ -1,4 +1,4 @@
-import { CheckIcon } from "lucide-react";
+import { CheckIcon } from "@dorks/ui/icons";
 import { useEffect, useRef, useState, type ReactNode } from "react";
 import { cn } from "@dorks/ui/cn";
 import { DorkLoader } from "@dorks/ui/dork-loader";

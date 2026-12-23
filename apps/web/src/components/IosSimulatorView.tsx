@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { toast } from 'sonner'
-import { CameraIcon, ChevronDownIcon, HomeIcon, Maximize2Icon, Minimize2Icon, MoonIcon, PlayIcon, PowerIcon, RotateCwIcon, SunIcon } from 'lucide-react'
+import { CameraIcon, ChevronDownIcon, HomeIcon, Maximize2Icon, Minimize2Icon, MoonIcon, PlayIcon, PowerIcon, RotateCwIcon, SunIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { EmptyState } from './EmptyState'

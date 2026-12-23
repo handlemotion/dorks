@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { Link, useNavigate } from '@tanstack/react-router'
-import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, CircleHelpIcon, GlobeIcon, SettingsIcon, UserRoundIcon } from 'lucide-react'
+import { ArrowUpRightIcon, BookOpenIcon, BugIcon, ChartNoAxesColumnIcon, CircleHelpIcon, GlobeIcon, SettingsIcon, UserRoundIcon } from '@dorks/ui/icons'
 import type { Usage } from '@dorks/client'
 import {
   DropdownMenu,

@@ -22,7 +22,7 @@ import {
   RefreshCwIcon,
   WrapTextIcon,
   WrenchIcon,
-} from 'lucide-react'
+} from '@dorks/ui/icons'
 import { PatchDiff } from './diffs'
 import { useTheme } from 'next-themes'
 import type { MergeMethod, PullRequestComment, PullRequestSection, PullRequestView } from '@dorks/client'

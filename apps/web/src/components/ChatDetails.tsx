@@ -9,12 +9,12 @@ import {
   GitPullRequestIcon,
   LayersIcon,
   MonitorIcon,
-  PanelLeftIcon,
+  IconSidebarHiddenRightWide,
   PlusIcon,
   SearchIcon,
   SmartphoneIcon,
   XIcon,
-} from 'lucide-react'
+} from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@dorks/ui/tabs'
 import { ComputerView } from './ComputerView'
@@ -431,7 +431,7 @@ export function ChatDetails({
             {onClose && (
               <Tip label="Hide chat details">
                 <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${ACTION} size-7!`} aria-label="Hide chat details" onClick={onClose}>
-                  <PanelLeftIcon className="rotate-180" />
+                  <IconSidebarHiddenRightWide />
                 </Button>
               </Tip>
             )}

@@ -1,6 +1,6 @@
 import { useErrorToast } from '../../lib/errorToast'
 import { useMemo, useSyncExternalStore } from 'react'
-import { BotIcon } from 'lucide-react'
+import { BotIcon } from '@dorks/ui/icons'
 import type { Block } from '@dorks/shared'
 import { useDorksClient } from '@dorks/client/react'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'

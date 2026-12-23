@@ -1,23 +1,23 @@
 import type { Html } from '@effect/ui/html'
 
 /**
- * Lucide icons drawn with Effect UI's SVG builders, with lucide-react's attributes and class names so they render the same pixels. Add an
- * icon here, with its lucide name, when a ported view needs it.
+ * Central Icons drawn with Effect UI's SVG builders (Central ships React components only), with the shapes of @dorks/ui/icons. Add an icon here,
+ * its path copied from the central-icons package, when a ported view needs it.
  */
-const Lucide = <M>(h: Html.H<M>, name: string) =>
-  h.svg.class('lucide', `lucide-${name}`).attrs({
+const Central = <M>(h: Html.H<M>) =>
+  h.svg.attrs({
     xmlns: 'http://www.w3.org/2000/svg',
     width: '24',
     height: '24',
     viewBox: '0 0 24 24',
     fill: 'none',
     stroke: 'currentColor',
-    'stroke-width': '2',
+    'stroke-width': '1.5',
     'stroke-linecap': 'round',
     'stroke-linejoin': 'round',
     'aria-hidden': 'true',
   })
 
-export const ChevronDownIcon = <M>(h: Html.H<M>) => Lucide(h, 'chevron-down').children(h.path.attr('d', 'm6 9 6 6 6-6'))
+export const ChevronDownIcon = <M>(h: Html.H<M>) => Central(h).children(h.path.attr('d', 'M20 9L13.4142 15.5858C12.6332 16.3668 11.3669 16.3668 10.5858 15.5858L4 9'))
 
-export const CheckIcon = <M>(h: Html.H<M>) => Lucide(h, 'check').children(h.path.attr('d', 'M20 6 9 17l-5-5'))
+export const CheckIcon = <M>(h: Html.H<M>) => Central(h).children(h.path.attr('d', 'M4.75 12.7768L10 19.25L19.25 4.75'))

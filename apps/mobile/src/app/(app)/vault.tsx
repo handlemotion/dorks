@@ -5,22 +5,17 @@ import { Button, Host, Menu } from "@expo/ui/swift-ui";
 import { accessibilityLabel } from "@expo/ui/swift-ui/modifiers";
 import type { SFSymbol } from "expo-symbols";
 import { useRouter } from "expo-router";
-import CreditCard from "lucide-react-native/icons/credit-card";
-import Ellipsis from "lucide-react-native/icons/ellipsis";
-import KeyRound from "lucide-react-native/icons/key-round";
-import Plus from "lucide-react-native/icons/plus";
-import StickyNote from "lucide-react-native/icons/sticky-note";
-import User from "lucide-react-native/icons/user";
+import { CreditCard, Ellipsis, KeyRound, Plus, StickyNote, User } from "@/components/icons";
 import { useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet } from "react-native";
 import { Glyph } from "@/components/Glass";
 import { Group, Row } from "@/components/Grouped";
-import { HostedIcon, type LucideIcon } from "@/components/Icon";
+import { HostedIcon, type AppIcon } from "@/components/Icon";
 import { ago, errorText } from "@/lib/format";
 import { useColors } from "@/lib/theme";
 
 const KIND_ORDER: Record<VaultKind, number> = { login: 0, secret: 1, card: 2, note: 3 };
-export const VAULT_GLYPH: Record<VaultKind, { symbol: SFSymbol; icon: LucideIcon }> = {
+export const VAULT_GLYPH: Record<VaultKind, { symbol: SFSymbol; icon: AppIcon }> = {
   login: { symbol: "person.crop.circle", icon: User },
   secret: { symbol: "key", icon: KeyRound },
   card: { symbol: "creditcard", icon: CreditCard },

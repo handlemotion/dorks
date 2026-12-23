@@ -1,5 +1,5 @@
 import { createFileRoute, Outlet, useRouter, useRouterState } from '@tanstack/react-router'
-import { ArrowLeftIcon } from 'lucide-react'
+import { ArrowLeftIcon } from '@dorks/ui/icons'
 import { Button } from '@dorks/ui/button'
 import { useEffect } from 'react'
 import { AppFrame } from '../../components/AppFrame'

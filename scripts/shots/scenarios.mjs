@@ -117,6 +117,31 @@ export const scenarios = [
     },
   },
   {
+    name: "messages-in-a-row",
+    about: "Two messages sent one after the other to a working worker, its right panel closed: the bubbles sit 8px apart, and the header's two buttons side by side",
+    path: (ids) => `/dorks?dork=${ids.marathon}`,
+    widths: [1440],
+    ready: { has: "Reading the code before I change anything" },
+    run: async (page, shot) => {
+      // A slow connection: the second goes out before the agent answers the first.
+      await page.cdp("Network.enable");
+      await page.cdp("Network.emulateNetworkConditions", { offline: false, latency: 4000, downloadThroughput: -1, uploadThroughput: -1 });
+      const texts = ["Also check the retry path", "And the header buttons while you are there"];
+      for (const text of texts) {
+        await page.type("textarea", text);
+        await page.press("Enter");
+        await page.waitFor({ has: text });
+      }
+      await page.settle();
+      const gap = await page.eval((texts) => {
+        const [a, b] = texts.map((t) => [...document.querySelectorAll("[data-own-bubble]")].find((e) => e.textContent.includes(t)).getBoundingClientRect());
+        return Math.round(b.top - a.bottom);
+      }, texts);
+      if (gap !== 8) throw new Error(`the two messages are ${gap}px apart, not 8`);
+      await shot();
+    },
+  },
+  {
     name: "send-status",
     about:
       "A message you send: its final colour at once with nothing beside it, then hovered while the server has not got it (clock), once it has (check), once the agent read it (double check), and one that failed",

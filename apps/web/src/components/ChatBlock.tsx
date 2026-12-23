@@ -17,7 +17,7 @@ import {
   type SyntheticEvent,
   type ReactNode,
 } from 'react'
-import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from 'lucide-react'
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import {
@@ -1354,10 +1354,10 @@ function MentionedText({ text }: { text: string }) {
 
 /** Your message's row and bubble: in a dork's message thread closer to the others and rounder, like a messages app. */
 const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-10 pb-3' }
-/** A message sent right after another of yours: 4px from it, as the bubbles of a dork's run, instead of the thread's 12px. */
-const OWN_ROW_RUN = '-mt-9 pt-7 pl-(--thread-rail)'
+/** A message sent right after another of yours: 4px from it in a dork's thread, as the bubbles of its run, and 8px in a transcript (its 24px gap and the 12px under the message before are taken back). */
+const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-mt-14 pt-7 pb-3' }
 /** In a dork's thread yours are filled with a deep shade of the dork's colour (`sentBubble`), with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
-const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run && look === 'messages' ? OWN_ROW_RUN : OWN_ROW[look])
+const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run ? OWN_ROW_RUN : OWN_ROW)[look]
 const OWN_BUBBLE = {
   messages: 'rounded-[12px]! px-3.5! bg-sent-bubble! text-sent-bubble-foreground!',
   transcript: 'rounded-[10px]! px-3! bg-user-bubble! text-user-bubble-foreground!',
@@ -1859,7 +1859,7 @@ export function ChatMessages({
       })
     return list.map((entry, i) =>
       entry.kind === 'user' ? (
-        <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
+        <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} run={isRun(list[i - 1], entry.block)} />
       ) : entry.kind === 'peer' ? (
         <PeerEntry key={keyOf[i]} block={entry.block} />
       ) : (

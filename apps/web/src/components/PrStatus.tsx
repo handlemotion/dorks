@@ -1,10 +1,10 @@
-import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon, type LucideIcon } from 'lucide-react'
+import { GitMergeIcon, GitPullRequestClosedIcon, GitPullRequestDraftIcon, GitPullRequestIcon, type AppIcon } from '@dorks/ui/icons'
 
 /** A pull request's state: `open` covers drafts (see `draft`); `merged` and `closed` are final. */
 export type PrStatusState = 'open' | 'merged' | 'closed'
 
 /** `className` colours text; `iconClassName` is the same colour marked important, so it wins over a container's muted icon colour. */
-export type PrStatus = { Icon: LucideIcon; label: 'Open' | 'Draft' | 'Merged' | 'Closed'; className: string; iconClassName: string }
+export type PrStatus = { Icon: AppIcon; label: 'Open' | 'Draft' | 'Merged' | 'Closed'; className: string; iconClassName: string }
 
 const MERGED: PrStatus = { Icon: GitMergeIcon, label: 'Merged', className: 'text-violet-600 dark:text-violet-400', iconClassName: 'text-violet-600! dark:text-violet-400!' }
 const CLOSED: PrStatus = { Icon: GitPullRequestClosedIcon, label: 'Closed', className: 'text-red-600 dark:text-red-400', iconClassName: 'text-red-600! dark:text-red-400!' }

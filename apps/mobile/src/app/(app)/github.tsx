@@ -1,7 +1,7 @@
 import type { GithubConnection } from "@dorks/client";
 import { useDorksClient, useGithubConnection } from "@dorks/client/react";
 import * as WebBrowser from "expo-web-browser";
-import Plus from "lucide-react-native/icons/plus";
+import { Plus } from "@/components/icons";
 import { useEffect, useState, type ReactNode } from "react";
 import { ActivityIndicator, AppState, Pressable, ScrollView, StyleSheet, Text } from "react-native";
 import { Glyph } from "@/components/Glass";

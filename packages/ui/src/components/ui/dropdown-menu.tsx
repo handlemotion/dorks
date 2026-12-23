@@ -16,7 +16,7 @@ import {
   MENU_ITEM_SELECTOR,
   MENU_HIGHLIGHT_CLASS,
 } from "#lib/menu-fluid-hover";
-import { ChevronRightIcon, CheckIcon } from "lucide-react";
+import { ChevronRightIcon, CheckIcon } from "#lib/icons";
 import { ROW } from "#lib/row";
 import { LocalBoundary } from "../local-boundary"
 

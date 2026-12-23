@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { BookOpenIcon, EllipsisIcon, PlusIcon } from 'lucide-react'
+import { BookOpenIcon, EllipsisIcon, PlusIcon } from '@dorks/ui/icons'
 import type { McpServerView, SkillView } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'

@@ -1,6 +1,6 @@
 import { useCallback, useMemo, useState } from 'react'
 import { createFileRoute, useNavigate } from '@tanstack/react-router'
-import { ChevronRightIcon } from 'lucide-react'
+import { ChevronRightIcon } from '@dorks/ui/icons'
 import { useMcpServers, useSkills } from '@dorks/client/react'
 import { useSidebar } from '@dorks/ui/sidebar'
 import { CONNECTORS, type Connector } from '../../../components/connectors'

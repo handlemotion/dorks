@@ -27,8 +27,8 @@ import {
   MenuIcon,
   MessageSquareIcon,
   MonitorIcon,
-  PanelLeftIcon,
-  PanelRightIcon,
+  IconSidebarHiddenLeftWide,
+  IconSidebarHiddenRightWide,
   PlayIcon,
   PlusIcon,
   RotateCwIcon,
@@ -42,8 +42,8 @@ import {
   GitCompareIcon,
   UserPlusIcon,
   UsersIcon,
-  type LucideIcon,
-} from "lucide-react";
+  type AppIcon,
+} from "@dorks/ui/icons";
 import { LOGOS } from "@dorks/ui/logo";
 import { DorksMark } from "#/components/DorksMark";
 import { Collapse } from "#/components/stageshow/kit/motion/Collapse";
@@ -118,7 +118,7 @@ function Sidebar({ s }: { s: Scene }) {
           <i />
           <i />
         </span>
-        <PanelLeftIcon className="wt-bar-icon" />
+        <IconSidebarHiddenLeftWide className="wt-bar-icon" />
         <span className="wt-grow" />
         <ArrowLeftIcon className="wt-bar-icon" />
         <ArrowRightIcon className="wt-bar-icon wt-bar-icon--off" />
@@ -236,7 +236,7 @@ function verifySteps(s: Scene): SceneStep[] {
   return VERIFY_STEPS.map((_, i) => (i < passed ? "passed" : i === passed ? "running" : "pending"));
 }
 
-const STEP_ICON: Record<SceneStep, { icon: LucideIcon; cls: string }> = {
+const STEP_ICON: Record<SceneStep, { icon: AppIcon; cls: string }> = {
   pending: { icon: CircleDashedIcon, cls: "wt-step-icon wt-muted" },
   running: { icon: LoaderCircleIcon, cls: "wt-step-icon wt-muted wt-spin" },
   passed: { icon: CircleCheckIcon, cls: "wt-step-icon wt-tone-green" },
@@ -635,7 +635,7 @@ function Chat({ s }: { s: Scene }) {
 
 type TabId = "new" | "progress" | "artifacts" | "pr";
 
-function Tab({ icon: Icon, children, on }: { icon: LucideIcon | ComponentType<{ className?: string }>; children: ReactNode; on?: boolean }) {
+function Tab({ icon: Icon, children, on }: { icon: AppIcon | ComponentType<{ className?: string }>; children: ReactNode; on?: boolean }) {
   return (
     <span className={"wt-tab" + (on ? " wt-tab--on" : "")}>
       <Icon className="wt-tab-icon" />
@@ -652,7 +652,7 @@ function MergedTabIcon({ className }: { className?: string }) {
 }
 
 function NewTab() {
-  const tools: [LucideIcon, string][] = [
+  const tools: [AppIcon, string][] = [
     [ActivityIcon, "Progress"],
     [LayersIcon, "Artifacts"],
     [GitCompareIcon, "Changes"],
@@ -676,7 +676,7 @@ function NewTab() {
   );
 }
 
-type Step = { icon: LucideIcon; text: string; mono?: boolean; dot: "blue" | "green" | "red" | "grey"; ago: string; show: boolean };
+type Step = { icon: AppIcon; text: string; mono?: boolean; dot: "blue" | "green" | "red" | "grey"; ago: string; show: boolean };
 
 function Progress({ s }: { s: Scene }) {
   const testsDone = at(s, "harness", 3);
@@ -914,7 +914,7 @@ function Details({ s }: { s: Scene }) {
         ) : null}
         <PlusIcon className="wt-bar-icon" />
         <span className="wt-grow" />
-        <PanelRightIcon className="wt-bar-icon" />
+        <IconSidebarHiddenRightWide className="wt-bar-icon" />
       </div>
       <div className="wt-details-body">{tab === "new" ? <NewTab /> : tab === "progress" ? <Progress s={s} /> : tab === "artifacts" ? <Preview s={s} /> : <PullRequest s={s} />}</div>
     </section>
@@ -974,7 +974,7 @@ function CrewDetails({ s }: { s: Scene }) {
         <Tab icon={LayersIcon}>Artifacts</Tab>
         <PlusIcon className="wt-bar-icon" />
         <span className="wt-grow" />
-        <PanelRightIcon className="wt-bar-icon" />
+        <IconSidebarHiddenRightWide className="wt-bar-icon" />
       </div>
       <div className="wt-details-body wt-crew-sessions">
         {[false, true].map((done) => {

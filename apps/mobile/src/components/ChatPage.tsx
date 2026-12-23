@@ -1,4 +1,4 @@
-import ArrowDown from "lucide-react-native/icons/arrow-down";
+import { ArrowDown } from "@/components/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
 import { KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";

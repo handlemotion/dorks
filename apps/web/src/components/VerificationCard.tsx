@@ -1,5 +1,5 @@
 import { createContext, useContext, useState } from 'react'
-import { ChevronUpIcon } from 'lucide-react'
+import { ChevronUpIcon } from '@dorks/ui/icons'
 import { cn } from '@dorks/ui/cn'
 import type { Block, VerificationRun } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
