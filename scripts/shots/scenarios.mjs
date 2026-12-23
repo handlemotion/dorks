@@ -333,7 +333,7 @@ export const scenarios = [
   },
   {
     name: "sleeping-dorks",
-    about: "Three sleeping dorks and a sleeping worker: their faces dimmed in the sidebar and on the worker's status line, the grey asleep face only in the Details header",
+    about: "Three sleeping dorks and a sleeping worker: the grey asleep face in the sidebar, the Details header and on the worker's status line",
     path: (ids) => `/dorks?dork=${ids.juno}`,
     widths: [1440],
     ready: { has: "Keep the onboarding flow fast" },

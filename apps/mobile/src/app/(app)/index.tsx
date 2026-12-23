@@ -230,7 +230,7 @@ export default function Home() {
       {dorks !== undefined && pages.length === 0 ? (
         <View style={s.empty}>
           {/* The empty states' face, as on the desktop: the grey ball, asleep while there is nothing yet. */}
-          <DorkFace asleep state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
+          <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
           <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
           <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={newDork} />
         </View>
