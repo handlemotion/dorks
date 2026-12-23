@@ -59,7 +59,6 @@ import { INLINE_WIDTH, sizedImage, THUMB_WIDTH } from '../lib/images'
 import { Message, MessageContent } from '@dorks/ui/message'
 import { isTodoTool, taskSnapshots, toolStep } from '../lib/progress'
 import { TaskSnapshots, TodoCard } from './TodoCard'
-import { hookLine } from '../lib/hooks'
 import { MessageScrollerItem } from '@dorks/ui/message-scroller'
 import { LocalRequestCard } from './LocalRequest'
 import { MergeRequestCard } from './MergeRequest'
@@ -869,7 +868,8 @@ export function agentContent(
         </Trace>,
       )
     } else if (block.kind === 'notice') {
-      content.push(<Notice key={block.id} block={block} className="my-1.5" />)
+      // Autonomy hook events (PR opened/merged, CI, reviews, subscriptions) still reach the agent and wake it, so keep them out of the thread.
+      if (!block.hook) content.push(<Notice key={block.id} block={block} className="my-1.5" />)
     }
   }
   return content
@@ -884,18 +884,17 @@ function Waiting({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
-/** A notice; an autonomy event (a PR comment, CI, the agent's PR opened) says what happened in a few words, with the digest on hover. */
+/** A notice in the thread (errors, rate limits, scheduled job prompts). */
 function Notice({ block, className }: { block: Extract<Block, { kind: 'notice' }>; className?: string }) {
-  const line = block.hook ? hookLine(block.hook) : undefined
   const error = block.level === 'error'
-  const Icon = line?.icon ?? (error ? CircleAlertIcon : CircleCheckIcon)
+  const Icon = error ? CircleAlertIcon : CircleCheckIcon
   return (
-    <Trace role={error ? 'alert' : 'status'} data-testid={line ? 'hook' : undefined} className={className}>
-      <TraceLine status={error ? 'error' : undefined} title={line ? block.text : undefined}>
+    <Trace role={error ? 'alert' : 'status'} className={className}>
+      <TraceLine status={error ? 'error' : undefined}>
         <TraceIcon>
           <Icon />
         </TraceIcon>
-        <TraceTitle>{line?.title ?? block.text}</TraceTitle>
+        <TraceTitle>{block.text}</TraceTitle>
       </TraceLine>
     </Trace>
   )
