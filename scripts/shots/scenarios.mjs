@@ -171,11 +171,18 @@ export const scenarios = [
   },
   {
     name: "new-session",
-    about: "New worker page: the prompt, with its choosers in the composer, and the project menu open",
+    about: "New worker page: the heading, suggestions and composer at the bottom, a suggestion picked, and the project menu open",
     path: () => "/dorks",
     ready: "textarea",
     run: async (page, shot) => {
       await shot("idle");
+      await page.click({ text: "Find and fix a bug" });
+      await page.settle();
+      const draft = await page.eval(() => ({ text: document.querySelector("textarea").value, focused: document.activeElement?.tagName }));
+      if (!draft.text.startsWith("Find a bug") || draft.focused !== "TEXTAREA") throw new Error(`suggestion not in the composer: ${JSON.stringify(draft)}`);
+      await shot("suggestion");
+      await page.eval(() => document.querySelector("textarea").select());
+      await page.press("Backspace");
       await page.click("[data-testid=location-menu]");
       await page.waitFor("[role=menu]");
       await page.settle();
@@ -191,6 +198,15 @@ export const scenarios = [
       await page.waitFor({ label: "Environment: acme/demo" });
       await page.settle();
       await shot("picked");
+      // The suggestions are about a repository: No project has none.
+      await page.click("[data-testid=environment]");
+      await page.waitFor("[cmdk-list]");
+      await page.type(null, "no project");
+      await page.click("[data-value=no-project]");
+      await page.waitFor({ label: "Environment: No project" });
+      await page.settle();
+      if (await page.eval(() => !!document.querySelector("[aria-label=Suggestions]"))) throw new Error("No project still shows repository suggestions");
+      await shot("no-project");
     },
   },
   {

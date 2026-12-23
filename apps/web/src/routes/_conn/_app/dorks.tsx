@@ -1,7 +1,7 @@
 import { useErrorToast } from '../../../lib/errorToast'
 import { CatchBoundary, createFileRoute, Link, useRouterState } from '@tanstack/react-router'
 import { ImageCommentsProvider } from '../../../components/ImageComments'
-import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps } from 'react'
+import { useCallback, useEffect, useMemo, useState, useRef, useSyncExternalStore, type ComponentProps, type ReactNode } from 'react'
 import type { DesktopOptions } from '@dorks/client'
 import { claudeModelChoices, isDorkLocation, isDorkMode, type DorkLocation, type DorkMode, type SideChatSummary } from '@dorks/shared'
 import type { LocationChoice } from '../../../components/LocationMenu'
@@ -114,7 +114,7 @@ function Dorks() {
   const navigate = Route.useNavigate()
   const setSelected = (id: string) => void navigate({ search: { dork: id } })
   const settings = useSettings()
-  // First run happens here: the setup checklist under the composer (SetupStatus).
+  // First run happens here: the setup checklist above the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
   if (phone && !selected) return null
@@ -139,7 +139,7 @@ function Dorks() {
           {/* No title bar: the page speaks for itself. This strip keeps the top of the page moving the desktop window. */}
           <div aria-hidden data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-12" />
           <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <div className="mx-auto my-auto flex w-full max-w-[680px] flex-col px-5 pt-4 pb-[calc(12vh+72px)]">
+            <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col px-5 pt-12 pb-3 sm:pb-7">
               <NewDork
                 key={visit}
                 visit={visit}
@@ -153,12 +153,14 @@ function Dorks() {
                 claudeReady={claudeCanStart(settings)}
                 codexReady={!!settings?.codexAccount}
                 antigravityReady={!!settings?.antigravityReady}
+                setup={
+                  settings && (
+                    <div className="mb-4 empty:hidden">
+                      <SetupStatus settings={settings} />
+                    </div>
+                  )
+                }
               />
-              {settings && (
-                <div className="mt-6 empty:hidden">
-                  <SetupStatus settings={settings} />
-                </div>
-              )}
             </div>
           </div>
         </div>
@@ -348,6 +350,7 @@ function NewDork({
   claudeReady,
   codexReady,
   antigravityReady,
+  setup,
 }: {
   visit: string
   initialRepo?: string
@@ -363,6 +366,8 @@ function NewDork({
   claudeReady: boolean
   codexReady: boolean
   antigravityReady: boolean
+  /** The setup checklist, above the composer until every step is done. */
+  setup?: ReactNode
 }) {
   const { actions } = useDorksClient()
   const settings = useSettings()
@@ -387,6 +392,7 @@ function NewDork({
   const { provider, choice, setProvider } = useNewSessionModel(local, claudeReady, codexReady, antigravityReady, devinReady, devinAvailable)
   const { run, pending } = usePending()
   const github = useCloudGithub()
+  const blocked = local ? !localReady : disabled
   // A local session's agent uses its CLI's own login on this computer, so none of Dorks' sign-ins gate it.
   const agent = sessionAgentGate(local, provider, claudeReady, codexReady, antigravityReady, devinReady)
   const mode = newSessionMode(initialRepo, initialMode)
@@ -395,61 +401,71 @@ function NewDork({
   const mentions = useMentions(provider, undefined, undefined, local ? undefined : mode === 'code' ? buildId : (settings?.defaultBuildId ?? null))
   const picker = newSessionPicker(provider, settings, choice, (next) => setProvider(provider, next))
   return (
-    <div>
-      {agent.notice && <AgentNotice provider={provider} />}
-      <NewSessionForm
-        text={message}
-        setText={setMessage}
-        // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
-        environment={{ ...(noBuilds ? { builds: [], value: { buildId: null, repo, noProject } } : { builds: built, value: env }), repositories, onChange: setPicked }}
-        location={location}
-        mode={{ value: mode }}
-        provider={provider}
-        setProvider={setProvider}
-        codexEnabled={codexReady}
-        antigravityEnabled={signedIn(local, antigravityReady)}
-        codexHidden={codexHidden(local, settings)}
-        devinEnabled={devinAvailable}
-        pending={pending}
-        disabled={(local ? !localReady : disabled) || agent.missing}
-        picker={picker}
-        catalog={{ claude: claudeModelChoices(settings?.claudeModels), antigravity: settings?.antigravityModels, codex: settings?.codexModels }}
-        upload={actions.uploadImage}
-        draftKey="new"
-        mentions={mentions}
-        focusKey={visit}
-        onSubmit={(images) =>
-          run(async () => {
-            const created = await actions
-              .createDork({
-                mode,
-                // Only a code session works in a repository; the others start on the chosen build's machine with none.
-                // A chat or a dork has no repository, so the repository chooser's build does not apply: it starts on the owner's default
-                // build (the server's fallback when buildId is omitted, a build without repositories included).
-                // No project: a chat with no repository, on the base machine (or this computer).
-                ...(mode === 'code' && noProject ? { mode: undefined, buildId: null } : {}),
-                ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: startBuild } : {}),
-                ...placement(location),
-                message: withImages(message, images),
-                ...(taskTitle(message) ? { title: taskTitle(message) } : {}),
-                provider,
-                ...startChoice(provider, picker),
-              })
-              .catch((e: unknown) => {
-                // A repository session needs the member's own GitHub account: offer to authorize it right here.
-                if (showAuthorizeGithub(e, github, actions)) return null
-                throw e
-              })
-            if (!created) return
-            onCreated(created.id)
-            if (mode === 'code' && !noProject) rememberEnvironment({ buildId: startBuild, repo: repo.trim() })
-            setMessage('')
-          })
-        }
-      />
-    </div>
+    <NewSessionForm
+      notice={
+        <>
+          {setup}
+          {agent.notice && <AgentNotice provider={provider} />}
+        </>
+      }
+      suggest={offersSuggestions(settings, noProject, blocked)}
+      text={message}
+      setText={setMessage}
+      // Builds are cloud machines (docs/builds.md): a local session picks only its repository.
+      environment={{ ...(noBuilds ? { builds: [], value: { buildId: null, repo, noProject } } : { builds: built, value: env }), repositories, onChange: setPicked }}
+      location={location}
+      mode={{ value: mode }}
+      provider={provider}
+      setProvider={setProvider}
+      codexEnabled={codexReady}
+      antigravityEnabled={signedIn(local, antigravityReady)}
+      codexHidden={codexHidden(local, settings)}
+      devinEnabled={devinAvailable}
+      pending={pending}
+      disabled={blocked || agent.missing}
+      picker={picker}
+      catalog={{ claude: claudeModelChoices(settings?.claudeModels), antigravity: settings?.antigravityModels, codex: settings?.codexModels }}
+      upload={actions.uploadImage}
+      draftKey="new"
+      mentions={mentions}
+      focusKey={visit}
+      onSubmit={(images) =>
+        run(async () => {
+          const created = await actions
+            .createDork({
+              mode,
+              // Only a code session works in a repository; the others start on the chosen build's machine with none.
+              // A chat or a dork has no repository, so the repository chooser's build does not apply: it starts on the owner's default
+              // build (the server's fallback when buildId is omitted, a build without repositories included).
+              // No project: a chat with no repository, on the base machine (or this computer).
+              ...(mode === 'code' && noProject ? { mode: undefined, buildId: null } : {}),
+              ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: startBuild } : {}),
+              ...placement(location),
+              message: withImages(message, images),
+              ...(taskTitle(message) ? { title: taskTitle(message) } : {}),
+              provider,
+              ...startChoice(provider, picker),
+            })
+            .catch((e: unknown) => {
+              // A repository session needs the member's own GitHub account: offer to authorize it right here.
+              if (showAuthorizeGithub(e, github, actions)) return null
+              throw e
+            })
+          if (!created) return
+          onCreated(created.id)
+          if (mode === 'code' && !noProject) rememberEnvironment({ buildId: startBuild, repo: repo.trim() })
+          setMessage('')
+        })
+      }
+    />
   )
 }
+
+/**
+ * The suggestions are about a repository, so No project has none; until this workspace can start a worker (`blocked`), the setup
+ * checklist has their place. They hold it while the settings load.
+ */
+const offersSuggestions = (settings: Settings | undefined, noProject: boolean, blocked: boolean) => !noProject && (!settings || !blocked)
 
 /** A Mac worker starts from Namespace's macOS image and a local one on this computer, not from a build: both pick only a repository. */
 const buildless = (location?: LocationChoice) => location?.value === 'local' || location?.value === 'mac'
