@@ -6,6 +6,7 @@ pub mod contract;
 pub mod deep_link;
 pub mod health;
 pub mod navigation;
+pub mod ota;
 pub mod paths;
 pub mod ports;
 pub mod secrets;

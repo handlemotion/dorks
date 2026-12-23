@@ -22,6 +22,7 @@ const REPORT: &str = "menu.report";
 const DATA: &str = "menu.data";
 const LOG: &str = "menu.log";
 const RESTART: &str = "menu.restart";
+const RELOAD: &str = "menu.reload";
 /// Items the page carries out: the id after `page.` is the `dorks://menu` payload (`MenuCommand` in shell.ts).
 const PAGE: &str = "page.";
 
@@ -99,7 +100,12 @@ fn build(app: &AppHandle) -> tauri::Result<Menu<tauri::Wry>> {
         app,
         "View",
         true,
-        &[&page("toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+B"))?, &separator()?, &PredefinedMenuItem::fullscreen(app, None)?],
+        &[
+            &item(RELOAD, "Reload", Some("CmdOrCtrl+R"))?,
+            &page("toggle-sidebar", "Toggle Sidebar", Some("CmdOrCtrl+B"))?,
+            &separator()?,
+            &PredefinedMenuItem::fullscreen(app, None)?,
+        ],
     )?;
     let go = Submenu::with_items(
         app,
@@ -166,6 +172,12 @@ fn handle(app: &AppHandle, event: MenuEvent) {
         DATA => crate::tray::open_data_dir(app),
         LOG => crate::tray::reveal_server_log(app),
         RESTART => crate::tray::restart_server(app),
+        RELOAD => {
+            boot::show_main(app);
+            if let Some(window) = app.get_webview_window("main") {
+                let _ = window.reload();
+            }
+        }
         _ => {}
     }
 }

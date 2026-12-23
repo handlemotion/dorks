@@ -11,7 +11,7 @@ All optional.
 | `DORKS_DATA_DIR` | `~/Library/Application Support/Dorks` on macOS, `$XDG_DATA_HOME/dorks` elsewhere | Holds `dorks.db` (SQLite, WAL), `secrets.json` (mode 600) and local workers' boxes (`local/`). |
 | `DORKS_UI_PORT` | `4747` (`0` picks a free port) | The companion API's listener, bound to `127.0.0.1`. Its only listener: it dials out to the relay. |
 | `DORKS_OWNER_TOKEN` | generated | Bearer token for the companion API. When unset, one is generated into `secrets.json` on first run. |
-| `DORKS_UI_ORIGINS` | `tauri://localhost`, `http://tauri.localhost` | Comma-separated browser origins allowed by CORS. `pnpm dev` adds the dev web app's. |
+| `DORKS_UI_ORIGINS` | `tauri://localhost`, `http://tauri.localhost`, `dorks-ui://localhost`, `http://dorks-ui.localhost`, `https://dorks.build` | Comma-separated browser origins allowed by CORS. `pnpm dev` adds the dev web app's. |
 | `DORKS_PARENT_PID` | none | The supervisor's PID (the desktop shell sets it); the server exits when that process is gone. |
 | `DORKS_CLOUD_URL` | `https://api.dorks.build` | Dorks Cloud (the dorks-cloud Worker): sign-in, the relay link and the orgs the app shows. Empty turns it off. `pnpm dev` points it at a local Worker (`http://localhost:8787`). |
 | `DORKS_SITE_URL` | `https://dorks.build` | The website the app opens to sign in to Dorks Cloud; it hands the sign-in back with a `dorks://auth` link ([mobile](mobile.md)). |
@@ -38,6 +38,8 @@ On start the server prints one JSON line, for example `{"ready":true,"ui":"http:
 | `DORKS_SERVER_BIN` | Run this server binary instead of the bundled sidecar. |
 | `DORKS_WINDOW_NOFOCUS` | `1` for automated checks: no Dock icon, the window never takes focus and is parked off the screen. See [desktop.md](desktop.md), "Checking the chrome without taking the screen". |
 | `DORKS_SERVER_DIST`, `DORKS_WEB_DIST` | Build-time inputs for `prepare:sidecar` and `prepare:ui`. See [desktop.md](desktop.md). |
+| `DORKS_UI_URL` | Override the desktop UI source: `ota` (default, `dorks-ui://localhost`), `local`/`bundled`/`off` (`tauri://localhost`), `remote` (`https://dorks.build/app`), or an explicit `http(s)://` URL. |
+| `DORKS_OTA_URL` | Override the base URL the `dorks-ui://` protocol fetches OTA UI updates from (default `https://dorks.build/_webapp`). |
 
 ## Web (`apps/web`)
 

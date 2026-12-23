@@ -77,6 +77,11 @@ impl Paths {
         self.root.join("server.pid")
     }
 
+    /// Cached OTA UI assets fetched from `https://dorks.build/_webapp`.
+    pub fn ui_cache_dir(&self) -> PathBuf {
+        self.root.join("ui-cache")
+    }
+
     /// Creates the directories with mode 0700 (the data holds secrets and the database).
     pub fn ensure(&self) -> std::io::Result<()> {
         for dir in [self.root.clone(), self.server_data_dir(), self.logs_dir()] {
