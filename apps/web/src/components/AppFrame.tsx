@@ -121,7 +121,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
         data-sidebar-panel
         className="overflow-hidden"
         panelRef={panel}
-        // 340px by default, and it keeps its width when the window resizes: the page takes the difference.
+        // 320px by default, and it keeps its width when the window resizes: the page takes the difference.
         defaultSize={SIDEBAR_WIDTH}
         groupResizeBehavior="preserve-pixel-size"
         minSize={200}
@@ -140,9 +140,9 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
       {/* Drag to resize; a click snaps the sidebar back to its default width. */}
       <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : 'w-0 bg-transparent'} />
       <ResizablePanel id="main" minSize={480}>
-        {/* The page is an island on the sidebar's grey: flush to the window's other edges, its left corners rounded under a hairline while the sidebar is open. */}
-        <div data-page-area className={`flex h-full min-h-0 ${open ? 'bg-(--app-sidebar-fill)' : 'bg-(--page-fill)'}`}>
-          <SidebarInset data-page-card className={cn(PAGE_CARD, open && 'rounded-l-[12px] border-l border-border')}>
+        {/* The page is an island on the sidebar's grey: flush to the window's other edges, its left corners rounded under a hairline while the sidebar is open (data-island, styles.css). */}
+        <div data-page-area data-island={open || undefined} className="relative flex h-full min-h-0 bg-(--page-fill)">
+          <SidebarInset data-page-card className={cn(PAGE_CARD, open && 'border-l border-border')}>
             <div className="flex min-h-0 flex-1 flex-col">{children}</div>
           </SidebarInset>
         </div>

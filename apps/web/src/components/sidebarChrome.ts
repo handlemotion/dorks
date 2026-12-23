@@ -22,7 +22,7 @@ export const SIDEBAR_SECTION = 'flex h-7 min-w-0 shrink-0 items-center px-2 text
 export const SIDEBAR_ICON_BUTTON = 'size-7 rounded-[6px] text-muted-foreground hover:bg-foreground/[0.05] hover:text-foreground aria-expanded:bg-foreground/[0.05] [&_svg]:size-3.5!'
 
 /** The main sidebar's default width in px. */
-export const SIDEBAR_WIDTH = 340
+export const SIDEBAR_WIDTH = 320
 
 /** A second navbar column's width in px (Plugins): narrower than the sidebar, so the page keeps its room. */
 export const NAV_COLUMN_WIDTH = 300

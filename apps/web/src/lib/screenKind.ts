@@ -22,7 +22,7 @@ export type ScreenChrome = {
   kind: ScreenKind
   /** `messages`: bubbles, the face in the left rail and workers' reports as folded lines; `transcript`: the coding transcript (Worked for, tool lines). */
   look: 'messages' | 'transcript'
-  /** `pill`: the face and name centred (DorkHeader); `title`: the page header with the title, the crumb to its dork and the PR meta. */
+  /** `pill`: the face and name centred (DorkHeader); `title`: the page header with the title and the PR meta. */
   header: 'pill' | 'title'
   /** The message index ticks at the transcript's right edge. */
   toc: boolean

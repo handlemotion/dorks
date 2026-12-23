@@ -121,6 +121,83 @@
   box-shadow: var(--card-shadow); /* ui-rules: allow */
 }
 
+/* The page's rounded left corners beside an open sidebar, drawn over the page in the sidebar's grey with the hairline round the curve. Not a
+   border radius: Chrome drops the masks of backdrop blurs under a rounded clip, which cut ThreadTopFade off in a hard line. */
+[data-island]::before,
+[data-island]::after {
+  --corner: 18px;
+  content: '';
+  position: absolute;
+  left: 0;
+  z-index: 30;
+  width: var(--corner);
+  height: var(--corner);
+  pointer-events: none;
+  /* The second layer covers the page's straight hairline under the curve, so the two see-through lines do not add up. */
+  background-image:
+    radial-gradient(
+      circle at 100% var(--corner-y),
+      transparent calc(var(--corner) - 1.25px),
+      var(--border) calc(var(--corner) - 0.75px) calc(var(--corner) - 0.25px),
+      var(--app-sidebar-fill) calc(var(--corner) + 0.25px)
+    ),
+    radial-gradient(circle at 100% var(--corner-y), transparent calc(var(--corner) - 1.25px), var(--page-fill) calc(var(--corner) - 1px));
+}
+[data-island]::before {
+  --corner-y: 100%;
+  top: 0;
+}
+[data-island]::after {
+  --corner-y: 0%;
+  bottom: 0;
+}
+
+/* A worker's transcript passing behind its title bar (ThreadTopFade): the page's fill eases out over 36px, from the middle of the bar to
+   just under it, over three backdrop blurs that weaken on the way down. */
+[data-thread-fade] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  height: 36px;
+  pointer-events: none;
+}
+[data-thread-fade]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to bottom,
+    var(--page-fill) 10%,
+    color-mix(in oklab, var(--page-fill) 85%, transparent) 35%,
+    color-mix(in oklab, var(--page-fill) 45%, transparent) 65%,
+    color-mix(in oklab, var(--page-fill) 12%, transparent) 88%,
+    transparent
+  );
+}
+[data-thread-fade] > div {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 var(--fade-solid), transparent var(--fade-clear));
+  mask-image: linear-gradient(to bottom, #000 var(--fade-solid), transparent var(--fade-clear));
+  -webkit-backdrop-filter: blur(var(--fade-blur));
+  backdrop-filter: blur(var(--fade-blur));
+}
+[data-thread-fade] > div:nth-child(1) {
+  --fade-blur: 1px;
+  --fade-solid: 60%;
+  --fade-clear: 100%;
+}
+[data-thread-fade] > div:nth-child(2) {
+  --fade-blur: 2px;
+  --fade-solid: 35%;
+  --fade-clear: 80%;
+}
+[data-thread-fade] > div:nth-child(3) {
+  --fade-blur: 5px;
+  --fade-solid: 15%;
+  --fade-clear: 60%;
+}
+
 /* The sidebar sits on a light grey fill in light mode (dark: the frame), with grey-on-grey hover and selection. */
 [data-app-sidebar] {
   --app-sidebar-selection: #ebebeb;

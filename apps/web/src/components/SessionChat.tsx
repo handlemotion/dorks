@@ -494,16 +494,29 @@ function sideChatPrompt(text: string): string | undefined {
  */
 /** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
 /** A dork's thread scrolls under its floating header and composer, so the content is padded by their height (and anchors clear the header). */
-const scrollPad = (floating: boolean) => (floating ? 'scroll-pt-16' : '')
-const contentPad = (floating: boolean) => (floating ? `${FLOAT_TOP} ${FLOAT_BOTTOM}` : 'pt-6 pb-12')
+const PILL_EDGES = { scroller: '', anchor: 'scroll-pt-16', content: `${FLOAT_TOP} ${FLOAT_BOTTOM}` }
+/** A worker's transcript starts 24px up behind its title bar, where ThreadTopFade softens it. */
+const BAR_EDGES = { scroller: '-mt-6', anchor: 'scroll-pt-6', content: 'pt-12 pb-12' }
+/** The phone's top rail is native. */
+const PHONE_EDGES = { scroller: '', anchor: '', content: 'pt-6 pb-12' }
+export const threadEdges = (floating: boolean, phone: boolean) => (floating ? PILL_EDGES : phone ? PHONE_EDGES : BAR_EDGES)
 
 const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
 
-/** Messages fade out under the header, which has no line of its own. The transcript's top padding is empty, so nothing shows until it scrolls. The phone's top rail is native. */
+/**
+ * Messages soften and fade as they pass behind the title bar: three backdrop blurs, each stronger and shorter than the last, under the
+ * page's fill (styles.css). The transcript's top padding is empty, so nothing shows until it scrolls. The phone's top rail is native.
+ */
 export function ThreadTopFade({ hidden }: { hidden?: boolean }) {
   const phone = usePhoneThread()
   if (hidden || phone) return null
-  return <div aria-hidden data-thread-fade className="pointer-events-none absolute inset-x-0 top-0 z-10 h-8 bg-linear-to-b from-(--page-fill) to-transparent" />
+  return (
+    <div aria-hidden data-thread-fade>
+      <div />
+      <div />
+      <div />
+    </div>
+  )
 }
 
 /** The transcript, or the circle of dorks centred where it goes while its messages load (the header and the composer stay). */
@@ -550,6 +563,7 @@ export function SessionChat({
   const messages = look === 'messages'
   // A dork's header pill and composer float over its messages; the phone's are native, so there they keep their own room.
   const floating = messages && !phone
+  const edges = threadEdges(floating, phone)
   const { actions } = useDorksClient()
   const { view, awaitingReply, canLoadMore, loadingMore, loadMore, refresh, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
@@ -655,16 +669,16 @@ export function SessionChat({
     <>
       <MessageScrollerProvider autoScroll={!followPausedAt || followPausedAt !== lastBlockId} defaultScrollPosition="end">
         {/* A container, so the message index can tell when the chat fills its column (ChatToc). */}
-        <MessageScroller className="@container/thread">
+        <MessageScroller className={`@container/thread ${edges.scroller}`}>
           {/* No fade at the bottom edge: the published viewport masks it with scroll-fade-b; the last line stays fully drawn above the composer. */}
           <MessageScrollerViewport
             ref={viewport}
             preserveScrollOnPrepend={false}
             aria-label="Worker transcript"
-            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${scrollPad(floating)} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
+            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${edges.anchor} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Match the composer: 12px outer padding, 1px border, and 12px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-inset:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
                 {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>

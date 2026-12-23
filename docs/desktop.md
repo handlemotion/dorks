@@ -60,7 +60,7 @@ The window only ever shows the Dorks UI (OTA or bundled); other `http(s)` links 
 
 The window is opaque, in the theme's `--app` colour (for `system`, the one macOS shows), and solid all the way through: no transparent window, no `NSVisualEffectView` and no CSS `backdrop-filter`, so nothing on screen shows the desktop or other windows behind Dorks. The page paints every pixel itself. The title bar is an overlay with hidden traffic lights in `onboarding` and visible ones in `app`.
 
-Every page is an island on the sidebar's grey (`--app-sidebar-fill`): flush to the window's top, right and bottom edges, with 12px left corners and a left hairline while the sidebar is open, and the page's own solid fill (`--page-fill`, `PAGE_CARD` in `AppFrame.tsx` and `chat-details/layout.tsx`), white in light and dark in dark. A dork's thread draws its own card, its details beside it on the frame. Scrollbars are hidden everywhere (`styles.css`).
+Every page is an island on the sidebar's grey (`--app-sidebar-fill`): flush to the window's top, right and bottom edges, with 18px left corners and a left hairline while the sidebar is open, and the page's own solid fill (`--page-fill`, `PAGE_CARD` in `AppFrame.tsx` and `chat-details/layout.tsx`), white in light and dark in dark. A dork's thread draws its own card, its details beside it on the frame. Scrollbars are hidden everywhere (`styles.css`).
 
 `window.__DORKS__.chrome` is `{ mode, titlebarInsetLeft }`. The shell also mirrors it onto `<html>` before the page's scripts run, and again after every change:
 

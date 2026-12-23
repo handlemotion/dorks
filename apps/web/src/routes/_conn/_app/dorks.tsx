@@ -9,7 +9,7 @@ import { ChevronDownIcon, InfoIcon } from 'lucide-react'
 import type { Settings } from '@dorks/client'
 import {
   useBuilds,
-  useDork,
+  type useDork,
   useDorkEvents,
   useDorkState,
   useDorks,
@@ -583,7 +583,7 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
   if (models.length === 0) return null
   return (
     <form
-      className="mx-auto mt-4 flex w-full max-w-4xl shrink-0 flex-wrap items-center gap-2 px-4 text-sm"
+      className="mx-auto mt-4 flex w-full max-w-4xl shrink-0 flex-wrap items-center gap-2 px-4 pb-6 text-sm"
       onSubmit={(event) => {
         event.preventDefault()
         if (choice) void modelChoice.run(() => actions.chooseCodexModel(dork.id, choice.model, choice.effort))
@@ -897,7 +897,6 @@ function ThreadHeader({ dork, tasks, issue, detailsOpen, onShowDetails }: { dork
     <PageHeader
       leading={phone ? <ChatMenu dork={dork} /> : undefined}
       className={detailsOpen ? 'lg:pr-1.5' : undefined}
-      parent={dork.parentId ? <ParentCrumb id={dork.parentId} /> : undefined}
       title={<ChatTitle dork={dork} />}
       actions={
         <>
@@ -907,17 +906,6 @@ function ThreadHeader({ dork, tasks, issue, detailsOpen, onShowDetails }: { dork
         </>
       }
     />
-  )
-}
-
-/** A worker open full screen: its dork, one click away in the header (docs/crew.md). */
-function ParentCrumb({ id }: { id: string }) {
-  const parent = useDork(id)
-  return (
-    <Link to="/dorks" search={{ dork: id }} className="flex min-w-0 items-center gap-1.5 hover:text-foreground" aria-label={`Back to ${parent?.title ?? 'the dork'}`}>
-      {parent?.icon && <span aria-hidden>{parent.icon}</span>}
-      <span className="max-w-48 truncate">{parent?.title ?? 'Dork'}</span>
-    </Link>
   )
 }
 
