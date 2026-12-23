@@ -257,9 +257,16 @@ try {
         trace(`${scenario.name} ${width}: ready`);
         await page.settle();
         trace(`${scenario.name} ${width}: settled`);
-        const shot = async (step) => {
+        const shot = async (step, opts) => {
           for (const theme of themes) {
-            await page.theme(theme === "dark");
+            if (opts?.motion)
+              await page.cdp("Emulation.setEmulatedMedia", {
+                features: [
+                  { name: "prefers-color-scheme", value: theme === "dark" ? "dark" : "light" },
+                  { name: "prefers-reduced-motion", value: "no-preference" },
+                ],
+              });
+            else await page.theme(theme === "dark");
             await page.settle(1500);
             const file = join(out, [scenario.name, step, theme, width].filter(Boolean).join("-") + ".png");
             writeFileSync(file, await page.png());

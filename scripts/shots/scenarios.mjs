@@ -671,6 +671,101 @@ export const scenarios = [
       }
     },
   },
+  {
+    name: "sidebar-peek",
+    about: "The pinned sidebar, then collapsed, then peeking sidebar during entrance, settled and exit",
+    path: (ids) => `/dorks?dork=${ids.marathon}`,
+    ready: { has: "Reading the code before I change anything" },
+    run: async (page, shot, _ids, width) => {
+      if (width < 1024) return;
+      const setMotion = async (motion) => {
+        const dark = await page.eval(() => matchMedia("(prefers-color-scheme: dark)").matches || document.documentElement.classList.contains("dark"));
+        await page.cdp("Emulation.setEmulatedMedia", {
+          features: [
+            { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
+            { name: "prefers-reduced-motion", value: motion },
+          ],
+        });
+        return dark;
+      };
+      await page.settle();
+      await shot("pinned");
+      // Collapse the sidebar.
+      await page.click("[data-sidebar=trigger]");
+      await page.eval(
+        () =>
+          new Promise((resolve, reject) => {
+            const end = performance.now() + 10000;
+            const check = () => (document.querySelector("[data-sidebar-peek]") ? resolve(true) : performance.now() > end ? reject(new Error("Timed out waiting for [data-sidebar-peek]")) : requestAnimationFrame(check));
+            check();
+          }),
+      );
+      await page.settle();
+      const waitAndFreeze = async (targetState, atMs) =>
+        page.eval(
+          (state, ms) =>
+            new Promise((resolve) => {
+              const deadline = performance.now() + 800;
+              const tick = () => {
+                const peek = document.querySelector("[data-sidebar-peek]");
+                const anims = peek ? peek.getAnimations() : [];
+                if (peek?.dataset.state === state && (anims.length > 0 || performance.now() > deadline)) {
+                  for (const a of anims) {
+                    a.pause();
+                    a.currentTime = ms;
+                  }
+                  const sb = peek.querySelector("[data-app-sidebar]");
+                  const ps = getComputedStyle(peek);
+                  const ss = sb ? getComputedStyle(sb) : null;
+                  requestAnimationFrame(() =>
+                    resolve({
+                      state: peek.dataset.state,
+                      opacity: ps.opacity,
+                      translate: ps.translate,
+                      visibility: ps.visibility,
+                      peekBg: ps.backgroundColor,
+                      sidebarBg: ss?.backgroundColor,
+                      anims: anims.map((a) => a.transitionProperty),
+                    }),
+                  );
+                  return;
+                }
+                requestAnimationFrame(tick);
+              };
+              requestAnimationFrame(tick);
+            }),
+          targetState,
+          atMs,
+        );
+      // Enable transitions (shot() resets prefers-reduced-motion to reduce).
+      const isDark = await setMotion("no-preference");
+      // Hover the toggle to trigger peek, then freeze the entrance transition at 60ms.
+      const toggle = await page.waitFor("[data-sidebar=trigger]");
+      await page.mouse("mouseMoved", toggle.x, toggle.y);
+      const enterSample = await waitAndFreeze("open", 60);
+      await shot("enter", { motion: true });
+      // Finish the entrance transition and wait for it to settle.
+      await page.eval(() => {
+        const peek = document.querySelector("[data-sidebar-peek]");
+        for (const a of peek?.getAnimations() ?? []) a.finish();
+      });
+      await page.settle();
+      const settledSample = await page.eval(() => {
+        const peek = document.querySelector("[data-sidebar-peek]");
+        const sb = peek?.querySelector("[data-app-sidebar]");
+        const ps = peek ? getComputedStyle(peek) : null;
+        const ss = sb ? getComputedStyle(sb) : null;
+        return { state: peek?.dataset.state, opacity: ps?.opacity, translate: ps?.translate, peekBg: ps?.backgroundColor, sidebarBg: ss?.backgroundColor };
+      });
+      await shot("open", { motion: true });
+      // Enable transitions again and move pointer away to trigger exit (PEEK_LINGER is 200ms).
+      await setMotion("no-preference");
+      await page.mouse("mouseMoved", 900, 400);
+      const exitSample = await waitAndFreeze("closed", 60);
+      await shot("exit", { motion: true });
+      console.error(`sidebar-peek (${isDark ? "dark" : "light"}): enter=${JSON.stringify(enterSample)} open=${JSON.stringify(settledSample)} exit=${JSON.stringify(exitSample)}`);
+    },
+  },
 ];
 
 /**

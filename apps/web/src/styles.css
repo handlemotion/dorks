@@ -227,6 +227,11 @@
   background-color: var(--app-sidebar-selection);
 }
 
+/* Peeking over the page, the sidebar takes the page's solid fill (white in light, raised dark in dark); pinned open it stays grey. */
+[data-sidebar-peek] {
+  --app-sidebar-fill: var(--page-fill);
+}
+
 /* VerificationScene (components/VerificationScene.tsx): a finished floor drops in, a label fades in, the floor being worked on has a running outline. */
 @keyframes sc-drop {
   from {

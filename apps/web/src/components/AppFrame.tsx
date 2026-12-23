@@ -20,7 +20,7 @@ import { PAGE_CARD } from './chat-details/layout'
  */
 export function FrameLayout({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
   return (
-    <SidebarProvider data-app-frame className="relative h-svh min-h-0 bg-(--app-shell)">
+    <SidebarProvider data-app-frame className="relative h-svh min-h-0 overflow-hidden bg-(--app-shell)">
       <Panels sidebar={sidebar}>{children}</Panels>
       <Frame sidebar={sidebar} />
       <MenuCommands />
@@ -33,8 +33,8 @@ const PEEK_LINGER = 200
 
 /**
  * The frame's floating parts: the title bar controls and, while the sidebar is collapsed, its peek. Hovering the toggle slides the
- * sidebar in above the page (it fades in, nothing under it moves) so a page can be picked without opening it; it slides away when the
- * pointer leaves it, a row is picked, or Escape is pressed. Clicking the toggle still opens the sidebar for real.
+ * sidebar in above the page (opaque from its first frame, nothing under it moves) so a page can be picked without opening it; it slides
+ * away when the pointer leaves it, a row is picked, or Escape is pressed. Clicking the toggle still opens the sidebar for real.
  */
 function Frame({ sidebar }: { sidebar: ReactNode }) {
   const { isMobile, open } = useSidebar()
@@ -77,7 +77,7 @@ function Frame({ sidebar }: { sidebar: ReactNode }) {
           onPointerEnter={show}
           onPointerLeave={hide}
           style={{ width: SIDEBAR_WIDTH }}
-          className="absolute inset-y-0 left-0 z-20 flex border-r bg-background transition-[opacity,translate] duration-200 ease-out data-[state=closed]:pointer-events-none data-[state=closed]:-translate-x-4 data-[state=closed]:opacity-0 data-[state=closed]:duration-150 data-[state=closed]:ease-in motion-reduce:transition-none"
+          className="absolute inset-y-0 left-0 z-20 flex border-r border-border bg-(--page-fill) transition-[translate,visibility] duration-200 ease-out data-[state=closed]:pointer-events-none data-[state=closed]:invisible data-[state=closed]:-translate-x-full data-[state=closed]:duration-150 data-[state=closed]:ease-in motion-reduce:transition-none"
         >
           {sidebar}
         </div>
