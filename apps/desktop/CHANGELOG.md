@@ -1,5 +1,15 @@
 # @dorks/desktop
 
+## 0.62.1
+
+Antigravity now works on local Mac workers
+
+### Fixes and polish
+
+- **Antigravity now works on local Mac workers**
+
+  Starting an Antigravity worker on your Mac now finds an existing `agy` install or downloads the macOS CLI into `~/.local/bin/agy` automatically instead of failing with a sandbox error. ([#1089](https://github.com/handlemotion/dorks/pull/1089))
+
 ## 0.62.0
 
 Automatic UI updates & more breathing fix
