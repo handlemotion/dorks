@@ -16,11 +16,29 @@ export function taskTitle(text: string): string | undefined {
   return text.slice(0, at).trim() || undefined
 }
 
-/** Tasks that fit any repository. Picking one writes its prompt into the composer, to edit or send. */
-const SUGGESTIONS: { icon: LucideIcon; label: string; prompt: string }[] = [
-  { icon: BugIcon, label: 'Find and fix a bug', prompt: 'Find a bug in this repository, fix it and add a test that covers it.' },
-  { icon: GitPullRequestIcon, label: 'Get my open pull requests ready to merge', prompt: 'Go through my open pull requests: fix failing checks, resolve conflicts and answer review comments.' },
-  { icon: MapIcon, label: 'Explain how this codebase works', prompt: 'Explain how this codebase is organized, how the main parts fit together and where to start reading.' },
+/**
+ * Tasks that fit any repository. Picking one writes its prompt into the composer, to edit or send. `fill` makes the Lucide icon solid:
+ * its closed shapes take the text colour, and the map's folds the page's, so they read as cut out.
+ */
+const SUGGESTIONS: { icon: LucideIcon; fill: string; label: string; prompt: string }[] = [
+  {
+    icon: BugIcon,
+    fill: '[&>path:nth-child(2)]:fill-current [&>path:last-child]:fill-current',
+    label: 'Find and fix a bug',
+    prompt: 'Find a bug in this repository, fix it and add a test that covers it.',
+  },
+  {
+    icon: GitPullRequestIcon,
+    fill: '[&>circle]:fill-current',
+    label: 'Get my open pull requests ready to merge',
+    prompt: 'Go through my open pull requests: fix failing checks, resolve conflicts and answer review comments.',
+  },
+  {
+    icon: MapIcon,
+    fill: '[&>path:first-child]:fill-current [&>path:not(:first-child)]:stroke-background',
+    label: 'Explain how this codebase works',
+    prompt: 'Explain how this codebase is organized, how the main parts fit together and where to start reading.',
+  },
 ]
 
 /**
@@ -91,10 +109,10 @@ export function NewSessionForm({
       </div>
       {suggest && (
         // Hidden, not removed, once there is a draft: the heading above keeps its place.
-        <div role="group" aria-label="Suggestions" className={`mb-3 flex flex-col items-start ${text || disabled ? 'invisible' : ''}`}>
-          {SUGGESTIONS.map(({ icon: Icon, label, prompt }) => (
-            <Button key={label} type="button" variant="ghost" size="sm" className="max-w-full gap-2 px-3 font-normal text-muted-foreground" onClick={() => pick(prompt)}>
-              <Icon />
+        <div role="group" aria-label="Suggestions" className={`mb-4 flex flex-col items-start gap-1 ${text || disabled ? 'invisible' : ''}`}>
+          {SUGGESTIONS.map(({ icon: Icon, fill, label, prompt }) => (
+            <Button key={label} type="button" variant="ghost" size="lg" className="max-w-full gap-2.5 px-3 font-normal text-muted-foreground" onClick={() => pick(prompt)}>
+              <Icon className={fill} />
               <span className="truncate">{label}</span>
             </Button>
           ))}
