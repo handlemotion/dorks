@@ -431,7 +431,7 @@ export function ChatDetails({
             {onClose && (
               <Tip label="Hide chat details">
                 <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${ACTION} size-7!`} aria-label="Hide chat details" onClick={onClose}>
-                  <IconSidebarHiddenRightWide />
+                  <IconSidebarHiddenRightWide className="size-[18px]" />
                 </Button>
               </Tip>
             )}

@@ -1427,7 +1427,7 @@ export function Composer({
                 className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
               />
             </div>
-            <InputGroupAddon align="block-end" className="px-2 pt-1 pb-2">
+            <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
               {dictation.recording ? (
                 <DictationBar dictation={dictation} />
               ) : (

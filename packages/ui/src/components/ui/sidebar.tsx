@@ -271,7 +271,7 @@ function SidebarTrigger({
       }}
       {...props}
     >
-      <IconSidebarHiddenLeftWide />
+      <IconSidebarHiddenLeftWide className="size-[18px]" />
       <span className="sr-only">Toggle Sidebar</span>
     </Button>
   )

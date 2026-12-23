@@ -79,7 +79,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
           {onClose && (
             <Tip label="Hide nerd details">
               <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${BAR_BUTTON} size-7!`} aria-label="Hide nerd details" onClick={onClose}>
-                <IconSidebarHiddenRightWide />
+                <IconSidebarHiddenRightWide className="size-[18px]" />
               </Button>
             </Tip>
           )}

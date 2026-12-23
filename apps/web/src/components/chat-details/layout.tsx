@@ -93,7 +93,7 @@ export function ShowDetailsButton({ onClick, phone }: { onClick: () => void; pho
   return (
     <Tip label="Show chat details">
       <Button variant="ghost" size="icon-sm" className={`-mr-[2px] -ml-0.5 ${phone ? '' : 'hidden lg:inline-flex'} ${ACTION} size-7!`} aria-label="Show chat details" onClick={onClick}>
-        <IconSidebarHiddenRightWide />
+        <IconSidebarHiddenRightWide className="size-[18px]" />
       </Button>
     </Tip>
   )
