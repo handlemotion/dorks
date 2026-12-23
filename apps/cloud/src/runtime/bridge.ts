@@ -52,7 +52,7 @@ import { GateError } from "../prodlike/access";
 import { candidateVerificationOp } from "../prodlike/candidateVerification";
 import { getImage, ImageError, keepIcon, keepImage, shareImage } from "./chatImages";
 import { linkCard, LinkError } from "./linkCards";
-import { PreviewError, showPreview } from "./previews";
+import { hidePreviews, PreviewError, showPreview } from "./previews";
 import { skillBundle, skillBundles, SkillError, skillRefs } from "./skills";
 import { ShipError, shipOp } from "./ships";
 import { DebugError, debugOp } from "./debugging";
@@ -612,6 +612,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
       });
     // The agent's preview_show: Boat hosts the port (src/runtime/previews.ts); the dork view lists it under `previews`.
     if (op === "show_preview") return c.json({ result: await showPreview(env, s, args) });
+    if (op === "hide_previews") return c.json({ result: await hidePreviews(env, s, args) });
     // One of the org's skills, for a bridge that lacks it (configure lists them by digest).
     if (op === "skill") return c.json({ result: await skillBundle(env, s.org_id, args.name) });
     // Many of them in one round trip (a new box lacks them all); `rest`: the ones to ask for again.

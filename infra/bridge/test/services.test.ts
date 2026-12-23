@@ -18,6 +18,7 @@ const freePort = () =>
 function services() {
   const work = tmp("work-");
   const shown: number[] = [];
+  const hidden: number[] = [];
   const seen: string[] = [];
   const svc = new Services({
     workDir: work,
@@ -25,10 +26,11 @@ function services() {
     runAs: null,
     env: () => process.env,
     showPreview: async (port) => (shown.push(port), `https://preview.test/${port}`),
+    hidePreview: (port) => void hidden.push(port),
     onExercise: (e) => void seen.push(`${e.service}${e.method ? ` ${e.method} ${e.path}` : ""}`),
     log: () => {},
   });
-  return { svc, shown, seen };
+  return { svc, shown, hidden, seen };
 }
 
 describe("services", () => {
@@ -81,6 +83,27 @@ describe("services", () => {
     await svc.start({ name: "cli", command: "echo ran" });
     expect(seen).toContain("cli");
   }, 30_000);
+
+  it("keep one preview across restarts of a service that ignores PORT, notice when it dies behind its recorder, and take it down on a stop", async () => {
+    const port = await freePort();
+    const { svc, shown, hidden } = services();
+    const command = `node -e "require('http').createServer((q, s) => s.end('x')).listen(${port - 1} + 1)"`;
+    const first = await svc.start({ name: "dev", command, port, preview: true, waitSeconds: 20 });
+    const side = first.recordedPort!;
+    expect(side).toBeGreaterThan(0);
+    const again = await svc.start({ name: "dev", restart: true, waitSeconds: 20 });
+    expect(again).toMatchObject({ state: "running", recordedPort: side });
+    expect(new Set(shown)).toEqual(new Set([side]));
+    expect(hidden).toEqual([]);
+
+    expect(await svc.alive(side)).toBe(true);
+    process.kill(-again.pid!, "SIGKILL");
+    await expect.poll(() => svc.alive(side), { timeout: 5_000 }).toBe(false);
+    expect(await listening(side)).toBe(true); // the recorder still answers, which is why alive() looks behind it
+
+    await svc.stop("dev");
+    expect(hidden).toEqual([side]);
+  }, 60_000);
 
   it("report a service that exits before it listens, with its output; refuse a build service's name with another command", async () => {
     const port = await freePort();
