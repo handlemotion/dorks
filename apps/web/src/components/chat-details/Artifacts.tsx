@@ -8,7 +8,6 @@ import { port, type PreviewServer } from '../PreviewBrowser'
 import { Stat, sum, type FileChange } from '../PullRequestPanel'
 import { PanelScroll } from '../TopFade'
 import type { Artifact } from './types'
-import { PREVIEW_SANDBOX } from '../../lib/previewSandbox'
 
 /**
  * A grid of tiles split by full hairlines (each tile draws its right and bottom edge; the grid hides only the outer right one, so the last row keeps its bottom line). The first tile
@@ -189,22 +188,28 @@ function Tile({
 }
 
 /**
- * A running preview's thumbnail: the live page itself, laid out at four times the tile's width and scaled down to fit, so it reads
- * like a screenshot of a desktop window. It takes no pointer or focus; the tile opens the real one.
+ * A running preview's thumbnail, drawn like a mini browser window (matching DocThumb and DiffThumb).
+ * Mounting a live scaled iframe per tile would spin up a full renderer process and 4x GPU surface for every
+ * preview in the grid; clicking the tile opens the real live PreviewBrowser on demand.
  */
 function PreviewThumb({ server }: { server: PreviewServer }) {
+  const label = server.port ? `:${server.port}` : port(server.url)
   return (
-    <div className="relative size-full bg-white">
-      <iframe
-        src={server.html ? undefined : server.url}
-        srcDoc={server.html}
-        sandbox={server.html ? undefined : PREVIEW_SANDBOX}
-        title={`${server.name} preview`}
-        tabIndex={-1}
-        aria-hidden
-        loading="lazy"
-        className="pointer-events-none absolute top-0 left-0 h-[400%] w-[400%] origin-top-left scale-25"
-      />
+    <div aria-hidden className="flex size-full flex-col bg-background">
+      <div className="flex items-center gap-1.5 border-b border-border/60 px-2.5 py-1.5">
+        <span className="size-1.5 rounded-full bg-foreground/15" />
+        <span className="size-1.5 rounded-full bg-foreground/15" />
+        <span className="size-1.5 rounded-full bg-foreground/15" />
+        {label && <span className="ml-1 truncate rounded bg-foreground/[0.06] px-1.5 py-0.5 font-mono text-[10px] leading-none text-muted-foreground tabular-nums">{label}</span>}
+      </div>
+      <div className="flex flex-1 flex-col justify-center gap-2 px-[14%] py-2">
+        <div className="h-2 w-2/5 rounded-full bg-foreground/20" />
+        <div className="grid grid-cols-3 gap-1.5">
+          <div className="col-span-2 h-8 rounded-[4px] bg-foreground/[0.06]" />
+          <div className="h-8 rounded-[4px] bg-foreground/[0.06]" />
+        </div>
+        <div className="h-1.5 w-3/4 rounded-full bg-foreground/10" />
+      </div>
     </div>
   )
 }

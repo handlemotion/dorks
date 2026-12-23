@@ -6,7 +6,6 @@ import { PreviewBrowser, type PreviewServer, type PreviewSession } from './Previ
 import { ChatContentCard, CHAT_CARD_ACTION } from './ChatContentCard'
 import { Tip } from './Tip'
 import { openExternal } from '../lib/desktop'
-import { PREVIEW_SANDBOX } from '../lib/previewSandbox'
 
 /** The session's running previews (`dork.previews`) and how the thread opens one. */
 export const ShownPreviews = createContext<{ servers: PreviewServer[]; session?: PreviewSession; onOpen?: (url: string) => void }>({ servers: [] })
@@ -65,18 +64,26 @@ export function PreviewCard({ input }: { input?: Record<string, unknown> }) {
           </Tip>
         }
       >
-        <div className="relative aspect-[16/10] rounded-[inherit] bg-white">
-          {/* Scale a wider viewport into the thumbnail. The overlay button owns pointer and keyboard interaction. */}
-          <iframe
-            src={server.html ? undefined : server.url}
-            srcDoc={server.html}
-            sandbox={server.html ? undefined : PREVIEW_SANDBOX}
-            title={`${server.name} preview`}
-            tabIndex={-1}
-            aria-hidden
-            loading="lazy"
-            className="pointer-events-none absolute top-0 left-0 h-[250%] w-[250%] origin-top-left scale-40 border-0"
-          />
+        <div className="relative aspect-[16/10] overflow-hidden rounded-[inherit] bg-background">
+          {/* Static browser-window placeholder so transcripts with many previews do not mount live scaled iframes. */}
+          <div aria-hidden className="flex size-full flex-col">
+            <div className="flex items-center gap-1.5 border-b border-border/60 px-3 py-2">
+              <span className="size-1.5 rounded-full bg-foreground/15" />
+              <span className="size-1.5 rounded-full bg-foreground/15" />
+              <span className="size-1.5 rounded-full bg-foreground/15" />
+              <span className="ml-1.5 truncate rounded bg-foreground/[0.06] px-2 py-0.5 font-mono text-[11px] leading-none text-muted-foreground tabular-nums">
+                {server.port ? `:${server.port}` : server.name}
+              </span>
+            </div>
+            <div className="flex flex-1 flex-col justify-center gap-2.5 px-[12%] py-3">
+              <div className="h-2.5 w-2/5 rounded-full bg-foreground/20" />
+              <div className="grid grid-cols-3 gap-2">
+                <div className="col-span-2 h-10 rounded-[6px] bg-foreground/[0.06]" />
+                <div className="h-10 rounded-[6px] bg-foreground/[0.06]" />
+              </div>
+              <div className="h-2 w-3/4 rounded-full bg-foreground/10" />
+            </div>
+          </div>
           {onOpen ? (
             trigger
           ) : (
