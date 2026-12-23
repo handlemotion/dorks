@@ -201,23 +201,37 @@ pub fn show_main(app: &AppHandle) {
     }
 }
 
-/// Loads the bundled `index.html` (`tauri://localhost`) by default so WKWebView can reach the
-/// loopback companion server (`http://127.0.0.1` / `ws://127.0.0.1`) without mixed-content blocks.
-/// Set `DORKS_UI_URL=remote` or an `http(s)://...` URL to opt into a remote UI when reachable.
+/// Picks the UI entry point for the main webview:
+/// - Default (`DORKS_UI_URL` unset or `"ota"`): custom `dorks-ui://localhost/index.html` protocol,
+///   which revalidates against `https://dorks.build/_webapp`, caches assets locally, and falls back
+///   to the bundled UI when offline — without triggering macOS WKWebView mixed-content blocks.
+/// - `DORKS_UI_URL=local|bundled|off`: bundled `index.html` (`tauri://localhost`).
+/// - `DORKS_UI_URL=remote` or `http(s)://...`: direct external URL when reachable, else bundled.
 fn choose_webview_url() -> WebviewUrl {
     let override_val = std::env::var("DORKS_UI_URL").ok();
-    let Some(raw) = dorks_shell_core::navigation::remote_ui_url(override_val.as_deref()) else {
-        return WebviewUrl::App("index.html".into());
-    };
-    let Ok(url) = tauri::Url::parse(&raw) else {
-        return WebviewUrl::App("index.html".into());
-    };
-    if is_remote_reachable(&url) {
-        WebviewUrl::External(url)
-    } else {
-        eprintln!("dorks: {raw} unreachable; falling back to bundled UI");
-        WebviewUrl::App("index.html".into())
+    match dorks_shell_core::navigation::ui_target(override_val.as_deref()) {
+        dorks_shell_core::navigation::UiTarget::Ota => ota_webview_url(),
+        dorks_shell_core::navigation::UiTarget::Bundled => WebviewUrl::App("index.html".into()),
+        dorks_shell_core::navigation::UiTarget::External(raw) => {
+            let Ok(url) = tauri::Url::parse(&raw) else {
+                return WebviewUrl::App("index.html".into());
+            };
+            if is_remote_reachable(&url) {
+                WebviewUrl::External(url)
+            } else {
+                eprintln!("dorks: {raw} unreachable; falling back to bundled UI");
+                WebviewUrl::App("index.html".into())
+            }
+        }
     }
+}
+
+fn ota_webview_url() -> WebviewUrl {
+    #[cfg(target_os = "windows")]
+    let raw = format!("{}/index.html", dorks_shell_core::ota::OTA_ORIGIN_HTTP);
+    #[cfg(not(target_os = "windows"))]
+    let raw = format!("{}/index.html", dorks_shell_core::ota::OTA_ORIGIN);
+    WebviewUrl::CustomProtocol(tauri::Url::parse(&raw).expect("valid dorks-ui URL"))
 }
 
 fn is_remote_reachable(url: &tauri::Url) -> bool {

@@ -6,7 +6,7 @@
 Dorks.app
  ├─ dorks-desktop        Tauri shell (Rust): supervision, tray, commands
  ├─ dorks-server         sidecar, supervised by the shell
- └─ UI                   loads https://dorks.build/app for OTA updates; falls back to the bundled static SPA from apps/web (tauri://localhost) when offline or when DORKS_UI_URL=local
+ └─ UI                   custom dorks-ui://localhost protocol: revalidates https://dorks.build/_webapp for OTA updates, caches on disk, and falls back to the bundled SPA (tauri://localhost with DORKS_UI_URL=local)
 ```
 
 ## What the shell does
@@ -54,7 +54,7 @@ Commands (`invoke` from `@dorks/desktop/shell`, or `window.__TAURI__.core.invoke
 | `copy_text(text)` | put text on the clipboard (WebKit refuses writes from a native menu item or after an await) |
 | `take_open_route()` | the route of a `dorks://` link that arrived while nothing listened, once (see "Links") |
 
-The window only ever shows the bundled UI; other `http(s)` links open in the browser.
+The window only ever shows the Dorks UI (OTA or bundled); other `http(s)` links open in the browser.
 
 ## Window chrome
 

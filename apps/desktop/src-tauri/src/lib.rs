@@ -7,6 +7,7 @@ mod login;
 // The menu bar is the Mac's; elsewhere a menu set on the app would be drawn inside the window.
 #[cfg(target_os = "macos")]
 mod menu;
+mod ota;
 #[cfg(target_os = "macos")]
 mod spelling;
 mod state;
@@ -46,8 +47,14 @@ pub fn run() {
     #[cfg(feature = "updater")]
     let builder = builder.plugin(tauri_plugin_updater::Builder::new().build());
 
+    let paths = Paths::from_env();
+    let ota_protocol = ota::OtaProtocol::new(&paths, env!("CARGO_PKG_VERSION"));
+
     let app = builder
-        .manage(AppState::new(Paths::from_env()))
+        .register_asynchronous_uri_scheme_protocol(dorks_shell_core::ota::OTA_SCHEME, move |ctx, request, responder| {
+            ota_protocol.handle(ctx.app_handle().clone(), request.uri().path().to_string(), responder);
+        })
+        .manage(AppState::new(paths))
         .manage(updater::Updater::new())
         .invoke_handler(tauri::generate_handler![
             commands::server_status,
