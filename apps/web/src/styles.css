@@ -152,13 +152,13 @@
   bottom: 0;
 }
 
-/* A worker's transcript passing behind its title bar (ThreadTopFade): the page's fill eases out over 36px, from the middle of the bar to
-   just under it, over three backdrop blurs that weaken on the way down. */
+/* A worker's transcript passing behind its title bar (ThreadTopFade): the page's fill eases out along an S curve, solid behind the title
+   and gone 32px under the bar, over four backdrop blurs that weaken on the way down. */
 [data-thread-fade] {
   position: absolute;
   inset: 0 0 auto;
   z-index: 10;
-  height: 36px;
+  height: 80px;
   pointer-events: none;
 }
 [data-thread-fade]::after {
@@ -167,10 +167,14 @@
   inset: 0;
   background-image: linear-gradient(
     to bottom,
-    var(--page-fill) 10%,
-    color-mix(in oklab, var(--page-fill) 85%, transparent) 35%,
-    color-mix(in oklab, var(--page-fill) 45%, transparent) 65%,
-    color-mix(in oklab, var(--page-fill) 12%, transparent) 88%,
+    var(--page-fill) 16px,
+    color-mix(in oklab, var(--page-fill) 95%, transparent) 24px,
+    color-mix(in oklab, var(--page-fill) 84%, transparent) 32px,
+    color-mix(in oklab, var(--page-fill) 66%, transparent) 40px,
+    color-mix(in oklab, var(--page-fill) 45%, transparent) 48px,
+    color-mix(in oklab, var(--page-fill) 25%, transparent) 56px,
+    color-mix(in oklab, var(--page-fill) 10%, transparent) 64px,
+    color-mix(in oklab, var(--page-fill) 2%, transparent) 72px,
     transparent
   );
 }
@@ -183,19 +187,24 @@
   backdrop-filter: blur(var(--fade-blur));
 }
 [data-thread-fade] > div:nth-child(1) {
-  --fade-blur: 1px;
-  --fade-solid: 60%;
-  --fade-clear: 100%;
+  --fade-blur: 0.5px;
+  --fade-solid: 56px;
+  --fade-clear: 80px;
 }
 [data-thread-fade] > div:nth-child(2) {
-  --fade-blur: 2px;
-  --fade-solid: 35%;
-  --fade-clear: 80%;
+  --fade-blur: 1px;
+  --fade-solid: 40px;
+  --fade-clear: 68px;
 }
 [data-thread-fade] > div:nth-child(3) {
-  --fade-blur: 5px;
-  --fade-solid: 15%;
-  --fade-clear: 60%;
+  --fade-blur: 2px;
+  --fade-solid: 28px;
+  --fade-clear: 56px;
+}
+[data-thread-fade] > div:nth-child(4) {
+  --fade-blur: 4px;
+  --fade-solid: 12px;
+  --fade-clear: 44px;
 }
 
 /* The sidebar sits on a light grey fill in light mode (dark: the frame), with grey-on-grey hover and selection. */
