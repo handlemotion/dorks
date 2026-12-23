@@ -452,7 +452,7 @@ function IphoneChassis({
   return (
     <div className={`flex min-h-0 flex-1 justify-center p-5 ${realSize ? 'items-start overflow-auto' : 'items-center overflow-hidden [container-type:size]'}`}>
       <div
-        className={`relative shrink-0 rounded-[54px] bg-[#18181b] p-[12px] shadow-[0_24px_60px_-12px_rgba(0,0,0,0.45),inset_0_0_0_1.5px_rgba(255,255,255,0.14)] ring-1 ring-black/40 transition-[width] duration-200 ${
+        className={`relative shrink-0 rounded-[54px] bg-[#18181b] p-[12px] ring-1 ring-black/40 transition-[width] duration-200 ${
           realSize ? 'my-auto w-[417px]' : 'w-[min(100cqw,calc(100cqh*417/876))]'
         }`}
       >
@@ -469,7 +469,7 @@ function IphoneChassis({
           onPointerUp={onPointerUp}
           className="relative aspect-[393/852] w-full cursor-pointer overflow-hidden rounded-[44px] bg-black select-none"
         >
-          <div className="pointer-events-none absolute top-[11px] left-1/2 z-10 h-[26px] w-[104px] -translate-x-1/2 rounded-full bg-black shadow-[inset_0_0_0_1px_rgba(255,255,255,0.06)]" />
+          <div className="pointer-events-none absolute top-[11px] left-1/2 z-10 h-[26px] w-[104px] -translate-x-1/2 rounded-full bg-black ring-1 ring-white/10" />
 
           {source.kind === 'demo' ? (
             source.screenSrc ? (
@@ -517,13 +517,13 @@ function SimStatusDot({ state }: { state: 'live' | 'booting' | 'connecting' | 'o
 function DemoIosScreen({ name, runtime, dark }: { name: string; runtime: string; dark: boolean }) {
   return (
     <div className={`flex size-full flex-col justify-between px-6 pt-14 pb-8 transition-colors ${dark ? 'bg-zinc-950 text-zinc-50' : 'bg-zinc-50 text-zinc-950'}`}>
-      <div className="flex items-center justify-between text-xs font-semibold opacity-80">
+      <div className="flex items-center justify-between text-xs font-medium opacity-80">
         <span>9:41</span>
         <span>5G</span>
       </div>
       <div className="my-auto flex flex-col items-center gap-3 text-center">
-        <div className="flex size-14 items-center justify-center rounded-2xl bg-blue-500/15 text-lg font-semibold text-blue-500">iOS</div>
-        <div className="text-base font-semibold tracking-tight">{name}</div>
+        <div className="flex size-14 items-center justify-center rounded-2xl bg-blue-500/15 text-lg font-medium text-blue-500">iOS</div>
+        <div className="text-base font-medium tracking-tight">{name}</div>
         <div className="text-xs opacity-60">Xcode Simulator · {runtime}</div>
         <div className="mt-2 rounded-full border border-current/15 px-3 py-1 text-[11px] opacity-75">Tap or drag to interact</div>
       </div>
