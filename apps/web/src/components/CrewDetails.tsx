@@ -63,7 +63,7 @@ export function CrewDetails({ dork, onClose, onAsk }: { dork: DorkView; onClose?
     <aside aria-label="Nerd details" data-details-panel data-dork-details className="relative flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]">
       <Tabs value={tab} onValueChange={(v) => setTab(v as CrewTab)} className="min-h-0 min-w-0 flex-1 gap-0">
         {/* 48px, matching ChatDetails and PageHeader. */}
-        <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-(--details-edge)">
+        <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
           <TabsList data-dork-tabs className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
             <TabsTrigger value="workers" className={TAB_CLASS}>
               <UsersIcon />

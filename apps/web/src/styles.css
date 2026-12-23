@@ -77,6 +77,8 @@
 :root {
   --app-shell: var(--app);
   --page-fill: var(--surface);
+  /* The sidebar's grey, which also shows behind the page's rounded left corners. */
+  --app-sidebar-fill: #fafafa;
   /* A dork's bubble (and its typing dots). */
   --dork-bubble: var(--muted);
   /* A dork thread's left rail: always reserved ahead of the bubbles and the composer, so the dork's ball beside a run never moves them. */
@@ -93,6 +95,7 @@
 
 .dark {
   --app-shell: var(--background);
+  --app-sidebar-fill: var(--app-shell);
   /* A step up from the page's raised fill, still dark. */
   --composer-fill: color-mix(in oklab, var(--page-fill), var(--foreground) 6%);
 }
@@ -120,15 +123,13 @@
 
 /* The sidebar sits on a light grey fill in light mode (dark: the frame), with grey-on-grey hover and selection. */
 [data-app-sidebar] {
-  --app-sidebar-fill: #f7f7f7;
-  --app-sidebar-selection: #e8e8e8;
-  --app-sidebar-hover: #efefef;
+  --app-sidebar-selection: #ebebeb;
+  --app-sidebar-hover: #f2f2f2;
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
 
 .dark [data-app-sidebar] {
-  --app-sidebar-fill: var(--app-shell);
   --app-sidebar-selection: oklch(0.25 0 0);
   --app-sidebar-hover: oklch(0.2 0 0);
   --muted-foreground: #b6b6b6;

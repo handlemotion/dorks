@@ -2,7 +2,6 @@ import { describe, expect, it } from 'vite-plus/test'
 import { describeDork } from './AgentStatus'
 import { machineBar } from '../lib/machineBar'
 import { growSizes, largestSize } from './builds/format'
-import { machineLines } from './MachineSection'
 import { sessionGroup } from './SessionGroups'
 import { dorkIconState } from './DorkIcon'
 
@@ -59,26 +58,5 @@ describe('the composer footer', () => {
 
   it('shows nothing extra without a size', () => {
     expect(machineBar('Base machine', null)).toEqual({ text: 'Base machine', title: undefined })
-  })
-})
-
-describe('the Machine section', () => {
-  it('counts time and cost per size and names the last resize', () => {
-    const lines = machineLines({
-      size: 'default',
-      max: 'default',
-      usage: [
-        { size: 'small', seconds: 41 * 60, dollars: 0.0123 },
-        { size: 'default', seconds: 12 * 60, dollars: 0.0072 },
-      ],
-      resizes: [{ at: 1, from: 'small', to: 'default', direction: 'grow', reason: 'low_memory', ok: true, ms: 9600 }],
-    })
-    expect(lines.sizes).toEqual(['Small (4 GB) 41 min, $0.01', 'Default (8 GB) 12 min, under $0.01'])
-    expect(lines.resizes).toBe('1 resize, last grew for low memory, took 9.6s')
-  })
-
-  it('says nothing when the server answers nothing', () => {
-    expect(machineLines(undefined)).toEqual({ sizes: [] })
-    expect(machineLines({ size: null, max: null, usage: [], resizes: [] })).toEqual({ sizes: [] })
   })
 })

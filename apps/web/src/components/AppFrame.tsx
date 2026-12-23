@@ -6,6 +6,7 @@ import { useDefaultLayout, usePanelRef } from 'react-resizable-panels'
 import { AppSidebar } from './AppSidebar'
 import { SIDEBAR_WIDTH } from './sidebarChrome'
 import { TITLEBAR_START, WEB_CHROME, WindowControls } from './WindowControls'
+import { cn } from '@dorks/ui/cn'
 import { PanelResizeHandle } from '@dorks/ui/panel-resize-handle'
 import { useEscape } from '../lib/useEscape'
 import { MenuCommands } from './MenuCommands'
@@ -95,7 +96,7 @@ function Frame({ sidebar }: { sidebar: ReactNode }) {
 function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode }) {
   const { isMobile, open, setOpen } = useSidebar()
   const panel = usePanelRef()
-  const layout = useDefaultLayout({ id: 'dorks.frame.v3', storage: localStorage })
+  const layout = useDefaultLayout({ id: 'dorks.frame.v4', storage: localStorage })
   // The sidebar's open state drives the panel; the panel reports back when it is dragged shut or open.
   useEffect(() => {
     const p = panel.current
@@ -120,7 +121,7 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
         data-sidebar-panel
         className="overflow-hidden"
         panelRef={panel}
-        // 300px by default, and it keeps its width when the window resizes: the page takes the difference.
+        // 340px by default, and it keeps its width when the window resizes: the page takes the difference.
         defaultSize={SIDEBAR_WIDTH}
         groupResizeBehavior="preserve-pixel-size"
         minSize={200}
@@ -139,9 +140,9 @@ function Panels({ sidebar, children }: { sidebar: ReactNode; children: ReactNode
       {/* Drag to resize; a click snaps the sidebar back to its default width. */}
       <PanelResizeHandle aria-label="Resize sidebar" onReset={() => panel.current?.resize(SIDEBAR_WIDTH)} disabled={!open} className={!open ? 'hidden' : 'w-0 bg-transparent'} />
       <ResizablePanel id="main" minSize={480}>
-        {/* Full-height main section flush to the window edges, separated from the sidebar by a full-height hairline when open. */}
-        <div data-page-area className={`flex h-full min-h-0 bg-(--page-fill) ${open ? 'border-l border-border' : ''}`}>
-          <SidebarInset data-page-card className={PAGE_CARD}>
+        {/* The page is an island on the sidebar's grey: flush to the window's other edges, its left corners rounded under a hairline while the sidebar is open. */}
+        <div data-page-area className={`flex h-full min-h-0 ${open ? 'bg-(--app-sidebar-fill)' : 'bg-(--page-fill)'}`}>
+          <SidebarInset data-page-card className={cn(PAGE_CARD, open && 'rounded-l-[12px] border-l border-border')}>
             <div className="flex min-h-0 flex-1 flex-col">{children}</div>
           </SidebarInset>
         </div>

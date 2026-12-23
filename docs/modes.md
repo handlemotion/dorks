@@ -88,7 +88,7 @@ one orchestrates large pieces of development by running workers. The phone app s
 
 - **The sidebar** (`AppSidebar.tsx`) is the one the app had before it became a list of dorks (desktop-v0.41.0): the picked dork's row,
   **New session**, the pages, then the sessions in build groups, with the profile bar at the foot. Rows are
-  30px and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
+  32px and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
 - **Pages**, under New session: **Builds** (`/builds`, with the count of machine changes to review) and **Plugins** (`/plugins`). Routines
   live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork, and old `/settings/builds` and
   `/settings/plugins` links redirect to the pages.
