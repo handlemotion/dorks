@@ -109,9 +109,9 @@ export function NewSessionForm({
       </div>
       {suggest && (
         // Hidden, not removed, once there is a draft: the heading above keeps its place.
-        <div role="group" aria-label="Suggestions" className={`mb-4 flex flex-col items-start gap-1 ${text || disabled ? 'invisible' : ''}`}>
+        <div role="group" aria-label="Suggestions" className={`mb-4 flex flex-col items-start ${text || disabled ? 'invisible' : ''}`}>
           {SUGGESTIONS.map(({ icon: Icon, fill, label, prompt }) => (
-            <Button key={label} type="button" variant="ghost" size="lg" className="max-w-full gap-2.5 px-3 font-normal text-muted-foreground" onClick={() => pick(prompt)}>
+            <Button key={label} type="button" variant="ghost" className="max-w-full gap-2.5 px-3 font-normal text-muted-foreground" onClick={() => pick(prompt)}>
               <Icon className={fill} />
               <span className="truncate">{label}</span>
             </Button>
