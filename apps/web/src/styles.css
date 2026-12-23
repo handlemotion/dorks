@@ -77,6 +77,8 @@
 :root {
   --app-shell: var(--app);
   --page-fill: var(--surface);
+  /* The sidebar's grey, which also shows behind the page's rounded left corners. */
+  --app-sidebar-fill: #fafafa;
   /* A dork's bubble (and its typing dots). */
   --dork-bubble: var(--muted);
   /* A dork thread's left rail: always reserved ahead of the bubbles and the composer, so the dork's ball beside a run never moves them. */
@@ -93,6 +95,7 @@
 
 .dark {
   --app-shell: var(--background);
+  --app-sidebar-fill: var(--app-shell);
   /* A step up from the page's raised fill, still dark. */
   --composer-fill: color-mix(in oklab, var(--page-fill), var(--foreground) 6%);
 }
@@ -118,17 +121,101 @@
   box-shadow: var(--card-shadow); /* ui-rules: allow */
 }
 
+/* The page's rounded left corners beside an open sidebar, drawn over the page in the sidebar's grey with the hairline round the curve. Not a
+   border radius: Chrome drops the masks of backdrop blurs under a rounded clip, which cut ThreadTopFade off in a hard line. */
+[data-island]::before,
+[data-island]::after {
+  --corner: 18px;
+  content: '';
+  position: absolute;
+  left: 0;
+  z-index: 30;
+  width: var(--corner);
+  height: var(--corner);
+  pointer-events: none;
+  /* The second layer covers the page's straight hairline under the curve, so the two see-through lines do not add up. */
+  background-image:
+    radial-gradient(
+      circle at 100% var(--corner-y),
+      transparent calc(var(--corner) - 1.25px),
+      var(--border) calc(var(--corner) - 0.75px) calc(var(--corner) - 0.25px),
+      var(--app-sidebar-fill) calc(var(--corner) + 0.25px)
+    ),
+    radial-gradient(circle at 100% var(--corner-y), transparent calc(var(--corner) - 1.25px), var(--page-fill) calc(var(--corner) - 1px));
+}
+[data-island]::before {
+  --corner-y: 100%;
+  top: 0;
+}
+[data-island]::after {
+  --corner-y: 0%;
+  bottom: 0;
+}
+
+/* A worker's transcript passing behind its title bar (ThreadTopFade): the page's fill eases out along an S curve, solid behind the title
+   and gone 32px under the bar, over four backdrop blurs that weaken on the way down. */
+[data-thread-fade] {
+  position: absolute;
+  inset: 0 0 auto;
+  z-index: 10;
+  height: 80px;
+  pointer-events: none;
+}
+[data-thread-fade]::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  background-image: linear-gradient(
+    to bottom,
+    var(--page-fill) 16px,
+    color-mix(in oklab, var(--page-fill) 95%, transparent) 24px,
+    color-mix(in oklab, var(--page-fill) 84%, transparent) 32px,
+    color-mix(in oklab, var(--page-fill) 66%, transparent) 40px,
+    color-mix(in oklab, var(--page-fill) 45%, transparent) 48px,
+    color-mix(in oklab, var(--page-fill) 25%, transparent) 56px,
+    color-mix(in oklab, var(--page-fill) 10%, transparent) 64px,
+    color-mix(in oklab, var(--page-fill) 2%, transparent) 72px,
+    transparent
+  );
+}
+[data-thread-fade] > div {
+  position: absolute;
+  inset: 0;
+  -webkit-mask-image: linear-gradient(to bottom, #000 var(--fade-solid), transparent var(--fade-clear));
+  mask-image: linear-gradient(to bottom, #000 var(--fade-solid), transparent var(--fade-clear));
+  -webkit-backdrop-filter: blur(var(--fade-blur));
+  backdrop-filter: blur(var(--fade-blur));
+}
+[data-thread-fade] > div:nth-child(1) {
+  --fade-blur: 0.5px;
+  --fade-solid: 56px;
+  --fade-clear: 80px;
+}
+[data-thread-fade] > div:nth-child(2) {
+  --fade-blur: 1px;
+  --fade-solid: 40px;
+  --fade-clear: 68px;
+}
+[data-thread-fade] > div:nth-child(3) {
+  --fade-blur: 2px;
+  --fade-solid: 28px;
+  --fade-clear: 56px;
+}
+[data-thread-fade] > div:nth-child(4) {
+  --fade-blur: 4px;
+  --fade-solid: 12px;
+  --fade-clear: 44px;
+}
+
 /* The sidebar sits on a light grey fill in light mode (dark: the frame), with grey-on-grey hover and selection. */
 [data-app-sidebar] {
-  --app-sidebar-fill: #f7f7f7;
-  --app-sidebar-selection: #e8e8e8;
-  --app-sidebar-hover: #efefef;
+  --app-sidebar-selection: #ebebeb;
+  --app-sidebar-hover: #f2f2f2;
   --muted-foreground: #595959;
   background-color: var(--app-sidebar-fill);
 }
 
 .dark [data-app-sidebar] {
-  --app-sidebar-fill: var(--app-shell);
   --app-sidebar-selection: oklch(0.25 0 0);
   --app-sidebar-hover: oklch(0.2 0 0);
   --muted-foreground: #b6b6b6;

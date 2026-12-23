@@ -12,11 +12,9 @@ import { createClient } from '@dorks/client'
 import { DorksProvider } from '@dorks/client/react'
 import { ChatToc } from '../components/ChatToc'
 import { DorkHeader } from '../components/DorkHeader'
-import { ChatSummary } from '../components/ChatSummary'
 import { LinkChip, SentryMark } from '../components/ChatHeaderMeta'
-import { chatStats } from '../lib/chatSummary'
-import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from '../components/FloatingComposer'
-import type { DorkView } from '../components/SessionChat'
+import { ComposerSlot } from '../components/FloatingComposer'
+import { threadEdges, ThreadTopFade, type DorkView } from '../components/SessionChat'
 import { ChatDetails } from '../components/ChatDetails'
 import { requestPreview, ShownPreviews } from '../components/PreviewCard'
 import { ChatSplit, ShowDetailsButton, useDetailsOpen, useWide } from '../components/chat-details/layout'
@@ -417,7 +415,6 @@ function DemoHeader({ messages, stopped, showNew, detailsOpen, onShowDetails }: 
   if (messages) return <DorkHeader dork={{ ...DEWEY, state: stopped ? 'idle' : 'working' }} />
   return (
     <PageHeader
-      parent={showNew ? undefined : <span className="max-w-48 truncate">Dewey</span>}
       title={showNew ? 'New worker' : 'Fix flaky bridge reconnect after wake'}
       actions={
         <>
@@ -1014,11 +1011,6 @@ function DemoCardsProvider({ on, children }: { on: boolean; children: React.Reac
 
 const SCROLL_START = { true: 'start', false: 'end' } as const
 
-/** A worker page's heading and what its turns used (the app's WorkerSummary needs a client; this takes the same pieces). */
-function DemoSummary({ show, blocks }: { show: boolean; blocks: Block[] }) {
-  return show ? <ChatSummary heading="Fix flaky bridge reconnect after wake" stats={chatStats(blocks)} used={0.31} /> : null
-}
-
 /**
  * `restarted=1`: the events of a worker whose box restarted while four subagents ran, folded as the app folds them. Their calls never
  * got a result and no turn ended; the new bridge said idle, then the agent carried on. None of the four may still read running.
@@ -1076,6 +1068,7 @@ export function Demo() {
   // The same rule as the app's (lib/screenKind.ts): Dewey is a nerd with no parent, the worker page a coding session.
   const chrome = screenChrome(look === 'messages' && !asWorker ? DEWEY : { mode: 'code' })
   const messages = chrome.look === 'messages'
+  const edges = threadEdges(messages, false)
   const [blocks, setBlocks] = useState(() => (messages ? (connect ? connectBlocks : unsent ? [...messageBlocks, ...unsentBlocks] : messageBlocks) : restarted ? restartedBlocks() : initialBlocks))
   const [text, setText] = useState('')
   const [stopped, setStopped] = useState(!!unsent)
@@ -1092,7 +1085,7 @@ export function Demo() {
   const [repo, setRepo] = useState('acme/demo')
   const [provider, setProvider] = useState<AgentProvider>('claude')
   const [detailsOpen, setDetailsOpen] = useDetailsOpen(undefined, true)
-  // `#/dev/chat?worker=1&top=1` (hash): the transcript from its top, details closed, as a preview link to the heading.
+  // `#/dev/chat?worker=1&top=1` (hash): the transcript from its top, details closed, as a preview link.
   const fromTop = window.location.hash.includes('top=1')
   useEffect(() => {
     if (fromTop) setDetailsOpen(false)
@@ -1205,13 +1198,9 @@ export function Demo() {
               ) : (
                 <section className="relative flex min-h-0 flex-1 flex-col" aria-label="thread" data-screen={chrome.kind}>
                   <MessageScrollerProvider autoScroll={!fromTop} defaultScrollPosition={SCROLL_START[String(fromTop) as 'true' | 'false']}>
-                    <MessageScroller>
+                    <MessageScroller className={`@container/thread ${edges.scroller}`}>
                       <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                        <MessageScrollerContent
-                          className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? `${FLOAT_TOP} ${FLOAT_BOTTOM} gap-3 px-5` : 'gap-6 px-[33px] pt-6 pb-12 sm:px-[41px]'}`}
-                          data-testid="transcript"
-                        >
-                          <DemoSummary show={!messages} blocks={blocks} />
+                        <MessageScrollerContent className={`mx-auto w-full max-w-4xl [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[25px]'} ${edges.content}`} data-testid="transcript">
                           <ShownPreviews.Provider value={demoPreviews}>
                             <DemoCardsProvider on={!!connect}>
                               <SendControls.Provider value={sendControls}>
@@ -1249,6 +1238,7 @@ export function Demo() {
                           )}
                         </MessageScrollerContent>
                       </MessageScrollerViewport>
+                      <ThreadTopFade hidden={messages} />
                       <ChatToc blocks={blocks} hidden={!chrome.toc} />
                       <MessageScrollerButton className="data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]" />
                     </MessageScroller>
@@ -1267,7 +1257,7 @@ export function Demo() {
                       mentions={demoMentions}
                       sendTo={() => () => send()}
                       bare={chrome.composer === 'message'}
-                      indented={chrome.toc}
+                      snug={chrome.toc}
                       placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to send now, Alt Enter to queue')}
                       onStop={stopped ? undefined : stop}
                     />

@@ -133,7 +133,8 @@ const TocRow = memo(function TocRow({
 /**
  * Compact left-edge table of contents for user messages in the chat transcript.
  * Each row is a short horizontal tick; hovering or focusing a row shows a non-interactive preview card beside it,
- * and clicking the row itself scrolls the transcript to that message.
+ * and clicking the row itself scrolls the transcript to that message. It lives in the margin beside the chat, so it hides while the
+ * chat (896px at most) fills its column, as it does with the right panel open: the ticks would touch the text.
  */
 export function ChatToc({ blocks, hidden }: { blocks: Block[]; hidden?: boolean }) {
   const { scrollToMessage } = useMessageScroller()
@@ -168,7 +169,7 @@ export function ChatToc({ blocks, hidden }: { blocks: Block[]; hidden?: boolean 
       aria-label="Message index"
       data-testid="chat-toc"
       data-chat-toc
-      className="pointer-events-auto absolute top-1/2 left-0.5 z-20 hidden max-h-[60%] -translate-y-1/2 flex-col sm:flex"
+      className="pointer-events-auto absolute top-1/2 left-0.5 z-20 hidden max-h-[60%] -translate-y-1/2 flex-col @min-[944px]/thread:flex"
       onMouseLeave={() => setHovered(null)}
     >
       <div ref={listRef} onScroll={() => setHovered(null)} className="relative flex min-h-0 flex-col overflow-y-auto py-1 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">

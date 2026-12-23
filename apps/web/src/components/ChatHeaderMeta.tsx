@@ -3,7 +3,7 @@ import { CircleArrowRightIcon, CircleCheckIcon, CircleDashedIcon, ListChecksIcon
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { openExternal } from '../lib/desktop'
-import type { SentryIssue } from '../lib/chatSummary'
+import type { SentryIssue } from '../lib/sentryIssue'
 import type { ProgressTask } from '../lib/progress'
 import { BAR_BUTTON } from './PreviewBrowser'
 import type { DorkView } from './SessionChat'

@@ -283,6 +283,38 @@ export const scenarios = [
     ready: { text: "Squash and merge" },
   },
   {
+    name: "thread-scroll",
+    about: "A worker's thread scrolled up: messages fade under the header; the message index hides beside the open panel and shows once it is closed",
+    path: (ids) => `/dorks?dork=${ids.pr}`,
+    widths: [1440],
+    ready: { text: "Squash and merge" },
+    run: async (page, shot) => {
+      for (const topic of ["header", "sidebar", "composer", "settings"]) {
+        const text = `Check the ${topic} spacing on a narrow window. ${"Compare it with the page beside it and note what looks off. ".repeat(4)}`;
+        await page.type("textarea", text);
+        await page.press("Enter");
+        await page.waitFor({ has: `Check the ${topic} spacing` });
+      }
+      const scrolled = async (indexShown) => {
+        await page.settle();
+        const index = await page.eval(() => {
+          const view = document.querySelector("[data-slot=message-scroller-viewport]");
+          view.scrollTop = 190;
+          const toc = document.querySelector("[data-chat-toc]");
+          return !!toc && getComputedStyle(toc).display !== "none";
+        });
+        if (index !== indexShown) throw new Error(`the message index is ${index ? "shown" : "hidden"}`);
+        await page.settle();
+      };
+      await scrolled(false);
+      await shot("panel");
+      await page.click({ label: "Hide chat details" });
+      await page.waitFor({ label: "Show chat details" });
+      await scrolled(true);
+      await shot("alone");
+    },
+  },
+  {
     name: "dork-model",
     about: "A dork's Details › Model picker: Anthropic's models, Google's Connect, then Gemini once Google is connected, and the line while the switch waits",
     path: (ids) => `/dorks?dork=${ids.pip}`,

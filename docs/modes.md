@@ -88,7 +88,7 @@ one orchestrates large pieces of development by running workers. The phone app s
 
 - **The sidebar** (`AppSidebar.tsx`) is the one the app had before it became a list of dorks (desktop-v0.41.0): the picked dork's row,
   **New session**, the pages, then the sessions in build groups, with the profile bar at the foot. Rows are
-  30px and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
+  32px and 2px apart under one springing hover fill; the open page's or chat's row wears the raised selection fill.
 - **Pages**, under New session: **Builds** (`/builds`, with the count of machine changes to review) and **Plugins** (`/plugins`). Routines
   live in each dork's Details ([automations](automations.md)); `/settings/automations` opens the dork, and old `/settings/builds` and
   `/settings/plugins` links redirect to the pages.
@@ -154,7 +154,7 @@ so the work done stays in view.
   the thread, the name truncating. It floats: the messages scroll under it, and under the composer, with no fill band behind either
   (`FloatingComposer.tsx` pads the thread by the composer's height, `--composer-h`). It is there with its details open or closed,
   and it moves the window. The button that brings the details back is at its right end while they are closed. A worker keeps its
-  page header with the crumb back to its dork, and opens full width in the main area like any chat, its row selected in the sidebar
+  page header, and opens full width in the main area like any chat, its row selected in the sidebar
   under its dork's ball.
 - **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
@@ -190,5 +190,5 @@ so the work done stays in view.
 One rule decides which screen a thread gets, everywhere (its page, a narrow window, the phone, a dork's panel): `screenKind` in
 `apps/web/src/lib/screenKind.ts`. A top-level session in `nerd` mode is a **dork**: the pill header, bubbles, its face on the ball in the rail, typing
 dots, "Message <name>" and its crew as the details. Anything else is a **worker** (one a dork started, or a coding session of its own):
-the title row with the crumb to its dork, the coding transcript with its index ticks and status line, its PR, diff and checks as the
+the title row, the coding transcript with its index ticks and status line, its PR, diff and checks as the
 details, its face alone (`fill="none"`, in the sidebar too) and a composer that steers. Neither screen borrows the other's chrome.

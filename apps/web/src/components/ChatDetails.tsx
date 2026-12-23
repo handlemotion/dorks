@@ -346,7 +346,7 @@ export function ChatDetails({
       >
         <Tabs value={tabs.selected} onValueChange={(value) => tabs.select(value as TabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
           {/* 48px, matching PageHeader: labels sit on the chat title's 24px line. The bar moves the window, except its tabs and buttons. */}
-          <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 border-b border-border px-(--details-edge)">
+          <div data-tauri-drag-region="deep" className="flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
             <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
               {thread !== undefined && (
                 <TabsTrigger value="thread" title={threadTitle} className={`${TAB_CLASS} max-w-48`}>

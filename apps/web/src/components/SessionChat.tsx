@@ -17,7 +17,6 @@ import { ChatMessages, OpenPullRequest, OpenSession, PauseAnswerFollow, Referenc
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { ComposerSlot, FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
-import { WorkerSummary } from './ChatSummary'
 import { useMentions } from './ComposerMenu'
 import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker, type SecondarySend } from './ChatComposer'
 import { forwardTo } from '../lib/sendRouting'
@@ -366,8 +365,8 @@ export function ThreadEnd({ end, avatar, ...status }: ComponentProps<typeof Agen
 }
 
 type ThreadLook = ScreenChrome['look']
-/** A transcript's text lines up with the composer's text (20px out — 28px from `sm:` up so the left-edge message index has breathing room — plus 1px border and 12px field inset); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
-const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[33px] sm:px-[41px]' }
+/** A transcript's text lines up with the composer's text (12px out, plus 1px border and 12px field inset); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
+const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[25px]' }
 /** A worker in a dork's narrow panel (or the phone): the panel already sits in from the window, so its transcript runs close to the panel's edges. */
 const COMPACT_GAP = 'gap-6 px-3'
 const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look === 'transcript' ? COMPACT_GAP : CONTENT_GAP[look])
@@ -495,10 +494,31 @@ function sideChatPrompt(text: string): string | undefined {
  */
 /** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
 /** A dork's thread scrolls under its floating header and composer, so the content is padded by their height (and anchors clear the header). */
-const scrollPad = (floating: boolean) => (floating ? 'scroll-pt-16' : '')
-const contentPad = (floating: boolean) => (floating ? `${FLOAT_TOP} ${FLOAT_BOTTOM}` : 'pt-6 pb-12')
+const PILL_EDGES = { scroller: '', anchor: 'scroll-pt-16', content: `${FLOAT_TOP} ${FLOAT_BOTTOM}` }
+/** A worker's transcript runs up behind its whole title bar (48px), where ThreadTopFade softens it; it rests, and anchors stop, clear of the fade. */
+const BAR_EDGES = { scroller: '-mt-12', anchor: 'scroll-pt-[72px]', content: 'pt-[72px] pb-12' }
+/** The phone's top rail is native. */
+const PHONE_EDGES = { scroller: '', anchor: '', content: 'pt-6 pb-12' }
+export const threadEdges = (floating: boolean, phone: boolean) => (floating ? PILL_EDGES : phone ? PHONE_EDGES : BAR_EDGES)
 
 const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
+
+/**
+ * Messages soften and fade as they pass behind the title bar: four backdrop blurs, each stronger and shorter than the last, under the
+ * page's fill (styles.css). The transcript's top padding is empty, so nothing shows until it scrolls. The phone's top rail is native.
+ */
+export function ThreadTopFade({ hidden }: { hidden?: boolean }) {
+  const phone = usePhoneThread()
+  if (hidden || phone) return null
+  return (
+    <div aria-hidden data-thread-fade>
+      <div />
+      <div />
+      <div />
+      <div />
+    </div>
+  )
+}
 
 /** The transcript, or the circle of dorks centred where it goes while its messages load (the header and the composer stay). */
 function TranscriptBody({ loading, children }: { loading?: boolean; children: ReactNode }) {
@@ -544,6 +564,7 @@ export function SessionChat({
   const messages = look === 'messages'
   // A dork's header pill and composer float over its messages; the phone's are native, so there they keep their own room.
   const floating = messages && !phone
+  const edges = threadEdges(floating, phone)
   const { actions } = useDorksClient()
   const { view, awaitingReply, canLoadMore, loadingMore, loadMore, refresh, error: eventsError, send, answerQuestion } = useDorkEvents(dorkId)
   // The composer's text is the session's draft (`lib/draft`), which the page also writes into (Chat details' "Ask for…" actions, a
@@ -648,19 +669,18 @@ export function SessionChat({
   return (
     <>
       <MessageScrollerProvider autoScroll={!followPausedAt || followPausedAt !== lastBlockId} defaultScrollPosition="end">
-        <MessageScroller>
+        {/* A container, so the message index can tell when the chat fills its column (ChatToc). */}
+        <MessageScroller className={`@container/thread ${edges.scroller}`}>
           {/* No fade at the bottom edge: the published viewport masks it with scroll-fade-b; the last line stays fully drawn above the composer. */}
           <MessageScrollerViewport
             ref={viewport}
             preserveScrollOnPrepend={false}
             aria-label="Worker transcript"
-            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${scrollPad(floating)} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
+            className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${edges.anchor} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
-            {/* Match the composer: 20px outer padding (28px from sm: up to clear the TOC), 1px border, and 12px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${contentPad(floating)} [--card-inset:11px]`} data-testid="transcript">
+            {/* Match the composer: 12px outer padding, 1px border, and 12px text inset. */}
+            <MessageScrollerContent className={`mx-auto w-full max-w-4xl ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
-                {/* A worker's transcript opens on its title and what it has used; a phone's top rail is native, and a dork's thread has neither. */}
-                <WorkerSummary dork={dork} blocks={view.blocks} live={view.liveUsage} older={transcript.hasOlder} />
                 {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>
                   <ShownPreviews.Provider value={previews}>
@@ -711,6 +731,7 @@ export function SessionChat({
               </TranscriptBody>
             </MessageScrollerContent>
           </MessageScrollerViewport>
+          <ThreadTopFade hidden={floating} />
           <ChatToc blocks={shown} hidden={!chrome.toc || compact} />
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
@@ -738,7 +759,7 @@ export function SessionChat({
           <DraftComposer
             bare={chrome.composer === 'message'}
             tight={compact}
-            indented={chrome.toc}
+            snug={chrome.toc}
             repo={dork.repo}
             local={dork.location === 'local'}
             mode={{ value: modeOf(dork) }}
