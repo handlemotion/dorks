@@ -1,5 +1,6 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it } from "vite-plus/test";
 import { checkBroadCommand, inferPackages } from "../src/test-guard";
+import { isNonRuntimeOnly } from "../src/verify";
 import { resolve } from "node:path";
 
 const REPO_ROOT = resolve(import.meta.dirname, "../../..");
@@ -35,5 +36,12 @@ describe("test-guard", () => {
   it("infers package names from dirty file paths", () => {
     expect(inferPackages(["infra/bridge/src/hooks.ts", "infra/bridge/test/hooks.test.ts"], REPO_ROOT)).toEqual(["@dorks/bridge"]);
     expect(inferPackages(["README.md"], REPO_ROOT)).toEqual([]);
+  });
+
+  it("identifies non-runtime-only diffs to short-circuit the live-test judge", () => {
+    expect(isNonRuntimeOnly(["README.md", "docs/services.md", "infra/bridge/test/hooks.test.ts"])).toBe(true);
+    expect(isNonRuntimeOnly([".changeset/fast-shots.md"])).toBe(true);
+    expect(isNonRuntimeOnly(["infra/bridge/src/hooks.ts", "infra/bridge/test/hooks.test.ts"])).toBe(false);
+    expect(isNonRuntimeOnly([])).toBe(false);
   });
 });

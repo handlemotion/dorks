@@ -24,6 +24,14 @@ const MAX_DIFF_CHARS = 24_000;
 const EMPTY_TREE = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
 /** Requests to these paths are a health check, not a test. */
 const READINESS = /^\/(?:_?health(?:z|check)?|readyz?|livez?|ping|__dorks\/)(?:[/?]|$)/i;
+/** Files that never change runtime or visual behavior, so the live-test judge can be skipped deterministically. */
+const NON_RUNTIME_FILE =
+  /(?:^|\/)(?:\.changeset\/.*\.md|README\.md|CHANGELOG\.md|CONTRIBUTING\.md|LICENSE|docs\/.*|__tests__\/.*|test\/.*|tests\/.*|\S+\.(?:md|txt|test\.[cm]?[jt]sx?|spec\.[cm]?[jt]sx?))$/i;
+
+/** Whether every changed file in a repo is purely docs or tests (no runtime/UI impact). */
+export function isNonRuntimeOnly(files: readonly string[]): boolean {
+  return files.length > 0 && files.every((f) => NON_RUNTIME_FILE.test(f));
+}
 
 export type Tier = "none" | "local" | "prod_like";
 /** A checkout's directory -> the tree id of its working tree. */
@@ -445,6 +453,10 @@ export class LiveChecks {
             return { name: this.rel(c.dir) || ".", ...diff, files, native: files.filter((f) => nativeOnly(f, read)) };
           }),
         );
+        if (repos.every((r) => isNonRuntimeOnly(r.files))) {
+          this.d.log("live check: docs/tests-only change, skipping judge (tier none)");
+          return { tier: "none" as const, visual: false, what: "" };
+        }
         const raw = await this.d.judge(tierPrompt(repos)).catch(() => null);
         const parsed = raw ? parseTier(raw) : null;
         this.d.log(parsed ? `live check: tier ${parsed.tier}` : "live check: the judge gave no tier, using local");

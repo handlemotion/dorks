@@ -120,13 +120,7 @@ class WarmChrome {
   private async boot(chrome: string): Promise<void> {
     this.close();
     const profile = mkdtempSync(join(tmpdir(), "dorks-cdp-"));
-    const args = [
-      ...FLAGS,
-      ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []),
-      "--remote-debugging-port=0",
-      `--user-data-dir=${profile}`,
-      "about:blank",
-    ];
+    const args = [...FLAGS, ...(process.getuid?.() === 0 ? ["--no-sandbox"] : []), "--remote-debugging-port=0", `--user-data-dir=${profile}`, "about:blank"];
     const proc = spawn(chrome, args, { stdio: "ignore" });
     this.proc = proc;
     this.profile = profile;
@@ -241,12 +235,7 @@ class WarmChrome {
       await evalInPage("document.fonts ? document.fonts.ready.then(() => true) : true").catch(() => {});
       if (opts.waitFor) {
         const sel = JSON.stringify(opts.waitFor);
-        await until(
-          `selector ${opts.waitFor}`,
-          () => evalInPage<boolean>(`Boolean(document.querySelector(${sel}))`),
-          timeoutMs,
-          40,
-        );
+        await until(`selector ${opts.waitFor}`, () => evalInPage<boolean>(`Boolean(document.querySelector(${sel}))`), timeoutMs, 40);
       }
       await evalInPage("new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)))");
 
