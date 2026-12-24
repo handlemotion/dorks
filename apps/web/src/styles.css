@@ -840,13 +840,19 @@ html[data-phone-thread] {
   --edge-clear: calc(100% - 12px);
 }
 
-/* The phone thread fills its web view, which the app keeps above the keyboard. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
+/* The phone thread fills its web view, which sits inside the native White Island card. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
 html[data-phone-thread] {
   position: fixed;
   inset: 0;
   /* A field in the thread has the keyboard: the thread ends above it (phone/viewport.ts). */
   bottom: var(--phone-web-keyboard, 0px);
   overflow: hidden;
+  --background: #ffffff;
+  --page-fill: #ffffff;
+}
+html.dark[data-phone-thread] {
+  --background: #1c1c1c;
+  --page-fill: #1c1c1c;
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root {

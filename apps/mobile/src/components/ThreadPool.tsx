@@ -2,14 +2,23 @@ import { useDorks } from "@dorks/client/react";
 import { createContext, useCallback, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, type ReactNode, type RefObject } from "react";
 import { StyleSheet, useWindowDimensions, View } from "react-native";
 import { Portal, PortalHost } from "react-native-teleport";
-import { SessionThread, type SessionThreadHandle } from "@/components/SessionThread";
+import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
 import type { ThreadComposerLink } from "@/components/ThreadComposer";
 import { isDork } from "@/lib/screenKind";
 import type { ThreadInsets } from "@/lib/threadProtocol";
 import { useWorkspace } from "@/lib/workspaces";
 
 /** What a chat screen gives the thread it borrows: its chat, its composer, its room, whether it is on screen, and its handle. */
-type Claim = { id: string; host: string; composer: ThreadComposerLink; insets?: ThreadInsets; focused: boolean; ref: RefObject<SessionThreadHandle | null> };
+type Claim = {
+  id: string;
+  host: string;
+  composer: ThreadComposerLink;
+  insets?: ThreadInsets;
+  focused: boolean;
+  ref: RefObject<SessionThreadHandle | null>;
+  onSelectSession?: (id: string) => void;
+  onPanelChange?: (panel: ActivePanel) => void;
+};
 /** A loaded thread document: the chat it shows (the last one it was lent for) and the screen it is lent to, if any. */
 type Slot = { key: number; session: string; claim?: Claim; at: number };
 
@@ -66,7 +75,15 @@ export function ThreadPool({ children }: { children: ReactNode }) {
       <View style={s.offscreen}>
         {slots.map((slot) => (
           <Portal key={slot.key} hostName={slot.claim?.host} style={{ width, height }}>
-            <SessionThread id={slot.session} ref={slot.claim?.ref} composer={slot.claim?.composer} insets={slot.claim?.insets} focused={!!slot.claim?.focused} />
+            <SessionThread
+              id={slot.session}
+              ref={slot.claim?.ref}
+              composer={slot.claim?.composer}
+              insets={slot.claim?.insets}
+              focused={!!slot.claim?.focused}
+              onSelectSession={slot.claim?.onSelectSession}
+              onPanelChange={slot.claim?.onPanelChange}
+            />
           </Portal>
         ))}
       </View>
@@ -102,13 +119,13 @@ export function PooledThread(props: Omit<Claim, "host">) {
     pool.claim(latest.current);
     return () => pool.release(host);
   }, [pool, host]);
-  const { id, composer, insets, focused, ref } = props;
+  const { id, composer, insets, focused, ref, onSelectSession, onPanelChange } = props;
   const top = insets?.top;
   const bottom = insets?.bottom;
   useEffect(() => {
     pool?.update(latest.current);
-  }, [pool, id, composer, top, bottom, focused, ref]);
-  if (!pool) return <SessionThread id={id} ref={ref} composer={composer} insets={insets} focused={focused} />;
+  }, [pool, id, composer, top, bottom, focused, ref, onSelectSession, onPanelChange]);
+  if (!pool) return <SessionThread id={id} ref={ref} composer={composer} insets={insets} focused={focused} onSelectSession={onSelectSession} onPanelChange={onPanelChange} />;
   return <PortalHost name={host} style={s.fill} />;
 }
 

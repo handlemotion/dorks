@@ -40,6 +40,8 @@ import { PANEL_LABEL, PANELS, type ChatDetailsData, type Panel, type TabKey } fr
 import { useOpenTabs } from './chat-details/useOpenTabs'
 import { usePhoneThread } from '../phone/context'
 import { usePhoneNewTab } from '../phone/newTab'
+import { usePhoneSelectPanel } from '../phone/panel'
+import { postToHost } from '../phone/transport'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 
 const PANEL_ICON: Record<Panel, ReactNode> = {
@@ -150,9 +152,13 @@ export function ChatDetails({
 }) {
   const tabs = useOpenTabs(sessionId, undefined, thread !== undefined)
   const onThread = thread !== undefined && (tabs.selected as string) === 'thread'
-  // On the phone, New tab is the app's native button at the top rail's edge, where scrolling tabs cannot carry it off screen.
+  // On the phone, the right panel's native button menu selects panels (no horizontal tab strip).
   const phone = usePhoneThread()
   usePhoneNewTab(phone, tabs.add)
+  usePhoneSelectPanel(phone, (key) => {
+    if (!key) tabs.select('thread' as TabKey)
+    else tabs.open(key as TabKey)
+  })
   const sideChats = useSideChats(sideChatParent)
   const { open } = tabs
   // A turn's card in the thread asks for its work: bring Progress up (also when the card opened this panel).
@@ -294,6 +300,14 @@ export function ChatDetails({
   }
   const openPr = (url: string) => open(`pr:${url}`)
 
+  // Report the active panel to the native iPhone host so the island header and right-panel button menu stay in sync.
+  const activePanelKey = onThread ? null : tabs.selected
+  const activePanelTitle = activePanelKey ? label(activePanelKey).title : undefined
+  useEffect(() => {
+    if (!phone || !sessionId) return
+    postToHost({ kind: 'panel', session: sessionId, key: activePanelKey, title: activePanelTitle })
+  }, [phone, sessionId, activePanelKey, activePanelTitle])
+
   const verifications = data.transcript?.flatMap((block) => (block.kind === 'verificationRun' ? [block.run] : []))
   const prPanel = (url: string) => {
     const isHeadline = url === headline || view?.url === url
@@ -402,40 +416,40 @@ export function ChatDetails({
         className={['flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]', className].filter(Boolean).join(' ')}
       >
         <Tabs value={tabs.selected} onValueChange={(value) => tabs.select(value as TabKey)} className="min-h-0 min-w-0 flex-1 gap-0">
-          {/* 48px, matching PageHeader: labels sit on the chat title's 24px line. The bar moves the window, except its tabs and buttons. */}
-          <div data-tauri-drag-region="deep" className="relative z-20 flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
-            <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
-              {thread !== undefined && (
-                <TabsTrigger value="thread" title={threadTitle} className={`${TAB_CLASS} max-w-48`}>
-                  <MessageSquareIcon />
-                  <span className="truncate">{threadTitle || 'Chat'}</span>
-                </TabsTrigger>
-              )}
-              {tabs.keys.map((key) => {
-                const { icon, text, title } = label(key)
-                const onIntent = key.startsWith('pr:') && key !== tabs.selected ? () => data.prefetchPullRequest?.(key.slice(3)) : undefined
-                return (
-                  <OpenTab key={key} value={key} icon={icon} title={title} onClose={() => tabs.close(key)} onIntent={onIntent}>
-                    {text}
-                  </OpenTab>
-                )
-              })}
-              {!phone && (
+          {/* 48px, matching PageHeader: labels sit on the chat title's 24px line. On the phone, the native right-panel button menu replaces the tab strip. */}
+          {!phone && (
+            <div data-tauri-drag-region="deep" className="relative z-20 flex h-12 min-w-0 shrink-0 items-center gap-0.5 px-(--details-edge)">
+              <TabsList className="h-7! min-w-0 justify-start gap-0.5 overflow-x-auto rounded-none bg-transparent p-0 [scrollbar-width:none]">
+                {thread !== undefined && (
+                  <TabsTrigger value="thread" title={threadTitle} className={`${TAB_CLASS} max-w-48`}>
+                    <MessageSquareIcon />
+                    <span className="truncate">{threadTitle || 'Chat'}</span>
+                  </TabsTrigger>
+                )}
+                {tabs.keys.map((key) => {
+                  const { icon, text, title } = label(key)
+                  const onIntent = key.startsWith('pr:') && key !== tabs.selected ? () => data.prefetchPullRequest?.(key.slice(3)) : undefined
+                  return (
+                    <OpenTab key={key} value={key} icon={icon} title={title} onClose={() => tabs.close(key)} onIntent={onIntent}>
+                      {text}
+                    </OpenTab>
+                  )
+                })}
                 <Tip label="New tab">
                   <Button variant="ghost" size="icon-sm" className={`shrink-0 ${ACTION} size-7!`} aria-label="New tab" onClick={tabs.add}>
                     <PlusIcon />
                   </Button>
                 </Tip>
+              </TabsList>
+              {onClose && (
+                <Tip label="Hide chat details">
+                  <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${ACTION} size-7!`} aria-label="Hide chat details" onClick={onClose}>
+                    <IconSidebarHiddenRightWide className="size-[18px]" />
+                  </Button>
+                </Tip>
               )}
-            </TabsList>
-            {onClose && (
-              <Tip label="Hide chat details">
-                <Button variant="ghost" size="icon-sm" className={`ml-auto shrink-0 ${ACTION} size-7!`} aria-label="Hide chat details" onClick={onClose}>
-                  <IconSidebarHiddenRightWide className="size-[18px]" />
-                </Button>
-              </Tip>
-            )}
-          </div>
+            </div>
+          )}
           {thread !== undefined && <div className={onThread ? 'flex min-h-0 min-w-0 flex-1' : 'hidden'}>{thread}</div>}
           {tabs.keys.map((key) => {
             const waitingForMessages = data.transcriptLoading && (key === 'progress' || key.startsWith('agent:'))
