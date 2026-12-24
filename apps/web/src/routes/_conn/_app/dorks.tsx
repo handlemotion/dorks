@@ -59,6 +59,7 @@ import { ChatPeople } from '../../../components/ChatPeople'
 import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
 import { DorkFace } from '../../../components/DorkFace'
+import { DorkField } from '../../../components/DorkField'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
@@ -88,7 +89,7 @@ export const Route = createFileRoute('/_conn/_app/dorks')({
 
 function Notice({ children }: { children: React.ReactNode }) {
   return (
-    <Alert className="mx-auto mt-3 w-full max-w-3xl" role="status">
+    <Alert className="mx-auto mt-3 w-full max-w-(--chat-width)" role="status">
       <InfoIcon />
       <AlertDescription>{children}</AlertDescription>
     </Alert>
@@ -148,13 +149,14 @@ function Dorks() {
           details={newHasDetails && newDetailsOpen ? <ChatDetails sessionId="new" data={{ progress: [], tasks: [], transcript: [] }} onClose={() => setNewDetailsOpen(false)} /> : undefined}
         >
           <section className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" data-testid="new-session">
+            <DorkField />
             <PageHeader
               title={<span className="text-muted-foreground">New session</span>}
               className={newDetailsOpen ? 'lg:pr-1.5' : undefined}
               actions={!newDetailsOpen && <ShowDetailsButton onClick={() => setNewDetailsOpen(true)} />}
             />
             <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-              <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col px-5 pb-3 sm:pb-7">
+              <div className="mx-auto flex w-full max-w-[720px] flex-1 flex-col px-5 pb-3 sm:pb-7">
                 <NewDork
                   key={visit}
                   visit={visit}
@@ -599,7 +601,7 @@ function CodexModelForm({ dork }: { dork: DorkView }) {
   if (models.length === 0) return null
   return (
     <form
-      className="mx-auto mt-4 flex w-full max-w-3xl shrink-0 flex-wrap items-center gap-2 px-4 pb-12 text-sm"
+      className="mx-auto mt-4 flex w-full max-w-(--chat-width) shrink-0 flex-wrap items-center gap-2 px-4 pb-12 text-sm"
       onSubmit={(event) => {
         event.preventDefault()
         if (choice) void modelChoice.run(() => actions.chooseCodexModel(dork.id, choice.model, choice.effort))

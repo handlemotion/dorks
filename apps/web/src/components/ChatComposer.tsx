@@ -1378,7 +1378,7 @@ export function Composer({
         readOnly={pending || dictation.recording}
         ref={textRef}
         rows={isNewSession ? 2 : 1}
-        className={`relative max-h-[40vh] min-h-0 ${textClass}`}
+        className={`relative max-h-[40vh] ${isNewSession ? 'min-h-[66px]' : 'min-h-0'} ${textClass}`}
       />
     </div>
   )
@@ -1414,7 +1414,7 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 h-auto rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
+            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 h-auto rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : `border-border bg-white dark:border-white/[0.08] ${isNewSession ? 'dark:bg-(--composer-fill)' : 'dark:bg-input/50'}`}`}
           >
             <ComposerAttachments reply={reply} onClearReply={onClearReply} textRef={textRef} files={files} onRemove={remove} />
             <ComposerBody
@@ -1458,7 +1458,7 @@ export function Composer({
 
 function composerFrameClass(p: { flush?: boolean; tight?: boolean; bare?: boolean; snug?: boolean; isOpen: boolean }) {
   const pad = p.tight ? 'px-2.5 pb-2.5' : p.bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : p.snug ? (p.isOpen ? 'px-3 pb-5' : 'px-3 pb-3') : p.isOpen ? 'px-5 pb-5' : 'px-5 pb-3'
-  return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-3xl ${pad}`} [--control-radius:18px]`
+  return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-(--chat-width) ${pad}`} [--control-radius:18px]`
 }
 
 function ComposerAttachments({

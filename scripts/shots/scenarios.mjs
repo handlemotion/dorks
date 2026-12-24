@@ -679,6 +679,37 @@ export const scenarios = [
     },
   },
   {
+    name: "new-session-parallax",
+    about: "New worker page's dork balls with the cursor at the top left, then the bottom right: near balls move more than far ones",
+    path: () => "/dorks",
+    widths: [1440],
+    ready: "[data-testid=dork-field]",
+    run: async (page, shot) => {
+      // Shots run with reduced motion, which holds the balls still: load the page again without it.
+      const dark = await page.eval(() => matchMedia("(prefers-color-scheme: dark)").matches);
+      await page.cdp("Emulation.setEmulatedMedia", {
+        features: [
+          { name: "prefers-color-scheme", value: dark ? "dark" : "light" },
+          { name: "prefers-reduced-motion", value: "no-preference" },
+        ],
+      });
+      await page.cdp("Page.reload");
+      await new Promise((done) => setTimeout(done, 1000));
+      await page.waitFor("[data-testid=dork-field]");
+      const moveTo = async (x, y) => {
+        await page.cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y });
+        await new Promise((done) => setTimeout(done, 1500));
+        return page.eval(() => [...document.querySelector("[data-testid=dork-field]").children].map((layer) => Math.round(new DOMMatrix(getComputedStyle(layer).transform).e)));
+      };
+      const left = await moveTo(20, 20);
+      await shot("top-left");
+      const right = await moveTo(1420, 880);
+      await shot("bottom-right");
+      const travel = right.map((x, i) => x - left[i]);
+      if (!(travel[0] > 0 && travel[1] > travel[0] && travel[2] > travel[1])) throw new Error(`the depths moved ${travel}px`);
+    },
+  },
+  {
     name: "new-dork-dice",
     about: "New dork's face, then eight rolls of its dice in a row (new-dork-dice-roll-1 to -8)",
     path: (ids) => `/dorks?dork=${ids.juno}`,

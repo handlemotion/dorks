@@ -658,7 +658,7 @@ export function SessionChat({
             className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${edges.anchor} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Match the composer: 12px outer padding, 1px border, and 12px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-3xl ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-(--chat-width) ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
                 {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>

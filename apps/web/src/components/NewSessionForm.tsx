@@ -70,7 +70,7 @@ export function NewSessionForm({
   const formRef = useRef<HTMLDivElement>(null)
   return (
     <div ref={formRef} data-testid="new-session-form" className="my-auto flex w-full -translate-y-8 flex-col py-8">
-      <h1 className="mb-6 text-center text-[24px] leading-8 font-normal! tracking-[-0.02em] text-foreground">{heading}</h1>
+      <h1 className="mb-6 text-center text-[28px] leading-9 font-normal! tracking-[-0.02em] text-foreground">{heading}</h1>
       {notice}
       <Composer
         flush

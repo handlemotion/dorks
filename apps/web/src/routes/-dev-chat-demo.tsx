@@ -1236,7 +1236,10 @@ export function Demo() {
                   <MessageScrollerProvider autoScroll={!fromTop} defaultScrollPosition={SCROLL_START[String(fromTop) as 'true' | 'false']}>
                     <MessageScroller className={`@container/thread ${edges.scroller}`}>
                       <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-                        <MessageScrollerContent className={`mx-auto w-full max-w-3xl [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[25px]'} ${edges.content}`} data-testid="transcript">
+                        <MessageScrollerContent
+                          className={`mx-auto w-full max-w-(--chat-width) [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[25px]'} ${edges.content}`}
+                          data-testid="transcript"
+                        >
                           <ShownPreviews.Provider value={demoPreviews}>
                             <DemoCardsProvider on={!!connect}>
                               <SendControls.Provider value={sendControls}>
