@@ -1331,7 +1331,7 @@ export function Composer({
   const metaOutside = isNewSession || isOpen
   const textClass = fieldText(isOpen, isNewSession)
   const textarea = (
-    <div className={`relative grid min-w-0 ${isOpen ? 'flex-1' : 'w-full'}`}>
+    <div className={`relative grid min-w-0 grid-cols-[minmax(0,1fr)] ${isOpen ? 'flex-1' : 'w-full'}`}>
       <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} textClass={textClass} />
       <InputGroupTextarea
         aria-label={composerLabel(discussion, isNewSession)}
@@ -1375,7 +1375,7 @@ export function Composer({
         readOnly={pending || dictation.recording}
         ref={textRef}
         rows={isNewSession ? 2 : 1}
-        className={`relative max-h-[40vh] ${textClass}`}
+        className={`relative max-h-[40vh] min-w-0 ${textClass}${isOpen ? ' placeholder:truncate placeholder-shown:truncate' : ''}`}
       />
     </div>
   )
@@ -1516,7 +1516,7 @@ function ComposerBody(p: {
 }) {
   if (p.isOpen) {
     return (
-      <div data-testid="composer-controls" className="flex min-h-[44px] w-full min-w-0 items-center gap-2 px-2.5 py-1.5">
+      <div data-testid="composer-controls" className={`flex min-h-[44px] w-full min-w-0 gap-2 px-2.5 py-2 ${p.dictation.recording ? 'items-center' : 'items-end'}`}>
         {p.dictation.recording ? (
           <DictationBar dictation={p.dictation} />
         ) : (
