@@ -109,8 +109,8 @@ html:root {
 
 .dark {
   /* No white in dark mode: your message is a raised dark chip with light text. */
-  --user-bubble: oklch(0.31 0 0);
-  --user-bubble-foreground: oklch(0.985 0 0);
+  --user-bubble: oklch(0.24 0 0);
+  --user-bubble-foreground: oklch(0.92 0 0);
   /* Your message in the wine, deeper and less saturated than light's #36050d, which glows on a dark page. */
   --sent-bubble: oklch(0.2 0.06 20);
   --brand: #3b6be8;
@@ -125,22 +125,22 @@ html:root {
   --danger-hover: color-mix(in oklab, var(--danger), black 12%);
   /* Lighter in dark, to read on the dark app. */
   --link: #8aabff;
-  --app: oklch(0.165 0 0);
-  /* A small step (0.045) above --app, so a card on the frame still reads without a bright lift. */
-  --surface: oklch(0.21 0 0);
-  /* The raised fill is 1.09:1 off --app, under the 1.15 that separates on its own, so dark carries a hairline too. */
-  --surface-line: oklch(1 0 0 / 8%);
+  --app: oklch(0.14 0 0);
+  /* A gentle step (0.025) above --app, keeping the frame and canvas cohesive without a harsh jump. */
+  --surface: oklch(0.165 0 0);
+  /* The raised fill is under the 1.15 that separates on its own, so dark carries a subtle hairline too. */
+  --surface-line: oklch(0.92 0 0 / 8%);
   /* Over the dark frame a shadow needs more weight to read. */
   --card-shadow: 0 2px 3px -3px oklch(0 0 0 / 30%), 0 10px 12px -12px oklch(0 0 0 / 50%);
   /* A step above --surface, so a tooltip over a raised panel still reads as its own layer. */
-  --tip: oklch(0.38 0 0);
-  --tip-foreground: #f4f4f5;
+  --tip: oklch(0.27 0 0);
+  --tip-foreground: oklch(0.92 0 0);
 }
 
 html.dark {
   /* The preset's dark frame, restated: the light off white above is more specific than the preset's .dark. */
-  --background: oklch(0.145 0 0);
-  --border: oklch(1 0 0 / 7%);
+  --background: oklch(0.14 0 0);
+  --border: oklch(0.92 0 0 / 8%);
   --ring: var(--brand);
   --sidebar-ring: var(--brand);
 }

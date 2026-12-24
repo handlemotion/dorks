@@ -37,7 +37,7 @@ export function PluginsNav({
   const skillsActive = tab === 'skills' && (!selected || selected.startsWith('skill:'))
 
   return (
-    <aside aria-label="Plugins navigation" style={{ width: NAV_COLUMN_WIDTH }} className="hidden h-full shrink-0 flex-col border-r border-border bg-background md:flex">
+    <aside aria-label="Plugins navigation" style={{ width: NAV_COLUMN_WIDTH }} className="hidden h-full shrink-0 flex-col border-r border-border md:flex">
       <div data-tauri-drag-region="deep" className="flex h-12 shrink-0 items-center pr-3 pl-3.5" style={!open || isMobile ? { paddingLeft: TITLEBAR_CONTROLS_END } : undefined}>
         <span className="truncate text-sm font-normal text-foreground">Plugins</span>
       </div>
