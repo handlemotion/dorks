@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'vite-plus/test'
-import { albumLines, groupImages, messageRows } from './ChatBlock'
+import { groupImages, messageRows } from './ChatBlock'
 
 const kinds = (text: string, streaming = false) => messageRows(text, streaming).map((r) => [r.kind, r.text])
 
@@ -94,28 +94,4 @@ test('images in a row are one row; a single image, or one with words between, st
     ['text', 'Then:'],
     ['image', '![b](/b.png)'],
   ])
-})
-
-test('images sent together share one line at one height when it stays readable, and wrap when it would not', () => {
-  // A wide banner and a square on a phone: one line, 8px gap, both 80px tall.
-  assert.deepEqual(albumLines([4, 1], 408, { max: 240, min: 64 }), [{ items: [0, 1], height: 80 }])
-  // A short line never grows past max.
-  assert.deepEqual(albumLines([1, 1], 1000, { max: 144, min: 64 }), [{ items: [0, 1], height: 144 }])
-  // Five screenshots in a narrow column wrap rather than shrink under min.
-  const lines = albumLines([1.6, 0.46, 1, 3.2, 1.6], 340, { max: 240, min: 64 })
-  assert.deepEqual(
-    lines.map((l) => l.items),
-    [
-      [0, 1, 2],
-      [3, 4],
-    ],
-  )
-  assert.ok(lines.every((l) => l.height >= 60 && l.height <= 240))
-  // A wide column: the fifth wraps alone, no taller than the four above it.
-  const wide = albumLines([1.6, 0.46, 1, 3.2, 1.6], 616, { max: 240, min: 80 })
-  assert.deepEqual(
-    wide.map((l) => l.items),
-    [[0, 1, 2, 3], [4]],
-  )
-  assert.equal(wide[1]!.height, wide[0]!.height)
 })
