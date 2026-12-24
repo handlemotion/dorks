@@ -214,18 +214,16 @@ export const scenarios = [
   },
   {
     name: "new-session",
-    about: "New worker page: the heading, suggestions and composer at the bottom, a suggestion picked, and the project menu open",
+    about: "New worker page: the dimmed New session header, centred text-only heading, composer with metadata below, right panel open, and project menu open",
     path: () => "/dorks",
     ready: "textarea",
     run: async (page, shot) => {
       await shot("idle");
-      await page.click({ text: "Find and fix a bug" });
+      await page.click({ label: "Show chat details" });
       await page.settle();
-      const draft = await page.eval(() => ({ text: document.querySelector("textarea").value, focused: document.activeElement?.tagName }));
-      if (!draft.text.startsWith("Find a bug") || draft.focused !== "TEXTAREA") throw new Error(`suggestion not in the composer: ${JSON.stringify(draft)}`);
-      await shot("suggestion");
-      await page.eval(() => document.querySelector("textarea").select());
-      await page.press("Backspace");
+      await shot("details");
+      await page.click({ label: "Hide chat details" });
+      await page.settle();
       await page.click("[data-testid=location-menu]");
       await page.waitFor("[role=menu]");
       await page.settle();

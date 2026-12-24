@@ -16,7 +16,7 @@ import {
   ZapFilledIcon,
 } from '@dorks/ui/icons'
 import { Link } from '@tanstack/react-router'
-import { KNOWN_CLAUDE_MODELS, modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice } from '@dorks/shared'
+import { KNOWN_CLAUDE_MODELS, LOCATION_NAMES, modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice, type DorkLocation } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode, type UIEvent } from 'react'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
@@ -27,7 +27,7 @@ import { LOGOS, Logo } from '@dorks/ui/logo'
 import { ClaudeAI, CodexLight, GoogleAntigravity, OpenAILight, OpenCodeLight } from '@ridemountainpig/svgl-react'
 import { OwnerAvatar, ownerOf, REPO_ITEM } from './RepoAvatar'
 import { EnvironmentPicker, type EnvironmentChoice } from './EnvironmentPicker'
-import { HERE, LocationMenu, type LocationChoice } from './LocationMenu'
+import { HERE, LOCATION_ICONS, LocationMenu, type LocationChoice } from './LocationMenu'
 import { MODE_HINTS, type ModeChoice } from './ModeMenu'
 import { InputGroup, InputGroupAddon, InputGroupButton, InputGroupTextarea } from '@dorks/ui/input-group'
 import { KeyHints } from './Keys'
@@ -364,7 +364,7 @@ const WITH_CHIP = 'gap-2 ps-2 pe-1 @max-[440px]/composer:pe-2'
 const ROUND_BUTTON =
   'inline-flex h-7 shrink-0 items-center justify-center rounded-full! border-0 p-0 outline-none select-none transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.96] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:shrink-0'
 const CIRCLE_MUTED = `${ROUND_BUTTON} w-7 bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50`
-const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-8 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
+const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-10 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
 
 /** A button's key hint: ↵ or ⌘↵ (Ctrl↵) in a small chip, dropped when the composer is narrow. */
 function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
@@ -1148,6 +1148,7 @@ function composerLabel(discussion: boolean | undefined, first: boolean) {
  * into the box (docs/dictation.md): while it records, the row under the text is Cancel, the live waveform and Accept.
  */
 export function Composer({
+  kind = 'default',
   discussion,
   text,
   setText,
@@ -1155,6 +1156,7 @@ export function Composer({
   pending,
   disabled,
   repo,
+  locationKind,
   build,
   machine,
   environment,
@@ -1192,6 +1194,11 @@ export function Composer({
   sendsWhileUploading,
 }: {
   /**
+   * `open`: single-row composer for an open chat, with repository, environment, branch and model metadata underneath.
+   * `default`: stacked textarea with its control row (for a new session, metadata sits underneath too).
+   */
+  kind?: 'default' | 'open'
+  /**
    * A dork's chat: one row, attach, the text and the main button, with no bar of agent, model or repository (a dork picks its own).
    * It starts where the thread's bubbles do, after the thread's left rail (`--thread-rail`), so both share one left edge.
    */
@@ -1212,6 +1219,8 @@ export function Composer({
   pending: boolean
   disabled?: boolean
   repo?: string
+  /** Where the open session runs (`cloud`, `mac`, `local`), shown in the metadata row under the single-row composer. */
+  locationKind?: DorkLocation
   /** An existing session's build, shown in the bar: its name, or null on the base machine. Undefined: unknown, the repository shows. */
   build?: string | null
   /** The size its box is on now (Grow on Demand), shown beside the build's name. */
@@ -1321,11 +1330,62 @@ export function Composer({
       disabled={menuLocked(pending, disabled, !!setProvider)}
     />
   )
+  const isOpen = kind === 'open'
+  const metaOutside = isNewSession || isOpen
+  const textClass = isOpen ? SINGLE_ROW_TEXT : FIELD_TEXT
+  const textarea = (
+    <div className={`relative grid min-w-0 ${isOpen ? 'flex-1' : 'w-full'}`}>
+      <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} textClass={textClass} />
+      <InputGroupTextarea
+        aria-label={composerLabel(discussion, isNewSession)}
+        // Not a credential field: keep Safari's and password managers' autofill off it.
+        name="prompt"
+        autoComplete="off"
+        data-1p-ignore
+        data-lpignore="true"
+        data-form-type="other"
+        {...PROSE_INPUT}
+        placeholder={hint}
+        value={tokens.shown}
+        {...menu.inputProps}
+        onChange={(e) => {
+          tokens.setShown(e.target.value)
+          menu.track()
+        }}
+        onScroll={tokens.syncScroll}
+        onSelect={menu.track}
+        onBlur={menu.blur}
+        onPaste={(e) => {
+          const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
+          if (!upload || !images.length) return
+          e.preventDefault()
+          attach(images)
+        }}
+        onKeyDown={(e) => {
+          if (menu.onKeyDown(e)) return
+          if (tokens.onKeyDown(e)) return
+          if (e.key === 'Escape' && reply && onClearReply) {
+            e.preventDefault()
+            onClearReply()
+            return
+          }
+          // On a phone the return key is a new line; only the send button sends.
+          if (!phone) sendOnKey(e, routing, send)
+        }}
+        // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
+        // Read-only while dictating too: the transcript is being written into it.
+        disabled={disabled}
+        readOnly={pending || dictation.recording}
+        ref={textRef}
+        rows={isNewSession ? 2 : 1}
+        className={`relative max-h-[40vh] min-h-0 ${textClass}`}
+      />
+    </div>
+  )
+  const attachClick = canAttach ? () => fileRef.current?.click() : undefined
   return (
-    // One rounded field: the text on top, a row of controls under it. A container, so the row can drop its key hints when narrow.
-    <div
-      className={`@container/composer flex w-full shrink-0 flex-col gap-4 ${flush ? '' : `mx-auto max-w-3xl ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : snug ? 'px-3 pb-3' : 'px-5 pb-3'}`} [--control-radius:18px]`}
-    >
+    // One rounded field: the text on top, a row of controls under it (or one single row for open chats, with metadata underneath).
+    <div data-composer-kind={kind} className={composerFrameClass({ flush, tight, bare, snug, isOpen })}>
       {status}
       <form
         ref={formRef}
@@ -1354,102 +1414,41 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-transparent dark:bg-input/50'}`}
+            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 h-auto rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
           >
-            {reply && (
-              // The reply banner sits 8px inside the box (the buttons' inset), inside its 16px corners.
-              <InputGroupAddon align="block-start" className="px-2 pt-2 pb-0">
-                <ReplyBanner
-                  reply={reply}
-                  onClear={() => {
-                    onClearReply?.()
-                    textRef.current?.focus()
-                  }}
-                />
-              </InputGroupAddon>
-            )}
-            {files.length > 0 ? (
-              // Attached images as plain thumbnails at the text's left edge, no file names: a 112px tile with the image filling it, a hairline
-              // drawn inside its edge so a white screenshot keeps its shape, and a remove button in its corner on hover or focus.
-              <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3 pb-0">
-                <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
-                  {files.map((file, index) => (
-                    <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
-                  ))}
-                </ImageLightbox>
-              </InputGroupAddon>
-            ) : null}
-            <div className="relative grid w-full min-w-0">
-              <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} />
-              <InputGroupTextarea
-                aria-label={composerLabel(discussion, isNewSession)}
-                // Not a credential field: keep Safari's and password managers' autofill off it.
-                name="prompt"
-                autoComplete="off"
-                data-1p-ignore
-                data-lpignore="true"
-                data-form-type="other"
-                {...PROSE_INPUT}
-                placeholder={hint}
-                value={tokens.shown}
-                {...menu.inputProps}
-                onChange={(e) => {
-                  tokens.setShown(e.target.value)
-                  menu.track()
-                }}
-                onScroll={tokens.syncScroll}
-                onSelect={menu.track}
-                onBlur={menu.blur}
-                onPaste={(e) => {
-                  const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'))
-                  if (!upload || !images.length) return
-                  e.preventDefault()
-                  attach(images)
-                }}
-                onKeyDown={(e) => {
-                  if (menu.onKeyDown(e)) return
-                  if (tokens.onKeyDown(e)) return
-                  if (e.key === 'Escape' && reply && onClearReply) {
-                    e.preventDefault()
-                    onClearReply()
-                    return
-                  }
-                  // On a phone the return key is a new line; only the send button sends.
-                  if (!phone) sendOnKey(e, routing, send)
-                }}
-                // Read-only, not disabled, while a message is sending: a disabled field drops the cursor, and the owner would have to click back in.
-                // Read-only while dictating too: the transcript is being written into it.
-                disabled={disabled}
-                readOnly={pending || dictation.recording}
-                ref={textRef}
-                rows={1}
-                // 14px in, 12px from the top; the row of controls sits under it.
-                className={`relative max-h-[40vh] min-h-0 ${FIELD_TEXT}`}
-              />
-            </div>
-            <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
-              {dictation.recording ? (
-                <DictationBar dictation={dictation} />
-              ) : (
-                <ComposerRow
-                  attach={canAttach ? () => fileRef.current?.click() : undefined}
-                  properties={properties}
-                  model={discussion ? null : modelControls}
-                  secondary={routing.secondary ? secondary : undefined}
-                  onStop={onStop}
-                  primary={primary}
-                  busy={routing.busy}
-                  canQueue={routing.canQueue}
-                  pending={pending}
-                  canSend={canSend}
-                  locked={locked}
-                  dictation={dictation}
-                  send={send}
-                />
-              )}
-            </InputGroupAddon>
+            <ComposerAttachments reply={reply} onClearReply={onClearReply} textRef={textRef} files={files} onRemove={remove} />
+            <ComposerBody
+              isOpen={isOpen}
+              textarea={textarea}
+              dictation={dictation}
+              attach={attachClick}
+              properties={metaOutside ? null : properties}
+              model={discussion || metaOutside ? null : modelControls}
+              secondary={routing.secondary ? secondary : undefined}
+              onStop={onStop}
+              primary={primary}
+              busy={routing.busy}
+              canQueue={routing.canQueue}
+              pending={pending}
+              canSend={canSend}
+              locked={locked}
+              send={send}
+            />
           </InputGroup>
         </QueueFrame>
+        <ComposerMeta
+          isNewSession={isNewSession}
+          isOpen={isOpen}
+          discussion={discussion}
+          properties={properties}
+          modelControls={modelControls}
+          repo={repo}
+          local={local}
+          locationKind={locationKind}
+          build={build}
+          machine={machine}
+          showRepo={showRepo}
+        />
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
         <DictationConnect dictation={dictation} />
       </form>
@@ -1457,18 +1456,174 @@ export function Composer({
   )
 }
 
-/** A new worker's location and repository, in the row beside attach. */
+function composerFrameClass(p: { flush?: boolean; tight?: boolean; bare?: boolean; snug?: boolean; isOpen: boolean }) {
+  const pad = p.tight ? 'px-2.5 pb-2.5' : p.bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : p.snug ? (p.isOpen ? 'px-3 pb-5' : 'px-3 pb-3') : p.isOpen ? 'px-5 pb-5' : 'px-5 pb-3'
+  return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-3xl ${pad}`} [--control-radius:18px]`
+}
+
+function ComposerAttachments({
+  reply,
+  onClearReply,
+  textRef,
+  files,
+  onRemove,
+}: {
+  reply?: Reply
+  onClearReply?: () => void
+  textRef: RefObject<HTMLTextAreaElement | null>
+  files: Pending[]
+  onRemove: (key: string) => void
+}) {
+  return (
+    <>
+      {reply && (
+        <InputGroupAddon align="block-start" className="px-2 pt-2 pb-0">
+          <ReplyBanner
+            reply={reply}
+            onClear={() => {
+              onClearReply?.()
+              textRef.current?.focus()
+            }}
+          />
+        </InputGroupAddon>
+      )}
+      {files.length > 0 && (
+        <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3 pb-0">
+          <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
+            {files.map((file, index) => (
+              <AttachmentTile key={file.key} file={file} index={index} onRemove={() => onRemove(file.key)} />
+            ))}
+          </ImageLightbox>
+        </InputGroupAddon>
+      )}
+    </>
+  )
+}
+
+function ComposerBody(p: {
+  isOpen: boolean
+  textarea: ReactNode
+  dictation: ReturnType<typeof useDictation>
+  attach?: () => void
+  properties?: ReactNode
+  model: ReactNode
+  secondary?: SecondarySend
+  onStop?: () => void
+  primary: string
+  busy: boolean
+  canQueue: boolean
+  pending: boolean
+  canSend: boolean
+  locked: boolean
+  send: (action: SendAction) => void
+}) {
+  if (p.isOpen) {
+    return (
+      <div data-testid="composer-controls" className="flex min-h-[44px] w-full min-w-0 items-center gap-2 px-2.5 py-1.5">
+        {p.dictation.recording ? (
+          <DictationBar dictation={p.dictation} />
+        ) : (
+          <>
+            <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
+            {p.textarea}
+            {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
+            <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
+          </>
+        )}
+      </div>
+    )
+  }
+  return (
+    <>
+      {p.textarea}
+      <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
+        {p.dictation.recording ? <DictationBar dictation={p.dictation} /> : <ComposerRow {...p} />}
+      </InputGroupAddon>
+    </>
+  )
+}
+
+function ComposerMeta(p: {
+  isNewSession: boolean
+  isOpen: boolean
+  discussion?: boolean
+  properties?: ReactNode
+  modelControls: ReactNode
+  repo?: string
+  local?: boolean
+  locationKind?: DorkLocation
+  build?: string | null
+  machine?: MachineNow | null
+  showRepo?: boolean
+}) {
+  if (p.isNewSession) {
+    return (
+      <div data-testid="composer-meta" className="mt-2.5 flex min-w-0 items-center justify-between gap-2 px-1">
+        {p.properties}
+        {!p.discussion && p.modelControls}
+      </div>
+    )
+  }
+  if (p.isOpen) {
+    return (
+      <div data-testid="composer-meta" className="mt-2 flex min-w-0 items-center justify-between gap-3 pr-2.5 pl-[18px]">
+        <OpenSessionMetadata repo={p.repo} local={p.local} locationKind={p.locationKind} build={p.build} machine={p.machine} showRepo={p.showRepo} />
+        {!p.discussion && p.modelControls}
+      </div>
+    )
+  }
+  return null
+}
+
+/** A new worker's repository and location, in the metadata row below the composer. */
 function NewSessionProperties({ location, disabled, repository }: { location?: LocationChoice; disabled: boolean; repository: ReactNode }) {
   return (
-    <div data-testid="new-session-properties" className="flex min-w-0 items-center [--control-radius:8px]">
-      {location && <LocationMenu choice={location} disabled={disabled} />}
+    <div data-testid="new-session-properties" className="flex min-w-0 items-center gap-1 [--control-radius:8px]">
       {repository}
+      {location && <LocationMenu choice={location} disabled={disabled} />}
+    </div>
+  )
+}
+
+/** An open chat's metadata under the single-row composer: repository and environment. */
+function OpenSessionMetadata({
+  repo,
+  local,
+  locationKind,
+  build,
+  machine,
+  showRepo,
+}: {
+  repo?: string
+  local?: boolean
+  locationKind?: DorkLocation
+  build?: string | null
+  machine?: MachineNow | null
+  showRepo?: boolean
+}) {
+  const loc: DorkLocation = locationKind ?? (local ? 'local' : 'cloud')
+  const LocIcon = LOCATION_ICONS[loc]
+  const repoShort = repo?.includes('/') ? repo.slice(repo.indexOf('/') + 1) : repo
+  const bar = build !== undefined ? machineBar(build ?? 'Base machine', machine) : undefined
+  return (
+    <div className="flex min-w-0 items-center gap-3 text-[13px] text-muted-foreground">
+      {showRepo !== false && repo && (
+        <span title={repo} data-testid="chat-repository" className="flex min-w-0 items-center gap-1.5">
+          <OwnerAvatar owner={ownerOf(repo)} size={16} className="size-3.5 shrink-0" />
+          <span className="max-w-36 truncate">{repoShort}</span>
+        </span>
+      )}
+      <span title={bar?.title ?? LOCATION_NAMES[loc]} data-testid={loc === 'local' ? 'chat-local' : 'chat-location'} className="flex shrink-0 items-center gap-1.5">
+        <LocIcon className="size-3.5 shrink-0" />
+        <span>{LOCATION_NAMES[loc]}</span>
+      </span>
     </div>
   )
 }
 
 /** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
 const FIELD_TEXT = 'px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
+const SINGLE_ROW_TEXT = 'px-1.5 py-1 text-base leading-5 md:text-[15px]'
 
 /**
  * The draft as the box shows it (lib/mentionTokens): `@[title](dork:id)` as `@title`, written back with its id as it is edited, so
@@ -1512,7 +1667,7 @@ function mentionSend(ranges: MentionRange[], sendTo?: (target: MentionTarget) =>
  * The mentions' chips, drawn under the transparent field: a copy of the text in clear ink with each `@title` on a tinted pill, so the
  * field's own text reads as a token without the box being anything but a textarea.
  */
-function MentionChips({ shown, ranges, chipsRef }: { shown: string; ranges: MentionRange[]; chipsRef: RefObject<HTMLDivElement | null> }) {
+function MentionChips({ shown, ranges, chipsRef, textClass = FIELD_TEXT }: { shown: string; ranges: MentionRange[]; chipsRef: RefObject<HTMLDivElement | null>; textClass?: string }) {
   if (!ranges.length) return null
   const parts: ReactNode[] = []
   let at = 0
@@ -1528,7 +1683,7 @@ function MentionChips({ shown, ranges, chipsRef }: { shown: string; ranges: Ment
   // A trailing line break needs a character after it to take up its line, as the field's does.
   parts.push(`${shown.slice(at)}\u200b`)
   return (
-    <div ref={chipsRef} aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden break-words whitespace-pre-wrap text-transparent ${FIELD_TEXT}`}>
+    <div ref={chipsRef} aria-hidden className={`pointer-events-none absolute inset-0 overflow-hidden break-words whitespace-pre-wrap text-transparent ${textClass}`}>
       {parts}
     </div>
   )
