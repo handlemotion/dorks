@@ -9,7 +9,7 @@ import { usePending } from '../../lib/pending'
 import { ChatMessages } from '../ChatBlock'
 import { Composer } from '../ChatComposer'
 import { EmptyState } from '../EmptyState'
-import { TopFade, threadEdges } from '../TopFade'
+import { TopFade, panelThreadEdges, useSlidingFade } from '../TopFade'
 import { usePhoneThread } from '../../phone/context'
 
 export type SideChatParent = { id: string; awake: boolean }
@@ -127,7 +127,8 @@ function useSideChatView(id: string, chatId: string, enabled: boolean) {
 }
 
 function SideChatHistory({ chat, draft, awake, error, onRetry }: { chat?: SideChatView; draft: boolean; awake: boolean; error: string; onRetry: () => void }) {
-  const edges = threadEdges(false, usePhoneThread())
+  const edges = panelThreadEdges(usePhoneThread())
+  const { onScroll, fade } = useSlidingFade()
   // A sleeping session wakes when its main chat gets a message.
   if (!awake) return <EmptyState face="asleep" title="Sandbox asleep" description="It wakes when the main chat gets a message." />
   if (draft) return <EmptyState face="asleep" title="Start a side chat" description="Ask a follow-up that starts with the main chat’s context." />
@@ -147,7 +148,7 @@ function SideChatHistory({ chat, draft, awake, error, onRetry }: { chat?: SideCh
   return (
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller className={edges.scroller}>
-        <MessageScrollerViewport aria-label="Side chat">
+        <MessageScrollerViewport aria-label="Side chat" onScroll={onScroll}>
           <MessageScrollerContent className={`w-full gap-6 px-6 ${edges.content}`}>
             <ChatMessages blocks={blocks} />
             {error && (
@@ -157,7 +158,7 @@ function SideChatHistory({ chat, draft, awake, error, onRetry }: { chat?: SideCh
             )}
           </MessageScrollerContent>
         </MessageScrollerViewport>
-        <TopFade />
+        <TopFade {...fade} />
       </MessageScroller>
     </MessageScrollerProvider>
   )

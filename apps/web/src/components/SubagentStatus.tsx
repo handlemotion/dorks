@@ -9,7 +9,7 @@ const ROW = 'grid w-full min-w-0 grid-cols-[15px_minmax(0,1fr)_auto] items-start
 /** Running subagents branch from the main status icon. */
 export function SubagentStatus({ agents, now, onOpen }: { agents: readonly Subagent[]; now: number; onOpen?: (id: string) => void }) {
   return (
-    <ul aria-label="Running subagents" data-testid="subagents" className="mt-1.5">
+    <ul aria-label="Running subagents" data-testid="subagents" className="mt-3">
       {agents.map((agent) => {
         const words = (
           <>
@@ -27,7 +27,8 @@ export function SubagentStatus({ agents, now, onOpen }: { agents: readonly Subag
           <li key={agent.block.id} className="relative min-w-0 pt-2 pl-7">
             {/* Fade the guides together so the elbow and trunk stay the same tone where they meet. */}
             <span aria-hidden className="pointer-events-none absolute inset-y-0 left-[7px] w-4 opacity-20">
-              <span className="absolute inset-x-0 top-0 h-[18px] rounded-bl-[5px] border-b border-l border-foreground" />
+              {/* The first guide reaches up through the gap under the status line. */}
+              <span className="absolute inset-x-0 top-0 h-[18px] rounded-bl-[5px] border-b border-l border-foreground [li:first-child_&]:-top-1.5 [li:first-child_&]:h-6" />
               <span className="absolute top-3 bottom-0 left-0 border-l border-foreground [li:last-child_&]:hidden" />
             </span>
             {onOpen ? (

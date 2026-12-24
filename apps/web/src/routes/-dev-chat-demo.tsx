@@ -23,6 +23,7 @@ import type { ChatDetailsData } from '../components/chat-details/types'
 import type { WorkspaceSource } from '../components/chat-details/Files'
 import type { PullRequestPanelData } from '../components/PullRequestPanel'
 import type { PullRequestView, WorkspaceTree } from '@dorks/client'
+import { requestAgent } from '../components/chat-details/AgentThread'
 import { currentStep, latestTasks, progressStore, progressTurns, subagents } from '../lib/progress'
 import { Composer, type AgentProvider, type ModelPicker } from '../components/ChatComposer'
 import type { Mentions } from '../components/ComposerMenu'
@@ -1203,7 +1204,15 @@ export function Demo() {
               detailsOpen && !showNew && !messages ? (
                 <ChatDetails
                   sessionId="preview"
-                  data={{ ...details, progress: progressTurns(blocks), tasks: latestTasks(blocks), pullRequest: demoPullRequest, usePullRequest: useDemoStackPr, workspace: DEMO_WORKSPACE }}
+                  data={{
+                    ...details,
+                    transcript: blocks,
+                    progress: progressTurns(blocks),
+                    tasks: latestTasks(blocks),
+                    pullRequest: demoPullRequest,
+                    usePullRequest: useDemoStackPr,
+                    workspace: DEMO_WORKSPACE,
+                  }}
                   onClose={() => setDetailsOpen(false)}
                   onGrab={(snippet) => setText((t) => (t ? `${t}\n\n` : '') + snippet)}
                   onAsk={setText}
@@ -1237,7 +1246,7 @@ export function Demo() {
                     <MessageScroller className={`@container/thread ${edges.scroller}`}>
                       <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                         <MessageScrollerContent
-                          className={`mx-auto w-full max-w-(--chat-width) [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[25px]'} ${edges.content}`}
+                          className={`mx-auto w-full max-w-(--chat-width) [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[33px]'} ${edges.content}`}
                           data-testid="transcript"
                         >
                           <ShownPreviews.Provider value={demoPreviews}>
@@ -1272,7 +1281,10 @@ export function Demo() {
                               since={demoCurrent.since}
                               onOpen={() => openSteps(demoCurrent.tool ? [demoCurrent.tool.id] : [])}
                               agents={stopped ? [] : subagents(blocks)}
-                              onOpenAgent={(id) => openSteps([id])}
+                              onOpenAgent={(id) => {
+                                setDetailsOpen(true)
+                                requestAgent(id)
+                              }}
                             />
                           )}
                         </MessageScrollerContent>
@@ -1296,7 +1308,6 @@ export function Demo() {
                       mentions={demoMentions}
                       sendTo={() => () => send()}
                       bare={chrome.composer === 'message'}
-                      snug={chrome.toc}
                       placeholder={composerPlaceholder(chrome, DEWEY.title, stopped ? undefined : 'Enter to send now, Alt Enter to queue')}
                       onStop={stopped ? undefined : stop}
                     />

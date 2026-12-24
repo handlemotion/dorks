@@ -1,4 +1,4 @@
-import { useRef, type ComponentProps, type Ref } from 'react'
+import { useRef, type ComponentProps, type Ref, type UIEvent } from 'react'
 import { cn } from '@dorks/ui/cn'
 import { usePhoneThread } from '../phone/context'
 import { FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
@@ -7,9 +7,12 @@ import { FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
 const PILL_EDGES = { scroller: '', anchor: 'scroll-pt-16', content: `${FLOAT_TOP} ${FLOAT_BOTTOM}` }
 /** A worker's transcript runs up behind its whole title bar (48px), where TopFade softens it; it rests, and anchors stop, clear of the fade. */
 const BAR_EDGES = { scroller: '-mt-12', anchor: 'scroll-pt-[80px]', content: 'pt-[80px] pb-12' }
+/** A right panel's transcript (a subagent's, a side chat): it starts just under the tab bar, where the fade slides in on scroll (`useSlidingFade`). */
+const PANEL_EDGES = { scroller: '-mt-12', anchor: '', content: 'pt-12 pb-12' }
 /** The phone's top rail is native. */
 const PHONE_EDGES = { scroller: '', anchor: '', content: 'pt-6 pb-12' }
 export const threadEdges = (floating: boolean, phone: boolean) => (floating ? PILL_EDGES : phone ? PHONE_EDGES : BAR_EDGES)
+export const panelThreadEdges = (phone: boolean) => (phone ? PHONE_EDGES : PANEL_EDGES)
 
 /**
  * What scrolls softens and fades as it passes behind the bar above it: four backdrop blurs, each stronger and shorter than the last,
@@ -30,6 +33,14 @@ export function TopFade({ hidden, ref, ...props }: { hidden?: boolean; ref?: Ref
 
 /** How far a panel scrolls before its fade is all the way in: how far the fade reaches under the bar (styles.css). */
 const FADE_IN = 40
+const FADE_OUT = { '--fade-in': '0px' } as ComponentProps<'div'>['style']
+
+/** A top fade that is out while its scroller rests at the top and slides in with the first pixels scrolled. */
+export function useSlidingFade() {
+  const ref = useRef<HTMLDivElement>(null)
+  const onScroll = (e: UIEvent<HTMLElement>) => ref.current?.style.setProperty('--fade-in', `${Math.max(0, Math.min(e.currentTarget.scrollTop, FADE_IN))}px`)
+  return { onScroll, fade: { ref, style: FADE_OUT } }
+}
 
 /**
  * A right panel's scrolling body, running up behind the panel's tab bar under the same fade as the chat. Its content starts right under
@@ -38,17 +49,13 @@ const FADE_IN = 40
  */
 export function PanelScroll({ className, children, ...props }: Omit<ComponentProps<'div'>, 'onScroll'>) {
   const phone = usePhoneThread()
-  const fade = useRef<HTMLDivElement>(null)
+  const { onScroll, fade } = useSlidingFade()
   return (
     <div className={cn('relative flex min-h-0 flex-1 flex-col', phone ? '[--bar:0px]' : '-mt-12 [--bar:48px]')}>
-      <div
-        {...props}
-        onScroll={(e) => fade.current?.style.setProperty('--fade-in', `${Math.max(0, Math.min(e.currentTarget.scrollTop, FADE_IN))}px`)}
-        className={cn('min-h-0 flex-1 overflow-y-auto', className)}
-      >
+      <div {...props} onScroll={onScroll} className={cn('min-h-0 flex-1 overflow-y-auto', className)}>
         {children}
       </div>
-      <TopFade ref={fade} style={{ '--fade-in': '0px' } as ComponentProps<'div'>['style']} />
+      <TopFade {...fade} />
     </div>
   )
 }
