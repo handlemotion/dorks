@@ -1,5 +1,8 @@
+import { execFile } from "node:child_process";
+import { statSync } from "node:fs";
 import { join } from "node:path";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
+import { writeHookShim } from "../src/hook-cli";
 import { RpcError } from "../src/rpc";
 import { builtCli, closeBridges, fakeBridge, runAs, tmp } from "./helpers";
 
@@ -99,5 +102,48 @@ describe("dorks hook", () => {
     expect(await hook(["pre-tool-use"], b.env, "{}")).toEqual({ code: 0, stdout: "", stderr: "" });
     expect(await hook([], b.env, "{}")).toEqual({ code: 0, stdout: "", stderr: "" });
     expect(b.calls).toEqual([]);
+  });
+});
+
+function runShim(shim: string, args: string[], env: NodeJS.ProcessEnv, input: string): Promise<{ code: number; stdout: string; stderr: string }> {
+  return new Promise((resolve) => {
+    const child = execFile(process.execPath, [shim, ...args], { env }, (err, stdout, stderr) => {
+      resolve({ code: err && typeof err.code === "number" ? err.code : 0, stdout, stderr });
+    });
+    child.stdin?.end(input);
+  });
+}
+
+describe("standalone hook shim (dorks-hook.mjs)", () => {
+  it("speaks the same RPC protocol and dialects as dorks hook, and fails open on errors", async () => {
+    const shim = writeHookShim(tmp("shim-"));
+    expect(statSync(shim).mode & 0o777).toBe(0o644);
+    const b = await fakeBridge({
+      "hook.stop": () => ({ decision: "block", reason: "push first" }),
+      "hook.preToolUse": (p) => {
+        b.calls.push({ method: "hook.preToolUse", params: p });
+        return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "PR already merged" } };
+      },
+      "hook.guard": (p) => {
+        b.calls.push({ method: "hook.guard", params: p });
+        return { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "too slow" } };
+      },
+      "hook.postToolUse": () => null,
+    });
+    const stop = await runShim(shim, ["stop"], b.env, JSON.stringify(STOP_INPUT));
+    expect(stop.code).toBe(0);
+    expect(JSON.parse(stop.stdout)).toEqual({ decision: "block", reason: "push first" });
+
+    expect(await runShim(shim, ["post-tool-use"], b.env, JSON.stringify({ tool_name: "Read" }))).toEqual({ code: 0, stdout: "", stderr: "" });
+
+    const devin = await runShim(shim, ["pre-tool-use", "devin"], b.env, JSON.stringify({ tool_name: "exec", tool_input: { command: "git push" }, cwd: "/work/repo" }));
+    expect(JSON.parse(devin.stdout)).toEqual({ decision: "block", reason: "PR already merged" });
+
+    const agy = await runShim(shim, ["guard", "antigravity"], b.env, JSON.stringify({ cwd: "/work", toolCall: { name: "run_command", args: { CommandLine: "pnpm test", Cwd: "/work/repo" } } }));
+    expect(JSON.parse(agy.stdout)).toEqual({ decision: "deny", reason: "too slow" });
+
+    // Fail-open without socket or with bad input
+    expect(await runShim(shim, ["stop"], {}, JSON.stringify(STOP_INPUT))).toEqual({ code: 0, stdout: "", stderr: "" });
+    expect(await runShim(shim, ["stop"], b.env, "not json")).toEqual({ code: 0, stdout: "", stderr: "" });
   });
 });

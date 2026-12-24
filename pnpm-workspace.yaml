@@ -3,6 +3,7 @@ packages:
   - packages/*
   - infra/bridge
 nodeLinker: hoisted
+verifyDepsBeforeRun: false
 allowBuilds:
   esbuild: true
   lightningcss: true

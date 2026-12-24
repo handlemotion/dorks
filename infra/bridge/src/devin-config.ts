@@ -4,8 +4,7 @@ import { accessSync, chownSync, constants, existsSync, mkdirSync, mkdtempSync, r
 import { delimiter, join } from "node:path";
 import { promisify } from "node:util";
 import type { AgentContext } from "./agent";
-import { shellQuote } from "./credentials";
-import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
+import { HOOK_EVENTS, hookCommand, writeHookShim, type HookEvent } from "./hook-cli";
 import { claudeMcpConfig } from "./hooks";
 import { obj, str, type Json } from "./json";
 
@@ -56,12 +55,13 @@ export function devinEnvironment(ctx: AgentContext, side = false) {
   for (const name of ["ACP_BACKEND", "WINDSURF_API_KEY", "CLAUDE_CODE_OAUTH_TOKEN", "DEVIN_MODEL", "DEVIN_REFUSAL_FALLBACK", "DEVIN_PERMISSION_MODE"]) delete env[name];
   const config = join(configHome, "devin");
   mkdirSync(config, { recursive: true, mode: 0o755 });
+  if (!side) writeHookShim(ctx.bridge.stateDir);
   const hook = (event: HookEvent) => [
     {
       hooks: [
         {
           type: "command",
-          command: `${shellQuote(ctx.self[0])} ${shellQuote(ctx.self[1])} dorks hook ${event} devin`,
+          command: hookCommand(ctx.self, event, ctx.bridge.stateDir, "devin"),
           timeout: HOOK_EVENTS[event].timeoutS,
         },
       ],

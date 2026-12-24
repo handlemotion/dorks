@@ -224,7 +224,19 @@ while [ $((SECONDS - start)) -lt ${SERVICE_LIMIT_S} ]; do
   sleep 1
 done
 ready=$((SECONDS - start))
-[ "$ok" = 1 ] && [ -n "$port" ] && curl -s -o /dev/null --max-time 120 "http://localhost:$port/" || true
+[ "$ok" = 1 ] && [ -n "$port" ] && {
+  html="${TMP}/page-$name.html"
+  curl -s -o "$html" --max-time 120 "http://localhost:$port/" || true
+  # Trigger dev-server module transforms and dependency pre-bundling (Vite / Vite+), then wait for any in-flight .vite/deps_temp_* to finish before stopping.
+  for src in $(grep -oE '<script[^>]+src="(/[^"]+)"' "$html" 2>/dev/null | sed -E 's/.*src="([^"]+)".*/\\1/' | head -n 4); do
+    curl -s -o /dev/null --max-time 120 "http://localhost:$port$src" || true
+  done
+  rm -f "$html"
+  warm_end=$((SECONDS + 60))
+  while [ "$SECONDS" -lt "$warm_end" ] && [ -n "$(find "$dir" -maxdepth 4 -type d -name 'deps_temp_*' -path '*/.vite/*' 2>/dev/null | head -n 1)" ]; do
+    sleep 1
+  done
+} || true
 kill -TERM -- "-$pid" 2>/dev/null
 for _ in 1 2 3 4 5 6 7 8 9 10; do kill -0 "$pid" 2>/dev/null || break; sleep 0.5; done
 kill -KILL -- "-$pid" 2>/dev/null
@@ -238,7 +250,7 @@ exit 1
 /** The files a run's setup step writes, and the path of the script that runs them in order. */
 export function setupFiles(spec: BuildSpec, env: Record<string, string>): { files: [path: string, content: string][]; script: string } {
   const files: [string, string][] = [];
-  const parts = ["set -e", "cd /home/user"];
+  const parts = ["set -e", 'export COREPACK_ENABLE_DOWNLOAD_PROMPT="${COREPACK_ENABLE_DOWNLOAD_PROMPT:-0}"', "cd /home/user"];
   if (Object.keys(env).length) {
     files.push([
       `${TMP}/env`,

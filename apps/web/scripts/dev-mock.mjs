@@ -5,9 +5,17 @@
 // MOCK_SEED=1 (`pnpm mock`, for screenshot_share) seeds the data the shots use (scripts/shots/scenarios.mjs), on a free port, and prints
 // each scenario's page.
 import { spawn } from 'node:child_process'
+import { existsSync } from 'node:fs'
 import { createServer } from 'node:net'
+import { resolve } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { seedPhoneDemo } from './phone-demo.mjs'
 import { seedAdeDemo } from './ade-demo.mjs'
+
+const WEB = resolve(fileURLToPath(import.meta.url), '../..')
+const ROOT = resolve(WEB, '../..')
+const MOCK_CLI = resolve(ROOT, 'packages/client/src/mock-cli.ts')
+const VP = resolve(ROOT, 'node_modules/.bin/vp')
 
 const seeded = process.env.MOCK_SEED === '1'
 const freePort = () =>
@@ -26,15 +34,24 @@ const env = {
   ...(process.env.MOCK_ADE_DEMO === '1' || seeded ? { MOCK_BUILDS: '1' } : {}),
   ...(seeded ? { MOCK_TICK: process.env.MOCK_TICK ?? '60' } : {}),
 }
-const mock = spawn('node', ['../../packages/client/src/mock-cli.ts'], { stdio: 'inherit', env })
-if (env.MOCK_PHONE_DEMO === '1') await seedPhoneDemo()
-if (env.MOCK_ADE_DEMO === '1') await seedAdeDemo()
-const pages = seeded ? await seedShots() : []
+
+// Start the mock server and Vite in parallel: Vite does not hit MOCK_PORT until a browser requests /api,
+// so overlapping mock startup + seeding with Vite boot cuts several seconds off every start.
+const mock = spawn('node', [MOCK_CLI], { cwd: WEB, stdio: ['ignore', 'pipe', 'inherit'], env })
+const mockReady = new Promise((done, reject) => {
+  let buf = ''
+  mock.stdout.on('data', (chunk) => {
+    process.stdout.write(chunk)
+    buf = (buf + chunk).slice(-4000)
+    if (/"ready":true/.test(buf)) done()
+  })
+  mock.once('exit', (code) => reject(new Error(`mock server exited (${code}) before it was ready`)))
+})
+
 // PORT, when a supervisor gives one (the web app's own 3000 otherwise).
 const port = process.env.PORT ?? '3000'
-const vite = spawn('pnpm', ['exec', 'vp', 'dev', '--port', port, '--host', '0.0.0.0'], { stdio: 'inherit', env })
-console.log(`\nMock server on http://127.0.0.1:${env.MOCK_PORT}. Open http://localhost:${port}/.\n`)
-if (pages.length) console.log(`Pages, each after http://localhost:<this service's port>/\n${pages.join('\n')}\n`)
+const vpArgs = ['dev', '--port', port, '--host', '0.0.0.0']
+const vite = existsSync(VP) ? spawn(VP, vpArgs, { cwd: WEB, stdio: 'inherit', env }) : spawn('pnpm', ['exec', 'vp', ...vpArgs], { cwd: WEB, stdio: 'inherit', env })
 
 const stop = () => {
   mock.kill()
@@ -43,6 +60,13 @@ const stop = () => {
 process.on('SIGINT', stop)
 process.on('SIGTERM', stop)
 for (const child of [mock, vite]) child.on('exit', () => (stop(), process.exit(0)))
+
+await mockReady
+if (env.MOCK_PHONE_DEMO === '1') await seedPhoneDemo()
+if (env.MOCK_ADE_DEMO === '1') await seedAdeDemo()
+const pages = seeded ? await seedShots() : []
+console.log(`\nMock server on http://127.0.0.1:${env.MOCK_PORT}. Open http://localhost:${port}/.\n`)
+if (pages.length) console.log(`Pages, each after http://localhost:<this service's port>/\n${pages.join('\n')}\n`)
 
 /** Seeds the shots' data once the mock answers. Each scenario's name and the path that opens it. */
 async function seedShots() {
@@ -53,16 +77,6 @@ async function seedShots() {
     const res = await fetch(base + path, { method, headers, body: body && JSON.stringify(body) })
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status}`)
     return res.json()
-  }
-  for (let i = 0; i < 100; i++) {
-    if (
-      await api('GET', '/api/dorks').then(
-        () => true,
-        () => false,
-      )
-    )
-      break
-    await new Promise((resolve) => setTimeout(resolve, 50))
   }
   const ids = await seed(api)
   const seen = new Map(scenarios.map((s) => [s.path(ids), s.name]).reverse())

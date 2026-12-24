@@ -8,7 +8,7 @@ import { AcpConnection, AcpError } from "./acp";
 import { plainModels, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
 import { userContent } from "./claude";
 import { shellQuote } from "./credentials";
-import { HOOK_EVENTS } from "./hook-cli";
+import { HOOK_EVENTS, hookCommand } from "./hook-cli";
 import { obj, parseLine, str as text, type Json } from "./json";
 import { errTag, type Log } from "./redact";
 import { asIdentity, type Identity } from "./runas";
@@ -39,8 +39,8 @@ export function antigravityMcpServers(o: { self: [string, string]; sock: string;
 }
 
 /** The bridge's entry in agy's `hooks.json` (antigravity.google/docs/cli/hooks): `dorks hook guard` before each shell command. */
-export function antigravityHooks(o: { self: [string, string]; sock: string }): Json {
-  const command = `DORKS_SOCK=${shellQuote(o.sock)} ${shellQuote(o.self[0])} ${shellQuote(o.self[1])} dorks hook guard antigravity`;
+export function antigravityHooks(o: { self: [string, string]; sock: string; stateDir?: string }): Json {
+  const command = `DORKS_SOCK=${shellQuote(o.sock)} ${hookCommand(o.self, "guard", o.stateDir, "antigravity")}`;
   return { PreToolUse: [{ matcher: "run_command", hooks: [{ type: "command", command, timeout: HOOK_EVENTS.guard.timeoutS }] }] };
 }
 
@@ -352,7 +352,7 @@ export class AntigravityAgent extends TurnRunner {
     // this file is also their own agy's.
     if (!this.local) {
       const hooksFile = join(config, "hooks.json");
-      this.writeOwned(hooksFile, JSON.stringify({ ...readJson(hooksFile), dorks: antigravityHooks(this.ctx) }, null, 2) + "\n", 0o600);
+      this.writeOwned(hooksFile, JSON.stringify({ ...readJson(hooksFile), dorks: antigravityHooks({ ...this.ctx, stateDir: this.ctx.bridge.stateDir }) }, null, 2) + "\n", 0o600);
     }
     // Skills: agy reads ~/.gemini/antigravity-cli/skills; point it at the folder the bridge syncs for Claude Code.
     const skills = join(cli, "skills");
