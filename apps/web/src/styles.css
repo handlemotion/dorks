@@ -97,7 +97,7 @@
   --app-shell: var(--background);
   --app-sidebar-fill: var(--app-shell);
   /* A step up from the page's raised fill, still dark. */
-  --composer-fill: color-mix(in oklab, var(--page-fill), var(--foreground) 6%);
+  --composer-fill: oklch(0.215 0.013 260);
 }
 
 /* No scrollbars anywhere: lists and threads still scroll by wheel, trackpad and keys. */
@@ -218,9 +218,9 @@
 }
 
 .dark [data-app-sidebar] {
-  --app-sidebar-selection: oklch(0.25 0 0);
-  --app-sidebar-hover: oklch(0.2 0 0);
-  --muted-foreground: #b6b6b6;
+  --app-sidebar-selection: oklch(0.235 0.014 260);
+  --app-sidebar-hover: oklch(0.195 0.012 260);
+  --muted-foreground: oklch(0.68 0.015 260);
 }
 
 [data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
