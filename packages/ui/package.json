@@ -30,8 +30,6 @@
     "@dorks/shared": "workspace:*",
     "@pierre/words": "^0.3.0",
     "@shadcn/react": "0.3.1",
-    "central-icons": "npm:@central-icons-react/round-outlined-radius-2-stroke-1.5@1.2.119",
-    "central-icons-filled": "npm:@central-icons-react/round-filled-radius-2-stroke-1.5@1.2.119",
     "class-variance-authority": "0.7.1",
     "cmdk": "^1.1.1",
     "cn": "0.5.2",

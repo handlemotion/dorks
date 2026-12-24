@@ -11,11 +11,6 @@ allowBuilds:
   # Pulled in by the Pi spike (apps/pi-brain); neither needs its install script.
   core-js-pure: false
   protobufjs: false
-  # Their only install script checks the licence key; the licence covers the shipped icons, and CI, forks and new boxes have no key.
-  "@central-icons-react/round-outlined-radius-2-stroke-1.5": false
-  "@central-icons-react/round-filled-radius-2-stroke-1.5": false
-  "@central-icons-react-native/round-outlined-radius-2-stroke-1.5": false
-  "@central-icons-react-native/round-filled-radius-2-stroke-1.5": false
 catalog:
   vite: npm:@voidzero-dev/vite-plus-core@1.6.0
   vite-plus: 1.6.0
