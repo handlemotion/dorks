@@ -26,7 +26,17 @@
  * sources: the web's (live bindings or fixed pages, brainFixtures.ts), the repository reader, the crew, the artifact store, and the
  * sandbox that runs scripts (`RemoteCodemodeSandbox` on a CodemodeSandbox object in the Worker, codemodeSandbox.ts).
  */
-import { configure, SubmissionSettled, type ConversationId, type EntryRecord, type Extension, type PromptSection, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  configure,
+  SubmissionSettled,
+  type ConversationId,
+  type EntryId,
+  type EntryRecord,
+  type Extension,
+  type PromptSection,
+  type ToolExecutionApi,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
 import { arr, bool, int, map, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
@@ -535,7 +545,7 @@ const RESEARCH_SIGNAL_KEY = "answered";
 const MAX_PARTIAL_REPORT = 2_000;
 
 type ResearchCheckpoint = {
-  childId: number;
+  childId: ConversationId;
   startedAt: number;
   deadlineAt: number;
 };
@@ -692,7 +702,7 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
     const conversation = childId !== undefined ? await api.conversation(childId, context) : undefined;
 
     if (signal?.kind === "value") {
-      const settled = signal.value as { status: string; answer?: number; reason?: string };
+      const settled = signal.value as { status: string; answer?: EntryId; reason?: string };
       const progress = await inspectChildProgress(api, childId, context);
       if (settled.status === "done" && settled.answer) {
         const answer = await api.commit((tx) => tx.entry(settled.answer!), context);
