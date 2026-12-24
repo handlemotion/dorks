@@ -5,9 +5,17 @@ import { useColorScheme } from "react-native";
 // and spacing, never a heavy weight. The theme follows the phone's light or dark setting.
 
 const light = {
-  background: "#fafafa",
-  /** A raised card on the page: the merge card. */
-  card: "#f5f5f5",
+  /** The desktop's app shell behind the sidebar and the White Island (--app). */
+  shell: "#f2f2f2",
+  /** The main thread White Island (--surface). */
+  island: "#ffffff",
+  /** The hairline border around the White Island (--surface-line). */
+  islandBorder: "#e2e2e2",
+  /** The solid composer surface inside the island. */
+  composerSurface: "#ffffff",
+  background: "#f2f2f2",
+  /** A raised card on the page: grouped rows, merge card. */
+  card: "#ffffff",
   text: "#0a0a0a",
   muted: "#737373",
   hairline: "rgba(0,0,0,0.06)",
@@ -25,16 +33,20 @@ const light = {
   draft: "#737373",
   /** Opaque raised controls, including the composer and sign-in fields. */
   surface: "#ffffff",
-  /** The bundled conversation's page (apps/web's --background), under the home indicator. */
+  /** The bundled conversation's page inside the island. */
   thread: "#ffffff",
-  border: "#e8e8e8",
+  border: "#e2e2e2",
   subtle: "#a6a6a6",
   primary: "#1d72e8",
   primaryButton: "#1a7ef5",
 };
 
 const dark: typeof light = {
-  background: "#0a0a0a",
+  shell: "#141414",
+  island: "#1c1c1c",
+  islandBorder: "rgba(255,255,255,0.08)",
+  composerSurface: "#262626",
+  background: "#141414",
   card: "#1f1f1f",
   text: "#fafafa",
   muted: "#a1a1a1",
@@ -50,8 +62,8 @@ const dark: typeof light = {
   merged: "#a371f7",
   closed: "#f85149",
   draft: "#a1a1a1",
-  surface: "#171717",
-  thread: "#0a0a0a",
+  surface: "#1c1c1c",
+  thread: "#1c1c1c",
   border: "rgba(255,255,255,0.1)",
   subtle: "#737373",
   primary: "#1d72e8",

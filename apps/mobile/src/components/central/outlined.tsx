@@ -95,6 +95,14 @@ export const IconCheckmark1: React.NamedExoticComponent<CentralIconBaseProps> = 
   );
 });
 
+export const IconChevronDownMedium: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconChevronDownMedium">
+      <Path d="M5.75 9.5L12 15.75L18.25 9.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
 export const IconChevronLeftMedium: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
   return (
     <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconChevronLeftMedium">
@@ -304,12 +312,64 @@ export const IconExclamationTriangle: React.NamedExoticComponent<CentralIconBase
   );
 });
 
+export const IconFileBend: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconFileBend">
+      <Path
+        d="M11.9216 2.75H6.75C5.64543 2.75 4.75 3.64543 4.75 4.75V19.25C4.75 20.3546 5.64543 21.25 6.75 21.25H17.25C18.3546 21.25 19.25 20.3546 19.25 19.25V10.0784C19.25 9.54799 19.0393 9.03929 18.6642 8.66421L13.3358 3.33579C12.9607 2.96071 12.452 2.75 11.9216 2.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path d="M12.75 3.25V7.25C12.75 8.35457 13.6454 9.25 14.75 9.25H18.75" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
+export const IconFoldersWorktrees: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconFoldersWorktrees">
+      <Path
+        d="M15.9453 4.41795L16.0547 4.58205C16.3329 4.99935 16.8012 5.25 17.3028 5.25H18.75C19.5784 5.25 20.25 5.92157 20.25 6.75V8.75C20.25 9.57843 19.5784 10.25 18.75 10.25H13.25C12.4216 10.25 11.75 9.57843 11.75 8.75V5.25C11.75 4.42157 12.4216 3.75 13.25 3.75H14.6972C15.1988 3.75 15.6671 4.00065 15.9453 4.41795Z"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+      <Path
+        d="M15.9453 14.4179L16.0547 14.5821C16.3329 14.9993 16.8012 15.25 17.3028 15.25H18.75C19.5784 15.25 20.25 15.9216 20.25 16.75V18.75C20.25 19.5784 19.5784 20.25 18.75 20.25H13.25C12.4216 20.25 11.75 19.5784 11.75 18.75V15.25C11.75 14.4216 12.4216 13.75 13.25 13.75H14.6972C15.1988 13.75 15.6671 14.0007 15.9453 14.4179Z"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+      <Path d="M3.75 3.75V5.25C3.75 6.35457 4.64543 7.25 5.75 7.25H8.25" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
+      <Path d="M3.75 3.75V15.25C3.75 16.3546 4.64543 17.25 5.75 17.25H8.25" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
+    </CentralIconBase>
+  );
+});
+
 export const IconGithub: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
   return (
     <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconGithub">
       <Path
         d="M12 1.95068C17.525 1.95068 22 6.42568 22 11.9507C21.9995 14.0459 21.3419 16.0883 20.1198 17.7902C18.8977 19.4922 17.1727 20.768 15.1875 21.4382C14.6875 21.5382 14.5 21.2257 14.5 20.9632C14.5 20.6257 14.5125 19.5507 14.5125 18.2132C14.5125 17.2757 14.2 16.6757 13.8375 16.3632C16.0625 16.1132 18.4 15.2632 18.4 11.4257C18.4 10.3257 18.0125 9.43818 17.375 8.73818C17.475 8.48818 17.825 7.46318 17.275 6.08818C17.275 6.08818 16.4375 5.81318 14.525 7.11318C13.725 6.88818 12.875 6.77568 12.025 6.77568C11.175 6.77568 10.325 6.88818 9.525 7.11318C7.6125 5.82568 6.775 6.08818 6.775 6.08818C6.225 7.46318 6.575 8.48818 6.675 8.73818C6.0375 9.43818 5.65 10.3382 5.65 11.4257C5.65 15.2507 7.975 16.1132 10.2 16.3632C9.9125 16.6132 9.65 17.0507 9.5625 17.7007C8.9875 17.9632 7.55 18.3882 6.65 16.8757C6.4625 16.5757 5.9 15.8382 5.1125 15.8507C4.275 15.8632 4.775 16.3257 5.125 16.5132C5.55 16.7507 6.0375 17.6382 6.15 17.9257C6.35 18.4882 7 19.5632 9.5125 19.1007C9.5125 19.9382 9.525 20.7257 9.525 20.9632C9.525 21.2257 9.3375 21.5257 8.8375 21.4382C6.8458 20.7752 5.11342 19.502 3.88611 17.799C2.65881 16.096 1.9989 14.0498 2 11.9507C2 6.42568 6.475 1.95068 12 1.95068Z"
         fill="currentColor"
+      />
+    </CentralIconBase>
+  );
+});
+
+export const IconHeartBeat: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconHeartBeat">
+      <Path
+        d="M17.25 12H15.15L13.5 15L10.5 9L8.85 12H6.75M12 5.57193C18.3331 -0.86765 29.1898 11.0916 12 20.75C-5.18982 11.0916 5.66687 -0.867651 12 5.57193Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
       />
     </CentralIconBase>
   );
@@ -329,6 +389,27 @@ export const IconKey1: React.NamedExoticComponent<CentralIconBaseProps> = /* @__
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinejoin="round"
+      />
+    </CentralIconBase>
+  );
+});
+
+export const IconLayersThree: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconLayersThree">
+      <Path
+        fillRule="evenodd"
+        clipRule="evenodd"
+        d="M12.0888 4.58907C12.0309 4.56667 11.9666 4.56667 11.9086 4.58907L3.68334 7.76702C3.47014 7.8494 3.47014 8.15105 3.68334 8.23342L11.9086 11.4114C11.9666 11.4338 12.0309 11.4338 12.0888 11.4114L20.3141 8.23342C20.5273 8.15105 20.5273 7.8494 20.3141 7.76702L12.0888 4.58907ZM11.368 3.18987C11.7739 3.03306 12.2236 3.03306 12.6294 3.18987L20.8547 6.36783C22.3471 6.94443 22.3471 9.05601 20.8547 9.63262L12.6294 12.8106C12.2236 12.9674 11.7739 12.9674 11.368 12.8106L3.14274 9.63262C1.65034 9.05601 1.65034 6.94444 3.14274 6.36783L11.368 3.18987Z"
+        fill="currentColor"
+      />
+      <Path
+        d="M20.8547 13.6326L12.6294 16.8106C12.2236 16.9674 11.7739 16.9674 11.368 16.8106L3.14274 13.6326C2.25338 13.289 1.89401 12.4003 2.06464 11.6161L11.8664 15.4032C11.9039 15.4176 11.9431 15.4258 11.9826 15.4277C11.9916 15.4282 12.0007 15.4283 12.0097 15.4279C12.0517 15.4268 12.0936 15.4186 12.1335 15.4032L21.933 11.617C22.1032 12.4009 21.7438 13.2891 20.8547 13.6326Z"
+        fill="currentColor"
+      />
+      <Path
+        d="M20.8554 17.6326L12.6301 20.8105C12.2243 20.9673 11.7746 20.9673 11.3687 20.8105L3.14343 17.6326C2.25407 17.2889 1.8947 16.4002 2.06533 15.6161L11.8671 19.4031C11.9046 19.4176 11.9438 19.4258 11.9833 19.4276C11.9923 19.4282 12.0014 19.4283 12.0104 19.4279C12.0524 19.4268 12.0943 19.4185 12.1342 19.4031L21.9337 15.6169C22.1039 16.4009 21.7445 17.2891 20.8554 17.6326Z"
+        fill="currentColor"
       />
     </CentralIconBase>
   );
@@ -371,6 +452,42 @@ export const IconNote1: React.NamedExoticComponent<CentralIconBaseProps> = /* @_
         strokeLinejoin="round"
       />
       <Path d="M20.2485 15.25H17.25C16.1454 15.25 15.25 16.1454 15.25 17.25V20.2485" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
+export const IconPeople2: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconPeople2">
+      <Path
+        d="M16.75 7.5C16.75 10.1234 14.6234 12.25 12 12.25C9.37665 12.25 7.25 10.1234 7.25 7.5C7.25 4.87665 9.37665 2.75 12 2.75C14.6234 2.75 16.75 4.87665 16.75 7.5Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path
+        d="M3.75 20.25V18.75C3.75 16.5409 5.54086 14.75 7.75 14.75H16.25C18.4591 14.75 20.25 16.5409 20.25 18.75V20.25"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </CentralIconBase>
+  );
+});
+
+export const IconPhone: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconPhone">
+      <Path
+        d="M7.75 1.75H16.25C17.3546 1.75 18.25 2.64543 18.25 3.75V20.25C18.25 21.3546 17.3546 22.25 16.25 22.25H7.75C6.64543 22.25 5.75 21.3546 5.75 20.25V3.75C5.75 2.64543 6.64543 1.75 7.75 1.75Z"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+      <Path d="M9.75 19.25H14.25" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
     </CentralIconBase>
   );
 });
@@ -464,6 +581,49 @@ export const IconSettingsGear1: React.NamedExoticComponent<CentralIconBaseProps>
         strokeWidth="1.5"
         strokeLinecap="square"
       />
+    </CentralIconBase>
+  );
+});
+
+export const IconSidebarHiddenLeftWide: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconSidebarHiddenLeftWide">
+      <Path
+        d="M2.75 6.75C2.75 5.64543 3.64543 4.75 4.75 4.75H19.25C20.3546 4.75 21.25 5.64543 21.25 6.75V17.25C21.25 18.3546 20.3546 19.25 19.25 19.25H4.75C3.64543 19.25 2.75 18.3546 2.75 17.25V6.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <Path d="M6.25 8.25V15.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </CentralIconBase>
+  );
+});
+
+export const IconSidebarHiddenRightWide: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconSidebarHiddenRightWide">
+      <Path
+        d="M2.75 6.75C2.75 5.64543 3.64543 4.75 4.75 4.75H19.25C20.3546 4.75 21.25 5.64543 21.25 6.75V17.25C21.25 18.3546 20.3546 19.25 19.25 19.25H4.75C3.64543 19.25 2.75 18.3546 2.75 17.25V6.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <Path d="M17.75 8.25V15.75" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </CentralIconBase>
+  );
+});
+
+export const IconStudioDisplay: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconStudioDisplay">
+      <Path
+        d="M4.75 4.75H19.25C20.3546 4.75 21.25 5.64543 21.25 6.75V14.75C21.25 15.8546 20.3546 16.75 19.25 16.75H4.75C3.64543 16.75 2.75 15.8546 2.75 14.75V6.75C2.75 5.64543 3.64543 4.75 4.75 4.75Z"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+        stroke="currentColor"
+      />
+      <Path d="M9.25 16.75V20.25H14.75V16.75" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" stroke="currentColor" />
     </CentralIconBase>
   );
 });

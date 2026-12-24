@@ -39,18 +39,24 @@ export type SessionThreadHandle = { send: (message: ThreadResponse) => void };
  * One chat's thread document. `focused`: its screen is the one on top (the thread pauses what it does for a screen nobody sees). A
  * thread the pool lends (ThreadPool) gets another `id` when it is lent for another chat, and switches to it.
  */
+export type ActivePanel = { key: string | null; title?: string };
+
 export function SessionThread({
   id,
   ref,
   composer,
   insets,
   focused: isFocused,
+  onSelectSession,
+  onPanelChange,
 }: {
   id: string;
   ref?: Ref<SessionThreadHandle>;
   composer?: ThreadComposerLink;
   insets?: ThreadInsets;
   focused: boolean;
+  onSelectSession?: (id: string) => void;
+  onPanelChange?: (panel: ActivePanel) => void;
 }) {
   const { target, token, org, user } = useWorkspace();
   const client = useDorksClient();
@@ -215,7 +221,13 @@ export function SessionThread({
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case "session":
-        router.push({ pathname: "/chat/[id]", params: { id: message.id } });
+        if (message.id) {
+          if (onSelectSession) onSelectSession(message.id);
+          else router.push({ pathname: "/chat/[id]", params: { id: message.id } });
+        }
+        break;
+      case "panel":
+        if (message.session === latest.current.id) onPanelChange?.({ key: message.key, title: message.title });
         break;
       case "images":
         openViewer(message);

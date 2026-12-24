@@ -64,7 +64,9 @@ export type ThreadRequest =
    * A message's focus menu (a long press) opened or closed. Opening plays the haptic; while it is open the app's bar and composer fade
    * out, so the thread's blur and dim cover the whole screen.
    */
-  | { kind: "messageMenu"; open: boolean };
+  | { kind: "messageMenu"; open: boolean }
+  /** Which details panel is open in the thread (null when showing the chat transcript itself). */
+  | { kind: "panel"; session: string; key: string | null; title?: string };
 
 export type ThreadResponse =
   | { kind: "head"; id: number; status: number; contentType?: string }
@@ -88,6 +90,8 @@ export type ThreadResponse =
   | { kind: "images"; open: boolean }
   /** The chat's New tab button, on the native top rail: the thread opens a New tab, as the tab row's + does on desktop. */
   | { kind: "newTab" }
+  /** Selects a details panel from the native right-panel button menu (null returns to the chat transcript). */
+  | { kind: "selectPanel"; key: string | null }
   /** The native field changed: the thread's copy of the chat's draft follows it. */
   | { kind: "draft"; text: string }
   /** Send the composer's message (or queue it behind the running turn): its text and its images. Answered by `sent`. */

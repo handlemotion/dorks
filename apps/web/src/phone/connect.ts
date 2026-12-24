@@ -6,6 +6,7 @@ import { phoneTransport } from './transport'
 import { receiveComposer } from './composer'
 import { receiveImages } from './images'
 import { receiveNewTab } from './newTab'
+import { receiveSelectPanel } from './panel'
 import { receiveScrollToEnd } from './jump'
 import { pinDocument, setInsets, setKeyboard } from './viewport'
 import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
@@ -75,6 +76,9 @@ export function connectPhone(config: ThreadConfig) {
         break
       case 'newTab':
         receiveNewTab()
+        break
+      case 'selectPanel':
+        receiveSelectPanel(message.key)
         break
       default:
         transport.receive(message)

@@ -39,6 +39,7 @@ export type ChatKeyboard = { height: number; lift: number; duration: number };
 export function ChatPage({
   background,
   bar,
+  topInset,
   composer,
   jump,
   onKeyboard,
@@ -46,15 +47,18 @@ export function ChatPage({
 }: {
   background: string;
   bar?: ReactNode;
+  /** Override top inset when a solid header sits above ChatPage (e.g. inside the White Island). */
+  topInset?: number;
   composer: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
   onKeyboard?: (keyboard: ChatKeyboard) => void;
   children: (insets: ChatInsets) => ReactNode;
 }) {
-  const top = useBarInset();
+  const defaultTop = useBarInset();
+  const top = topInset ?? defaultTop;
   // The one source of the bottom safe area: the composer keeps `rest` under it with the keyboard down and gives it back as it rises.
   const { bottom } = useSafeAreaInsets();
-  const rest = Math.max(bottom - INDICATOR_SLACK, 0);
+  const rest = topInset !== undefined ? 4 : Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
   const handler = useRef(onKeyboard);
   useEffect(() => {
