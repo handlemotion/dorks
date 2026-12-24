@@ -9,20 +9,7 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { Glyph } from "@/components/Glass";
 import { PrIcon, type AppIcon } from "@/components/Icon";
-import {
-  Activity,
-  Check,
-  ChevronRight,
-  CircleCheck,
-  FolderTree,
-  GitPullRequest,
-  Layers,
-  MessageCircle,
-  Monitor,
-  Pin,
-  Smartphone,
-  X,
-} from "@/components/icons";
+import { Activity, Check, ChevronRight, CircleCheck, FolderTree, GitPullRequest, Layers, MessageCircle, Monitor, Pin, Smartphone, X } from "@/components/icons";
 import { WorkerRow } from "@/components/WorkerRow";
 import { dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
@@ -186,14 +173,7 @@ export function RightPanel({
                     return (
                       <View key={url || i}>
                         {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                        <MenuButton
-                          label={label}
-                          sublabel={pr.title}
-                          active={active}
-                          lead={<PrIcon state={pr.state} size={15} />}
-                          tint={prColor(c, pr.state)}
-                          onPress={() => choosePanel(key)}
-                        />
+                        <MenuButton label={label} sublabel={pr.title} active={active} lead={<PrIcon state={pr.state} size={15} />} tint={prColor(c, pr.state)} onPress={() => choosePanel(key)} />
                       </View>
                     );
                   })}

@@ -336,7 +336,13 @@ function NativeField({
             }}
             // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls. A message is prose: the
             // keyboard's autocorrect, spelling underline and a capital at each sentence's start, as in Messages.
-            modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 11, horizontal: 4 }), autocorrectionDisabled(false), textInputAutocapitalization("sentences"), accessibilityLabel("Message")]}
+            modifiers={[
+              lineLimit({ min: 1, max: 6 }),
+              padding({ vertical: 11, horizontal: 4 }),
+              autocorrectionDisabled(false),
+              textInputAutocapitalization("sentences"),
+              accessibilityLabel("Message"),
+            ]}
           />
           <Button
             onPress={send.onPress}

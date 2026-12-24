@@ -45,25 +45,9 @@ export function ThreadPage({
     >
       {(insets) =>
         pooled ? (
-          <PooledThread
-            ref={thread}
-            id={id}
-            composer={composer.link}
-            insets={insets}
-            focused={focused}
-            onSelectSession={onSelectSession}
-            onPanelChange={onPanelChange}
-          />
+          <PooledThread ref={thread} id={id} composer={composer.link} insets={insets} focused={focused} onSelectSession={onSelectSession} onPanelChange={onPanelChange} />
         ) : (
-          <SessionThread
-            ref={thread}
-            id={id}
-            composer={composer.link}
-            insets={insets}
-            focused={focused}
-            onSelectSession={onSelectSession}
-            onPanelChange={onPanelChange}
-          />
+          <SessionThread ref={thread} id={id} composer={composer.link} insets={insets} focused={focused} onSelectSession={onSelectSession} onPanelChange={onPanelChange} />
         )
       }
     </ChatPage>

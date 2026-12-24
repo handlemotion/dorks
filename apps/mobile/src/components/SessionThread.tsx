@@ -187,15 +187,19 @@ export function SessionThread({
     composer?.receive(message);
   };
 
+  const openSession = (nextId: string | null) => {
+    if (!nextId) return;
+    if (onSelectSession) onSelectSession(nextId);
+    else router.push({ pathname: "/chat/[id]", params: { id: nextId } });
+  };
+
+  const handlePanel = (session: string, key: string | null, title?: string) => {
+    if (session === latest.current.id) onPanelChange?.({ key, title });
+  };
+
   const onMessage = ({ nativeEvent: { data, url } }: WebViewMessageEvent) => {
-    if (url !== uri) return;
-    let message: ThreadRequest & { channel: string };
-    try {
-      message = JSON.parse(data);
-    } catch {
-      return;
-    }
-    if (message?.channel !== config.channel) return;
+    const message = parseThreadMessage(data, url, uri, config.channel);
+    if (!message) return;
     if (isComposerRequest(message)) return toComposer(message);
     switch (message.kind) {
       case "ready":
@@ -221,13 +225,10 @@ export function SessionThread({
         void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case "session":
-        if (message.id) {
-          if (onSelectSession) onSelectSession(message.id);
-          else router.push({ pathname: "/chat/[id]", params: { id: message.id } });
-        }
+        openSession(message.id);
         break;
       case "panel":
-        if (message.session === latest.current.id) onPanelChange?.({ key: message.key, title: message.title });
+        handlePanel(message.session, message.key, message.title);
         break;
       case "images":
         openViewer(message);
@@ -312,6 +313,16 @@ export function SessionThread({
 
 const COMPOSER_KINDS = new Set<string>(["composer", "draft", "sent", "focusComposer", "scroll"] satisfies ThreadComposerRequest["kind"][]);
 const isComposerRequest = (message: ThreadRequest): message is ThreadComposerRequest => COMPOSER_KINDS.has(message.kind);
+
+function parseThreadMessage(data: string, url: string, expectedUri: string | undefined, channel: string): (ThreadRequest & { channel: string }) | null {
+  if (url !== expectedUri) return null;
+  try {
+    const parsed = JSON.parse(data) as ThreadRequest & { channel: string };
+    return parsed?.channel === channel ? parsed : null;
+  } catch {
+    return null;
+  }
+}
 
 /** The thread's images as the viewer loads them: web and inline images only, and the account's token only for the workspace's own. */
 function viewerImages(list: unknown, baseUrl: string, token: string): ViewerImage[] | null {

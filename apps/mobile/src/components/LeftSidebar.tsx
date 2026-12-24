@@ -60,9 +60,7 @@ export function LeftSidebar({
   const client = useOptionalDorksClient();
   return client ? (
     <WorkspaceExtras>
-      {(login, automations) => (
-        <SidebarContent login={login} automations={automations} activeId={activeId} onSelect={onSelect} onNewDork={onNewDork} onSearch={onSearch} onClose={onClose} />
-      )}
+      {(login, automations) => <SidebarContent login={login} automations={automations} activeId={activeId} onSelect={onSelect} onNewDork={onNewDork} onSearch={onSearch} onClose={onClose} />}
     </WorkspaceExtras>
   ) : (
     <SidebarContent login={null} automations={false} activeId={activeId} onSelect={onSelect} onNewDork={onNewDork} onSearch={onSearch} onClose={onClose} />
@@ -98,9 +96,7 @@ function SidebarContent({
     const nerdsList = dorkPagesOf(live);
     const nerdIds = new Set(nerdsList.map((d) => d.id));
     // Standalone workers (matching desktop AppSidebar: a dork's workers live in its right-side Workers panel).
-    const standalone = live
-      .filter((d) => !isDork(d) && !(d.parentId && nerdIds.has(d.parentId)))
-      .sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
+    const standalone = live.filter((d) => !isDork(d) && !(d.parentId && nerdIds.has(d.parentId))).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
     return { nerds: nerdsList, sections: repoSections(standalone) };
   }, [all]);
 
@@ -123,16 +119,13 @@ function SidebarContent({
     }
     if (Platform.OS === "ios") {
       const labels = sorted.map((o) => `${workspaceName(o, user)}${o.id === org?.id ? " ✓" : ""}`);
-      ActionSheetIOS.showActionSheetWithOptions(
-        { title: "Workspaces", options: [...labels, "Cancel"], cancelButtonIndex: labels.length },
-        (idx) => {
-          const picked: CloudOrg | undefined = sorted[idx];
-          if (picked && picked.id !== org?.id) {
-            void Haptics.selectionAsync();
-            selectOrg(picked.id);
-          }
-        },
-      );
+      ActionSheetIOS.showActionSheetWithOptions({ title: "Workspaces", options: [...labels, "Cancel"], cancelButtonIndex: labels.length }, (idx) => {
+        const picked: CloudOrg | undefined = sorted[idx];
+        if (picked && picked.id !== org?.id) {
+          void Haptics.selectionAsync();
+          selectOrg(picked.id);
+        }
+      });
       return;
     }
     onClose();
@@ -185,18 +178,8 @@ function SidebarContent({
               onNewDork();
             }}
           />
-          <NavRow
-            label="Plugins"
-            icon={<Glyph symbol="puzzlepiece.extension" icon={Puzzle} size={15} color={c.muted} />}
-            onPress={() => openRoute("/customize")}
-          />
-          {automations && (
-            <NavRow
-              label="Automations"
-              icon={<Glyph symbol="clock.arrow.circlepath" icon={Clock} size={15} color={c.muted} />}
-              onPress={() => openRoute("/automations")}
-            />
-          )}
+          <NavRow label="Plugins" icon={<Glyph symbol="puzzlepiece.extension" icon={Puzzle} size={15} color={c.muted} />} onPress={() => openRoute("/customize")} />
+          {automations && <NavRow label="Automations" icon={<Glyph symbol="clock.arrow.circlepath" icon={Clock} size={15} color={c.muted} />} onPress={() => openRoute("/automations")} />}
         </View>
 
         {/* Dorks (Nerds) section */}
@@ -306,19 +289,7 @@ function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.Re
   );
 }
 
-function SectionHeader({
-  label,
-  open,
-  onToggle,
-  onAdd,
-  addLabel,
-}: {
-  label: string;
-  open: boolean;
-  onToggle: () => void;
-  onAdd?: () => void;
-  addLabel?: string;
-}) {
+function SectionHeader({ label, open, onToggle, onAdd, addLabel }: { label: string; open: boolean; onToggle: () => void; onAdd?: () => void; addLabel?: string }) {
   const c = useColors();
   return (
     <View style={s.sectionHeader}>
@@ -377,11 +348,7 @@ function ChatRow({ chat, dorkRow, active, onPress }: { chat: Dork; dorkRow: bool
 
 function SidebarPrBadge({ chat }: { chat: Dork }) {
   const c = useColors();
-  const prs: Partial<SessionPr>[] = chat.prs?.length
-    ? chat.prs
-    : chat.prUrl
-      ? [{ url: chat.prUrl, number: Number(/\/pull\/(\d+)/.exec(chat.prUrl)?.[1]) || undefined, state: chat.prState }]
-      : [];
+  const prs: Partial<SessionPr>[] = chat.prs?.length ? chat.prs : chat.prUrl ? [{ url: chat.prUrl, number: Number(/\/pull\/(\d+)/.exec(chat.prUrl)?.[1]) || undefined, state: chat.prState }] : [];
   if (!prs.length) return null;
   const lead = prs.filter((p) => p.state === "open").pop() ?? prs[prs.length - 1];
   const color = prColor(c, lead.state);

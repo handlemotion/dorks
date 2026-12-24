@@ -287,14 +287,7 @@ export default function Home() {
         importantForAccessibility={drawer === "right" ? "auto" : "no-hide-descendants"}
         style={[s.drawer, s.rightDrawer, { width: drawerWidth }, rightLayerStyle]}
       >
-        <RightPanel
-          chat={current}
-          activePanel={activePanel.key}
-          onSelectPanel={selectPanel}
-          onSelectSession={selectChat}
-          onArchive={archiveChat}
-          onClose={closeDrawer}
-        />
+        <RightPanel chat={current} activePanel={activePanel.key} onSelectPanel={selectPanel} onSelectSession={selectChat} onArchive={archiveChat} onClose={closeDrawer} />
       </Animated.View>
 
       {/* Center White Island (desktop-matched solid rounded card on the shell) */}
@@ -311,13 +304,7 @@ export default function Home() {
             islandStyle,
           ]}
         >
-          <IslandHeader
-            chat={current}
-            activePanel={activePanel}
-            onOpenLeft={openLeft}
-            onOpenRight={openRight}
-            onBackToChat={() => selectPanel(null)}
-          />
+          <IslandHeader chat={current} activePanel={activePanel} onOpenLeft={openLeft} onOpenRight={openRight} onBackToChat={() => selectPanel(null)} />
 
           <View style={s.islandBody}>
             {dorks !== undefined && !current ? (
@@ -382,24 +369,12 @@ function IslandHeader({
     <View style={[s.header, { borderBottomColor: c.hairline, backgroundColor: c.island }]}>
       <View style={s.headerSide}>
         {showingPanel ? (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Back to chat"
-            onPress={onBackToChat}
-            hitSlop={6}
-            style={({ pressed }) => [s.backBtn, pressed && { backgroundColor: c.selected }]}
-          >
+          <Pressable accessibilityRole="button" accessibilityLabel="Back to chat" onPress={onBackToChat} hitSlop={6} style={({ pressed }) => [s.backBtn, pressed && { backgroundColor: c.selected }]}>
             <Glyph symbol="chevron.left" icon={ChevronLeft} size={14} color={c.text} weight="semibold" />
             <Text style={[s.backLabel, { color: c.text }]}>Chat</Text>
           </Pressable>
         ) : (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open sidebar"
-            onPress={onOpenLeft}
-            hitSlop={6}
-            style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}
-          >
+          <Pressable accessibilityRole="button" accessibilityLabel="Open sidebar" onPress={onOpenLeft} hitSlop={6} style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}>
             <Glyph symbol="sidebar.left" icon={SidebarLeft} size={17} color={c.muted} />
           </Pressable>
         )}
@@ -408,11 +383,7 @@ function IslandHeader({
       <View style={s.headerCenter} pointerEvents="none">
         {!showingPanel && chat && (
           <View style={s.headerFace}>
-            {dorkThread ? (
-              <DorkFace seed={faceSeedOf(chat)} state={state} size={22} label="" />
-            ) : (
-              <DorkFace fill="none" seed={chat.id} state={state} size={18} label="" />
-            )}
+            {dorkThread ? <DorkFace seed={faceSeedOf(chat)} state={state} size={22} label="" /> : <DorkFace fill="none" seed={chat.id} state={state} size={18} label="" />}
           </View>
         )}
         <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
