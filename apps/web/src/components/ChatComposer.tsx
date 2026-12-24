@@ -6,7 +6,6 @@ import {
   ChevronDownIcon,
   CornerDownLeftIcon,
   FolderIcon,
-  GitBranchIcon,
   LaptopIcon,
   LoaderCircleIcon,
   MicFilledIcon,
@@ -365,7 +364,7 @@ const WITH_CHIP = 'gap-2 ps-2 pe-1 @max-[440px]/composer:pe-2'
 const ROUND_BUTTON =
   'inline-flex h-7 shrink-0 items-center justify-center rounded-full! border-0 p-0 outline-none select-none transition-[background-color,color,transform] duration-150 ease-[cubic-bezier(.23,1,.32,1)] active:scale-[.96] focus-visible:ring-2 focus-visible:ring-ring/50 disabled:pointer-events-none motion-reduce:transition-none motion-reduce:active:scale-100 [&_svg]:shrink-0'
 const CIRCLE_MUTED = `${ROUND_BUTTON} w-7 bg-foreground/[0.06] text-muted-foreground hover:bg-foreground/[0.1] hover:text-foreground disabled:opacity-50`
-const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-8 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
+const CIRCLE_PRIMARY = `${ROUND_BUTTON} w-10 bg-foreground text-background hover:bg-foreground/88 disabled:bg-foreground/[0.07] disabled:text-foreground/40`
 
 /** A button's key hint: ↵ or ⌘↵ (Ctrl↵) in a small chip, dropped when the composer is narrow. */
 function KeyChip({ mod, primary }: { mod?: boolean; primary?: boolean }) {
@@ -1157,7 +1156,6 @@ export function Composer({
   pending,
   disabled,
   repo,
-  branch,
   locationKind,
   build,
   machine,
@@ -1221,8 +1219,6 @@ export function Composer({
   pending: boolean
   disabled?: boolean
   repo?: string
-  /** The open session's git branch, shown in the metadata row under the single-row composer. */
-  branch?: string
   /** Where the open session runs (`cloud`, `mac`, `local`), shown in the metadata row under the single-row composer. */
   locationKind?: DorkLocation
   /** An existing session's build, shown in the bar: its name, or null on the base machine. Undefined: unknown, the repository shows. */
@@ -1386,12 +1382,10 @@ export function Composer({
       />
     </div>
   )
+  const attachClick = canAttach ? () => fileRef.current?.click() : undefined
   return (
     // One rounded field: the text on top, a row of controls under it (or one single row for open chats, with metadata underneath).
-    <div
-      data-composer-kind={kind}
-      className={`@container/composer flex w-full shrink-0 flex-col gap-4 ${flush ? '' : `mx-auto max-w-3xl ${tight ? 'px-2.5 pb-2.5' : bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : snug ? (isOpen ? 'px-3 pb-5' : 'px-3 pb-3') : isOpen ? 'px-5 pb-5' : 'px-5 pb-3'}`} [--control-radius:18px]`}
-    >
+    <div data-composer-kind={kind} className={composerFrameClass({ flush, tight, bare, snug, isOpen })}>
       {status}
       <form
         ref={formRef}
@@ -1420,89 +1414,165 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 ${isOpen ? 'rounded-[14px] has-[textarea]:rounded-[14px] has-[>[data-align=block-start]]:rounded-[14px] has-[>[data-align=block-end]]:rounded-[14px]' : 'rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px]'} ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
+            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
           >
-            {reply && (
-              // The reply banner sits 8px inside the box (the buttons' inset), inside its 16px corners.
-              <InputGroupAddon align="block-start" className="px-2 pt-2 pb-0">
-                <ReplyBanner
-                  reply={reply}
-                  onClear={() => {
-                    onClearReply?.()
-                    textRef.current?.focus()
-                  }}
-                />
-              </InputGroupAddon>
-            )}
-            {files.length > 0 ? (
-              // Attached images as plain thumbnails at the text's left edge, no file names: a 112px tile with the image filling it, a hairline
-              // drawn inside its edge so a white screenshot keeps its shape, and a remove button in its corner on hover or focus.
-              <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3 pb-0">
-                <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
-                  {files.map((file, index) => (
-                    <AttachmentTile key={file.key} file={file} index={index} onRemove={() => remove(file.key)} />
-                  ))}
-                </ImageLightbox>
-              </InputGroupAddon>
-            ) : null}
-            {isOpen ? (
-              <div data-testid="composer-controls" className="flex w-full min-w-0 items-center gap-1.5 px-2 py-1.5">
-                {dictation.recording ? (
-                  <DictationBar dictation={dictation} />
-                ) : (
-                  <>
-                    <AttachButton disabled={!canAttach} onClick={() => fileRef.current?.click()} />
-                    {textarea}
-                    {routing.secondary && secondary && <SecondaryButton secondary={secondary} disabled={!canSend} onClick={() => send('secondary')} />}
-                    <PrimaryButton label={primary} busy={routing.busy} canQueue={routing.canQueue} pending={pending} canSend={canSend} locked={locked} dictation={dictation} onStop={onStop} />
-                  </>
-                )}
-              </div>
-            ) : (
-              <>
-                {textarea}
-                <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
-                  {dictation.recording ? (
-                    <DictationBar dictation={dictation} />
-                  ) : (
-                    <ComposerRow
-                      attach={canAttach ? () => fileRef.current?.click() : undefined}
-                      properties={metaOutside ? null : properties}
-                      model={discussion || metaOutside ? null : modelControls}
-                      secondary={routing.secondary ? secondary : undefined}
-                      onStop={onStop}
-                      primary={primary}
-                      busy={routing.busy}
-                      canQueue={routing.canQueue}
-                      pending={pending}
-                      canSend={canSend}
-                      locked={locked}
-                      dictation={dictation}
-                      send={send}
-                    />
-                  )}
-                </InputGroupAddon>
-              </>
-            )}
+            <ComposerAttachments reply={reply} onClearReply={onClearReply} textRef={textRef} files={files} onRemove={remove} />
+            <ComposerBody
+              isOpen={isOpen}
+              textarea={textarea}
+              dictation={dictation}
+              attach={attachClick}
+              properties={metaOutside ? null : properties}
+              model={discussion || metaOutside ? null : modelControls}
+              secondary={routing.secondary ? secondary : undefined}
+              onStop={onStop}
+              primary={primary}
+              busy={routing.busy}
+              canQueue={routing.canQueue}
+              pending={pending}
+              canSend={canSend}
+              locked={locked}
+              send={send}
+            />
           </InputGroup>
         </QueueFrame>
-        {isNewSession && (
-          <div data-testid="composer-meta" className="mt-2.5 flex min-w-0 items-center justify-between gap-2 px-1">
-            {properties}
-            {!discussion && modelControls}
-          </div>
-        )}
-        {isOpen && (
-          <div data-testid="composer-meta" className="mt-2 flex min-w-0 items-center justify-between gap-3 px-1.5">
-            <OpenSessionMetadata repo={repo} local={local} locationKind={locationKind} branch={branch} build={build} machine={machine} showRepo={showRepo} />
-            {!discussion && modelControls}
-          </div>
-        )}
+        <ComposerMeta
+          isNewSession={isNewSession}
+          isOpen={isOpen}
+          discussion={discussion}
+          properties={properties}
+          modelControls={modelControls}
+          repo={repo}
+          local={local}
+          locationKind={locationKind}
+          build={build}
+          machine={machine}
+          showRepo={showRepo}
+        />
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
         <DictationConnect dictation={dictation} />
       </form>
     </div>
   )
+}
+
+function composerFrameClass(p: { flush?: boolean; tight?: boolean; bare?: boolean; snug?: boolean; isOpen: boolean }) {
+  const pad = p.tight ? 'px-2.5 pb-2.5' : p.bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : p.snug ? (p.isOpen ? 'px-3 pb-5' : 'px-3 pb-3') : p.isOpen ? 'px-5 pb-5' : 'px-5 pb-3'
+  return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-3xl ${pad}`} [--control-radius:18px]`
+}
+
+function ComposerAttachments({
+  reply,
+  onClearReply,
+  textRef,
+  files,
+  onRemove,
+}: {
+  reply?: Reply
+  onClearReply?: () => void
+  textRef: RefObject<HTMLTextAreaElement | null>
+  files: Pending[]
+  onRemove: (key: string) => void
+}) {
+  return (
+    <>
+      {reply && (
+        <InputGroupAddon align="block-start" className="px-2 pt-2 pb-0">
+          <ReplyBanner
+            reply={reply}
+            onClear={() => {
+              onClearReply?.()
+              textRef.current?.focus()
+            }}
+          />
+        </InputGroupAddon>
+      )}
+      {files.length > 0 && (
+        <InputGroupAddon align="block-start" className="flex-wrap justify-start gap-2 px-3 pt-3 pb-0">
+          <ImageLightbox images={files.map((f) => ({ id: f.key, src: f.preview, alt: f.name }))} label="Attached images">
+            {files.map((file, index) => (
+              <AttachmentTile key={file.key} file={file} index={index} onRemove={() => onRemove(file.key)} />
+            ))}
+          </ImageLightbox>
+        </InputGroupAddon>
+      )}
+    </>
+  )
+}
+
+function ComposerBody(p: {
+  isOpen: boolean
+  textarea: ReactNode
+  dictation: ReturnType<typeof useDictation>
+  attach?: () => void
+  properties?: ReactNode
+  model: ReactNode
+  secondary?: SecondarySend
+  onStop?: () => void
+  primary: string
+  busy: boolean
+  canQueue: boolean
+  pending: boolean
+  canSend: boolean
+  locked: boolean
+  send: (action: SendAction) => void
+}) {
+  if (p.isOpen) {
+    return (
+      <div data-testid="composer-controls" className="flex min-h-[50px] w-full min-w-0 items-center gap-2 px-2.5 py-2.5">
+        {p.dictation.recording ? (
+          <DictationBar dictation={p.dictation} />
+        ) : (
+          <>
+            <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
+            {p.textarea}
+            {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
+            <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
+          </>
+        )}
+      </div>
+    )
+  }
+  return (
+    <>
+      {p.textarea}
+      <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
+        {p.dictation.recording ? <DictationBar dictation={p.dictation} /> : <ComposerRow {...p} />}
+      </InputGroupAddon>
+    </>
+  )
+}
+
+function ComposerMeta(p: {
+  isNewSession: boolean
+  isOpen: boolean
+  discussion?: boolean
+  properties?: ReactNode
+  modelControls: ReactNode
+  repo?: string
+  local?: boolean
+  locationKind?: DorkLocation
+  build?: string | null
+  machine?: MachineNow | null
+  showRepo?: boolean
+}) {
+  if (p.isNewSession) {
+    return (
+      <div data-testid="composer-meta" className="mt-2.5 flex min-w-0 items-center justify-between gap-2 px-1">
+        {p.properties}
+        {!p.discussion && p.modelControls}
+      </div>
+    )
+  }
+  if (p.isOpen) {
+    return (
+      <div data-testid="composer-meta" className="mt-2 flex min-w-0 items-center justify-between gap-3 px-1.5">
+        <OpenSessionMetadata repo={p.repo} local={p.local} locationKind={p.locationKind} build={p.build} machine={p.machine} showRepo={p.showRepo} />
+        {!p.discussion && p.modelControls}
+      </div>
+    )
+  }
+  return null
 }
 
 /** A new worker's repository and location, in the metadata row below the composer. */
@@ -1515,12 +1585,11 @@ function NewSessionProperties({ location, disabled, repository }: { location?: L
   )
 }
 
-/** An open chat's metadata under the single-row composer: repository, environment and branch. */
+/** An open chat's metadata under the single-row composer: repository and environment. */
 function OpenSessionMetadata({
   repo,
   local,
   locationKind,
-  branch,
   build,
   machine,
   showRepo,
@@ -1528,7 +1597,6 @@ function OpenSessionMetadata({
   repo?: string
   local?: boolean
   locationKind?: DorkLocation
-  branch?: string
   build?: string | null
   machine?: MachineNow | null
   showRepo?: boolean
@@ -1549,12 +1617,6 @@ function OpenSessionMetadata({
         <LocIcon className="size-3.5 shrink-0" />
         <span>{LOCATION_NAMES[loc]}</span>
       </span>
-      {branch && (
-        <span title={branch} data-testid="chat-branch" className="hidden min-w-0 items-center gap-1.5 @min-[480px]/composer:flex">
-          <GitBranchIcon className="size-3.5 shrink-0" />
-          <span className="max-w-52 truncate">{branch}</span>
-        </span>
-      )}
     </div>
   )
 }

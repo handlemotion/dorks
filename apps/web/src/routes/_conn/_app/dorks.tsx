@@ -123,6 +123,7 @@ function Dorks() {
   // First run happens here: the setup checklist above the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
   const phone = usePhoneThread()
+  const { detailsOpen: newDetailsOpen, setDetailsOpen: setNewDetailsOpen, hasDetails: newHasDetails } = useThreadDetails('new', false)
   if (phone && !selected) return null
 
   return (
@@ -141,35 +142,44 @@ function Dorks() {
           <Thread key={selected} dorkId={selected} />
         </CatchBoundary>
       ) : (
-        <div className="relative isolate flex min-h-0 flex-1 flex-col overflow-clip" data-testid="new-session">
-          {/* No title bar: the page speaks for itself. This strip keeps the top of the page moving the desktop window. */}
-          <div aria-hidden data-tauri-drag-region className="absolute inset-x-0 top-0 z-10 h-12" />
-          <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
-            <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col px-5 pt-12 pb-3 sm:pb-7">
-              <NewDork
-                key={visit}
-                visit={visit}
-                initialRepo={presetRepo}
-                initialBuildId={presetBuild}
-                initialLocation={presetLocation}
-                initialMode={presetMode}
-                onCreated={setSelected}
-                disabled={!ready}
-                localReady={!!settings && canCreateLocal(settings)}
-                claudeReady={claudeCanStart(settings)}
-                codexReady={!!settings?.codexAccount}
-                antigravityReady={!!settings?.antigravityReady}
-                setup={
-                  settings && (
-                    <div className="mb-4 empty:hidden">
-                      <SetupStatus settings={settings} />
-                    </div>
-                  )
-                }
-              />
+        <ThreadLayout
+          phone={phone}
+          open={newDetailsOpen}
+          details={newHasDetails && newDetailsOpen ? <ChatDetails sessionId="new" data={{ progress: [], tasks: [], transcript: [] }} onClose={() => setNewDetailsOpen(false)} /> : undefined}
+        >
+          <section className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" data-testid="new-session">
+            <PageHeader
+              title={<span className="text-muted-foreground">New session</span>}
+              className={newDetailsOpen ? 'lg:pr-1.5' : undefined}
+              actions={!newDetailsOpen && <ShowDetailsButton onClick={() => setNewDetailsOpen(true)} />}
+            />
+            <div className="flex min-h-0 flex-1 flex-col overflow-y-auto">
+              <div className="mx-auto flex w-full max-w-[680px] flex-1 flex-col px-5 pb-3 sm:pb-7">
+                <NewDork
+                  key={visit}
+                  visit={visit}
+                  initialRepo={presetRepo}
+                  initialBuildId={presetBuild}
+                  initialLocation={presetLocation}
+                  initialMode={presetMode}
+                  onCreated={setSelected}
+                  disabled={!ready}
+                  localReady={!!settings && canCreateLocal(settings)}
+                  claudeReady={claudeCanStart(settings)}
+                  codexReady={!!settings?.codexAccount}
+                  antigravityReady={!!settings?.antigravityReady}
+                  setup={
+                    settings && (
+                      <div className="mb-4 empty:hidden">
+                        <SetupStatus settings={settings} />
+                      </div>
+                    )
+                  }
+                />
+              </div>
             </div>
-          </div>
-        </div>
+          </section>
+        </ThreadLayout>
       )}
     </div>
   )

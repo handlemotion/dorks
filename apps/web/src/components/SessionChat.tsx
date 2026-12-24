@@ -386,6 +386,9 @@ function useThreadFace(dork: DorkView, state: DorkView['state'], chrome: ScreenC
 }
 
 /** The composer, reading its draft: subscribed here, so a keystroke redraws the composer alone. */
+/** A worker's open chat uses the single-row composer; a dork's chat keeps its bare message composer. */
+const composerKind = (composer: ScreenChrome['composer']) => (composer === 'message' ? undefined : 'open')
+
 function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Composer>, 'text' | 'setText'> & { draftKey: string }) {
   const [text, setText] = useDraft(draftKey)
   return <Composer {...props} draftKey={draftKey} text={text} setText={setText} />
@@ -733,12 +736,11 @@ export function SessionChat({
       ) : (
         <ComposerSlot floating={messages}>
           <DraftComposer
-            kind={chrome.composer === 'message' ? undefined : 'open'}
+            kind={composerKind(chrome.composer)}
             bare={chrome.composer === 'message'}
             tight={compact}
             snug={chrome.toc}
             repo={dork.repo}
-            branch={dork.branch}
             locationKind={dork.location}
             local={dork.location === 'local'}
             mode={{ value: modeOf(dork) }}
