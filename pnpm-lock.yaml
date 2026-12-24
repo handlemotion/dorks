@@ -315,12 +315,6 @@ importers:
       better-auth:
         specifier: ^1.7.28
         version: 1.7.28(@opentelemetry/api@1.10.0)(next@16.4.6(@babel/core@7.29.7(supports-color@10.2.2))(@opentelemetry/api@1.10.0)(@types/node@26.6.4)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.0(react@19.3.0))(react@19.3.0))(pg@8.23.1)(react-dom@19.3.0(react@19.3.0))(react@19.3.0)(vitest@5.1.0)
-      central-icons-native:
-        specifier: npm:@central-icons-react-native/round-outlined-radius-2-stroke-1.5@1.2.119
-        version: '@central-icons-react-native/round-outlined-radius-2-stroke-1.5@1.2.119(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)'
-      central-icons-native-filled:
-        specifier: npm:@central-icons-react-native/round-filled-radius-2-stroke-1.5@1.2.119
-        version: '@central-icons-react-native/round-filled-radius-2-stroke-1.5@1.2.119(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)'
       expo:
         specifier: ~58.1.1
         version: 58.1.1(daf52b5cf66b8a34028c2ad0c96670c5)
@@ -835,12 +829,6 @@ importers:
       '@shadcn/react':
         specifier: 0.3.1
         version: 0.3.1(patch_hash=134e35437db117efc4a82aba9a838504bd0f8129620ccae153425c68b2687cfa)(@types/react@19.3.1)(react@19.3.0)
-      central-icons:
-        specifier: npm:@central-icons-react/round-outlined-radius-2-stroke-1.5@1.2.119
-        version: '@central-icons-react/round-outlined-radius-2-stroke-1.5@1.2.119(react@19.3.0)'
-      central-icons-filled:
-        specifier: npm:@central-icons-react/round-filled-radius-2-stroke-1.5@1.2.119
-        version: '@central-icons-react/round-filled-radius-2-stroke-1.5@1.2.119(react@19.3.0)'
       class-variance-authority:
         specifier: 0.7.1
         version: 0.7.1
@@ -1860,28 +1848,6 @@ packages:
   '@capsizecss/unpack@4.0.1':
     resolution: {integrity: sha512-CuNiSqg7+e1cO/GjffyMOm5Tt2jUF9CWHHnvQ/UkqvtkGfHdgwEC0wpmq7fkN3gxwpRnrAN0WzO3vREKmNolMQ==}
     engines: {node: '>=18'}
-
-  '@central-icons-react-native/round-filled-radius-2-stroke-1.5@1.2.119':
-    resolution: {integrity: sha512-xuSREbVjL7qJE6t4O3+151+M3/B81uNU02U6pVNLa1Qke9/3jU2k47xajNfjslDyzZ4NSyvQz8tCPnUL2/Lncg==}
-    peerDependencies:
-      react: 19.3.0
-      react-native: '*'
-
-  '@central-icons-react-native/round-outlined-radius-2-stroke-1.5@1.2.119':
-    resolution: {integrity: sha512-2iDxr1uHayFCPi3+sngN00BPTDhdz0PQK070k5QWFsnn/VY9EjqvBBFBTb/Av6WclFFIzL6CxZB8c6GDeyFH6A==}
-    peerDependencies:
-      react: 19.3.0
-      react-native: '*'
-
-  '@central-icons-react/round-filled-radius-2-stroke-1.5@1.2.119':
-    resolution: {integrity: sha512-5aXWKR+n3z3Vzthf/PwHa4Wnmz/zs0xg+SvkAEh0Prh/3pH1Tg4vwz47uJOS1zG5drZJ3hc+PNulxuyeKJVxRQ==}
-    peerDependencies:
-      react: 19.3.0
-
-  '@central-icons-react/round-outlined-radius-2-stroke-1.5@1.2.119':
-    resolution: {integrity: sha512-Jj3bGXL/nkbKTnyx4O0uQEynxlwYDNBXVfD6l3Mu48JesJumy6OcrkMy9PUrFNVgaVeTYO0SE5mpZpT9R0BvsQ==}
-    peerDependencies:
-      react: 19.3.0
 
   '@cfworker/json-schema@4.1.8':
     resolution: {integrity: sha512-VwbbNDbsYFimYnp9xSdm37HwWj8EAomlWWdPB37wzxUF6CREMB5jXvJB2+/EwLiOVmbyotefzWekLWCwVhMM8Q==}
@@ -11102,26 +11068,6 @@ snapshots:
   '@capsizecss/unpack@4.0.1':
     dependencies:
       fontkitten: 1.0.3
-
-  '@central-icons-react-native/round-filled-radius-2-stroke-1.5@1.2.119(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2)
-      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-
-  '@central-icons-react-native/round-outlined-radius-2-stroke-1.5@1.2.119(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
-      react-native: 0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2)
-      react-native-svg: 15.16.0(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
-
-  '@central-icons-react/round-filled-radius-2-stroke-1.5@1.2.119(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
-
-  '@central-icons-react/round-outlined-radius-2-stroke-1.5@1.2.119(react@19.3.0)':
-    dependencies:
-      react: 19.3.0
 
   '@cfworker/json-schema@4.1.8': {}
 

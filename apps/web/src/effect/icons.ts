@@ -2,7 +2,7 @@ import type { Html } from '@effect/ui/html'
 
 /**
  * Central Icons drawn with Effect UI's SVG builders (Central ships React components only), with the shapes of @dorks/ui/icons. Add an icon here,
- * its path copied from the central-icons package, when a ported view needs it.
+ * its path copied from packages/ui/src/lib/central, when a ported view needs it.
  */
 const Central = <M>(h: Html.H<M>) =>
   h.svg.attrs({

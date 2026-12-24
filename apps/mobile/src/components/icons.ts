@@ -1,5 +1,6 @@
 /**
- * Every icon the app draws, from Central Icons, as the desktop's (packages/ui/src/lib/icons.ts): add a line when a new one is needed, never
+ * Every icon the app draws, from Central Icons, as the desktop's (packages/ui/src/lib/icons.ts): when a new one is needed, add a line and run
+ * `node scripts/central-icons.mjs`; never
  * another library's or a hand-drawn one. The floating chrome's glyphs are SF Symbols instead (`Glyph` in Glass.tsx).
  */
 import type { ComponentType } from "react";
@@ -7,38 +8,38 @@ import type { SvgProps } from "react-native-svg";
 
 export type AppIcon = ComponentType<SvgProps & { size?: number | string }>;
 
-export { IconArrowDown as ArrowDown } from "central-icons-native/IconArrowDown";
-export { IconArrowUp as ArrowUp } from "central-icons-native/IconArrowUp";
-export { IconBell as Bell } from "central-icons-native/IconBell";
-export { IconCheckmark1 as Check } from "central-icons-native/IconCheckmark1";
-export { IconChevronLeftMedium as ChevronLeft } from "central-icons-native/IconChevronLeftMedium";
-export { IconChevronRightMedium as ChevronRight } from "central-icons-native/IconChevronRightMedium";
-export { IconCircle as Circle } from "central-icons-native/IconCircle";
-export { IconCircleCheck as CircleCheck } from "central-icons-native/IconCircleCheck";
-export { IconClock as Clock } from "central-icons-native/IconClock";
-export { IconCloud as Cloud } from "central-icons-native/IconCloud";
-export { IconChip as Cpu } from "central-icons-native/IconChip";
-export { IconCreditCard1 as CreditCard } from "central-icons-native/IconCreditCard1";
-export { IconDotGrid1x3Horizontal as Ellipsis } from "central-icons-native/IconDotGrid1x3Horizontal";
-export { IconBranch as GitBranch } from "central-icons-native/IconBranch";
-export { IconDifferenceModified as GitCompareArrows } from "central-icons-native/IconDifferenceModified";
-export { IconMerged as GitMerge } from "central-icons-native/IconMerged";
-export { IconPullRequest as GitPullRequest } from "central-icons-native/IconPullRequest";
-export { IconPullRequestClosedSimple as GitPullRequestClosed } from "central-icons-native/IconPullRequestClosedSimple";
-export { IconDraftSimple as GitPullRequestDraft } from "central-icons-native/IconDraftSimple";
-export { IconKey1 as KeyRound } from "central-icons-native/IconKey1";
-export { IconArrowBoxLeft as LogOut } from "central-icons-native/IconArrowBoxLeft";
-export { IconEmail1 as Mail } from "central-icons-native/IconEmail1";
-export { IconBubble2 as MessageCircle } from "central-icons-native/IconBubble2";
-export { IconPin as Pin } from "central-icons-native/IconPin";
-export { IconPlusMedium as Plus } from "central-icons-native/IconPlusMedium";
-export { IconPuzzle as Puzzle } from "central-icons-native/IconPuzzle";
-export { IconMagnifyingGlass as Search } from "central-icons-native/IconMagnifyingGlass";
-export { IconSettingsGear1 as Settings } from "central-icons-native/IconSettingsGear1";
-export { IconNote1 as StickyNote } from "central-icons-native/IconNote1";
-export { IconExclamationTriangle as TriangleAlert } from "central-icons-native/IconExclamationTriangle";
-export { IconUser as User } from "central-icons-native/IconUser";
-export { IconCrossMedium as X } from "central-icons-native/IconCrossMedium";
-export { IconStop as StopFilled } from "central-icons-native-filled/IconStop";
-export { IconApple as AppleMark } from "central-icons-native/IconApple";
-export { IconGithub as GithubMark } from "central-icons-native/IconGithub";
+export { IconArrowDown as ArrowDown } from "./central/outlined";
+export { IconArrowUp as ArrowUp } from "./central/outlined";
+export { IconBell as Bell } from "./central/outlined";
+export { IconCheckmark1 as Check } from "./central/outlined";
+export { IconChevronLeftMedium as ChevronLeft } from "./central/outlined";
+export { IconChevronRightMedium as ChevronRight } from "./central/outlined";
+export { IconCircle as Circle } from "./central/outlined";
+export { IconCircleCheck as CircleCheck } from "./central/outlined";
+export { IconClock as Clock } from "./central/outlined";
+export { IconCloud as Cloud } from "./central/outlined";
+export { IconChip as Cpu } from "./central/outlined";
+export { IconCreditCard1 as CreditCard } from "./central/outlined";
+export { IconDotGrid1x3Horizontal as Ellipsis } from "./central/outlined";
+export { IconBranch as GitBranch } from "./central/outlined";
+export { IconDifferenceModified as GitCompareArrows } from "./central/outlined";
+export { IconMerged as GitMerge } from "./central/outlined";
+export { IconPullRequest as GitPullRequest } from "./central/outlined";
+export { IconPullRequestClosedSimple as GitPullRequestClosed } from "./central/outlined";
+export { IconDraftSimple as GitPullRequestDraft } from "./central/outlined";
+export { IconKey1 as KeyRound } from "./central/outlined";
+export { IconArrowBoxLeft as LogOut } from "./central/outlined";
+export { IconEmail1 as Mail } from "./central/outlined";
+export { IconBubble2 as MessageCircle } from "./central/outlined";
+export { IconPin as Pin } from "./central/outlined";
+export { IconPlusMedium as Plus } from "./central/outlined";
+export { IconPuzzle as Puzzle } from "./central/outlined";
+export { IconMagnifyingGlass as Search } from "./central/outlined";
+export { IconSettingsGear1 as Settings } from "./central/outlined";
+export { IconNote1 as StickyNote } from "./central/outlined";
+export { IconExclamationTriangle as TriangleAlert } from "./central/outlined";
+export { IconUser as User } from "./central/outlined";
+export { IconCrossMedium as X } from "./central/outlined";
+export { IconStop as StopFilled } from "./central/filled";
+export { IconApple as AppleMark } from "./central/outlined";
+export { IconGithub as GithubMark } from "./central/outlined";

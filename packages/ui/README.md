@@ -12,7 +12,7 @@ not the component files.
 | Open in shadcn/create | https://ui.shadcn.com/create?preset=b1VlItxS |
 | Style | `luma` (`base-luma` in `components.json`: soft, very round, light shadows) |
 | Base color / theme | `neutral` |
-| Icons | [Central Icons](https://centralicons.com), all through `@dorks/ui/icons` (`src/lib/icons.ts`) |
+| Icons | [Central Icons](https://centralicons.com), all through `@dorks/ui/icons` (`src/lib/icons.ts`); `node scripts/central-icons.mjs` copies in a new one |
 | Font | Geist and Geist Mono (`@fontsource-variable/geist`, set in `src/styles.css`; the preset ships Inter) |
 | Radius | `large` (`--radius: 0.875rem`) |
 | Menus | `default` (solid, see rule 3 below), accent `subtle` |
