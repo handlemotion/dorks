@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { repoSections, sidebarScope } from './AppSidebar'
+import type { Dork } from '@dorks/client'
+import { chatOf, repoSections, sidebarScope } from './AppSidebar'
 import type { Chat } from './ChatList'
 
 const nerd = (id: string): Chat => ({ id, title: id, working: false, mode: 'nerd', parentId: null }) as Chat
@@ -17,6 +18,16 @@ describe('sidebarScope', () => {
     const scope = sidebarScope(chats, { dork: 'w1' })
     expect(scope.selected).toBe('w1')
     expect(scope.open?.id).toBe('w1')
+  })
+})
+
+describe('chatOf', () => {
+  it("keeps a session's row while the session and its build name are the same, so the row is not redrawn", () => {
+    const dork = { id: 'w1', title: 'Fix login', state: 'idle', createdAt: 1 } as Dork
+    const row = chatOf(dork, 'web')
+    expect(chatOf(dork, 'web')).toBe(row)
+    expect(chatOf(dork, 'api')).toMatchObject({ id: 'w1', buildName: 'api' })
+    expect(chatOf({ ...dork, title: 'Fix sign-in' }, 'api').title).toBe('Fix sign-in')
   })
 })
 

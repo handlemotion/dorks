@@ -4,7 +4,7 @@ import { move } from '@dnd-kit/helpers'
 import { Accessibility, defaultPreset, KeyboardSensor, PointerActivationConstraints, PointerSensor } from '@dnd-kit/dom'
 import { DragDropProvider, type DragEndEvent, type DragOverEvent, type DragStartEvent } from '@dnd-kit/react'
 import { isSortable, useSortable } from '@dnd-kit/react/sortable'
-import { createContext, Fragment, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
+import { createContext, Fragment, memo, useContext, useEffect, useRef, useState, type ReactNode, type Ref } from 'react'
 import { CheckIcon, ChevronDownIcon, ChevronUpIcon, GitCompareArrowsIcon, LoaderCircleIcon } from '@dorks/ui/icons'
 import { useDorks } from '@dorks/client/react'
 import { ContextMenu, ContextMenuContent, ContextMenuTrigger } from '@dorks/ui/context-menu'
@@ -219,7 +219,8 @@ function usePrefetchIntent(id: string) {
   }
 }
 
-function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
+/** Memoized: the sidebar redraws whenever any session changes (in a cloud org, all day long), and a long list must not redraw with it. */
+const ChatItem = memo(function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: number; to: ChatRoute; active: boolean; onArchive?: (id: string) => void }) {
   // `data` feeds announcements; the link is the handle so interactive-element filtering allows row drags.
   const { ref, handleRef, isDragging } = useSortable({ id: chat.id, index, data: chat })
   const router = useRouter()
@@ -258,7 +259,7 @@ function ChatItem({ chat, index, to, active, onArchive }: { chat: Chat; index: n
       </ContextMenuContent>
     </ContextMenu>
   )
-}
+})
 
 function ChatLink({ chat, to, active, linkRef, rowPadding, archivable }: { chat: Chat; to: ChatRoute; active: boolean; linkRef: Ref<HTMLAnchorElement>; rowPadding: string; archivable: boolean }) {
   const intent = usePrefetchIntent(chat.id)

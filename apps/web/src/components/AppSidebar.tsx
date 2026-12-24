@@ -1,8 +1,8 @@
-import { Children, useEffect, useRef, useState, type ReactNode } from 'react'
+import { Children, useCallback, useEffect, useRef, useState, type ReactNode } from 'react'
 import { Link, useLinkProps, useLocation, useNavigate } from '@tanstack/react-router'
 import { BlocksIcon, BoxIcon, ChevronRightIcon, PlusIcon } from '@dorks/ui/icons'
 import { type DorkLocation, type DorkState } from '@dorks/shared'
-import type { BuildView, Usage } from '@dorks/client'
+import type { BuildView, Dork, Usage } from '@dorks/client'
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useUsage } from '@dorks/client/react'
 import { cn } from '@dorks/ui/cn'
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@dorks/ui/collapsible'
@@ -63,46 +63,63 @@ export function sidebarScope(chats: Chat[], search: Record<string, unknown>) {
   return { selected, open, nerds, sessions }
 }
 
+const toChat = (d: Dork, buildName: string | undefined): Chat => ({
+  id: d.id,
+  title: d.title,
+  repo: d.repo,
+  buildId: d.buildId,
+  location: d.location ?? 'cloud',
+  buildName,
+  // A box changing size (Grow on Demand) is a turn carrying on: it reads as working.
+  working: MOVING.has(d.state) || !!d.resizing,
+  state: d.resizing && d.state !== 'error' ? 'working' : d.state,
+  attention: d.needsAttention,
+  error: d.state === 'error' ? d.error : undefined,
+  unread: d.unread,
+  prs: prsOf(d),
+  icon: isDork(d) ? d.icon : undefined,
+  faceSeed: d.faceSeed,
+  mode: d.mode,
+  parentId: d.parentId,
+  createdBy: d.createdBy,
+  people: d.people,
+  lastActivityAt: d.lastActivityAt,
+  archived: d.archived,
+})
+
+/** Each session's row, kept while the session is the same object (the client keeps it while nothing in it changed), so only changed rows redraw. */
+const rows = new WeakMap<Dork, Chat>()
+export function chatOf(d: Dork, buildName: string | undefined): Chat {
+  const kept = rows.get(d)
+  if (kept && kept.buildName === buildName) return kept
+  const chat = toChat(d, buildName)
+  rows.set(d, chat)
+  return chat
+}
+
 export function AppSidebar() {
   const dorks = useDorks(false)
   const github = useGithubRepos()
   const limits = useUsage()
   const archive = useArchiveDork()
+  // Stable, so the rows it is handed to are not redrawn with the sidebar.
+  const onArchive = useCallback((id: string) => void archive(id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not archive the chat')), [archive])
   const client = useDorksClient()
+  // A context every row reads: a new function here would redraw them all, memoized or not.
+  const prefetch = useCallback((id: string) => client.prefetchDork(id), [client])
   const builds = useBuilds()
   const buildNames = new Map((builds ?? []).map((b) => [b.id, b.name]))
   // Newest first by creation, never by activity: rows stay where they are until the owner drags them (ChatList remembers that order).
-  const toChat = (d: NonNullable<typeof dorks>[number]): Chat => ({
-    id: d.id,
-    title: d.title,
-    repo: d.repo,
-    buildId: d.buildId,
-    location: d.location ?? 'cloud',
-    buildName: d.buildId && d.location !== 'local' ? buildNames.get(d.buildId) : undefined,
-    // A box changing size (Grow on Demand) is a turn carrying on: it reads as working.
-    working: MOVING.has(d.state) || !!d.resizing,
-    state: d.resizing && d.state !== 'error' ? 'working' : d.state,
-    attention: d.needsAttention,
-    error: d.state === 'error' ? d.error : undefined,
-    unread: d.unread,
-    prs: prsOf(d),
-    icon: isDork(d) ? d.icon : undefined,
-    faceSeed: d.faceSeed,
-    mode: d.mode,
-    parentId: d.parentId,
-    createdBy: d.createdBy,
-    people: d.people,
-    lastActivityAt: d.lastActivityAt,
-    archived: d.archived,
-  })
-  const chats: Chat[] = (dorks ?? []).toSorted((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id)).map(toChat)
+  const chats: Chat[] = (dorks ?? [])
+    .toSorted((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id))
+    .map((d) => chatOf(d, d.buildId && d.location !== 'local' ? buildNames.get(d.buildId) : undefined))
   // Agents' changes waiting for the owner: a count beside Builds, so a proposal is found from anywhere.
   const team = useIsTeamOrg()
   const place = useCloudPlace()
   const reviews = (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === 'submitted').length, 0)
   const last = lastUsedBuild(sessionBuilds(builds), dorks)
   return (
-    <ChatPrefetch.Provider value={client.prefetchDork.bind(client)}>
+    <ChatPrefetch.Provider value={prefetch}>
       <AppSidebarView
         chats={chats}
         chatsLoaded={dorks !== undefined}
@@ -116,7 +133,7 @@ export function AppSidebar() {
         limits={limits}
         version={shellConfig()?.version}
         usage={<UpdatePrompt />}
-        onArchive={(id) => void archive(id).catch((e: unknown) => toast.error(e instanceof Error ? e.message : 'Could not archive the chat'))}
+        onArchive={onArchive}
       />
       <PeopleMenuHost />
     </ChatPrefetch.Provider>
