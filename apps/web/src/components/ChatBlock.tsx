@@ -14,7 +14,6 @@ import {
   useSyncExternalStore,
   type CSSProperties,
   type HTMLAttributes,
-  type SyntheticEvent,
   type ReactNode,
 } from 'react'
 import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
@@ -55,7 +54,7 @@ import { REPLY_SOURCE, ReplyContext, ReplyQuote, SelectionReply, useReply, type 
 import { parseReply, quoteText } from '../lib/reply'
 import { ImageLightbox, ImageTrigger, useLightboxImages, type LightboxImage } from './ImageLightbox'
 import { CodeBlock, CodeBlockContent } from '@dorks/ui/code-block'
-import { INLINE_WIDTH, sizedImage, THUMB_WIDTH } from '../lib/images'
+import { sizedImage, THUMB_WIDTH } from '../lib/images'
 import { Message, MessageContent } from '@dorks/ui/message'
 import { isTodoTool, taskSnapshots, toolStep } from '../lib/progress'
 import { TaskSnapshots, TodoCard } from './TodoCard'
@@ -186,17 +185,16 @@ export function resolveSharedImages(blocks: Block[], imageUrl?: (id: string) => 
 }
 
 /**
- * An image in a message: a thumbnail that opens the transcript's lightbox on it (or a plain image if it is not in the list). In the
- * agent's messages (`large`) it is big enough to read a screenshot without opening it: up to 360px tall, never wider than the column.
+ * An image in a message: a uniform 1:1 square thumbnail that opens the transcript's lightbox at the image's real aspect ratio.
  */
-function ChatImage(props: { src?: string | Blob; alt?: string; large?: boolean; row?: boolean; onRatio?: (ratio: number) => void }) {
+function ChatImage(props: { src?: string | Blob; alt?: string }) {
   const { onReply, refOf } = useReply()
   const { src, alt } = props
   if (!onReply || typeof src !== 'string') return <ChatImageView {...props} />
   // A right click offers Reply, which puts the image in the composer's banner (and, by its id, in front of the agent).
   return (
     <span
-      className={props.row ? ROW_ITEM : 'inline-block max-w-full align-top'}
+      className="inline-block shrink-0 align-top"
       onContextMenu={(e) => openContextMenu(e, [{ label: 'Reply', onSelect: () => onReply({ kind: 'image', src, alt: alt || 'Image', ref: src.startsWith('dorks-image:') ? src : refOf?.(src) }) }])}
     >
       <ChatImageView {...props} />
@@ -204,24 +202,26 @@ function ChatImage(props: { src?: string | Blob; alt?: string; large?: boolean; 
   )
 }
 
-function ChatImageView({ src, alt, large, row, onRatio }: { src?: string | Blob; alt?: string; large?: boolean; row?: boolean; onRatio?: (ratio: number) => void }) {
-  const measure = onRatio && ((e: SyntheticEvent<HTMLImageElement>) => onRatio(e.currentTarget.naturalWidth / e.currentTarget.naturalHeight))
+/** Every image thumbnail in chat shares one 1:1 square size so tall or wide images never distort or break wrapping. */
+const CHAT_IMAGE_SIZE = 'size-36'
+
+function ChatImageView({ src, alt }: { src?: string | Blob; alt?: string }) {
   const images = useLightboxImages()
   // A screenshot that no longer loads (deleted, or on a server that is gone) says so instead of showing a broken image.
   // Keyed by source, so a reused view that gets another image tries to load it.
   const [failedSrc, setFailedSrc] = useState<string | Blob>()
   // A hairline drawn inside the edge, so a white screenshot never melts into the page; the layout does not move.
-  const size = `${row ? ROW_IMAGE : large ? 'max-h-90 max-w-full h-auto w-auto' : 'h-36 w-auto'} outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10`
+  const size = `${CHAT_IMAGE_SIZE} outline outline-1 -outline-offset-1 outline-black/10 dark:outline-white/10`
   const index = typeof src === 'string' ? images.findIndex((i) => i.src === src) : -1
   if (src !== undefined && failedSrc === src) return <ImageUnavailable alt={alt} />
   // Shown from the server's smaller copy: the viewer opens the full image.
-  const shown = typeof src === 'string' ? sizedImage(src, large ? INLINE_WIDTH : THUMB_WIDTH) : undefined
+  const shown = typeof src === 'string' ? sizedImage(src, THUMB_WIDTH) : undefined
   if (index < 0)
-    return shown ? <SessionImage src={shown} alt={alt ?? ''} decoding="async" onLoad={measure} onError={() => setFailedSrc(src)} className={`block ${size} rounded-(--control-radius)`} /> : null
+    return shown ? <SessionImage src={shown} alt={alt ?? ''} decoding="async" onError={() => setFailedSrc(src)} className={`block ${size} rounded-(--control-radius) bg-surface object-cover`} /> : null
   return (
     <ImageTrigger
       index={index}
-      className={`${row ? ROW_ITEM : 'my-1 inline-block max-w-full align-top'} cursor-zoom-in rounded-(--control-radius) outline-none focus-visible:outline-2 focus-visible:outline-ring`}
+      className="block shrink-0 cursor-zoom-in rounded-(--control-radius) outline-none focus-visible:outline-2 focus-visible:outline-ring"
       aria-label={`Open ${alt || 'image'}`}
     >
       {({ imageRef, morphRef }) => (
@@ -233,7 +233,6 @@ function ChatImageView({ src, alt, large, row, onRatio }: { src?: string | Blob;
           src={shown}
           alt={alt ?? ''}
           decoding="async"
-          onLoad={measure}
           onError={() => setFailedSrc(src)}
           className={`block ${size} rounded-(--control-radius) bg-surface object-cover`}
         />
@@ -243,84 +242,23 @@ function ChatImageView({ src, alt, large, row, onRatio }: { src?: string | Blob;
 }
 
 /**
- * Several images sent together, laid out like a photo album: each keeps its own shape and every image on a line is the same height,
- * the line exactly as wide as the column (or less, when that would make them taller than `max`). Nothing is cropped and nothing runs
- * past the edge: when one line would make them too short to read (under `min`), the rest go on the next line.
+ * Several images sent together, laid out horizontally as uniform 1:1 squares that wrap cleanly to the next line.
  */
 function ImageRow({ images, large, end, ...rest }: { images: { key: string; src: string; alt: string }[]; large?: boolean; end?: boolean } & HTMLAttributes<HTMLDivElement>) {
-  const ref = useRef<HTMLDivElement>(null)
-  // The column's width, never the lines' own (`contain: inline-size`): a window that narrows shrinks the album with it.
-  const [width, setWidth] = useState(0)
-  // Each image's width over its height, learnt when it loads; a screenshot's usual shape until then.
-  const [ratios, setRatios] = useState<Record<string, number>>({})
-  useLayoutEffect(() => {
-    const node = ref.current
-    if (!node) return
-    setWidth(node.clientWidth)
-    const observer = new ResizeObserver(([entry]) => setWidth(Math.floor(entry!.contentRect.width)))
-    observer.observe(node)
-    return () => observer.disconnect()
-  }, [])
-  const lines = albumLines(
-    images.map((i) => ratios[i.key] ?? 4 / 3),
-    width,
-    large ? ALBUM_LARGE : ALBUM,
-  )
   return (
-    <div {...rest} ref={ref} role="group" aria-label="Images" data-image-row className={`flex w-full min-w-0 flex-col gap-2 [contain:inline-size] ${end ? 'items-end' : 'items-start'}`}>
-      {width > 0 &&
-        lines.map((line, l) => {
-          const shapes = line.items.map((n) => ratios[images[n]!.key] ?? 4 / 3)
-          // Each image grows by its shape, so all of them come out the same height at whatever width the line really gets.
-          const full = line.height * shapes.reduce((sum, r) => sum + r, 0) + ALBUM_GAP * (line.items.length - 1)
-          return (
-            <div key={l} className="flex max-w-full gap-2" style={{ width: `min(100%, ${Math.floor(full)}px)` }}>
-              {line.items.map((n, i) => {
-                const image = images[n]!
-                const onRatio = (r: number) => r > 0 && Number.isFinite(r) && r !== ratios[image.key] && setRatios((all) => ({ ...all, [image.key]: r }))
-                return (
-                  <div key={image.key} className="min-w-0" style={{ flex: `${shapes[i]} 1 0%`, aspectRatio: shapes[i] }}>
-                    {large ? <AgentImage src={image.src} alt={image.alt} row onRatio={onRatio} /> : <ChatImage src={image.src} alt={image.alt} row onRatio={onRatio} />}
-                  </div>
-                )
-              })}
-            </div>
-          )
-        })}
+    <div {...rest} role="group" aria-label="Images" data-image-row className={`flex min-w-0 flex-wrap gap-2 ${end ? 'justify-end' : 'justify-start'}`}>
+      {images.map((image) => (
+        <Fragment key={image.key}>{large ? <AgentImage src={image.src} alt={image.alt} /> : <ChatImage src={image.src} alt={image.alt} />}</Fragment>
+      ))}
     </div>
   )
 }
-/** The tallest an album line gets and the shortest it may be before the rest wrap, for an owner's attachments and a dork's screenshots. */
-const ALBUM = { max: 144, min: 48 }
-const ALBUM_LARGE = { max: 240, min: 80 }
-/** `gap-2`, between the images of a line and between lines. */
-const ALBUM_GAP = 8
 
-/** Splits images (their width over height) into lines that fill `width`, every image on a line the same height. */
-export function albumLines(ratios: number[], width: number, { max, min }: { max: number; min: number }, gap = ALBUM_GAP) {
-  const lines: { items: number[]; height: number }[] = []
-  const fit = (items: number[]) => (width - gap * (items.length - 1)) / items.reduce((sum, n) => sum + ratios[n]!, 0)
-  let line: number[] = []
-  for (let n = 0; n < ratios.length; n++) {
-    if (line.length && fit([...line, n]) < min) {
-      lines.push({ items: line, height: Math.min(max, fit(line)) })
-      line = []
-    }
-    line.push(n)
-  }
-  // A last line that cannot fill the width stays no taller than the line above it, so a leftover image never dwarfs the row.
-  if (line.length) lines.push({ items: line, height: Math.min(max, fit(line), lines.at(-1)?.height ?? max) })
-  return lines
-}
-
-/** The images a message carries, above its bubble: one as it is, several as an album. */
+/** The images a message carries, above its bubble: one as it is, several in a horizontal row. */
 function OwnImages({ images, end }: { images: LightboxImage[]; end?: boolean }) {
   if (images.length === 1) return <ChatImage src={images[0]!.src} alt={images[0]!.alt} />
   return <ImageRow end={end} images={images.map((i) => ({ key: i.id, src: i.src, alt: i.alt }))} />
 }
-/** One image of an album: it fills the box the album sized to its shape. */
-const ROW_ITEM = 'block h-full w-full'
-const ROW_IMAGE = 'h-full w-full'
 
 /** Where an image should be but cannot be shown: its caption, marked as missing, in place of a broken image or a blank space. */
 function ImageUnavailable({ alt }: { alt?: string }) {
@@ -333,10 +271,10 @@ function ImageUnavailable({ alt }: { alt?: string }) {
   )
 }
 
-/** An agent's image, large; a source the browser cannot load (an id the web could not resolve, a bare file name, `file://`) shows as missing. */
-function AgentImage({ src, alt, row, onRatio }: MarkdownImageProps & { row?: boolean; onRatio?: (ratio: number) => void }) {
+/** An agent's image; a source the browser cannot load (an id the web could not resolve, a bare file name, `file://`) shows as missing. */
+function AgentImage({ src, alt }: MarkdownImageProps) {
   if (!LOADABLE.test(src)) return <ImageUnavailable alt={alt} />
-  return <ChatImage src={src} alt={alt} large row={row} onRatio={onRatio} />
+  return <ChatImage src={src} alt={alt} />
 }
 
 /** The image sources a message can show: web URLs, same-origin paths, `data:image/`, `blob:`. */
@@ -689,11 +627,11 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
       {images.length > 0 && (
         <div data-testid="agent-attachments" className={`flex min-w-0 flex-col gap-2.5 [--card-gap:0px] ${body ? 'mt-3' : ''}`}>
           {images.length === 1 ? (
-            <div className="w-full max-w-[28rem] min-w-0" data-testid="agent-image">
+            <div className="min-w-0" data-testid="agent-image">
               <AgentImage src={images[0]!.src} alt={images[0]!.alt} />
             </div>
           ) : (
-            <div className="w-full max-w-[28rem] min-w-0">
+            <div className="min-w-0">
               <ImageRow large data-testid="agent-images" images={images.map((img, i) => ({ key: `${i}:${img.src}`, src: img.src, alt: img.alt }))} />
             </div>
           )}
