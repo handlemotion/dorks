@@ -1332,7 +1332,7 @@ export function Composer({
   )
   const isOpen = kind === 'open'
   const metaOutside = isNewSession || isOpen
-  const textClass = isOpen ? SINGLE_ROW_TEXT : FIELD_TEXT
+  const textClass = fieldText(isOpen, isNewSession)
   const textarea = (
     <div className={`relative grid min-w-0 ${isOpen ? 'flex-1' : 'w-full'}`}>
       <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} textClass={textClass} />
@@ -1378,7 +1378,7 @@ export function Composer({
         readOnly={pending || dictation.recording}
         ref={textRef}
         rows={isNewSession ? 2 : 1}
-        className={`relative max-h-[40vh] min-h-0 ${textClass}`}
+        className={`relative max-h-[40vh] ${textClass}`}
       />
     </div>
   )
@@ -1458,7 +1458,7 @@ export function Composer({
 
 function composerFrameClass(p: { flush?: boolean; tight?: boolean; bare?: boolean; snug?: boolean; isOpen: boolean }) {
   const pad = p.tight ? 'px-2.5 pb-2.5' : p.bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : p.snug ? (p.isOpen ? 'px-3 pb-5' : 'px-3 pb-3') : p.isOpen ? 'px-5 pb-5' : 'px-5 pb-3'
-  return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-3xl ${pad}`} [--control-radius:18px]`
+  return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-(--chat-width) ${pad}`} [--control-radius:18px]`
 }
 
 function ComposerAttachments({
@@ -1622,8 +1622,11 @@ function OpenSessionMetadata({
 }
 
 /** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
-const FIELD_TEXT = 'px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
-const SINGLE_ROW_TEXT = 'px-1.5 py-1 text-base leading-5 md:text-[15px]'
+const FIELD_TEXT = 'min-h-0 px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
+/** The new worker page's taller box sets its text further in from the rounded corner. */
+const NEW_SESSION_TEXT = 'min-h-[54px] px-4 pt-3.5 pb-2 text-base leading-5 md:text-[15px]'
+const SINGLE_ROW_TEXT = 'min-h-0 px-1.5 py-1 text-base leading-5 md:text-[15px]'
+const fieldText = (isOpen: boolean, isNewSession: boolean) => (isOpen ? SINGLE_ROW_TEXT : isNewSession ? NEW_SESSION_TEXT : FIELD_TEXT)
 
 /**
  * The draft as the box shows it (lib/mentionTokens): `@[title](dork:id)` as `@title`, written back with its id as it is edited, so

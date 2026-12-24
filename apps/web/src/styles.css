@@ -83,6 +83,8 @@
   --dork-bubble: var(--muted);
   /* A dork thread's left rail: always reserved ahead of the bubbles and the composer, so the dork's ball beside a run never moves them. */
   --thread-rail: 35px;
+  /* The widest a chat gets: its messages and its composer share it. */
+  --chat-width: 832px;
   /* The air between two separate turns of a thread (pt-10 pb-3 against a run's pt-7): a worker's folded report line gets it above and
      below, so it never sits right on a bubble or the composer. Rows inside an opened run of reports set it to 0 and stay compact. */
   --turn-gap: 0.5rem;
@@ -97,7 +99,7 @@
   --app-shell: var(--background);
   --app-sidebar-fill: var(--app-shell);
   /* A step up from the page's raised fill, still dark. */
-  --composer-fill: oklch(0.195 0 0);
+  --composer-fill: oklch(0.255 0 0);
 }
 
 /* No scrollbars anywhere: lists and threads still scroll by wheel, trackpad and keys. */
@@ -218,9 +220,9 @@
 }
 
 .dark [data-app-sidebar] {
-  --app-sidebar-selection: oklch(0.215 0 0);
-  --app-sidebar-hover: oklch(0.175 0 0);
-  --muted-foreground: oklch(0.68 0 0);
+  --app-sidebar-selection: oklch(0.265 0 0);
+  --app-sidebar-hover: oklch(0.225 0 0);
+  --muted-foreground: oklch(0.71 0 0);
 }
 
 [data-app-sidebar] .sidebar-row:is([data-active='true'], [aria-current='page']) {
