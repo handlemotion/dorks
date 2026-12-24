@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vite-plus/test";
-import { Query } from "./store.ts";
+import { keepSame, Query } from "./store.ts";
 
 /** A Query whose reads the test answers one by one. */
 function controlled() {
@@ -70,5 +70,48 @@ describe("optimistic writes", () => {
     q.invalidate();
     await answer(["open"]); // dropped once recorded: a later change shows
     expect(q.getSnapshot().data).toEqual(["open"]);
+  });
+});
+
+describe("a read that changed little", () => {
+  const rows = () => [
+    { id: "a", title: "A", prs: [{ number: 1 }] },
+    { id: "b", title: "B", prs: [] as { number: number }[] },
+  ];
+
+  it("keeps the object of every row that says the same, wherever it moved", () => {
+    const prev = rows();
+    expect(keepSame(prev, rows())).toBe(prev);
+    const [a, b] = rows();
+    const next = keepSame(prev, [{ id: "c", title: "C", prs: [] }, { ...b!, title: "B2" }, a!]);
+    expect(next.map((r) => r.title)).toEqual(["C", "B2", "A"]);
+    expect(next[2]).toBe(prev[0]);
+    expect(next[1]).not.toBe(prev[1]);
+    expect(next[1]!.prs).toBe(prev[1]!.prs);
+  });
+
+  it("sees keys and rows that went away", () => {
+    expect(keepSame<object>({ a: 1, b: undefined }, { a: 1 })).toEqual({ a: 1 });
+    expect(keepSame<object>({ a: 1, b: undefined }, { a: 1, c: undefined })).toHaveProperty("c");
+    expect(keepSame([1, 2], [1])).toEqual([1]);
+    expect(keepSame<unknown>({ a: 1 }, null)).toBeNull();
+  });
+
+  it("tells no one when nothing changed", async () => {
+    let title = "A";
+    const q = new Query(async () => [{ id: "a", title }], { retryDelay: () => 10, onUnauthorized: () => {} });
+    let calls = 0;
+    q.subscribe(() => calls++);
+    const settled = () => new Promise((r) => setTimeout(r, 0));
+    await settled();
+    expect(calls).toBe(1);
+    q.invalidate();
+    await settled();
+    expect(calls).toBe(1);
+    title = "A2";
+    q.invalidate();
+    await settled();
+    expect(calls).toBe(2);
+    expect(q.getSnapshot().data).toEqual([{ id: "a", title: "A2" }]);
   });
 });

@@ -60,6 +60,34 @@ function landed<T>(p: Patch<T>, gen: number, data: T): boolean {
   return !p.until || p.until(data) || Date.now() - p.settledTime! > UNTIL_MAX_MS;
 }
 
+/**
+ * `next` with every part that says the same as `prev` replaced by `prev`'s own object (rows of a list matched by `id`, else by place),
+ * and `prev` itself when nothing changed. A read builds all its objects anew; without this each one redrew everything that shows it.
+ */
+export function keepSame<T>(prev: T, next: T): T {
+  if (Object.is(prev, next)) return prev;
+  if (typeof prev !== "object" || typeof next !== "object" || !prev || !next) return next;
+  if (Array.isArray(prev) && Array.isArray(next)) {
+    const byId = new Map<unknown, unknown>();
+    for (const row of prev) if (idOf(row) !== undefined) byId.set(idOf(row), row);
+    const rows = next.map((row: unknown, i) => keepSame(idOf(row) === undefined ? prev[i] : byId.get(idOf(row)), row));
+    return (rows.length === prev.length && rows.every((row, i) => Object.is(row, prev[i])) ? prev : rows) as T;
+  }
+  // Only plain JSON objects are compared by key: anything else (a Map, a Date) is taken as it came.
+  if (!isPlain(prev) || !isPlain(next)) return next;
+  const keys = Object.keys(next);
+  const out: Record<string, unknown> = {};
+  let same = keys.length === Object.keys(prev).length;
+  for (const key of keys) {
+    out[key] = keepSame(prev[key], next[key]);
+    if (!(key in prev) || !Object.is(out[key], prev[key])) same = false;
+  }
+  return (same ? prev : out) as T;
+}
+
+const isPlain = (v: object): v is Record<string, unknown> => Object.getPrototypeOf(v) === Object.prototype;
+const idOf = (row: unknown): unknown => (typeof row === "object" && row ? (row as { id?: unknown }).id : undefined);
+
 export class Query<T> implements Store<QueryState<T>> {
   /** What the server last said. `state` is it with the pending patches applied. */
   private base: QueryState<T> = { status: "loading", data: undefined, error: undefined };
@@ -182,12 +210,16 @@ export class Query<T> implements Store<QueryState<T>> {
     const gen = ++this.gen;
     this.lastStart = Date.now();
     try {
-      const data = await this.fetcher();
+      const read = await this.fetcher();
+      const data = this.base.data === undefined ? read : keepSame<T>(this.base.data, read);
       this.failures = 0;
       this.fetchedAt = gen > this.staleGen ? Date.now() : 0;
       // Changes the server had confirmed before this read started are in it now.
-      this.patches = this.patches.filter((p) => !landed(p, gen, data));
-      this.set({ status: "ready", data, error: undefined });
+      const patches = this.patches.filter((p) => !landed(p, gen, data));
+      const unchanged = this.base.status === "ready" && !this.base.seeded && data === this.base.data && patches.length === this.patches.length;
+      this.patches = patches;
+      // A read that says what is already shown tells no one: cloud lists are read again on every session's change.
+      if (!unchanged) this.set({ status: "ready", data, error: undefined });
     } catch (e) {
       const error = e instanceof ApiError ? e : new ApiError(0, { code: "failed", message: "Something went wrong" });
       this.set({ status: "error", data: this.base.data, error });
