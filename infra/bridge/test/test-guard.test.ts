@@ -1,41 +1,95 @@
-import { describe, expect, it } from "vite-plus/test";
-import { checkBroadCommand, inferPackages } from "../src/test-guard";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, writeFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { beforeAll, describe, expect, it } from "vite-plus/test";
+import { broadCommandReason, broadRuns, type GitRead } from "../src/test-guard";
 import { isNonRuntimeOnly } from "../src/verify";
-import { resolve } from "node:path";
+import { tmp } from "./helpers";
 
-const REPO_ROOT = resolve(import.meta.dirname, "../../..");
+const git: GitRead = async (args, cwd) => {
+  try {
+    return execFileSync("git", args, { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "ignore"] });
+  } catch {
+    return null;
+  }
+};
+const put = (root: string, files: Record<string, string>) => {
+  for (const [f, body] of Object.entries(files)) {
+    mkdirSync(dirname(join(root, f)), { recursive: true });
+    writeFileSync(join(root, f), body);
+  }
+};
+const suite = (dir: string, n: number) => Object.fromEntries(Array.from({ length: n }, (_, i) => [`${dir}/t${i}.test.ts`, ""]));
+const commit = (root: string) => {
+  for (const a of [
+    ["init", "-qb", "main"],
+    ["add", "-A"],
+    ["-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"],
+    ["update-ref", "refs/remotes/origin/main", "HEAD"],
+  ])
+    execFileSync("git", a, { cwd: root });
+};
 
-describe("test-guard", () => {
-  it("blocks unscoped full-repo test, typecheck, and check commands with scoped suggestions", () => {
-    const dirty = ["infra/bridge/src/mcp.ts", "packages/shared/src/bridge.ts"];
-    const testHit = checkBroadCommand("pnpm test", dirty, REPO_ROOT);
-    expect(testHit?.kind).toBe("test");
-    expect(testHit?.reason).toContain("@dorks/bridge");
-    expect(testHit?.reason).toContain("@dorks/shared");
+/** A pnpm monorepo: web has a big Vitest suite, lib a small one; web/src/cart.ts is changed. */
+let mono: string;
+/** One small package. */
+let small: string;
+beforeAll(() => {
+  mono = tmp("guard-mono-");
+  put(mono, {
+    "package.json": JSON.stringify({ name: "root", scripts: { test: "pnpm -r test", typecheck: "pnpm -r typecheck", check: "vp check" } }),
+    "pnpm-workspace.yaml": "packages: [apps/*]",
+    "pnpm-lock.yaml": "",
+    "apps/web/package.json": JSON.stringify({ name: "@acme/web", scripts: { test: "vitest run", typecheck: "tsc --noEmit" } }),
+    "apps/web/src/cart.ts": "1",
+    "apps/lib/package.json": JSON.stringify({ name: "@acme/lib", scripts: { test: "vitest run" } }),
+    ...suite("apps/web/test", 20),
+    ...suite("apps/lib/test", 3),
+  });
+  commit(mono);
+  put(mono, { "apps/web/src/cart.ts": "2" });
+  small = tmp("guard-small-");
+  put(small, { "package.json": JSON.stringify({ name: "small", scripts: { test: "vitest run" } }), ...suite("test", 3) });
+  commit(small);
+});
+const reason = (command: string, cwd = mono) => broadCommandReason(command, cwd, git);
 
-    const recHit = checkBroadCommand("pnpm -r --if-present test", dirty, REPO_ROOT);
-    expect(recHit?.kind).toBe("test");
-
-    const tcHit = checkBroadCommand("pnpm typecheck", dirty, REPO_ROOT);
-    expect(tcHit?.kind).toBe("typecheck");
-    expect(tcHit?.reason).toContain("pnpm --filter @dorks/bridge typecheck");
-
-    const checkHit = checkBroadCommand("pnpm check", dirty, REPO_ROOT);
-    expect(checkHit?.kind).toBe("check");
+describe("the slow-check guard", () => {
+  it("sends a whole-workspace run back with the command that covers the change", async () => {
+    const related = "pnpm --filter @acme/web exec vitest related --run src/cart.ts";
+    for (const c of ["pnpm test", "pnpm -r --if-present test", "timeout 300 pnpm test 2>&1 | tail -40", "CI=1 npm run test", "bash -lc 'pnpm test'", "cd apps/web && pnpm -r test"])
+      expect(await reason(c), c).toContain("vitest related --run src/cart.ts");
+    expect(await reason("pnpm test")).toContain(related);
+    for (const c of ["pnpm typecheck", "git status; pnpm run check"]) expect(await reason(c), c).toContain("pnpm --filter @acme/web typecheck");
   });
 
-  it("allows scoped commands, specific test files, and explicit DORKS_ALLOW_BROAD=1", () => {
-    expect(checkBroadCommand("pnpm --filter @dorks/bridge test")).toBeNull();
-    expect(checkBroadCommand("pnpm --filter @dorks/bridge test test/hooks.test.ts")).toBeNull();
-    expect(checkBroadCommand("pnpm -F @dorks/web typecheck")).toBeNull();
-    expect(checkBroadCommand("pnpm test test/hooks.test.ts")).toBeNull();
-    expect(checkBroadCommand("DORKS_ALLOW_BROAD=1 pnpm test")).toBeNull();
-    expect(checkBroadCommand("git status")).toBeNull();
+  it("sends one package's whole suite back when it is big, however it is started", async () => {
+    for (const c of ["pnpm --filter @acme/web test", "pnpm -F ./apps/web test", "pnpm -C apps/web test", "cd apps/web && npx vitest run", "cd apps/web && pnpm exec vitest run --reporter dot"])
+      expect(await reason(c), c).toMatch(/runs all 20 test files[\s\S]*vitest related --run src\/cart\.ts/);
   });
 
-  it("infers package names from dirty file paths", () => {
-    expect(inferPackages(["infra/bridge/src/hooks.ts", "infra/bridge/test/hooks.test.ts"], REPO_ROOT)).toEqual(["@dorks/bridge"]);
-    expect(inferPackages(["README.md"], REPO_ROOT)).toEqual([]);
+  it("lets through small suites, small repositories, targeted runs and an explicit override", async () => {
+    for (const c of [
+      "pnpm --filter @acme/lib test",
+      "cd apps/web && pnpm typecheck",
+      "pnpm --filter @acme/web typecheck",
+      "pnpm --filter @acme/web test test/t1.test.ts",
+      "pnpm --filter @acme/web test cart",
+      "cd apps/web && npx vitest related --run src/cart.ts",
+      "cd apps/web && npx vitest run --changed origin/main",
+      "cd apps/web && npx vitest run -t 'adds an item'",
+      "DORKS_ALLOW_BROAD=1 pnpm test",
+      "pnpm build",
+    ])
+      expect(await reason(c), c).toBeNull();
+    for (const c of ["pnpm test", "npm test", "npx vitest run"]) expect(await reason(c, small), c).toBeNull();
+    expect(await reason("pnpm test", tmp("guard-none-"))).toBeNull();
+  });
+
+  it("reads quoted text, here-documents and comments as text, not commands", () => {
+    for (const c of ['git commit -m "fix\n\npnpm test"', "cat > notes.md <<'EOF'\npnpm test\nEOF\ngit add notes.md", "ls # pnpm test", "echo pnpm test", 'rg "pnpm test" docs'])
+      expect(broadRuns(c, "/w"), c).toEqual([]);
+    expect(broadRuns("cat <<EOF\nhi\nEOF\npnpm test", "/w")).toHaveLength(1);
   });
 
   it("identifies non-runtime-only diffs to short-circuit the live-test judge", () => {

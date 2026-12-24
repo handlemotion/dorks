@@ -62,7 +62,20 @@ next `service_start` starts them again from the warm disk.
 The SessionStart context lists the build's services ("installed and warmed but not running") and asks for a live test of every change.
 `screenshot_share` with a `url` on the port of a stopped service starts it first and waits for it, so showing a UI change is one call
 (this repository's `web` warm-starts in about 1.3 s). A `url` on this box also opens that page in the user's Artifacts as a running
-preview (a port already shown keeps its URL), and the tool returns the URL for the answer to link beside the image.
+preview (a port already shown keeps its URL), and the tool returns the URL for the answer to link beside the image. The capture
+(`infra/bridge/src/screenshot-cdp.ts`) keeps one headless Chrome warm, waits until the page has drawn and stopped loading, can use the page
+first (`steps`), takes up to six sizes, themes, pages or states at once (`variants`), and returns the page's errors with the image.
+
+A preview opens while its service boots, since hosting it takes about as long as a warm start; the page reloads itself until the service answers.
+
+## The slow-check guard
+
+Before a shell command runs, `infra/bridge/src/test-guard.ts` stops a test, typecheck or check run over a whole monorepo, and one package's
+whole suite when it has 20 test files or more. The answer is the exact command for what the branch changed (`vitest related`, `jest
+--findRelatedTests`, the changed packages' typecheck), so the agent gets its result in seconds and CI runs the rest. Small repositories and
+runs that name files or a pattern go through, and so does anything with `DORKS_ALLOW_BROAD=1`. Claude Code and Devin meet it in PreToolUse;
+Codex (`hooks.PreToolUse`) and Antigravity (`~/.gemini/config/hooks.json`, in the sandbox only) through `dorks hook guard`. OpenCode has no
+such hook here, so it is not covered.
 
 ## Live verification (the live-test gate)
 

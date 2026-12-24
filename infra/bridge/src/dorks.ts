@@ -51,7 +51,7 @@ export async function runDorks(argv: string[], env: NodeJS.ProcessEnv, io: Dorks
     (group ? io.out : io.err)(USAGE + "\n");
     return group ? 0 : 2;
   }
-  if (group === "hook") return runHook(verb, env, io.readInput, io.out, rest[0] === "devin");
+  if (group === "hook") return runHook(verb, env, io.readInput, io.out, rest[0]);
   if (group === "telemetry" || group === "verification") return runVerification(group, verb, rest, env, io);
   if (group !== "pr" || !["sub", "unsub", "list"].includes(verb ?? "")) {
     io.err(`dorks: unknown command "${argv.slice(0, 2).join(" ")}"\n${USAGE}\n`);

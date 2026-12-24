@@ -7,6 +7,8 @@ import { delimiter, dirname, join } from "node:path";
 import { AcpConnection, AcpError } from "./acp";
 import { plainModels, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
 import { userContent } from "./claude";
+import { shellQuote } from "./credentials";
+import { HOOK_EVENTS } from "./hook-cli";
 import { obj, parseLine, str as text, type Json } from "./json";
 import { errTag, type Log } from "./redact";
 import { asIdentity, type Identity } from "./runas";
@@ -34,6 +36,12 @@ export function antigravityMcpServers(o: { self: [string, string]; sock: string;
   }
   servers.dorks = { command: o.self[0], args: [o.self[1], "dorks", "mcp"], env: { DORKS_SOCK: o.sock } };
   return servers;
+}
+
+/** The bridge's entry in agy's `hooks.json` (antigravity.google/docs/cli/hooks): `dorks hook guard` before each shell command. */
+export function antigravityHooks(o: { self: [string, string]; sock: string }): Json {
+  const command = `DORKS_SOCK=${shellQuote(o.sock)} ${shellQuote(o.self[0])} ${shellQuote(o.self[1])} dorks hook guard antigravity`;
+  return { PreToolUse: [{ matcher: "run_command", hooks: [{ type: "command", command, timeout: HOOK_EVENTS.guard.timeoutS }] }] };
 }
 
 /**
@@ -338,6 +346,12 @@ export class AntigravityAgent extends TurnRunner {
     const mcp = readJson(mcpFile);
     this.writeOwned(mcpFile, JSON.stringify({ ...mcp, mcpServers: { ...obj(mcp.mcpServers), ...antigravityMcpServers(this.ctx, env) } }, null, 2) + "\n", 0o600);
     this.writeOwned(join(config, "rules", "dorks.md"), `---\ntrigger: always_on\n---\n\n${this.ctx.guidance.join("\n\n")}\n`, 0o644);
+    // The slow-check guard (test-guard.ts) before a shell command, beside whatever hooks the box has. Not on the owner's computer, where
+    // this file is also their own agy's.
+    if (!this.local) {
+      const hooksFile = join(config, "hooks.json");
+      this.writeOwned(hooksFile, JSON.stringify({ ...readJson(hooksFile), dorks: antigravityHooks(this.ctx) }, null, 2) + "\n", 0o600);
+    }
     // Skills: agy reads ~/.gemini/antigravity-cli/skills; point it at the folder the bridge syncs for Claude Code.
     const skills = join(cli, "skills");
     if (!present(skills) && existsSync(this.ctx.skillsDir)) {

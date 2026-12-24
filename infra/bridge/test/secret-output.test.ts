@@ -3,7 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vite-plus/test";
-import { codexAppServerArgs, codexHookCommand, codexHookTrust } from "../src/codex";
+import { codexAppServerArgs, codexGuardCommand, codexHookCommand, codexHookTrust } from "../src/codex";
 import { SecretInputs, toolText } from "../src/inputs";
 import { openCodeConfig, openCodePlugin } from "../src/opencode";
 import { Redactor } from "../src/redact";
@@ -61,6 +61,11 @@ describe("Codex: the PostToolUse hook", () => {
     };
     expect(codexHookTrust(listed, codexHookCommand(self))).toEqual({ "/<session-flags>/config.toml:post_tool_use:0:0": { trusted_hash: "sha256:aa" } });
     expect(codexHookTrust({}, codexHookCommand(self))).toEqual({});
+
+    // The slow-check guard, before shell commands only, trusted beside it.
+    expect(args.find((a) => a.startsWith("hooks.PreToolUse="))).toContain(`matcher="^Bash$",hooks=[{type="command",command=${JSON.stringify(codexGuardCommand(self))}`);
+    listed.data[0]!.hooks.push({ key: "guard", source: "sessionFlags", command: codexGuardCommand(self), currentHash: "sha256:dd", trustStatus: "untrusted" });
+    expect(Object.keys(codexHookTrust(listed, codexHookCommand(self), codexGuardCommand(self)))).toHaveLength(2);
   });
 });
 

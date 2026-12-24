@@ -42,7 +42,7 @@ describe("services", () => {
 
   it("start a build's service behind its recorder, wait for its port, show it, find it running again, and stop its whole process group", async () => {
     const port = await freePort();
-    const { svc, shown, seen } = services();
+    const { svc, shown, hidden, seen } = services();
     // A wrapper shell whose child listens late, like pnpm -> vite, on the PORT it is given: the stop has to reach the child too.
     const server = `node -e "setTimeout(() => require('http').createServer((q, s) => s.end('hello ' + q.url)).listen(process.env.PORT), 400)"`;
     svc.set([{ name: "web", command: `echo starting; ${server}`, port, preview: true }]);
@@ -70,7 +70,10 @@ describe("services", () => {
     const stubborn = `node -e "process.on('SIGTERM', () => {}); require('http').createServer((q, s) => s.end('x')).listen(${port - 1} + 1)" & wait`; // not named as such, so not rewritten
     const own = await svc.start({ name: "stubborn", command: stubborn, port, preview: true, waitSeconds: 20 });
     expect(own.recordedPort).toBeGreaterThan(0);
-    expect(shown).toEqual([port, own.recordedPort]);
+    // Its preview opened on the port it names while it booted, and moved to the one that records.
+    expect(shown).toEqual([port, port, own.recordedPort]);
+    expect(own.url).toBe(`https://preview.test/${own.recordedPort}`);
+    expect(hidden).toEqual([port, port]); // the first one's stop, and the move
     seen.length = 0;
     await (await fetch(`http://127.0.0.1:${port}/direct`)).text();
     await (await fetch(`http://127.0.0.1:${own.recordedPort}/recorded`)).text();
@@ -93,8 +96,9 @@ describe("services", () => {
     expect(side).toBeGreaterThan(0);
     const again = await svc.start({ name: "dev", restart: true, waitSeconds: 20 });
     expect(again).toMatchObject({ state: "running", recordedPort: side });
-    expect(new Set(shown)).toEqual(new Set([side]));
-    expect(hidden).toEqual([]);
+    // The first start tried its own port while it booted; the restart knows better.
+    expect(shown.filter((p) => p !== side)).toEqual([port]);
+    expect(hidden).toEqual([port]);
 
     expect(await svc.alive(side)).toBe(true);
     process.kill(-again.pid!, "SIGKILL");
@@ -102,7 +106,7 @@ describe("services", () => {
     expect(await listening(side)).toBe(true); // the recorder still answers, which is why alive() looks behind it
 
     await svc.stop("dev");
-    expect(hidden).toEqual([side]);
+    expect(hidden).toEqual([port, side]);
   }, 60_000);
 
   it("report a service that exits before it listens, with its output; refuse a build service's name with another command", async () => {

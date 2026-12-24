@@ -1,6 +1,7 @@
 {
   "extends": "../tsconfig.json",
   "compilerOptions": {
+    "tsBuildInfoFile": "../node_modules/.cache/tsc/test.tsbuildinfo",
     "lib": ["ES2023", "DOM"],
     "types": ["node"]
   },

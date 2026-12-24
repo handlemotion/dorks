@@ -4,6 +4,7 @@
   "extends": "./tsconfig.json",
   "include": ["src/effect"],
   "compilerOptions": {
+    "tsBuildInfoFile": "node_modules/.cache/tsc/effect.tsbuildinfo",
     "exactOptionalPropertyTypes": true
   }
 }

@@ -6,6 +6,7 @@
     "dev:cloud": "pnpm --filter @dorks/cloud dev",
     "dev:web": "pnpm --filter @dorks/web dev",
     "dev:mock": "pnpm --filter @dorks/web dev:mock",
+    "mock": "MOCK_SEED=1 pnpm --filter @dorks/web dev:mock",
     "dev:desktop": "pnpm --filter @dorks/desktop dev",
     "dev:sentry": "sentry local serve",
     "shots": "node scripts/shots/index.mjs",

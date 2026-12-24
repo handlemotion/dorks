@@ -797,7 +797,7 @@ describe("live-test gate", () => {
     const g = await gated({ prStatus: async () => ({ state: "open" as const }) });
     expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing changed
     g.c.commit("a.ts");
-    expect(await g.pre("npm test")).toBeNull();
+    expect(await g.pre("pnpm test")).toBeNull();
     expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: this change has not run\./);
     expect(await g.pre("gh pr create --fill")).toBeNull(); // once: the PR's own check still sees it
     await g.live.exercised({ path: "/" });

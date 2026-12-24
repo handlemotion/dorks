@@ -87,7 +87,8 @@ export async function launchChrome() {
         if (msg.sessionId !== sessionId) return;
         if (msg.method === "Runtime.exceptionThrown") errors.push(msg.params.exceptionDetails.exception?.description ?? msg.params.exceptionDetails.text);
       });
-      await Promise.all([s("Page.enable"), s("Runtime.enable")]);
+      // Focus emulation: pages run side by side, and only one could have the real focus.
+      await Promise.all([s("Page.enable"), s("Runtime.enable"), s("Emulation.setFocusEmulationEnabled", { enabled: true })]);
       const page = {
         errors,
         async size(w, h, phone = mobile) {
@@ -114,11 +115,11 @@ export async function launchChrome() {
           await until(`${url} to load`, () => page.eval(() => document.readyState === "complete"));
         },
         /** Waits for a target (see find) to be on screen. */
-        async waitFor(target, ms = 15000) {
+        async waitFor(target, ms = 6000) {
           return until(describe(target), () => page.eval(find, target), ms);
         },
         /**
-         * Waits for the page to settle: fonts loaded, then no DOM changes for 250 ms (at most `ms`; a turn that keeps streaming never
+         * Waits for the page to settle: fonts loaded, then no DOM changes for 120 ms (at most `ms`; a turn that keeps streaming never
          * goes quiet), then two frames so the last change is painted.
          */
         async settle(ms = 3000) {
@@ -140,7 +141,7 @@ export async function launchChrome() {
                     timer = setTimeout(finish, quiet);
                   }),
               ),
-            250,
+            120,
             ms,
           );
         },
@@ -194,10 +195,12 @@ export async function launchChrome() {
       return page;
     },
     async close() {
-      await send("Browser.close").catch(() => {});
+      // Its profile is thrown away, so there is nothing for Chrome to save on the way out.
+      const gone = proc.exitCode === null && new Promise((r) => proc.once("exit", r));
+      proc.kill("SIGKILL");
       ws.close();
-      await new Promise((r) => (proc.exitCode !== null ? r() : (proc.once("exit", r), setTimeout(() => (proc.kill("SIGKILL"), r()), 3000))));
-      rmSync(profile, { recursive: true, force: true });
+      await gone;
+      rmSync(profile, { recursive: true, force: true, maxRetries: 5 });
     },
   };
 }

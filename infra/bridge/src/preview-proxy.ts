@@ -134,7 +134,7 @@ const isHtml = (res: IncomingMessage) =>
   res.statusCode !== 304;
 
 const DOWN = (target: number) =>
-  `<!doctype html><meta charset="utf-8"><title>Starting</title><body style="font:14px system-ui;color:#666;padding:2rem">Nothing answers on port ${target} yet. Reload once the dev server is up.`;
+  `<!doctype html><meta charset="utf-8"><meta http-equiv="refresh" content="1"><title>Starting</title><body style="font:14px system-ui;color:#666;padding:2rem">Nothing answers on port ${target} yet. This page opens once the dev server is up.`;
 
 /** Starts a proxy for the dev server on localhost:`target`, listening on 127.0.0.1:`port` (0: any free port). */
 export function startProxy(target: number, port = 0, log?: Log): Promise<{ port: number; server: Server }> {

@@ -48,6 +48,21 @@ describe("dorks hook", () => {
     expect(b.calls[0]?.params).toMatchObject({ ...input, tool_name: "Bash" });
   });
 
+  it("answers Antigravity in its own words: its run_command as a shell command, and allow or deny", async () => {
+    const b = await fakeBridge({
+      "hook.guard": (p) => {
+        b.calls.push({ method: "hook.guard", params: p });
+        const { command } = (p as { tool_input: { command: string } }).tool_input;
+        return command === "pnpm test" ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: "too slow" } } : null;
+      },
+    });
+    const run = (CommandLine: string) =>
+      hook(["guard", "antigravity"], b.env, JSON.stringify({ hookEventName: "PreToolUse", cwd: "/work", toolCall: { name: "run_command", args: { CommandLine, Cwd: "/work/repo" } } }));
+    expect(JSON.parse((await run("pnpm test")).stdout)).toEqual({ decision: "deny", reason: "too slow" });
+    expect(await run("ls")).toEqual({ code: 0, stdout: "", stderr: "" }); // no output: agy goes on
+    expect(b.calls[0]!.params).toEqual({ tool_name: "Bash", tool_input: { command: "pnpm test" }, cwd: "/work/repo" });
+  });
+
   it("fails open when the bridge is unreachable: exit 0, nothing on stdout or stderr", async () => {
     const gone = { DORKS_SOCK: join(tmp("gone-"), "cred.sock") };
     for (const event of ["stop", "post-tool-use", "session-start"]) expect(await hook([event], gone, JSON.stringify(STOP_INPUT)), event).toEqual({ code: 0, stdout: "", stderr: "" });

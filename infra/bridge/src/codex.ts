@@ -185,22 +185,25 @@ export function codexAppServerArgs(o: { self: [string, string]; sock: string; si
     'mcp_servers.dorks.tools.secret_run.approval_mode="approve"',
     // No matcher: every tool (shell, apply_patch, MCP), as Claude Code's PostToolUse matcher "*".
     `hooks.PostToolUse=[{hooks=[{type="command",command=${JSON.stringify(hook)},timeout=${HOOK_EVENTS["codex-post-tool-use"].timeoutS}}]}]`,
+    // The slow-check guard (test-guard.ts), before a shell command runs.
+    `hooks.PreToolUse=[{matcher="^Bash$",hooks=[{type="command",command=${JSON.stringify(codexGuardCommand(o.self))},timeout=${HOOK_EVENTS.guard.timeoutS}}]}]`,
   ];
   return ["app-server", "--listen", "stdio://", ...config.flatMap((c) => ["-c", c])];
 }
 
 export const codexHookCommand = (self: [string, string]) => `${shellQuote(self[0])} ${shellQuote(self[1])} dorks hook codex-post-tool-use`;
+export const codexGuardCommand = (self: [string, string]) => `${shellQuote(self[0])} ${shellQuote(self[1])} dorks hook guard`;
 
 /**
- * The `hooks.state` entries that trust the bridge's own PostToolUse hook, from `hooks/list`: Codex lists it (source sessionFlags,
- * from codexAppServerArgs) with the hash it wants. Only that command is trusted, never a hook from the repo or the owner's config.
+ * The `hooks.state` entries that trust the bridge's own hooks, from `hooks/list`: Codex lists it (source sessionFlags,
+ * from codexAppServerArgs) with the hash it wants. Only those commands are trusted, never a hook from the repo or the owner's config.
  */
-export function codexHookTrust(list: Json, command: string): Record<string, { trusted_hash: string }> {
+export function codexHookTrust(list: Json, ...commands: string[]): Record<string, { trusted_hash: string }> {
   const state: Record<string, { trusted_hash: string }> = {};
   for (const entry of Array.isArray(list.data) ? list.data : [])
     for (const h of Array.isArray(obj(entry).hooks) ? (obj(entry).hooks as Json[]) : []) {
       const hook = obj(h);
-      if (hook.source === "sessionFlags" && hook.command === command && text(hook.key) && text(hook.currentHash)) state[text(hook.key)] = { trusted_hash: text(hook.currentHash) };
+      if (hook.source === "sessionFlags" && commands.includes(text(hook.command)) && text(hook.key) && text(hook.currentHash)) state[text(hook.key)] = { trusted_hash: text(hook.currentHash) };
     }
   return state;
 }
@@ -310,11 +313,12 @@ export class CodexAgent extends TurnRunner {
     return this.openThread();
   }
 
-  /** Trusts the secure-input hook for this run's threads (codexHookTrust); without it Codex skips the hook and its model reads values. */
+  /** Trusts the bridge's hooks (secure inputs, the slow-check guard) for this run's threads (codexHookTrust); without it Codex skips them and its model reads values. */
   private async trustHook() {
     const list = await this.request("hooks/list", { cwds: [this.ctx.cwd] }).catch((e) => (this.ctx.log("codex: could not list hooks:", errTag(e)), {}));
-    this.hookTrust = codexHookTrust(list, codexHookCommand(this.ctx.self));
-    if (!Object.keys(this.hookTrust).length) this.ctx.log("codex: the secure-input hook is not listed; tool output reaches the model unmasked");
+    const secrets = codexHookCommand(this.ctx.self);
+    this.hookTrust = codexHookTrust(list, secrets, codexGuardCommand(this.ctx.self));
+    if (!Object.keys(codexHookTrust(list, secrets)).length) this.ctx.log("codex: the secure-input hook is not listed; tool output reaches the model unmasked");
   }
 
   private async readStartupAccount() {
