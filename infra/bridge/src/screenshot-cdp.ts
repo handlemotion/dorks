@@ -28,7 +28,7 @@ const FLAGS = [
 
 const IDLE_MS = 5 * 60_000;
 const BOOT_TIMEOUT_MS = 15_000;
-const NAV_TIMEOUT_MS = 20_000;
+const NAV_TIMEOUT_MS = 45_000;
 const STEP_TIMEOUT_MS = 5_000;
 /** Settled: no request open and no DOM change for this long. A page that never goes quiet (a clock, a stream) is taken after SETTLE_MAX_MS. */
 const QUIET_MS = 150;

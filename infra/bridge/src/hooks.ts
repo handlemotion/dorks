@@ -3,8 +3,7 @@ import { BoxGit } from "./box-git";
 import { freshImageCount, IMAGE_FILE, linkedPreviews, newestChange, staleImages, staleReason, unshownReason } from "./fresh-shots";
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { shellQuote } from "./credentials";
-import { HOOK_EVENTS, type HookEvent } from "./hook-cli";
+import { HOOK_EVENTS, hookCommand, writeHookShim, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
 import { ackReason, askReason, brevityReason, tellReason } from "./guidance";
@@ -51,8 +50,8 @@ export const settingsPath = (stateDir: string, f: SettingsFlags = {}) => join(st
  * Code Mode (Claude writes code that makes several tool calls in one step) is on only for a dork created with it: claude -p turns it on
  * only from the env block of --settings, and a session started in Code Mode can only be resumed with it on (and the reverse is fine).
  */
-function claudeSettings(self: [node: string, cli: string]) {
-  const run = (event: HookEvent) => [{ type: "command", command: `${shellQuote(self[0])} ${shellQuote(self[1])} dorks hook ${event}`, timeout: HOOK_EVENTS[event].timeoutS }];
+function claudeSettings(self: [node: string, cli: string], stateDir: string) {
+  const run = (event: HookEvent) => [{ type: "command", command: hookCommand(self, event, stateDir), timeout: HOOK_EVENTS[event].timeoutS }];
   return {
     attribution: { commit: "", pr: "" },
     // The skill listing is in every request: the owner's skills (often 60+) with descriptions of up to 1,500 characters each. The first
@@ -70,11 +69,12 @@ function claudeSettings(self: [node: string, cli: string]) {
 
 /** No secrets in it, but the Claude user must be able to read it (the state dir is only traversable for them under privilege separation). */
 export function writeClaudeSettings(stateDir: string, self: [string, string]) {
+  writeHookShim(stateDir);
   // One file per combination, so fast mode and Code Mode ride on the one `--settings` flag next to the hooks.
   for (const fast of [false, true])
     for (const codeMode of [false, true]) {
       const file = settingsPath(stateDir, { fast, codeMode });
-      const settings = { ...claudeSettings(self), ...(fast ? { fastMode: true } : {}), ...(codeMode ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } } : {}) };
+      const settings = { ...claudeSettings(self, stateDir), ...(fast ? { fastMode: true } : {}), ...(codeMode ? { env: { CLAUDE_CODE_EXPERIMENTAL_CODE_MODE: "1" } } : {}) };
       writeFileSync(file, JSON.stringify(settings, null, 2) + "\n");
       chmodSync(file, 0o644);
     }

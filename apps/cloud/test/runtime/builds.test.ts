@@ -34,8 +34,11 @@ test("the setup exports build-time values from a 0600 file it deletes, then runs
   const run = files.find(([p]) => p === script)![1];
   assert.equal(files.find(([p]) => p.endsWith("/env"))![1], "A='it'\\''s'\n");
   assert.ok(run.indexOf("rm -f /tmp/dorks-build/env") < run.indexOf("bash -e /tmp/dorks-build/setup.sh"));
+  assert.match(run, /COREPACK_ENABLE_DOWNLOAD_PROMPT/);
   assert.match(run, /cd '\/home\/user\/work\/acme\/web' && bash -e \/tmp\/dorks-build\/repo-0\.sh/);
   assert.match(run, /service-check 'web' '\/home\/user\/work' '3000'/);
+  const serviceCheck = files.find(([p]) => p.endsWith("/service-check"))![1];
+  assert.match(serviceCheck, /deps_temp_\*/);
 });
 
 test("the log keeps its last 256 KB, and reading from an offset before that window starts at the window", () => {
