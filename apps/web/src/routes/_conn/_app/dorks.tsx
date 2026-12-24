@@ -59,7 +59,6 @@ import { ChatPeople } from '../../../components/ChatPeople'
 import { useMentions } from '../../../components/ComposerMenu'
 import { PageHeader } from '../../../components/PageHeader'
 import { DorkFace } from '../../../components/DorkFace'
-import { DorkField } from '../../../components/DorkField'
 import { SetupStatus } from '../../../components/SetupStatus'
 import { canCreate, canCreateLocal } from '../../../lib/onboarding'
 import { usePending } from '../../../lib/pending'
@@ -149,7 +148,6 @@ function Dorks() {
           details={newHasDetails && newDetailsOpen ? <ChatDetails sessionId="new" data={{ progress: [], tasks: [], transcript: [] }} onClose={() => setNewDetailsOpen(false)} /> : undefined}
         >
           <section className="relative isolate flex min-h-0 min-w-0 flex-1 flex-col overflow-clip" data-testid="new-session">
-            <DorkField />
             <PageHeader
               title={<span className="text-muted-foreground">New session</span>}
               className={newDetailsOpen ? 'lg:pr-1.5' : undefined}

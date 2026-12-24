@@ -1332,7 +1332,7 @@ export function Composer({
   )
   const isOpen = kind === 'open'
   const metaOutside = isNewSession || isOpen
-  const textClass = isOpen ? SINGLE_ROW_TEXT : FIELD_TEXT
+  const textClass = fieldText(isOpen, isNewSession)
   const textarea = (
     <div className={`relative grid min-w-0 ${isOpen ? 'flex-1' : 'w-full'}`}>
       <MentionChips shown={tokens.shown} ranges={tokens.ranges} chipsRef={tokens.chipsRef} textClass={textClass} />
@@ -1378,7 +1378,7 @@ export function Composer({
         readOnly={pending || dictation.recording}
         ref={textRef}
         rows={isNewSession ? 2 : 1}
-        className={`relative max-h-[40vh] ${isNewSession ? 'min-h-[66px]' : 'min-h-0'} ${textClass}`}
+        className={`relative max-h-[40vh] ${textClass}`}
       />
     </div>
   )
@@ -1414,7 +1414,7 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 h-auto rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : `border-border bg-white dark:border-white/[0.08] ${isNewSession ? 'dark:bg-(--composer-fill)' : 'dark:bg-input/50'}`}`}
+            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 h-auto rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
           >
             <ComposerAttachments reply={reply} onClearReply={onClearReply} textRef={textRef} files={files} onRemove={remove} />
             <ComposerBody
@@ -1622,8 +1622,11 @@ function OpenSessionMetadata({
 }
 
 /** The field's padding and type, shared by the text and the chips drawn under it so the two line up character for character. */
-const FIELD_TEXT = 'px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
-const SINGLE_ROW_TEXT = 'px-1.5 py-1 text-base leading-5 md:text-[15px]'
+const FIELD_TEXT = 'min-h-0 px-3 pt-2.5 pb-2 text-base leading-5 md:text-[15px]'
+/** The new worker page's taller box sets its text further in from the rounded corner. */
+const NEW_SESSION_TEXT = 'min-h-[54px] px-4 pt-3.5 pb-2 text-base leading-5 md:text-[15px]'
+const SINGLE_ROW_TEXT = 'min-h-0 px-1.5 py-1 text-base leading-5 md:text-[15px]'
+const fieldText = (isOpen: boolean, isNewSession: boolean) => (isOpen ? SINGLE_ROW_TEXT : isNewSession ? NEW_SESSION_TEXT : FIELD_TEXT)
 
 /**
  * The draft as the box shows it (lib/mentionTokens): `@[title](dork:id)` as `@title`, written back with its id as it is edited, so
