@@ -1190,7 +1190,6 @@ export function Composer({
   bare,
   tight,
   flush,
-  snug,
   sendsWhileUploading,
 }: {
   /**
@@ -1207,8 +1206,6 @@ export function Composer({
   tight?: boolean
   /** Fill the parent column with no outer horizontal/bottom padding or max-width cap (the new worker page). */
   flush?: boolean
-  /** A worker's chat: 12px from the column's sides and bottom, instead of 20px at the sides. */
-  snug?: boolean
   discussion?: boolean
   text: string
   setText: (text: string) => void
@@ -1385,7 +1382,7 @@ export function Composer({
   const attachClick = canAttach ? () => fileRef.current?.click() : undefined
   return (
     // One rounded field: the text on top, a row of controls under it (or one single row for open chats, with metadata underneath).
-    <div data-composer-kind={kind} className={composerFrameClass({ flush, tight, bare, snug, isOpen })}>
+    <div data-composer-kind={kind} className={composerFrameClass({ flush, tight, bare, isOpen })}>
       {status}
       <form
         ref={formRef}
@@ -1456,8 +1453,8 @@ export function Composer({
   )
 }
 
-function composerFrameClass(p: { flush?: boolean; tight?: boolean; bare?: boolean; snug?: boolean; isOpen: boolean }) {
-  const pad = p.tight ? 'px-2.5 pb-2.5' : p.bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : p.snug ? (p.isOpen ? 'px-3 pb-5' : 'px-3 pb-3') : p.isOpen ? 'px-5 pb-5' : 'px-5 pb-3'
+function composerFrameClass(p: { flush?: boolean; tight?: boolean; bare?: boolean; isOpen: boolean }) {
+  const pad = p.tight ? 'px-2.5 pb-2.5' : p.bare ? 'pr-5 pb-3 pl-[calc(20px+var(--thread-rail))]' : p.isOpen ? 'px-5 pb-5' : 'px-5 pb-3'
   return `@container/composer flex w-full shrink-0 flex-col gap-4 ${p.flush ? '' : `mx-auto max-w-(--chat-width) ${pad}`} [--control-radius:18px]`
 }
 
