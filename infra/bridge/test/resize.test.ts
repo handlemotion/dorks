@@ -246,20 +246,20 @@ describe("the check before a heavy command", () => {
 
   it("asks for a bigger machine once for a heavy command, and not again while a refusal stands", async () => {
     const s = await started(GROW, { action: "refused", reason: "cooldown", retryAfterSec: 600 });
-    expect(await hook(s, "pnpm test")).not.toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
+    expect(await hook(s, "npm test")).not.toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
     expect(await hook(s, "cd app && pnpm run build")).not.toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
-    expect(s.t.resizeCalls).toEqual<ResizeRequest[]>([{ direction: "grow", reason: "heavy_step", detail: "test", minMemoryGB: 8, step: { tool: "Bash", command: "pnpm test" } }]);
+    expect(s.t.resizeCalls).toEqual<ResizeRequest[]>([{ direction: "grow", reason: "heavy_step", detail: "test", minMemoryGB: 8, step: { tool: "Bash", command: "npm test" } }]);
   });
 
   it("asks nothing for a command that is not heavy, another tool, a box that may not grow or one that is big enough", async () => {
     const s = await started(GROW, { action: "refused" });
     await hook(s, "git status");
     await hook(s, "git commit -m 'fix npm test'");
-    await hook(s, "pnpm test", "Edit");
+    await hook(s, "npm test", "Edit");
     expect(s.t.resizeCalls).toEqual([]);
     for (const resize of [undefined, { ...GROW, enabled: false }, { ...GROW, size: "default" as const }, { ...GROW, max: "small" as const }]) {
       const other = await started(resize, { action: "refused" });
-      await hook(other, "pnpm test");
+      await hook(other, "npm test");
       expect(other.t.resizeCalls, JSON.stringify(resize)).toEqual([]);
     }
   });
@@ -267,13 +267,13 @@ describe("the check before a heavy command", () => {
   it("holds the hook while the machine stops under it, saves the step, and lets the command through on a restore", async () => {
     const s = await started(GROW, { action: "resizing", to: "default" });
     let answered = false;
-    const pending = hook(s, "pnpm test").then((r) => ((answered = true), r));
+    const pending = hook(s, "npm test").then((r) => ((answered = true), r));
     await waitFor(() => s.t.resizeCalls.length, "the grow was asked for");
     await sleep(200);
     expect(answered).toBe(false);
     s.t.emit([cmd("ck1", { t: "checkpoint", direction: "grow", to: "default" })]);
     await waitFor(() => s.t.of("checkpointed")[0], "checkpointed");
-    expect(readCheckpoint(s.file)?.step).toEqual({ tool: "Bash", command: "pnpm test" });
+    expect(readCheckpoint(s.file)?.step).toEqual({ tool: "Bash", command: "npm test" });
     s.t.emit([cmd("ck1", { t: "checkpoint", direction: "grow", to: "default" }), cmd("rs1", { t: "restore", resized: false, size: "small" })]);
     const reply = await pending;
     expect(reply).not.toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
@@ -288,7 +288,7 @@ describe("the check before a heavy command", () => {
     configure(s.t);
     await waitFor(() => s.t.of("ready").length, "ready");
     const t0 = Date.now();
-    const reply = await hook(s, "pnpm test");
+    const reply = await hook(s, "npm test");
     expect(Date.now() - t0).toBeLessThan(2000);
     expect(reply).not.toMatchObject({ hookSpecificOutput: { permissionDecision: "deny" } });
     expect(s.t.resizeCalls).toHaveLength(1);

@@ -658,7 +658,7 @@ describe("push guard", () => {
     };
 
     const m = guard(merged);
-    expect(await m.pre("pnpm test")).toBeNull(); // not a push: GitHub is not asked
+    expect(await m.pre("npm test")).toBeNull(); // not a push: GitHub is not asked
     const blocked = await m.pre("git add -A && git commit -qm wip; git push -u origin feat");
     expect(blocked.hookSpecificOutput.permissionDecision).toBe("deny");
     expect(blocked.hookSpecificOutput.permissionDecisionReason).toBe(
@@ -679,9 +679,9 @@ describe("push guard", () => {
     w.git("checkout", "-q", "feat");
     const asked = guard(merged);
     expect(await asked.pre("git switch -c followup && git push -u origin HEAD")).toBeNull(); // the recovery the block asks for
-    expect(await asked.pre("pnpm test 2>&1 && git checkout -b followup2 && git push -u origin followup2")).toBeNull();
+    expect(await asked.pre("npm test 2>&1 && git checkout -b followup2 && git push -u origin followup2")).toBeNull();
     expect(asked.asked).toEqual(["acme/demo followup2"]);
-    expect((await guard(merged).pre("pnpm test 2>&1 && git push")).hookSpecificOutput.permissionDecision).toBe("deny"); // still blocked
+    expect((await guard(merged).pre("npm test 2>&1 && git push")).hookSpecificOutput.permissionDecision).toBe("deny"); // still blocked
     expect((await guard(merged).pre("git switch -c x && git push origin HEAD:feat")).hookSpecificOutput.permissionDecision).toBe("deny");
     // A nested shell's `cd` stays in it: the push runs in this repo. A branch it may have switched still counts.
     expect((await guard(merged).pre("bash -c 'cd /tmp && git status' && git push origin HEAD")).hookSpecificOutput.permissionDecision).toBe("deny");
@@ -796,18 +796,18 @@ describe("live-test gate", () => {
   it("holds a PR, and a push to an open PR, whose tree never ran: once per state, after the fact for agents without a pre-run hook", async () => {
     const g = await gated({ prStatus: async () => ({ state: "open" as const }) });
     expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing changed
-    g.c.commit("a.txt");
-    expect(await g.pre("pnpm test")).toBeNull();
+    g.c.commit("a.ts");
+    expect(await g.pre("npm test")).toBeNull();
     expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: this change has not run\./);
     expect(await g.pre("gh pr create --fill")).toBeNull(); // once: the PR's own check still sees it
     await g.live.exercised({ path: "/" });
     expect(await g.pre("gh stack submit --auto")).toBeNull();
 
-    g.c.commit("b.txt");
+    g.c.commit("b.ts");
     expect(await g.pre("git push origin dork/x")).toMatch(/^Before you push to this open PR: this change has not run\./);
     expect(await g.pre("git push origin dork/x")).toBeNull();
     await g.live.exercised({ path: "/" });
-    g.c.commit("c.txt");
+    g.c.commit("c.ts");
     expect(await g.h.svc.afterShell("git push origin dork/x", g.c.dir)).toMatch(/^Dorks: your push moved an open PR to a change that has not run\./);
   });
 
@@ -845,9 +845,9 @@ describe("live-test gate", () => {
     // Main has not moved: the new branch shares the same base, but not the other branch's commits.
     g.c.git("switch", "-q", "-c", "dork/flaky", "origin/main");
     expect(await g.pre("gh pr create --fill")).toBeNull(); // nothing of its own yet
-    g.c.commit("local.test.ts");
+    g.c.commit("local.ts");
     expect(await g.pre("gh pr create --fill")).toMatch(/^Before you open this PR: this change has not run./);
-    expect(g.prompts.at(-1)).toContain("local.test.ts");
+    expect(g.prompts.at(-1)).toContain("local.ts");
     expect(g.prompts.at(-1)).not.toContain("link-cards.ts");
 
     // A restarted bridge reads the same from the record.
