@@ -26,7 +26,17 @@
  * sources: the web's (live bindings or fixed pages, brainFixtures.ts), the repository reader, the crew, the artifact store, and the
  * sandbox that runs scripts (`RemoteCodemodeSandbox` on a CodemodeSandbox object in the Worker, codemodeSandbox.ts).
  */
-import { configure, type Extension, type PromptSection, type ToolExecutionApi, type ToolRegistration } from "@earendil-works/pi-durable";
+import {
+  configure,
+  SubmissionSettled,
+  type ConversationId,
+  type EntryId,
+  type EntryRecord,
+  type Extension,
+  type PromptSection,
+  type ToolExecutionApi,
+  type ToolRegistration,
+} from "@earendil-works/pi-durable";
 import { createCodemodeExtension } from "@earendil-works/pi-durable/codemode";
 import type { CodemodeSandboxBase } from "@earendil-works/pi-codemode/portable";
 import { arr, bool, int, map, obj, oneOf, opt, str } from "@earendil-works/pi-schema";
@@ -85,8 +95,41 @@ export type BrainHost = {
   fetch?: typeof fetch;
   /** A research run is starting: the brain writes what the dork said so far (its ack), so the owner is not left waiting in silence. */
   onResearch?: () => void;
+  /** Durable wall-clock deadline for a research subagent (default RESEARCH_MS). */
+  researchTimeoutMs?: number;
+  /** Structured lifecycle events for research tasks (start, done, timeout, failed, aborted), for SQLite, logs and Sentry. */
+  onResearchEvent?: (event: ResearchEvent) => void;
   sandbox: CodemodeSandboxBase;
 };
+
+export type ResearchEvent =
+  | {
+      phase: "started";
+      taskId: string;
+      callId: string;
+      childId: string;
+      goal: string;
+      maxTurns: number;
+      startedAt: number;
+      deadlineAt: number;
+    }
+  | {
+      phase: "settled";
+      taskId: string;
+      callId: string;
+      childId: string;
+      goal: string;
+      outcome: "done" | "timeout" | "failed" | "aborted";
+      why?: string;
+      startedAt: number;
+      deadlineAt: number;
+      endedAt: number;
+      durationMs: number;
+      turns: number;
+      toolCalls: number;
+      lastTool?: string;
+      partialChars: number;
+    };
 
 /** A research subagent's tool rounds, by default and at most, and its wall-clock budget. */
 export const RESEARCH_TURNS = 8;
@@ -498,18 +541,23 @@ function computerTool(host: BrainHost): ToolRegistration {
   };
 }
 
-/** Waits for `p` at most `ms`; on time running out, runs `onTimeout` and resolves undefined. */
-async function within<T>(p: Promise<T>, ms: number, onTimeout: () => Promise<unknown>): Promise<T | undefined> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  const late = new Promise<undefined>((resolve) => (timer = setTimeout(() => resolve(undefined), ms)));
-  try {
-    const r = await Promise.race([p, late]);
-    if (r === undefined) await onTimeout().catch(() => {});
-    return r;
-  } finally {
-    clearTimeout(timer);
-  }
-}
+const RESEARCH_SIGNAL_KEY = "answered";
+const MAX_PARTIAL_REPORT = 2_000;
+
+type ResearchCheckpoint = {
+  childId: ConversationId;
+  startedAt: number;
+  deadlineAt: number;
+};
+
+type ChildProgress = {
+  turns: number;
+  toolCalls: number;
+  lastTool?: string;
+  partialReport: string;
+};
+
+const EMPTY_PROGRESS: ChildProgress = { turns: 0, toolCalls: 0, partialReport: "" };
 
 const textOf = (content: unknown) =>
   Array.isArray(content)
@@ -518,6 +566,57 @@ const textOf = (content: unknown) =>
         .join("")
         .trim()
     : "";
+
+type ModelMsg = { role?: string; content?: unknown; toolName?: string; details?: { calls?: { name?: string; status?: string }[] }; isError?: boolean; stopReason?: string };
+
+function lastToolLabel(m: ModelMsg): string | undefined {
+  const calls = m.details?.calls;
+  const lastNested = Array.isArray(calls) && calls.length ? calls.at(-1) : undefined;
+  if (lastNested?.name) return `${lastNested.name}${lastNested.status && lastNested.status !== "ok" ? ` (${lastNested.status})` : ""}`;
+  return typeof m.toolName === "string" ? `${m.toolName}${m.isError ? " (error)" : ""}` : undefined;
+}
+
+function summarizeEntries(ordered: readonly EntryRecord[]): ChildProgress {
+  let turns = 0;
+  let toolCalls = 0;
+  let lastTool: string | undefined;
+  const notes: string[] = [];
+  for (const entry of ordered) {
+    const m = entry.model?.[0] as ModelMsg | undefined;
+    if (!m) continue;
+    if (entry.kind === "pi.assistant" && m.role === "assistant") {
+      turns++;
+      const calls = Array.isArray(m.content) ? (m.content as { type?: string; name?: string }[]).filter((b) => b?.type === "toolCall" && typeof b.name === "string") : [];
+      toolCalls += calls.length;
+      if (calls.length) lastTool = calls.at(-1)!.name;
+      if (m.stopReason !== "aborted" && m.stopReason !== "error") {
+        const t = textOf(m.content);
+        if (t) notes.push(t);
+      }
+    } else if (entry.kind === "pi.tool-result" && m.role === "toolResult") {
+      lastTool = lastToolLabel(m) ?? lastTool;
+    }
+  }
+  return { turns, toolCalls, ...(lastTool ? { lastTool } : {}), partialReport: notes.join("\n\n").slice(0, MAX_PARTIAL_REPORT) };
+}
+
+/** Reads a research child conversation's progress for diagnostics and partial findings on timeout or failure. */
+async function inspectChildProgress(api: ToolExecutionApi, childId: ConversationId | undefined, context: Context): Promise<ChildProgress> {
+  if (childId === undefined) return EMPTY_PROGRESS;
+  try {
+    const page = await api.commit((tx) => tx.scanEntries({ conversationId: childId }, 200), context);
+    const ordered = [...page.items].sort((a, b) => Number(a.id) - Number(b.id)) as EntryRecord[];
+    return summarizeEntries(ordered);
+  } catch {
+    return EMPTY_PROGRESS;
+  }
+}
+
+function formatBudget(ms: number) {
+  if (ms >= 60_000 && ms % 60_000 === 0) return `${ms / 60_000} minutes`;
+  if (ms >= 1_000) return `${Math.round(ms / 1000)}s`;
+  return `${ms} ms`;
+}
 
 /** The tools the evals and the brain register, and the extensions that hold them: `codemode` is the only one the model sees. */
 export function brainExtensions(host: BrainHost): { extensions: Extension[]; names: string[] } {
@@ -564,17 +663,105 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
   const preamble: Extension = { name: "dork", sections: [{ key: "preamble", tag: false, render: () => host.preamble() } satisfies PromptSection] };
   // Filled below: the research tool removes itself, the crew and artifacts from its subagent.
   const own: ToolRegistration[] = [];
+  const researchTimeoutMs = host.researchTimeoutMs ?? RESEARCH_MS;
+  const resolveChildId = async (api: ToolExecutionApi, checkpoint: ResearchCheckpoint | undefined, context: Context) =>
+    checkpoint?.childId ?? (await api.commit(async (tx) => (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0]?.id, context));
+  const emitSettled = (
+    api: ToolExecutionApi,
+    meta: { childId: ConversationId | undefined; goal: string; startedAt: number; deadlineAt: number; endedAt: number },
+    outcome: "done" | "timeout" | "failed" | "aborted",
+    progress: ChildProgress,
+    partialChars: number,
+    why?: string,
+  ) => {
+    host.onResearchEvent?.({
+      phase: "settled",
+      taskId: String(api.taskId),
+      callId: api.callId,
+      childId: String(meta.childId ?? ""),
+      goal: meta.goal,
+      outcome,
+      ...(why ? { why } : {}),
+      startedAt: meta.startedAt,
+      deadlineAt: meta.deadlineAt,
+      endedAt: meta.endedAt,
+      durationMs: Math.max(0, meta.endedAt - meta.startedAt),
+      turns: progress.turns,
+      toolCalls: progress.toolCalls,
+      ...(progress.lastTool ? { lastTool: progress.lastTool } : {}),
+      partialChars,
+    });
+  };
+  const finishResearch = async (goal: string, api: ToolExecutionApi, context: Context, signal: Awaited<ReturnType<ToolExecutionApi["readSignal"]>>, checkpoint: ResearchCheckpoint | undefined) => {
+    const childId = await resolveChildId(api, checkpoint, context);
+    const startedAt = checkpoint?.startedAt ?? (await api.memo<number>("startedAt", context)) ?? api.now();
+    const deadlineAt = checkpoint?.deadlineAt ?? startedAt + researchTimeoutMs;
+    const endedAt = api.now();
+    const durationMs = Math.max(0, endedAt - startedAt);
+    const meta = { childId, goal, startedAt, deadlineAt, endedAt };
+    const conversation = childId !== undefined ? await api.conversation(childId, context) : undefined;
+
+    if (signal?.kind === "value") {
+      const settled = signal.value as { status: string; answer?: EntryId; reason?: string };
+      const progress = await inspectChildProgress(api, childId, context);
+      if (settled.status === "done" && settled.answer) {
+        const answer = await api.commit((tx) => tx.entry(settled.answer!), context);
+        const report = textOf(answer?.model?.[0] && "content" in answer.model[0] ? answer.model[0].content : undefined);
+        emitSettled(api, meta, "done", progress, report.length);
+        return result({ goal, done: true, report });
+      }
+      const why = settled.reason ?? settled.status;
+      emitSettled(api, meta, "failed", progress, progress.partialReport.length, why);
+      return result({
+        goal,
+        done: false,
+        report: progress.partialReport,
+        why,
+        turns: progress.turns,
+        toolCalls: progress.toolCalls,
+        ...(progress.lastTool ? { lastTool: progress.lastTool } : {}),
+        durationMs,
+      });
+    }
+
+    // Durable deadline expired: abort the child and return diagnostics plus any partial findings.
+    if (conversation) {
+      await conversation.abort(context).catch((e: unknown) => console.error("research: abort on timeout failed", e instanceof Error ? e.message : e));
+    }
+    const progress = await inspectChildProgress(api, childId, context);
+    const why = `out of time after ${formatBudget(researchTimeoutMs)} (${progress.turns} turns, ${progress.toolCalls} tool calls${progress.lastTool ? `, last: ${progress.lastTool}` : ""})`;
+    emitSettled(api, meta, "timeout", progress, progress.partialReport.length, why);
+    return result({
+      goal,
+      done: false,
+      report: progress.partialReport,
+      why,
+      timedOut: true,
+      turns: progress.turns,
+      toolCalls: progress.toolCalls,
+      ...(progress.lastTool ? { lastTool: progress.lastTool } : {}),
+      durationMs,
+    });
+  };
   const research: ToolRegistration = {
     name: "research",
     description: `A research subagent on one question: it searches, reads pages and repositories with its own scripts, and returns a short report with its sources. Run several with Promise.all to cover a survey. \`turns\`: its tool rounds (default ${RESEARCH_TURNS}, at most ${MAX_RESEARCH_TURNS}); it stops after ${RESEARCH_MS / 60_000} minutes.`,
     parameters: obj({ goal: str({ description: "One self-contained question, with what the report must cover" }), turns: opt(int({ minimum: 1, maximum: MAX_RESEARCH_TURNS })) }),
     structuredOutputSchema: OBJECT,
-    // A rerun after an eviction finds the same child conversation and submission (README "Abort and Subagents").
+    // Parks on SubmissionSettled + durable deadline (README "Tools that park"): holds no process while the child runs,
+    // survives DO evictions without counting against restartLimit or resetting its deadline, and aborts the child in cancel().
     replay: "safe",
     execute: async (args, api, context: Context) => {
       const { goal, turns } = args as { goal: string; turns?: number };
+      const maxTurns = Math.min(MAX_RESEARCH_TURNS, Math.max(1, turns ?? RESEARCH_TURNS));
+      const checkpoint = api.checkpoint as ResearchCheckpoint | undefined;
+      const signal = await api.readSignal(SubmissionSettled, RESEARCH_SIGNAL_KEY, context);
+      if (signal !== undefined || api.wake !== undefined) return finishResearch(goal, api, context, signal, checkpoint);
+
       host.onResearch?.();
-      const child = await api.commit(async (tx) => {
+      const startedAt = await api.memo("startedAt", api.now(), context);
+      const deadlineAt = startedAt + researchTimeoutMs;
+      const childId = await api.commit(async (tx) => {
         const existing = (await tx.scanConversations({ ownerTaskId: api.taskId }, 1)).items[0];
         if (existing) return existing.id;
         const created = await tx.createConversation({ ownership: { kind: "task", taskId: api.taskId } });
@@ -582,17 +769,42 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
           extensions: { remove: [preamble] },
           tools: { remove: own },
           instructions: RESEARCHER,
-          maxTurns: Math.min(MAX_RESEARCH_TURNS, Math.max(1, turns ?? RESEARCH_TURNS)),
+          maxTurns,
         });
         return created.id;
       }, context);
-      const conversation = (await api.conversation(child, context))!;
-      const submission = await conversation.submit({ type: "input", content: goal, requestId: `research:${api.taskId}` }, context);
-      const settled = await within(submission.wait(context), RESEARCH_MS, () => conversation.abort(context));
-      if (!settled) return result({ goal, done: false, report: "", why: `out of time after ${RESEARCH_MS / 60_000} minutes` });
-      if (settled.status !== "done" || !("answer" in settled) || !settled.answer) return result({ goal, done: false, report: "", why: (settled as { reason?: string }).reason ?? settled.status });
-      const answer = await api.commit((tx) => tx.entry(settled.answer!), context);
-      return result({ goal, done: true, report: textOf(answer?.model?.[0] && "content" in answer.model[0] ? answer.model[0].content : undefined) });
+      await api.details({ childId: String(childId), goal: goal.slice(0, 200), startedAt, deadlineAt }, context);
+      const conversation = (await api.conversation(childId, context))!;
+      await conversation.submit({ type: "input", content: goal, requestId: `research:${api.taskId}`, notify: { taskId: api.taskId, key: RESEARCH_SIGNAL_KEY } }, context);
+      host.onResearchEvent?.({
+        phase: "started",
+        taskId: String(api.taskId),
+        callId: api.callId,
+        childId: String(childId),
+        goal,
+        maxTurns,
+        startedAt,
+        deadlineAt,
+      });
+      return {
+        kind: "sleep",
+        checkpoint: { childId, startedAt, deadlineAt } satisfies ResearchCheckpoint,
+        signals: [SubmissionSettled.key(RESEARCH_SIGNAL_KEY)],
+        until: deadlineAt,
+      };
+    },
+    cancel: async (args, api, context: Context) => {
+      const { goal } = args as { goal: string };
+      const checkpoint = api.checkpoint as ResearchCheckpoint | undefined;
+      const childId = await resolveChildId(api, checkpoint, context);
+      const conversation = childId !== undefined ? await api.conversation(childId, context) : undefined;
+      if (conversation) {
+        await conversation.abort(context).catch((e: unknown) => console.error("research: abort on cancel failed", e instanceof Error ? e.message : e));
+      }
+      const progress = await inspectChildProgress(api, childId, context);
+      const startedAt = checkpoint?.startedAt ?? (await api.memo<number>("startedAt", context)) ?? api.now();
+      const deadlineAt = checkpoint?.deadlineAt ?? startedAt + researchTimeoutMs;
+      emitSettled(api, { childId, goal, startedAt, deadlineAt, endedAt: api.now() }, "aborted", progress, progress.partialReport.length, "aborted by parent");
     },
   };
   const computer = computerTool(host);

@@ -55,7 +55,7 @@ import { saveArtifact } from "./brainArtifacts";
 import { linkCard } from "./linkCards";
 import { fakeFetch, fakeRepo, fakeSearch } from "./brainFixtures";
 import { brainPrompt } from "./brainPrompt";
-import { brainExtensions, type CrewTool } from "./brainTools";
+import { brainExtensions, type CrewTool, type ResearchEvent } from "./brainTools";
 import { SENT_BACK, sentBack, voiceExtension } from "./brainVoice";
 import { budgetExtension, COMPACTION, LAST_ROUND, MAX_TURNS } from "./brainBudget";
 import { reportError } from "./sentryReport";
@@ -257,6 +257,10 @@ export class DorkBrain extends DurableObject<Env> {
     );
     // A vault_use's card, by the call that asked: a rerun after an eviction waits on it instead of asking again.
     ctx.storage.sql.exec("CREATE TABLE IF NOT EXISTS vault_calls (call TEXT PRIMARY KEY, request TEXT NOT NULL)");
+    // Durable research subagent runs (brainTools.ts research): kept for prod debugging (inspect / debug_inspect).
+    ctx.storage.sql.exec(
+      "CREATE TABLE IF NOT EXISTS research_runs (task_id TEXT PRIMARY KEY, call_id TEXT NOT NULL, child_id TEXT NOT NULL, goal TEXT NOT NULL, status TEXT NOT NULL, why TEXT, started_at INTEGER NOT NULL, deadline_at INTEGER NOT NULL, ended_at INTEGER, duration_ms INTEGER, turns INTEGER, tool_calls INTEGER, last_tool TEXT)",
+    );
     for (const extension of this.tools().extensions) this.registry.install(extension);
     // The box Stop hook's budget and AI-tell check, on each final answer (brainVoice.ts).
     // The last request of a run's turn budget tells the model to answer (brainBudget.ts).
@@ -373,6 +377,7 @@ export class DorkBrain extends DurableObject<Env> {
         return { markdown: linkCardMarkdown(card.url, text || card.title || card.url), title: card.title, unfurled: card.unfurled, ...(reason ? { reason } : {}) };
       },
       onResearch: () => this.ctx.waitUntil(this.serial(() => this.settle())),
+      onResearchEvent: (e) => this.recordResearch(e),
       vault: (action, args, key) => this.vault(action, args, key),
       inputs: (action, args, key) => this.inputs(action, args, key),
       // An allowed vault use or an answered input request made them this session's secure inputs, each with the hosts it may go to
@@ -520,6 +525,168 @@ export class DorkBrain extends DurableObject<Env> {
       console.error("brain: usage", e instanceof Error ? e.message : e);
       return null;
     }
+  }
+
+  /** Records a research subagent task's lifecycle in SQLite, Workers Logs, and Sentry (on timeout or failure). */
+  private recordResearch(e: ResearchEvent) {
+    try {
+      if (e.phase === "started") {
+        this.ctx.storage.sql.exec(
+          "INSERT OR REPLACE INTO research_runs (task_id, call_id, child_id, goal, status, why, started_at, deadline_at, ended_at, duration_ms, turns, tool_calls, last_tool) VALUES (?, ?, ?, ?, 'running', NULL, ?, ?, NULL, NULL, NULL, NULL, NULL)",
+          e.taskId,
+          e.callId,
+          e.childId,
+          e.goal.slice(0, 500),
+          e.startedAt,
+          e.deadlineAt,
+        );
+        console.log(
+          "brain: research started " + JSON.stringify({ session: this.sessionId, taskId: e.taskId, childId: e.childId, maxTurns: e.maxTurns, deadlineAt: new Date(e.deadlineAt).toISOString() }),
+        );
+        return;
+      }
+      this.ctx.storage.sql.exec(
+        "INSERT INTO research_runs (task_id, call_id, child_id, goal, status, why, started_at, deadline_at, ended_at, duration_ms, turns, tool_calls, last_tool) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON CONFLICT (task_id) DO UPDATE SET status = excluded.status, why = excluded.why, ended_at = excluded.ended_at, duration_ms = excluded.duration_ms, turns = excluded.turns, tool_calls = excluded.tool_calls, last_tool = excluded.last_tool",
+        e.taskId,
+        e.callId,
+        e.childId,
+        e.goal.slice(0, 500),
+        e.outcome,
+        e.why ?? null,
+        e.startedAt,
+        e.deadlineAt,
+        e.endedAt,
+        e.durationMs,
+        e.turns,
+        e.toolCalls,
+        e.lastTool ?? null,
+      );
+      const summary = {
+        session: this.sessionId,
+        taskId: e.taskId,
+        childId: e.childId,
+        outcome: e.outcome,
+        durationMs: e.durationMs,
+        turns: e.turns,
+        toolCalls: e.toolCalls,
+        ...(e.lastTool ? { lastTool: e.lastTool } : {}),
+        ...(e.why ? { why: e.why } : {}),
+      };
+      if (e.outcome === "timeout" || e.outcome === "failed") {
+        console.error("brain: research " + e.outcome + " " + JSON.stringify(summary));
+        this.ctx.waitUntil(
+          reportError(this.rt, new Error(e.why ?? `research ${e.outcome}`), {
+            message: `pi: research_${e.outcome}`,
+            tags: { area: "pi-brain", pi_report: `research_${e.outcome}`, session: this.sessionId ?? undefined },
+            extra: {
+              ...summary,
+              callId: e.callId,
+              goal: e.goal.slice(0, 200),
+              partialChars: e.partialChars,
+              startedAt: new Date(e.startedAt).toISOString(),
+              deadlineAt: new Date(e.deadlineAt).toISOString(),
+              endedAt: new Date(e.endedAt).toISOString(),
+            },
+          }),
+        );
+      } else {
+        console.log("brain: research " + e.outcome + " " + JSON.stringify(summary));
+      }
+    } catch (err) {
+      console.error("brain: recordResearch failed", err instanceof Error ? err.message : err);
+    }
+  }
+
+  /** Read-only diagnostic view of this Pi brain (debugging.ts debug_inspect): live Pi tasks, alarm, research history, and turn usage. */
+  async inspect() {
+    const iso = (ms: number | null | undefined) => (typeof ms === "number" && Number.isFinite(ms) ? new Date(ms).toISOString() : null);
+    const [piState, nextAlarm] = await Promise.all([
+      this.harness
+        .pi()
+        .then((pi) => pi.inspect(BACKGROUND_CONTEXT))
+        .catch((e) => ({ error: e instanceof Error ? e.message : String(e) })),
+      this.ctx.storage.getAlarm().catch(() => null),
+    ]);
+    const researchRuns = this.ctx.storage.sql
+      .exec<{
+        task_id: string;
+        call_id: string;
+        child_id: string;
+        goal: string;
+        status: string;
+        why: string | null;
+        started_at: number;
+        deadline_at: number;
+        ended_at: number | null;
+        duration_ms: number | null;
+        turns: number | null;
+        tool_calls: number | null;
+        last_tool: string | null;
+      }>("SELECT * FROM research_runs ORDER BY started_at DESC LIMIT 20")
+      .toArray()
+      .map((r) => ({
+        taskId: r.task_id,
+        callId: r.call_id,
+        childId: r.child_id,
+        goal: r.goal,
+        status: r.status,
+        ...(r.why ? { why: r.why } : {}),
+        startedAt: iso(r.started_at),
+        deadlineAt: iso(r.deadline_at),
+        endedAt: iso(r.ended_at),
+        durationMs: r.duration_ms,
+        turns: r.turns,
+        toolCalls: r.tool_calls,
+        ...(r.last_tool ? { lastTool: r.last_tool } : {}),
+      }));
+    const recentTurns = (await this.turnUsage(10)).map((t) => ({
+      endedAt: iso(t.ended),
+      durationMs: t.duration_ms,
+      outcome: t.outcome,
+      input: t.input,
+      output: t.output,
+      cost: t.cost,
+      models: t.models,
+    }));
+    const count = (table: string) => this.ctx.storage.sql.exec<{ n: number }>(`SELECT count(*) AS n FROM ${table}`).toArray()[0]?.n ?? 0;
+    const turnStartedAt = this.meta("turnStartedAt");
+    return {
+      model: this.meta("model"),
+      maxTurns: this.meta("maxTurns") ? Number(this.meta("maxTurns")) : null,
+      turnStartedAt: turnStartedAt ? iso(Number(turnStartedAt)) : null,
+      stopped: this.meta("stopped") !== null,
+      nextAlarmAt: iso(nextAlarm),
+      heldCount: count("held"),
+      batchedCount: count("batched"),
+      workerCount: count("workers"),
+      harness:
+        "error" in piState
+          ? piState
+          : {
+              scheduling: piState.scheduling,
+              tasks: piState.tasks.map((t) => {
+                const input = t.record.input as { call?: { name?: string }; name?: string } | null;
+                const tool = input?.call?.name ?? input?.name;
+                return {
+                  id: String(t.record.id),
+                  kind: t.record.kind,
+                  ...(tool ? { tool } : {}),
+                  state: t.state.kind,
+                  ...(t.state.kind === "sleeping" && t.state.until !== undefined ? { until: iso(t.state.until) } : {}),
+                  ...(t.state.kind === "waiting" ? { waitingOn: t.state.on.map(String) } : {}),
+                  ...(t.state.kind === "blocked" ? { blockedReason: t.state.reason } : {}),
+                };
+              }),
+              submissions: piState.submissions.map((sub) => ({
+                id: String(sub.id),
+                conversationId: String(sub.conversationId),
+                ...(sub.requestId ? { requestId: sub.requestId } : {}),
+                status: sub.status,
+              })),
+            },
+      researchRuns,
+      recentTurns,
+    };
   }
 
   /** The newest turns' usage, newest first (turn_usage). */
