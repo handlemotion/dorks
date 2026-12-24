@@ -176,14 +176,36 @@ export class Services {
     let p = this.procs.get(def.name);
     const already = !!p && !p.exited;
     if (!p || p.exited) p = await this.launch(def, env, p);
-    if (p.readyMs === null) await this.waitReady(def, p, waitS * 1000);
-    if (p.readyMs !== null && def.preview && def.port && !p.url) {
-      p.url = await this.d.showPreview(p.recorder?.port ?? def.port, def.name).catch((e) => {
-        this.d.log("service preview failed:", def.name, String(e?.message ?? e));
-        return undefined;
-      });
-    }
+    await this.waitShown(def, p, waitS * 1000, args.show !== false);
     return { ...this.status(def.name)!, already, tail: this.tail(def.name, LOG_TAIL_LINES) };
+  }
+
+  /**
+   * Waits until it listens and its preview is open. Hosting the preview takes about as long as a warm start, so it opens while the
+   * service boots (the page reloads itself until the service answers). `show` false: the caller opens it itself (screenshot_share,
+   * beside the capture).
+   */
+  private async waitShown(def: BuildService, p: Running, ms: number, show: boolean) {
+    const own = show && def.preview && !p.url ? def.port : undefined;
+    const early = own && p.readyMs === null && !this.sidePorts.has(def.name) ? this.preview(def, own) : null;
+    if (p.readyMs === null) await this.waitReady(def, p, ms);
+    if (!own) return;
+    const ready = p.readyMs !== null;
+    const port = p.recorder?.port ?? own;
+    if (early && ready && port === own) {
+      p.url = await early;
+      return;
+    }
+    // It never came up, or its requests are recorded on another port: the early preview goes.
+    if (early) void early.then(() => this.d.hidePreview?.(own));
+    if (ready) p.url = await this.preview(def, port);
+  }
+
+  private preview(def: BuildService, port: number): Promise<string | undefined> {
+    return this.d.showPreview(port, def.name).catch((e) => {
+      this.d.log("service preview failed:", def.name, String(e?.message ?? e));
+      return undefined;
+    });
   }
 
   /** A new run of a service that is not running (`last`: its previous run, whose recorder still holds the port). */

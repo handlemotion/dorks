@@ -1,21 +1,23 @@
 #!/usr/bin/env node
 // UI screenshots in one command, for workers and people: `pnpm shots <scenario…|all|list> [--dark|--light] [--width 390|1440]`.
-// It serves a static build of the web app (built once and reused while apps/web and packages are unchanged) against the in-memory
-// mock server, seeds the same mock data every run (scenarios.mjs), drives one headless Chrome over the DevTools protocol to each
-// scenario's deep link, waits for what the scenario names to be on screen, runs its steps, saves PNGs, and stops everything.
+// It serves a static build of the web app (a few seconds, and reused while apps/web and packages are unchanged). Every scenario at every
+// width is a job with its own in-memory mock server and the same seed (scenarios.mjs), and jobs run side by side in one headless Chrome:
+// open the deep link, wait for what the scenario names to be on screen, run its steps, save PNGs. Everything stops at the end.
 // Light and dark at 1440 and 390 by default. Prints each PNG's path, then wall time and peak memory (PSS of every process it started).
 //   --dark / --light       one appearance only
 //   --width 390,1440       widths (comma separated); heights are 900 (desktop) and 844 (phone)
 //   --scale 1              device pixel ratio (2 by default, what screenshot_share wants)
 //   --out DIR              where PNGs go (/tmp/shots by default)
-//   --dev                  the Vite dev server instead of the build (dev-only routes such as #/dev/chat; slower and heavier)
+//   --dev                  the Vite dev server instead of the build (slower to open pages, and heavier)
 //   --rebuild              build again even when the cached build is current
+//   --jobs 4               how many jobs run at once (one per CPU, at most 4)
 //   --url '/route?x=1'     shoot a hash route that no scenario names, after the same seed ('?phone=Dove' for the phone preview)
 import { spawn, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer, request } from "node:http";
-import { createServer as netServer } from "node:net";
+import { connect, createServer as netServer } from "node:net";
+import { availableParallelism } from "node:os";
 import { extname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { launchChrome } from "./chrome.mjs";
@@ -40,11 +42,11 @@ const option = (name, fallback) => {
   const i = argv.indexOf(name);
   return i >= 0 ? argv[i + 1] : fallback;
 };
-const valued = new Set(["--width", "--scale", "--out", "--url"]);
+const valued = new Set(["--width", "--scale", "--out", "--url", "--jobs"]);
 const names = argv.filter((a, i) => !a.startsWith("--") && !valued.has(argv[i - 1]));
 const usage = () =>
   [
-    "Usage: pnpm shots <scenario…|all> [--dark|--light] [--width 390,1440] [--scale 2] [--out DIR] [--dev] [--url /route]",
+    "Usage: pnpm shots <scenario…|all> [--dark|--light] [--width 390,1440] [--scale 2] [--out DIR] [--dev] [--jobs 4] [--url /route]",
     "",
     "Scenarios:",
     ...scenarios.map((s) => `  ${s.name.padEnd(22)}${s.about}`),
@@ -61,6 +63,7 @@ const widths = option("--width", "1440,390").split(",").map(Number);
 const scale = Number(option("--scale", "1"));
 const out = resolve(option("--out", "/tmp/shots"));
 const dev = flag("--dev");
+const jobsAtOnce = Math.max(1, Number(option("--jobs", String(Math.min(4, availableParallelism())))) || 1);
 
 function fail(message) {
   console.error(message);
@@ -185,7 +188,37 @@ const TYPES = {
   ".ico": "image/x-icon",
   ".webp": "image/webp",
 };
-function serveBuild(port, mockPort) {
+/** Passes a request on to a local port. */
+const forward = (req, res, port) => {
+  const up = request({ host: "127.0.0.1", port, path: req.url, method: req.method, headers: req.headers }, (r) => {
+    res.writeHead(r.statusCode, r.headers);
+    r.pipe(res);
+  });
+  up.on("error", () => (res.headersSent ? res.destroy() : res.writeHead(502).end()));
+  res.on("close", () => up.destroy());
+  req.pipe(up);
+};
+const toMock = (url) => /^\/(api|images|cloud)(\/|$|\?)/.test(url);
+
+/** The Vite dev server with this job's mock server behind /api, /images and /cloud. */
+function serveVite(vitePort, mockPort) {
+  const server = createServer((req, res) => forward(req, res, toMock(req.url) ? mockPort : vitePort));
+  server.on("upgrade", (req, socket, head) => {
+    const up = connect(toMock(req.url) ? mockPort : vitePort, "127.0.0.1", () => {
+      const headers = [];
+      for (let i = 0; i < req.rawHeaders.length; i += 2) headers.push(`${req.rawHeaders[i]}: ${req.rawHeaders[i + 1]}`);
+      up.write(`${req.method} ${req.url} HTTP/1.1\r\n${headers.join("\r\n")}\r\n\r\n`);
+      up.write(head);
+      up.pipe(socket).pipe(up);
+    });
+    up.on("error", () => socket.destroy());
+    socket.on("error", () => up.destroy());
+  });
+  return listen(server);
+}
+const listen = (server) => new Promise((done) => server.listen(0, "127.0.0.1", () => done(server)));
+
+function serveBuild(mockPort) {
   const boot = `<script>window.__DORKS__={apiUrl:location.origin,ownerToken:${JSON.stringify(TOKEN)}};</script>`;
   const phone = `<script>${readFileSync(join(WEB, "scripts/phone-preview.js"), "utf8")}</script>`;
   const index = readFileSync(join(DIST, "index.html"), "utf8").replace("</head>", () => `${boot}${phone}</head>`);
@@ -193,33 +226,26 @@ function serveBuild(port, mockPort) {
   const pixel = Buffer.from("R0lGODlhAQABAAAAACw=", "base64");
   const server = createServer((req, res) => {
     const url = new URL(req.url, "http://x");
-    if (/^\/(api|images|cloud)(\/|$)/.test(url.pathname)) {
-      const up = request({ host: "127.0.0.1", port: mockPort, path: req.url, method: req.method, headers: req.headers }, (r) => {
-        res.writeHead(r.statusCode, r.headers);
-        r.pipe(res);
-      });
-      up.on("error", () => res.writeHead(502).end());
-      return req.pipe(up);
-    }
+    if (toMock(url.pathname)) return forward(req, res, mockPort);
     if (url.pathname.startsWith("/__preview/")) return res.writeHead(200, { "content-type": "image/gif" }).end(pixel);
     const file = join(DIST, decodeURIComponent(url.pathname));
     if (url.pathname === "/" || !file.startsWith(DIST) || !existsSync(file) || statSync(file).isDirectory()) return res.writeHead(200, { "content-type": "text/html" }).end(index);
     res.writeHead(200, { "content-type": TYPES[extname(file)] ?? "application/octet-stream", "cache-control": "max-age=3600" });
     createReadStream(file).pipe(res);
   });
-  return new Promise((done) => server.listen(port, "127.0.0.1", () => done(server)));
+  return listen(server);
 }
 
 // ---- run
-const [mockPort, webPort] = await Promise.all([freePort(), freePort()]);
-const mockEnv = { MOCK_PORT: String(mockPort), MOCK_TOKEN: TOKEN, MOCK_CONFIGURED: "1", MOCK_BUILDS: "1", MOCK_TICK: "60" };
-let server;
-let chrome;
-try {
+/** A mock server with the seed in it: its port, a caller for its API and the seeded ids. One per job, so no scenario sees another's work. */
+async function startMock() {
+  const port = await freePort();
+  const env = { MOCK_PORT: String(port), MOCK_TOKEN: TOKEN, MOCK_CONFIGURED: "1", MOCK_BUILDS: "1", MOCK_TICK: "60" };
+  const proc = await start("node", [join(ROOT, "packages/client/src/mock-cli.ts")], { env, ready: /"ready":true/, what: "The mock server" });
   // A Buffer body goes as it is, as `type` (an image for POST /api/images); anything else as JSON.
   const api = async (method, path, body, type = "application/json") => {
     const raw = Buffer.isBuffer(body);
-    const res = await fetch(`http://127.0.0.1:${mockPort}${path}`, {
+    const res = await fetch(`http://127.0.0.1:${port}${path}`, {
       method,
       headers: { authorization: `Bearer ${TOKEN}`, "content-type": raw ? type : "application/json" },
       body: raw ? body : body && JSON.stringify(body),
@@ -227,70 +253,95 @@ try {
     if (!res.ok) throw new Error(`${method} ${path}: ${res.status} ${await res.text()}`);
     return res.json();
   };
-  const vpCmd = existsSync(VP) ? VP : "pnpm";
-  const vpDevArgs = existsSync(VP)
-    ? ["dev", "--port", String(webPort), "--host", "127.0.0.1", "--strictPort"]
-    : ["exec", "vp", "dev", "--port", String(webPort), "--host", "127.0.0.1", "--strictPort"];
-  const seeding = start("node", [join(ROOT, "packages/client/src/mock-cli.ts")], { env: mockEnv, ready: /"ready":true/, what: "The mock server" }).then(() => seed(api));
-  const [build, ids] = await Promise.all([
-    dev ? "dev server" : ensureBuild(),
-    seeding,
-    dev && start(vpCmd, vpDevArgs, { cwd: WEB, env: mockEnv, ready: /Local:|ready in/, what: "The Vite dev server" }),
-  ]);
-  if (!dev) server = await serveBuild(webPort, mockPort);
-  chrome = await launchChrome();
-  trace("servers up, seeded, Chrome up");
-  const base = `http://127.0.0.1:${webPort}/`;
-  mkdirSync(out, { recursive: true });
+  return { port, proc, api, ids: await seed(api) };
+}
+
+/** One scenario at one width: the files it saved and what went wrong. */
+async function shoot({ scenario, width }, app, seeded) {
   const files = [];
   const problems = [];
-  for (const scenario of picked) {
-    for (const width of widths) {
-      if (scenario.widths && !scenario.widths.includes(width)) continue;
-      const phone = width < 768;
-      const page = await chrome.page({ width, height: phone ? 844 : 900, scale, mobile: phone, dark: themes[0] === "dark" });
-      try {
-        // A path is a hash route (/dorks?dork=…); one that starts with ? is the page's own query (?phone=Dove, scripts/phone-preview.js).
-        const path = scenario.path(ids);
-        await page.goto(base + (path.startsWith("?") ? path : "#" + path));
-        await page.waitFor(scenario.ready);
-        trace(`${scenario.name} ${width}: ready`);
-        await page.settle();
-        trace(`${scenario.name} ${width}: settled`);
-        const shot = async (step, opts) => {
-          for (const theme of themes) {
-            if (opts?.motion)
-              await page.cdp("Emulation.setEmulatedMedia", {
-                features: [
-                  { name: "prefers-color-scheme", value: theme === "dark" ? "dark" : "light" },
-                  { name: "prefers-reduced-motion", value: "no-preference" },
-                ],
-              });
-            else await page.theme(theme === "dark");
-            await page.settle(1500);
-            const file = join(out, [scenario.name, step, theme, width].filter(Boolean).join("-") + ".png");
-            writeFileSync(file, await page.png());
-            files.push(file);
-            trace(file);
-          }
-        };
-        if (scenario.run) await scenario.run(page, shot, ids, width, api);
-        else await shot();
-      } catch (e) {
-        const file = join(out, `${scenario.name}-${width}-FAILED.png`);
-        writeFileSync(file, await page.png().catch(() => Buffer.alloc(0)));
-        problems.push(`${scenario.name} at ${width}: ${e.message.split("\n")[0]} (what the page showed: ${file})`);
+  const label = `${scenario.name} ${width}`;
+  const phone = width < 768;
+  const mock = await seeded;
+  trace(`${label}: seeded`);
+  const server = await (app.vite ? serveVite(app.vite, mock.port) : serveBuild(mock.port));
+  const page = await app.chrome.page({ width, height: phone ? 844 : 900, scale, mobile: phone, dark: themes[0] === "dark" });
+  try {
+    // A path is a hash route (/dorks?dork=…); one that starts with ? is the page's own query (?phone=Dove, scripts/phone-preview.js).
+    const path = scenario.path(mock.ids);
+    await page.goto(`http://127.0.0.1:${server.address().port}/${path.startsWith("?") ? path : "#" + path}`);
+    await page.waitFor(scenario.ready, dev ? 30000 : 10000); // --dev transforms a page's modules the first time it is opened
+    await page.settle();
+    trace(`${label}: ready`);
+    const shot = async (step, opts) => {
+      for (const theme of themes) {
+        if (opts?.motion)
+          await page.cdp("Emulation.setEmulatedMedia", {
+            features: [
+              { name: "prefers-color-scheme", value: theme === "dark" ? "dark" : "light" },
+              { name: "prefers-reduced-motion", value: "no-preference" },
+            ],
+          });
+        else await page.theme(theme === "dark");
+        await page.settle(1500);
+        const file = join(out, [scenario.name, step, theme, width].filter(Boolean).join("-") + ".png");
+        writeFileSync(file, await page.png());
+        files.push(file);
+        trace(file);
       }
-      if (page.errors.length) problems.push(`${scenario.name} at ${width}: page errors: ${page.errors.slice(0, 3).join(" | ")}`);
-      await page.close();
-    }
+    };
+    if (scenario.run) await scenario.run(page, shot, mock.ids, width, mock.api);
+    else await shot();
+  } catch (e) {
+    const file = join(out, `${scenario.name}-${width}-FAILED.png`);
+    writeFileSync(file, await page.png().catch(() => Buffer.alloc(0)));
+    problems.push(`${scenario.name} at ${width}: ${e.message.split("\n")[0]} (what the page showed: ${file})`);
   }
+  if (page.errors.length) problems.push(`${scenario.name} at ${width}: page errors: ${page.errors.slice(0, 3).join(" | ")}`);
+  await page.close();
+  server.closeAllConnections();
+  server.close();
+  mock.proc.kill("SIGTERM");
+  return { files, problems };
+}
+
+/** The Vite dev server (--dev). It proxies nothing: each job puts its own mock server in front of it. */
+async function startVite() {
+  const port = await freePort();
+  const args = ["dev", "--port", String(port), "--host", "127.0.0.1", "--strictPort"];
+  await start(existsSync(VP) ? VP : "pnpm", existsSync(VP) ? args : ["exec", "vp", ...args], {
+    cwd: WEB,
+    env: { MOCK_PORT: "9", MOCK_TOKEN: TOKEN },
+    ready: /Local:|ready in/,
+    what: "The Vite dev server",
+  });
+  return { port, how: "Vite dev server" };
+}
+
+const jobs = picked.flatMap((scenario) => widths.filter((w) => !scenario.widths || scenario.widths.includes(w)).map((width) => ({ scenario, width })));
+let chrome;
+try {
+  // The first jobs' data is seeded while the app builds.
+  const seeded = jobs.slice(0, jobsAtOnce).map(() => startMock());
+  const [app, launched] = await Promise.all([dev ? startVite() : ensureBuild().then((how) => ({ how: `static build, ${how}` })), launchChrome().then((c) => (chrome = c)), ...seeded]);
+  trace(`${app.how}, Chrome up`);
+  mkdirSync(out, { recursive: true });
+  const results = [];
+  let next = 0;
+  const worker = async () => {
+    while (next < jobs.length) {
+      const i = next++;
+      results[i] = await shoot(jobs[i], { chrome: launched, vite: app.port }, seeded[i] ?? startMock());
+    }
+  };
+  await Promise.all(Array.from({ length: Math.min(jobsAtOnce, jobs.length) }, worker));
   sample();
+  const files = results.flatMap((r) => r.files);
+  const problems = results.flatMap((r) => r.problems);
   console.log(files.join("\n"));
   for (const p of problems) console.error(`! ${p}`);
   console.error(
-    `\n${files.length} shots in ${out} · ${((Date.now() - started) / 1000).toFixed(1)} s · peak ${(peak / 2 ** 30).toFixed(2)} GB (${dev ? "Vite dev server" : `static build, ${build}`})` +
-      "\nShare them with screenshot_share (path: <file>).",
+    `\n${files.length} shots in ${out} · ${((Date.now() - started) / 1000).toFixed(1)} s · peak ${(peak / 2 ** 30).toFixed(2)} GB (${app.how})` + "\nShare them with screenshot_share (path: <file>).",
   );
   process.exitCode = problems.length ? 1 : 0;
 } catch (e) {
@@ -299,6 +350,5 @@ try {
 } finally {
   clearInterval(sampler);
   await chrome?.close();
-  server?.close();
   stopAll();
 }

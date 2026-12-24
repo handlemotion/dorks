@@ -217,13 +217,16 @@ export const scenarios = [
     about: "New worker page: the dimmed New session header, centred text-only heading, composer with metadata below, right panel open, and project menu open",
     path: () => "/dorks",
     ready: "textarea",
-    run: async (page, shot) => {
+    run: async (page, shot, _ids, width) => {
       await shot("idle");
-      await page.click({ label: "Show chat details" });
-      await page.settle();
-      await shot("details");
-      await page.click({ label: "Hide chat details" });
-      await page.settle();
+      // A phone has no details panel to open here.
+      if (width >= 768) {
+        await page.click({ label: "Show chat details" });
+        await page.settle();
+        await shot("details");
+        await page.click({ label: "Hide chat details" });
+        await page.settle();
+      }
       await page.click("[data-testid=location-menu]");
       await page.waitFor("[role=menu]");
       await page.settle();

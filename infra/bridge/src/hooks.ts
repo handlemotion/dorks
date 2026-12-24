@@ -17,7 +17,7 @@ import { commitTree, liveTestReason, rerunReason, treeFiles, treeState, type Liv
 import { scanWork, type BranchPrStatus, type Finding } from "./work-scan";
 import { PushGuard } from "./push-guard";
 import { findPrOpens, prOpenOf, StackGate, type PrOpen } from "./stack-gate";
-import { checkBroadCommand } from "./test-guard";
+import { broadCommandReason } from "./test-guard";
 import type { SecretInputs } from "./inputs";
 
 // The bridge's side of the Claude Code hooks (docs/autonomy.md). Claude runs `dorks hook <event>` (hook-cli.ts), which forwards the hook's
@@ -225,6 +225,7 @@ export class HookService {
         if (asInput(asInput(out).hookSpecificOutput).permissionDecision !== "deny" && asInput(p).tool_name === "Bash") await this.d.beforeBash?.(text(asInput(asInput(p).tool_input).command));
         return out;
       }),
+    "hook.guard": (p) => this.run("guard", () => this.guard(asInput(p))),
     "hook.postToolUse": (p) => this.run("post-tool-use", () => this.postToolUse(asInput(p))),
     "hook.sessionStart": (p) => this.run("session-start", () => this.sessionStart(asInput(p))),
     // The gh shim, before a command that creates PRs: the same gate, for agents whose commands no PreToolUse hook sees (Codex).
@@ -490,16 +491,21 @@ export class HookService {
     return [untested, this.rerun("pr", dir)].filter(Boolean).join("\n\n") || null;
   }
 
-  private async broadCommandReason(command: string, cwd: string): Promise<string | null> {
+  /** Why a slow whole-suite or whole-workspace check is not run, with the targeted command (test-guard.ts). A failure lets it run. */
+  private async slowCheck(command: string, cwd: string): Promise<string | null> {
     if (!command) return null;
-    const quick = checkBroadCommand(command);
-    if (!quick) return null;
-    const status = await new BoxGit(this.d.env, this.d.runAs).read(["status", "--porcelain=v1"], cwd, 3_000).catch(() => null);
-    const dirty = (status ?? "")
-      .split("\n")
-      .map((l) => l.slice(3).trim())
-      .filter(Boolean);
-    return (checkBroadCommand(command, dirty, this.d.workDir) ?? quick).reason;
+    const git = new BoxGit(this.d.env, this.d.runAs);
+    return broadCommandReason(command, cwd, (args, dir) => git.read(args, dir, 3_000)).catch((e) => {
+      this.d.log("hook pre-tool-use: slow-check guard failed:", errTag(e));
+      return null;
+    });
+  }
+
+  /** The slow-check guard alone, for agents whose other gates the bridge runs from their streams (Codex, Antigravity). */
+  private async guard(input: HookInput): Promise<HookOutput> {
+    const command = input.tool_name === "Bash" ? text(asInput(input.tool_input).command) : "";
+    const slow = await this.slowCheck(command, text(input.cwd) || this.d.workDir);
+    return slow ? { hookSpecificOutput: { hookEventName: "PreToolUse", permissionDecision: "deny", permissionDecisionReason: slow } } : null;
   }
 
   private async checkPushGuard(command: string, cwd: string) {
@@ -514,7 +520,7 @@ export class HookService {
     const command = input.tool_name === "Bash" ? text(asInput(input.tool_input).command) : "";
     const cwd = text(input.cwd) || this.d.workDir;
     const pre = (out: Record<string, unknown>) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
-    const broad = await this.broadCommandReason(command, cwd);
+    const broad = await this.slowCheck(command, cwd);
     if (broad) return pre({ permissionDecision: "deny", permissionDecisionReason: broad });
     // The guard fails open on its own: a bug in it must not cost the secure inputs their fill-in.
     const [filled, push] = await Promise.all([this.d.inputs?.preToolUse(input) ?? null, this.checkPushGuard(command, cwd)]);

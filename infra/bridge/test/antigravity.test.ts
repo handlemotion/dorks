@@ -1,8 +1,9 @@
-import { execFileSync } from "node:child_process";
+import { exec, execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { accessSync, chmodSync, constants, existsSync, mkdirSync, readFileSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
+import { promisify } from "node:util";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
 import { ensureAgy, lightAgyModel } from "../src/antigravity";
 import { Bridge } from "../src/bridge";
@@ -112,6 +113,16 @@ describe("Antigravity (agy) over its ACP server", () => {
     expect(start.args).toEqual(["acp", "--dangerously-skip-permissions"]);
     expect(start.mcp.mcpServers.dorks.args).toEqual([cli, "dorks", "mcp"]);
     expect(start.rule).toMatch(/^---\ntrigger: always_on\n---/);
+    // The slow-check guard, as agy runs it: the hook's own command line, against this bridge.
+    const hooks = JSON.parse(readFileSync(join(s.home, ".gemini", "config", "hooks.json"), "utf8"));
+    expect(hooks.dorks.PreToolUse[0].matcher).toBe("run_command");
+    const work = tmp("agy-mono-");
+    writeFileSync(join(work, "package.json"), JSON.stringify({ workspaces: ["a"], scripts: { test: "npm test --workspaces" } }));
+    execFileSync("git", ["init", "-q"], { cwd: work });
+    const verdict = await promisify(exec)(
+      `echo '${JSON.stringify({ toolCall: { name: "run_command", args: { CommandLine: "npm test", Cwd: work } } })}' | ${hooks.dorks.PreToolUse[0].hooks[0].command}`,
+    );
+    expect(JSON.parse(verdict.stdout)).toMatchObject({ decision: "deny", reason: expect.stringContaining("every package") });
     // The session's model by its slug (the thinking level in it), as the session lists them.
     expect(
       s

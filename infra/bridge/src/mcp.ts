@@ -32,7 +32,7 @@ import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
-import { captureWithCdp } from "./screenshot-cdp";
+import { captureWithCdp, PageError, type CdpShot, type ShotStep, warmChrome } from "./screenshot-cdp";
 import { describeTelemetry, verificationBuild } from "./verification";
 import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
@@ -116,6 +116,30 @@ const JOB_TRIGGERS = {
     'repo: "owner/name", authors: optional GitHub logins (on a public repository only listed authors wake you)}. A Sentry event: ' +
     '{kind: "sentry", event: "sentry_issue" | "sentry_spike" | "sentry_monitor", project: "slug", org: optional Sentry org slug, ' +
     "environment: optional, threshold: events in an hour for sentry_spike (default 100)}; needs the team's Sentry plugin.",
+} as const;
+
+const MAX_STEPS = 20;
+const STEP_KEYS = ["click", "hover", "type", "into", "press", "waitFor", "scrollTo"];
+/** screenshot_share's `steps` (screenshot-cdp.ts ShotStep). */
+const SHOT_STEPS = {
+  type: "array",
+  maxItems: MAX_STEPS,
+  description:
+    'With `url`: what to do on the page before the picture, in order, e.g. [{ click: "New project" }, { type: "Acme", into: "Project name" }, { press: "Enter" }, { waitFor: "Created" }]. ' +
+    "A target is the text or label the user sees, or a CSS selector. The page settles after each step, so no waits are needed.",
+  items: {
+    type: "object",
+    properties: {
+      click: { type: "string" },
+      hover: { type: "string" },
+      type: { type: "string", description: "Text to type into the focused element, or into `into`." },
+      into: { type: "string" },
+      press: { type: "string", description: 'A key: "Enter", "Escape", "Control+K".' },
+      waitFor: { type: "string" },
+      scrollTo: { type: "string" },
+    },
+    additionalProperties: false,
+  },
 } as const;
 
 const TOOLS: Tool[] = [
@@ -964,7 +988,8 @@ const TOOLS: Tool[] = [
       "`url` renders a page in headless Chrome (best for your dev server: crisp PNG, at `scale` 2 by default, sized by `width`/`height`); " +
       "`path` shares a PNG/JPEG/WebP you already made (e.g. a Playwright `page.screenshot` cropped to the element, or a before/after — always capture at `deviceScaleFactor: 2` and save as PNG, since Playwright defaults to 1x); " +
       "a `url` on the port of one of this machine's services that is stopped starts it first, and a `url` on this box opens that page in the user's Artifacts as a running preview, so one call shows your change and gives its link. " +
-      "Neither captures the whole desktop the user watches in the Computer tab. Share what the work looks like now: a `path` captured before your last change is refused, and an answer that shows an image shared before your last change is sent back. You get the image back to check it: if it is blank, " +
+      "To show a menu, a dialog or a filled form, use the page first with `steps`; take several sizes, themes, pages or states in one call with `variants`. " +
+      "Errors on the page come back with the image. Neither captures the whole desktop the user watches in the Computer tab. Share what the work looks like now: a `path` captured before your last change is refused, and an answer that shows an image shared before your last change is sent back. You get the image back to check it: if it is blank, " +
       "half-loaded, blurry, cropped wrong or shows an error, fix that and share again. The result contains a markdown line; put it in your final " +
       "answer so the user sees the image there, with the preview's link when it returns one.",
     inputSchema: {
@@ -977,15 +1002,21 @@ const TOOLS: Tool[] = [
         height: { type: "integer", minimum: 240, maximum: 4000, description: "With `url`: viewport height in CSS pixels. Default 900." },
         scale: { type: "number", minimum: 1, maximum: 3, description: "With `url`: device pixel ratio. Default 2 (sharp text; keep at 2 unless hitting the 8 MB limit)." },
         dark: { type: "boolean", description: "With `url`: render with prefers-color-scheme: dark." },
-        waitFor: { type: "string", description: "With `url`: optional CSS selector to wait for before taking the screenshot." },
+        waitFor: { type: "string", description: "With `url`: what must be on screen first: a CSS selector, or text or a label the page shows. Loading and settling are waited for anyway." },
+        steps: SHOT_STEPS,
         selector: { type: "string", description: "With `url`: optional CSS selector to crop the screenshot to that element." },
         variants: {
           type: "array",
-          description: "With `url`: capture multiple viewport/theme variants in parallel in one call, e.g. [{ width: 1440, dark: false }, { width: 390, dark: true }].",
+          description:
+            "With `url`: up to 6 shots side by side in one call: sizes, themes, and also other pages (`url`, may be relative) or states (`steps`), e.g. [{ width: 1440 }, { width: 390, dark: true }, { url: '/settings' }, { steps: [{ click: 'New project' }] }].",
           items: {
             type: "object",
             properties: {
               caption: { type: "string" },
+              url: { type: "string" },
+              waitFor: { type: "string" },
+              selector: { type: "string" },
+              steps: SHOT_STEPS,
               width: { type: "integer", minimum: 320, maximum: 3840 },
               height: { type: "integer", minimum: 240, maximum: 4000 },
               scale: { type: "number", minimum: 1, maximum: 3 },
@@ -1006,6 +1037,7 @@ const TOOLS: Tool[] = [
       if (typeof args.path !== "string" && typeof args.url !== "string") {
         throw new ToolError("Give `url` (renders at 2x PNG) or `path` (an image file captured at deviceScaleFactor: 2).");
       }
+      if (typeof args.url === "string") void findChrome().then(warmChrome, () => {}); // boots beside the service, when that has to start
       const page = typeof args.url === "string" ? await localPage(args.url, sock) : null;
       if (typeof args.url === "string" && Array.isArray(args.variants) && args.variants.length) {
         return shareVariants(args.url, caption, args, page, sock);
@@ -2064,6 +2096,17 @@ function playwrightChromes(): string[] {
 
 const isHeadlessShell = (path: string) => /headless[-_]shell$/.test(path);
 
+/** The `steps` argument, checked: a step that does nothing is a mistake worth saying. */
+function shotSteps(raw: unknown): ShotStep[] {
+  if (raw === undefined) return [];
+  if (!Array.isArray(raw) || raw.length > MAX_STEPS) throw new ToolError(`\`steps\` must be a list of at most ${MAX_STEPS} steps.`);
+  return raw.map((s, i) => {
+    const step = Object.fromEntries(Object.entries((s ?? {}) as object).filter(([k, v]) => STEP_KEYS.includes(k) && typeof v === "string")) as ShotStep;
+    if (!Object.keys(step).some((k) => k !== "into")) throw new ToolError(`Step ${i + 1} does nothing: give one of ${STEP_KEYS.join(", ")}.`);
+    return step;
+  });
+}
+
 async function findChrome(): Promise<string> {
   const downloaded = playwrightChromes();
   const shell = downloaded.find(isHeadlessShell);
@@ -2104,7 +2147,7 @@ const LOOPBACK = new Set(["localhost", "127.0.0.1", "0.0.0.0", "[::1]"]);
  * (a page behind a login); shared, with the image line that shows it.
  */
 async function liveShot(src: { url: string } | { path: string }, sock: string): Promise<{ id: string; line: string; bytes: Buffer; mime: string }> {
-  const bytes = "url" in src ? await renderPage(src.url, {}) : await readFreshImage(src.path);
+  const bytes = "url" in src ? (await renderPage(src.url, {})).png : await readFreshImage(src.path);
   const mime = sniff(bytes);
   if (!mime) throw new ToolError("url" in src ? "Chrome did not return an image" : "that is not a PNG, JPEG, WebP or GIF image");
   if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`the image is ${(bytes.length / 1048576).toFixed(1)} MB, over 8 MB`);
@@ -2133,7 +2176,7 @@ async function localPage(url: string, sock: string): Promise<LocalPage | null> {
   const list = await rpcCall<{ services: ServiceLine[] }>(sock, "service", { action: "list" }).catch(() => null);
   const s = list?.services.find((x) => x.port === port || x.recordedPort === port);
   if (!s || s.state === "running" || s.state === "starting") return { port, service: s, started: null };
-  const r = await rpcCall<ServiceLine>(sock, "service", { action: "start", name: s.name }, 150_000);
+  const r = await rpcCall<ServiceLine>(sock, "service", { action: "start", name: s.name, show: false }, 150_000);
   if (r.state !== "running")
     throw new ToolError(`${s.name} (port ${port}) was not running and did not come up for the screenshot (${r.state}). Read service_logs for ${s.name}, fix it, and try again.`);
   return { port, service: r, started: `Started ${s.name} on port ${port} for this screenshot (up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s).` };
@@ -2154,52 +2197,56 @@ async function previewPage(page: LocalPage, sock: string): Promise<string> {
   return `The page is open in the user's Artifacts at ${url}: link it in your final answer next to the image, so the user can click through the change.`;
 }
 
-async function shareSingle(caption: string, args: Record<string, unknown>, page: LocalPage | null, sock: string): Promise<Content[]> {
-  const bytes = typeof args.path === "string" ? await readFreshImage(args.path) : await renderPage(args.url as string, args);
+const problemNote = (problems: string[]) => (problems.length ? `The page has problems, fix them if they are yours: ${problems.join(" | ")}` : null);
+const notes = (all: (string | null | undefined)[]) =>
+  all
+    .filter(Boolean)
+    .map((n) => `\n\n${n}`)
+    .join("");
+
+/** An image checked and shared to the chat: the line that shows it, and its bytes for the agent to look at. */
+async function shareImage(bytes: Buffer, caption: string, sock: string) {
   const mime = sniff(bytes);
   if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
   if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`The image is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is 8 MB. Crop it or use a smaller scale.`);
   const data = bytes.toString("base64");
   const shared = await rpcCall<{ id: string; width?: number; height?: number }>(sock, "image.share", { data, caption });
-  const alt = caption.replace(/[[\]\n]/g, " ");
-  const size = shared.width && shared.height ? ` (${shared.width}x${shared.height})` : "";
-  const notes = typeof args.path === "string" ? qualityNotes(mime, shared) : [];
-  const preview = page ? await previewPage(page, sock) : null;
-  const note = [page?.started, preview, notes.length ? `Quality note: ${notes.join(" ")}` : null]
-    .filter(Boolean)
-    .map((n) => `\n\n${n}`)
-    .join("");
-  const content: Content[] = [{ type: "text", text: `Shared${size}. The user sees it once you put this line in your final answer:\n\n![${alt}](dorks-image:${shared.id})${note}` }];
+  return { line: `![${caption.replace(/[[\]\n]/g, " ")}](dorks-image:${shared.id})`, shared, mime, data, size: bytes.length };
+}
+
+async function shareSingle(caption: string, args: Record<string, unknown>, page: LocalPage | null, sock: string): Promise<Content[]> {
+  // The preview opens beside the capture: hosting it takes longer than the picture.
+  const [{ png, problems }, preview] = await Promise.all([
+    typeof args.path === "string" ? readFreshImage(args.path).then((png) => ({ png, problems: [] as string[] })) : renderPage(args.url as string, args),
+    page ? previewPage(page, sock) : null,
+  ]);
+  const { line, shared, mime, data, size } = await shareImage(png, caption, sock);
+  const dimensions = shared.width && shared.height ? ` (${shared.width}x${shared.height})` : "";
+  const quality = typeof args.path === "string" ? qualityNotes(mime, shared) : [];
+  const note = notes([page?.started, problemNote(problems), preview, quality.length ? `Quality note: ${quality.join(" ")}` : null]);
+  const content: Content[] = [{ type: "text", text: `Shared${dimensions}. The user sees it once you put this line in your final answer:\n\n${line}${note}` }];
   // Hand the image back so the agent can judge it; above this size it would cost too much context.
-  if (bytes.length <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
+  if (size <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
   return content;
 }
 
 async function shareVariants(url: string, caption: string, args: Record<string, unknown>, page: LocalPage | null, sock: string): Promise<Content[]> {
   const variants = (args.variants as Record<string, unknown>[]).slice(0, 6);
-  const shots = await Promise.all(
-    variants.map(async (v) => {
-      const w = Number(v.width ?? args.width ?? 1440);
-      const vCaption = typeof v.caption === "string" && v.caption.trim() ? v.caption.trim() : `${caption} (${w}px, ${v.dark === true ? "dark" : "light"})`;
-      const bytes = await renderPage(url, { ...args, ...v });
-      const mime = sniff(bytes);
-      if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
-      if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`The image is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is 8 MB.`);
-      const data = bytes.toString("base64");
-      const shared = await rpcCall<{ id: string; width?: number; height?: number }>(sock, "image.share", { data, caption: vCaption });
-      const alt = vCaption.replace(/[[\]\n]/g, " ");
-      return { line: `![${alt}](dorks-image:${shared.id})`, data, mime, bytesLen: bytes.length };
-    }),
-  );
-  const preview = page ? await previewPage(page, sock) : null;
-  const note = [page?.started, preview]
-    .filter(Boolean)
-    .map((n) => `\n\n${n}`)
-    .join("");
+  const shoot = async (v: Record<string, unknown>) => {
+    const at = typeof v.url === "string" ? new URL(v.url, url).href : url;
+    const { png, problems } = await renderPage(at, { ...args, ...v });
+    const where = at === url ? "" : `${at.slice(new URL(at).origin.length)}, `;
+    const named =
+      typeof v.caption === "string" && v.caption.trim() ? v.caption.trim() : `${caption} (${where}${Number(v.width ?? args.width ?? 1440)}px, ${(v.dark ?? args.dark) === true ? "dark" : "light"})`;
+    return { ...(await shareImage(png, named, sock)), problems };
+  };
+  const [results, preview] = await Promise.all([Promise.allSettled(variants.map(shoot)), page ? previewPage(page, sock) : null]);
+  const shots = results.flatMap((r) => (r.status === "fulfilled" ? [r.value] : []));
+  const failed = results.flatMap((r, i) => (r.status === "rejected" ? [`Variant ${i + 1} failed: ${(r.reason as Error).message}`] : []));
+  if (!shots.length) throw new ToolError(failed.join("\n"));
+  const note = notes([page?.started, ...failed, problemNote([...new Set(shots.flatMap((s) => s.problems))]), preview]);
   const content: Content[] = [{ type: "text", text: `Shared ${shots.length} variants. Put these lines in your final answer:\n\n${shots.map((s) => s.line).join("\n")}${note}` }];
-  for (const s of shots) {
-    if (s.bytesLen <= 2.5 * 1048576) content.push({ type: "image", data: s.data, mimeType: s.mime });
-  }
+  for (const s of shots) if (s.size <= 2.5 * 1048576) content.push({ type: "image", data: s.data, mimeType: s.mime });
   return content;
 }
 
@@ -2239,7 +2286,7 @@ function capture(chrome: string, out: string, args: string[]): Promise<void> {
   });
 }
 
-async function renderPage(url: string, args: Record<string, unknown>): Promise<Buffer> {
+async function renderPage(url: string, args: Record<string, unknown>): Promise<CdpShot> {
   if (!/^https?:\/\//i.test(url)) throw new ToolError("`url` must start with http:// or https://.");
   const chrome = await findChrome();
   const width = Math.round(num(args.width, 1440, 320, 3840));
@@ -2249,15 +2296,13 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
   const waitFor = typeof args.waitFor === "string" && args.waitFor.trim() ? args.waitFor.trim() : undefined;
   const selector = typeof args.selector === "string" && args.selector.trim() ? args.selector.trim() : undefined;
 
+  const steps = shotSteps(args.steps);
   // Fast path: persistent warm headless Chrome over CDP (~200-500ms vs 8s cold spawn).
   try {
-    return await captureWithCdp(chrome, { url, width, height, scale, dark, waitFor, selector });
+    return await captureWithCdp(chrome, { url, width, height, scale, dark, waitFor, selector, steps });
   } catch (e) {
-    // If the caller explicitly asked for selector cropping or waitFor and it failed on the page, surface that error directly.
-    if ((waitFor || selector) && e instanceof Error && /Selector|Timed out/.test(e.message)) {
-      throw new ToolError(`Chrome could not screenshot ${url}: ${e.message}`);
-    }
-    // Otherwise fall back to one-shot --screenshot CLI.
+    // The page's own fault, or one the plain capture below cannot serve: say so. Chrome's debugging port failing is what that is for.
+    if (e instanceof PageError || waitFor || selector || steps.length) throw new ToolError(`Could not screenshot ${url}: ${(e as Error).message}`);
   }
 
   const dir = mkdtempSync(join(tmpdir(), "dorks-shot-"));
@@ -2280,7 +2325,7 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
       url,
     ]);
     if (!existsSync(out)) throw new ToolError(`Chrome did not write a screenshot of ${url}. Check that it answers (curl -sI ${url}).`);
-    return readFileSync(out);
+    return { png: readFileSync(out), problems: [] };
   } catch (e) {
     if (e instanceof ToolError) throw e;
     throw new ToolError(
