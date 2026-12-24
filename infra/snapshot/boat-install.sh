@@ -53,4 +53,6 @@ command -v flock >/dev/null
 if [ -n "${DORKS_BUNDLE_ID:-}" ]; then
   printf '%s\n' "$DORKS_BUNDLE_ID" | sudo tee /usr/local/share/dorks-bundle-id >/dev/null
 fi
+# The npm cache the installs above left: 700 MB that every new box would download while its worker waits to start.
+sudo rm -rf /root/.npm/_cacache
 rm "$HOME/dorks-bridge.mjs" "$HOME/boat-install.sh"

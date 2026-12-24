@@ -133,6 +133,8 @@ const array = (value: unknown) => (Array.isArray(value) ? value.map(obj) : []);
 const textBlock = (t: string) => ({ type: "text", text: t });
 /** agy ends a cancelled turn with a `cancelled` reply; one that never comes still frees the session after this. */
 const CANCEL_SETTLE_MS = 15_000;
+/** agy's first answer on a new box waits until its binary is downloaded (40 s and more), which must not read as a failed start. */
+const COLD_START_MS = 120_000;
 
 /** A config option's values, flattened from ACP's groups (`{group, options: [...]}`). */
 const optionValues = (option: Json | undefined) =>
@@ -221,7 +223,7 @@ export class AntigravityAgent extends TurnRunner {
     );
     this.connection = connection;
     this.proc = connection.process;
-    const init = await connection.initialize();
+    const init = await connection.initialize(COLD_START_MS);
     if (init.protocolVersion !== 1) throw new Error("Antigravity did not negotiate ACP v1");
     const caps = obj(init.agentCapabilities);
     const session = await this.withSignIn(() => this.openSession(connection, obj(caps.sessionCapabilities), caps.loadSession === true));
@@ -663,7 +665,15 @@ export function acpToolCall(id: string, call: Json): ToolCall {
   return { id, ...tool.other(title || "Antigravity tool", toolSummary(input)) };
 }
 
-export const antigravity: AgentProvider = { capabilities: CAPABILITIES, create: (ctx) => new AntigravityAgent(ctx) };
+export const antigravity: AgentProvider = { capabilities: CAPABILITIES, create: (ctx) => new AntigravityAgent(ctx), preload: preloadAgy };
+
+/** agy is one 280 MB file under the home directory, which a new box is still downloading: `agy --version` pulls in what its start needs. */
+function preloadAgy(env: NodeJS.ProcessEnv, runAs: Identity | null) {
+  const bin = findAgy(env, [join(env.HOME || homedir(), ".local", "bin")]);
+  if (!bin) return; // open() installs it
+  const [cmd, args] = asIdentity(runAs, bin, ["--version"]);
+  execFile(cmd, args, { env: { PATH: env.PATH, HOME: env.HOME }, timeout: COLD_START_MS }, () => {});
+}
 
 function readJson(file: string): Json {
   try {

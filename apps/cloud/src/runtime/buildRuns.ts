@@ -404,6 +404,8 @@ async function steps(c: Ctx) {
     await scanForSecrets(c, [...tokens.values()]);
     // Boat keeps every command's output in ~/.ascii/processes: the build's own commands are not part of the machine.
     await driver.run(sandbox, `rm -rf ${TMP}; rm -f ~/.ascii/processes/*`, 60).catch(() => {});
+    // root's npm cache (the agent CLIs' `sudo npm install -g`, 700 MB) is of no use to a worker, and every new box downloads it first.
+    await driver.run(sandbox, "sudo -n rm -rf /root/.npm/_cacache", 60).catch(() => {});
     await progress(c, { step: "save" });
   }
   if (run.step === "save") {
