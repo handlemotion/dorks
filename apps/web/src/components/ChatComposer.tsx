@@ -1414,7 +1414,7 @@ export function Composer({
         <QueueFrame queued={queued}>
           <InputGroup
             data-dragging={dragging}
-            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
+            className={`in-data-queue:-mx-px in-data-queue:-mb-px in-data-queue:w-auto data-[dragging=true]:border-ring data-[dragging=true]:ring-[3px] data-[dragging=true]:ring-ring/50 h-auto rounded-[16px] has-[textarea]:rounded-[16px] has-[>[data-align=block-start]]:rounded-[16px] has-[>[data-align=block-end]]:rounded-[16px] ${bare ? 'border-(--card-edge) bg-(--composer-fill) dark:border-(--card-edge) dark:bg-(--composer-fill)' : 'border-border bg-white dark:border-white/[0.08] dark:bg-input/50'}`}
           >
             <ComposerAttachments reply={reply} onClearReply={onClearReply} textRef={textRef} files={files} onRemove={remove} />
             <ComposerBody
@@ -1519,7 +1519,7 @@ function ComposerBody(p: {
 }) {
   if (p.isOpen) {
     return (
-      <div data-testid="composer-controls" className="flex min-h-[50px] w-full min-w-0 items-center gap-2 px-2.5 py-2.5">
+      <div data-testid="composer-controls" className="flex min-h-[52px] w-full min-w-0 items-center gap-2 px-3 py-2.5">
         {p.dictation.recording ? (
           <DictationBar dictation={p.dictation} />
         ) : (
@@ -1566,7 +1566,7 @@ function ComposerMeta(p: {
   }
   if (p.isOpen) {
     return (
-      <div data-testid="composer-meta" className="mt-2 flex min-w-0 items-center justify-between gap-3 px-1.5">
+      <div data-testid="composer-meta" className="mt-2.5 flex min-w-0 items-center justify-between gap-3 px-3">
         <OpenSessionMetadata repo={p.repo} local={p.local} locationKind={p.locationKind} build={p.build} machine={p.machine} showRepo={p.showRepo} />
         {!p.discussion && p.modelControls}
       </div>
