@@ -17,6 +17,7 @@ import { commitTree, liveTestReason, rerunReason, treeFiles, treeState, type Liv
 import { scanWork, type BranchPrStatus, type Finding } from "./work-scan";
 import { PushGuard } from "./push-guard";
 import { findPrOpens, prOpenOf, StackGate, type PrOpen } from "./stack-gate";
+import { checkBroadCommand } from "./test-guard";
 import type { SecretInputs } from "./inputs";
 
 // The bridge's side of the Claude Code hooks (docs/autonomy.md). Claude runs `dorks hook <event>` (hook-cli.ts), which forwards the hook's
@@ -492,6 +493,20 @@ export class HookService {
   private async preToolUse(input: HookInput): Promise<HookOutput> {
     const command = input.tool_name === "Bash" ? text(asInput(input.tool_input).command) : "";
     const cwd = text(input.cwd) || this.d.workDir;
+    const pre = (out: Record<string, unknown>) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
+    // Block slow full-repo test/typecheck commands early and point the agent to the scoped command for dirty packages.
+    if (command) {
+      const quick = checkBroadCommand(command);
+      if (quick) {
+        const status = await new BoxGit(this.d.env, this.d.runAs).read(["status", "--porcelain=v1"], cwd, 3_000).catch(() => null);
+        const dirty = (status ?? "")
+          .split("\n")
+          .map((l) => l.slice(3).trim())
+          .filter(Boolean);
+        const hit = checkBroadCommand(command, dirty, this.d.workDir) ?? quick;
+        return pre({ permissionDecision: "deny", permissionDecisionReason: hit.reason });
+      }
+    }
     // The guard fails open on its own: a bug in it must not cost the secure inputs their fill-in.
     const [filled, push] = await Promise.all([
       this.d.inputs?.preToolUse(input) ?? null,
@@ -502,7 +517,6 @@ export class HookService {
           })
         : null,
     ]);
-    const pre = (out: Record<string, unknown>) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
     const remind =
       push?.action === "block"
         ? null

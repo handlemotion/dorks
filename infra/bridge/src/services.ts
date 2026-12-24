@@ -19,7 +19,7 @@ import { asIdentity, type Identity } from "./runas";
 
 const DEFAULT_WAIT_S = 120;
 const MAX_WAIT_S = 600;
-const NO_PORT_SETTLE_MS = 3_000;
+const NO_PORT_SETTLE_MS = 1_000;
 const LOG_TAIL_LINES = 30;
 const MAX_ADHOC = 10;
 
@@ -247,7 +247,8 @@ export class Services {
       }
       // A wrapper that exits after starting a daemon (`docker compose up -d`) is fine as long as the port comes up.
       if (p.exited && Date.now() - p.startedAt > 2_000 && !(await listening(def.port))) return;
-      await new Promise((r) => setTimeout(r, 250));
+      const pollMs = Date.now() - p.startedAt < 2_000 ? 50 : 150;
+      await new Promise((r) => setTimeout(r, pollMs));
     }
   }
 

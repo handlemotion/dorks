@@ -32,6 +32,7 @@ import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
 import { newestChange } from "./fresh-shots";
+import { captureWithCdp } from "./screenshot-cdp";
 import { describeTelemetry, verificationBuild } from "./verification";
 import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
@@ -965,6 +966,8 @@ const TOOLS: Tool[] = [
         height: { type: "integer", minimum: 240, maximum: 4000, description: "With `url`: viewport height in CSS pixels. Default 900." },
         scale: { type: "number", minimum: 1, maximum: 3, description: "With `url`: device pixel ratio. Default 2 (sharp text; keep at 2 unless hitting the 8 MB limit)." },
         dark: { type: "boolean", description: "With `url`: render with prefers-color-scheme: dark." },
+        waitFor: { type: "string", description: "With `url`: optional CSS selector to wait for before taking the screenshot." },
+        selector: { type: "string", description: "With `url`: optional CSS selector to crop the screenshot to that element." },
       },
       required: ["caption"],
       additionalProperties: false,
@@ -2178,11 +2181,26 @@ function capture(chrome: string, out: string, args: string[]): Promise<void> {
 async function renderPage(url: string, args: Record<string, unknown>): Promise<Buffer> {
   if (!/^https?:\/\//i.test(url)) throw new ToolError("`url` must start with http:// or https://.");
   const chrome = await findChrome();
-  const dir = mkdtempSync(join(tmpdir(), "dorks-shot-"));
-  const out = join(dir, "shot.png");
   const width = Math.round(num(args.width, 1440, 320, 3840));
   const height = Math.round(num(args.height, 900, 240, 4000));
   const scale = num(args.scale, 2, 1, 3);
+  const dark = args.dark === true;
+  const waitFor = typeof args.waitFor === "string" && args.waitFor.trim() ? args.waitFor.trim() : undefined;
+  const selector = typeof args.selector === "string" && args.selector.trim() ? args.selector.trim() : undefined;
+
+  // Fast path: persistent warm headless Chrome over CDP (~200-500ms vs 8s cold spawn).
+  try {
+    return await captureWithCdp(chrome, { url, width, height, scale, dark, waitFor, selector });
+  } catch (e) {
+    // If the caller explicitly asked for selector cropping or waitFor and it failed on the page, surface that error directly.
+    if ((waitFor || selector) && e instanceof Error && /Selector|Timed out/.test(e.message)) {
+      throw new ToolError(`Chrome could not screenshot ${url}: ${e.message}`);
+    }
+    // Otherwise fall back to one-shot --screenshot CLI.
+  }
+
+  const dir = mkdtempSync(join(tmpdir(), "dorks-shot-"));
+  const out = join(dir, "shot.png");
   try {
     await capture(chrome, out, [
       "--headless=new",
@@ -2195,7 +2213,7 @@ async function renderPage(url: string, args: Record<string, unknown>): Promise<B
       `--user-data-dir=${join(dir, "profile")}`,
       `--window-size=${width},${height}`,
       `--force-device-scale-factor=${scale}`,
-      ...(args.dark === true ? ["--force-dark-mode", "--blink-settings=preferredColorScheme=0"] : ["--blink-settings=preferredColorScheme=1"]),
+      ...(dark ? ["--force-dark-mode", "--blink-settings=preferredColorScheme=0"] : ["--blink-settings=preferredColorScheme=1"]),
       "--virtual-time-budget=8000", // let scripts, fonts and data settle before the shot
       `--screenshot=${out}`,
       url,
