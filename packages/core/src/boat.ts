@@ -36,8 +36,21 @@ const BRIDGE_UPLOAD = "/tmp/dorks-bridge.upload.mjs";
  * refuses a model id it does not know, so a box made from an older image keeps running the older models until it is upgraded here.
  */
 export const CLAUDE_CODE_VERSION = "2.1.355";
-/** Printed after the start check: the box's Claude Code version, if it has one. */
-const CLAUDE_VERSION_CHECK = "{ claude --version 2>/dev/null || true; }";
+/**
+ * Printed after the start check: the box's Claude Code version, if it has one. Read from its package.json: a new box restores its disk
+ * lazily, so running the 300 MB CLI for its version downloads it first (10 s and more). A CLI not installed by npm is asked itself.
+ */
+export const CLAUDE_VERSION_CHECK =
+  '{ c="$(readlink -f "$(command -v claude)" 2>/dev/null)"; v="$(sed -n \'s/^ *"version": *"\\([0-9.]*\\)".*/\\1/p\' "${c%/*/*}/package.json" 2>/dev/null | head -n 1)"; ' +
+  'if [ -n "$v" ]; then echo "$v (Claude Code)"; else claude --version 2>/dev/null || true; fi; }';
+/**
+ * Starts the bridge on the base image's own Node (/usr/local/bin/node) when that is recent enough. The login shell's `node` can be one a
+ * build installed under the home directory, which a new box is still downloading: the bridge then waited 20 s for it. The agent's
+ * PATH is untouched.
+ */
+export const BRIDGE_START =
+  'b="$(command -v dorks-bridge)"; n=/usr/local/bin/node; ' +
+  'if "$n" -e "process.exit(parseInt(process.versions.node) >= 22 ? 0 : 1)" 2>/dev/null; then exec flock -n /tmp/dorks-bridge.lock "$n" "$b"; else exec flock -n /tmp/dorks-bridge.lock "$b"; fi';
 
 /** Whether `claude --version` output names a version older than `pinned` (nothing printed: no Claude Code, nothing to upgrade). */
 export function claudeCodeOutdated(stdout: string, pinned = CLAUDE_CODE_VERSION): boolean {
@@ -226,7 +239,7 @@ function boatOps(call: BoatCall, pause: Pause, opts: BoatOptions) {
       if (check?.exitCode !== 0) return yield* new BoatError("boat: base snapshot is missing flock or dorks-bridge");
       if (bridge && !String(check?.stdout ?? "").startsWith(bridge.sha256)) yield* refreshBridge(id, commands, bridge);
       if (claudeCodeOutdated(String(check?.stdout ?? ""))) yield* refreshClaude(commands);
-      yield* retry(call("start", "POST", commands, { body: { command: "flock -n /tmp/dorks-bridge.lock dorks-bridge", detached: true } }), canRetry);
+      yield* retry(call("start", "POST", commands, { body: { command: BRIDGE_START, detached: true } }), canRetry);
     });
 
   const resume = (id: string) =>

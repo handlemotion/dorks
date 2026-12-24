@@ -29,7 +29,7 @@ export class Redactor {
 
 /** Fixed-vocabulary logger: callers pass short messages and non-secret fields; errors are reduced to their name/code. */
 export function makeLogger(tag: string, redactor: Redactor, sink: (line: string) => void = (l) => console.log(l)) {
-  return (...parts: unknown[]) => sink(`[bridge ${tag}] ${redactor.scrub(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" "))}`);
+  return (...parts: unknown[]) => sink(`[bridge ${tag} ${process.uptime().toFixed(1)}s] ${redactor.scrub(parts.map((p) => (typeof p === "string" ? p : JSON.stringify(p))).join(" "))}`);
 }
 export type Log = ReturnType<typeof makeLogger>;
 

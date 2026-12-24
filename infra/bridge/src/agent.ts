@@ -86,6 +86,8 @@ export interface AgentContext {
 export interface AgentProvider {
   capabilities: AgentCapabilities;
   create(ctx: AgentContext): AgentAdapter;
+  /** Reads the CLI from a new box's lazily restored disk while the repository is fetched, so its start does not wait. Never throws. */
+  preload?: (env: NodeJS.ProcessEnv, runAs: Identity | null) => void;
   /** The session's transcript files where the CLI keeps them on this box: resumed only when there, fsynced before a pause. */
   transcripts?: (env: NodeJS.ProcessEnv, sessionId: string) => string[];
 }

@@ -1,8 +1,11 @@
 import { Effect } from "effect";
 import { describe, expect, it } from "vite-plus/test";
 import { BoxNotFoundError } from "../src/box";
-import { readFileSync } from "node:fs";
-import { boatBox, BoatError, CLAUDE_CODE_VERSION, claudeCodeOutdated, desktopUrl, type BoatCall, type BoatOptions } from "../src/boat";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { boatBox, BoatError, BRIDGE_START, CLAUDE_CODE_VERSION, CLAUDE_VERSION_CHECK, claudeCodeOutdated, desktopUrl, type BoatCall, type BoatOptions } from "../src/boat";
 
 const KEY = "boat_secret_test";
 const NAME = "dork-123";
@@ -153,6 +156,21 @@ describe("Boat sandbox provider", () => {
     expect(install).toContain(`@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}`);
   });
 
+  it("reads Claude Code's version without running the CLI, and asks a CLI that npm did not install", () => {
+    const root = mkdtempSync(join(tmpdir(), "claude-check-"));
+    const pkg = join(root, "claude-code");
+    mkdirSync(join(pkg, "bin"), { recursive: true });
+    const cli = join(pkg, "bin", "claude.exe");
+    writeFileSync(cli, "#!/bin/sh\necho '1.0.0 (Claude Code)'\n", { mode: 0o755 });
+    symlinkSync(cli, join(root, "claude"));
+    const check = () => execFileSync("bash", ["-c", CLAUDE_VERSION_CHECK], { encoding: "utf8", env: { PATH: `${root}:/usr/bin:/bin` } });
+    expect(check()).toBe("1.0.0 (Claude Code)\n");
+    writeFileSync(join(pkg, "package.json"), JSON.stringify({ name: "@anthropic-ai/claude-code", version: "2.1.355" }, null, 2));
+    expect(check()).toBe("2.1.355 (Claude Code)\n");
+    rmSync(join(root, "claude"));
+    expect(check()).toBe("");
+  });
+
   it("creates from a saved snapshot with a 30-minute auto-stop and without account secrets, and starts the bridge without putting secrets in commands", async () => {
     const f = fake();
     const { id } = await f.provider.createFromSnapshot("dorks-base", CREATE);
@@ -167,7 +185,7 @@ describe("Boat sandbox provider", () => {
     });
     expect(post.headers.Authorization).toBe(`Bearer ${KEY}`);
     expect(post.headers["Idempotency-Key"]).toBeTruthy();
-    expect(f.requests.find((r) => r.method === "POST" && r.path.endsWith("/commands") && r.body.detached)?.body.command).toBe("flock -n /tmp/dorks-bridge.lock dorks-bridge");
+    expect(f.requests.find((r) => r.method === "POST" && r.path.endsWith("/commands") && r.body.detached)?.body.command).toBe(BRIDGE_START);
     expect(
       f.requests
         .filter((r) => r.path.endsWith("/commands"))

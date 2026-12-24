@@ -45,8 +45,8 @@ export class AcpConnection {
     });
   }
 
-  initialize() {
-    return this.request("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "dorks", version: "1" } });
+  initialize(timeoutMs?: number) {
+    return this.request("initialize", { protocolVersion: 1, clientCapabilities: {}, clientInfo: { name: "dorks", version: "1" } }, timeoutMs);
   }
 
   async send(method: string, params: Json) {

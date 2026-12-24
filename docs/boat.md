@@ -99,7 +99,8 @@ Queue consumer runs with the driver (`apps/cloud/src/runtime/jobs.ts`):
   retried job find the same sandbox. The Worker records its ID as soon as Boat allocates it, before starting the bridge.
 - **Pause** uses Boat's normal stop so the disk is saved. **Resume** uses the same sandbox ID and needs no base image. A wake can
   supersede an in-flight stop so Boat can hand the machine back without a cold start. The driver honors Boat's retry delay and
-  uses the command endpoint's readiness wait to start the bridge under `flock -n /tmp/dorks-bridge.lock`. A box handed back warm
+  uses the command endpoint's readiness wait to start the bridge under `flock -n /tmp/dorks-bridge.lock`, on the base image's own Node: a new box restores its
+  disk lazily, and anything read under the home directory before the bridge connects delays the worker by its download. A box handed back warm
   still runs its old bridge, so that start exits at once and the old bridge may never reconnect: after each resume the Worker queues
   a `fetch_configure`, which the bridge answers with `ready`. Without it the worker stays waking until its watchdog pauses it.
 - **Auto-stop** gives Boat a 30-minute deadline on create and resume. While an agent is working, its authenticated bridge heartbeat

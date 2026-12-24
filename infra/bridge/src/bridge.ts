@@ -952,6 +952,7 @@ export class Bridge {
     }
     await this.stopForRestart();
     this.github.set(cfg.ghToken);
+    if (!this.cfg.local) PROVIDERS[provider].preload?.(env, this.runAs);
     // Whether the computer's Claude is signed in is a CLI start of its own: asked while the repository is cloned or fetched.
     const fallback = provider === "claude" && this.cfg.local && cfg.claudeFallbackToken ? this.claudeFallback(env, cfg.claudeFallbackToken) : null;
     const [dir] = await Promise.all([this.prepareDir(cid, cfg.repo), prepared]);
