@@ -1519,7 +1519,7 @@ function ComposerBody(p: {
 }) {
   if (p.isOpen) {
     return (
-      <div data-testid="composer-controls" className="flex min-h-[52px] w-full min-w-0 items-center gap-2 px-3 py-2.5">
+      <div data-testid="composer-controls" className="flex min-h-[44px] w-full min-w-0 items-center gap-2 px-2.5 py-1.5">
         {p.dictation.recording ? (
           <DictationBar dictation={p.dictation} />
         ) : (
@@ -1566,7 +1566,7 @@ function ComposerMeta(p: {
   }
   if (p.isOpen) {
     return (
-      <div data-testid="composer-meta" className="mt-2.5 flex min-w-0 items-center justify-between gap-3 px-3">
+      <div data-testid="composer-meta" className="mt-2 flex min-w-0 items-center justify-between gap-3 pr-2.5 pl-[18px]">
         <OpenSessionMetadata repo={p.repo} local={p.local} locationKind={p.locationKind} build={p.build} machine={p.machine} showRepo={p.showRepo} />
         {!p.discussion && p.modelControls}
       </div>
