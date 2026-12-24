@@ -55,7 +55,7 @@ async function openBrain(opts: {
     sandbox,
     researchTimeoutMs: opts.researchTimeoutMs,
     onResearchEvent: (e) => events.push(e),
-  } as never);
+  });
   for (const ext of extensions) registry.install(ext);
   const harness = await Harness.open(storage, { models, registry, onReport: (r) => console.error("TEST REPORT:", r.kind, r.error) }, ctx);
   const root = await harness.root(ctx, { agent: { model: { provider: "scripted", modelId: "m" }, maxTurns: 10 } });
