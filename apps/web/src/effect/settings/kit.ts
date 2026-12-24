@@ -1,6 +1,5 @@
 import type { View } from '@effect/ui'
 import type { Html } from '@effect/ui/html'
-import { cn } from '@dorks/ui/cn'
 
 /**
  * The settings kit (components/settings/kit.tsx) as Effect UI view functions, with the same classes. Only the pieces a ported page uses
@@ -14,36 +13,33 @@ const sectionId = (title: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-/** The page's stack of sections, 32px apart. */
-export const SettingsSections = <M>(h: Html.H<M>) => h.div.class('flex flex-col gap-8')
+/** The page's stack of islands, 20px apart. */
+export const SettingsSections = <M>(h: Html.H<M>) => h.div.class('flex flex-col gap-5')
 
-/** A titled set of groups. The title is a muted label, inset to the rows' text, with an optional one-line description. */
+/** A titled set of groups. The title is a quiet sentence-case label above the island card. */
 export const SettingsSection = <M, C extends View.Children<M>>(h: Html.H<M>, options: { readonly title: string; readonly description?: string; readonly children: C }) =>
   h.section
     .attr('id', sectionId(options.title))
     .attr('data-settings-section', options.title)
     .attr('aria-label', options.title)
-    .class(cn('flex min-w-0 scroll-mt-8 flex-col', options.description ? 'gap-3' : 'gap-2'))
+    .class('flex min-w-0 scroll-mt-8 flex-col gap-2')
     .children(
       h.div
-        .class('flex min-h-7 items-center justify-between gap-3 px-4')
+        .class('flex min-w-0 flex-col gap-0.5 px-1')
         .children(
-          h.div
-            .class('min-w-0')
-            .children(
-              h.h2.class('text-sm text-muted-foreground').children(options.title),
-              options.description && h.p.class('mt-0.5 text-xs text-pretty text-muted-foreground').children(options.description),
-            ),
+          h.h2.class('text-[13px] leading-snug font-normal text-muted-foreground').children(options.title),
+          options.description && h.p.class('text-[12px] leading-snug text-pretty text-muted-foreground').children(options.description),
         ),
       h.div.class('flex min-w-0 flex-col gap-2.5').children(options.children),
     )
 
-/** A raised column of rows. */
+/** A rounded 12px island card. */
 export const SettingsGroup = <M>(h: Html.H<M>) =>
-  h.div.class('@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-[6px] border border-border bg-surface dark:border-transparent')
+  h.div.class(
+    '@container flex min-w-0 flex-col divide-y divide-black/[0.07] overflow-hidden rounded-[12px] border border-black/[0.075] bg-surface dark:divide-white/[0.075] dark:border-white/[0.08] dark:bg-[oklch(0.255_0_0)]',
+  )
 
-// Narrower than 448px (a phone), the control drops under the text and takes the row's width.
-const ROW = 'flex min-h-13 w-full min-w-0 flex-col items-stretch gap-3 py-2.5 ps-4 pe-3 text-start @md:flex-row @md:items-center @md:gap-4'
+const ROW = 'flex min-h-[52px] w-full min-w-0 items-center justify-between gap-3 px-3 py-2.5 text-start'
 
 /** The generic row: text on the left, any control on the right. */
 export const SettingsRow = <M, C extends View.Children<M>>(h: Html.H<M>, options: { readonly label: string; readonly description?: string; readonly control: C }) =>

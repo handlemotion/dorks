@@ -1,31 +1,31 @@
 import { useErrorToast } from '../../lib/errorToast'
 import { useState } from 'react'
+import { KeyRoundIcon, ServerIcon } from '@dorks/ui/icons'
 import type { Settings, SnapshotStatus } from '@dorks/client'
 import { useDorksClient, useSnapshotState, useStoreValue } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
+import { toast } from 'sonner'
 import { usePending } from '../../lib/pending'
 import { BoatAccount } from './BoatAccount'
 import { StepProgress } from '../StepProgress'
 import { SettingsCodeInput } from './kit/fields'
 import {
+  SettingsActionRow,
   SettingsAddRow,
   SettingsDialog,
   SettingsGroup,
   SettingsGroupBody,
-  SettingsInputRow,
   SettingsLoadError,
-  SettingsRow,
-  SettingsSection,
-  SettingsSections,
   SettingsLoadingGroup,
   SettingsLoadingRows,
-  SETTINGS_TONE,
-  useSettingsForm,
+  SettingsSection,
+  SettingsSections,
+  SettingsValueRow,
+  type Tone,
 } from './kit'
 
-// Settings › Machine: what the machine every session runs on holds: the variables it gets and the base snapshot it starts from. How sessions behave is on Settings › Sessions.
+// Settings › Machine: sandbox provider (Boat), shared environment variables, and base snapshot.
 
 export function MachinePage({ settings }: { settings: Settings }) {
   return (
@@ -55,14 +55,15 @@ function Variables() {
         <SettingsGroup label="secret names">
           {names.status === 'error' && !names.data && <SettingsLoadError what="the variables" />}
           {names.data?.map((n) => (
-            <SettingsRow
+            <SettingsActionRow
               key={n}
+              icon={KeyRoundIcon}
               label={<code className="font-mono text-xs">{n}</code>}
-              control={
-                <Button type="button" variant="outline" size="sm" aria-label={`delete ${n}`} disabled={pending} onClick={() => void run(() => actions.deleteSecret(n))}>
-                  Remove
-                </Button>
-              }
+              description="Encrypted environment variable"
+              actionLabel="Remove"
+              actionAriaLabel={`delete ${n}`}
+              actionDisabled={pending}
+              onAction={() => void run(() => actions.deleteSecret(n))}
             />
           ))}
           <SettingsAddRow label="Add a variable" onClick={() => setAdding(true)} />
@@ -82,6 +83,7 @@ function Variables() {
             setName('')
             setValue('')
             setAdding(false)
+            toast.success('Variable added')
           })
         }
       >
@@ -99,42 +101,38 @@ function Variables() {
 }
 
 /** What the snapshot in use is: building, failed, ready, out of date or entered by hand. */
-function snapshotState(snap: SnapshotStatus, inUse: string | null): { value: string; tone: 'default' | 'muted' | 'danger' | 'success' } {
-  if (snap.state === 'building') return { value: 'Building', tone: 'muted' }
-  if (snap.state === 'failed') return { value: 'Failed', tone: 'danger' }
-  if (!inUse) return { value: 'Not built', tone: 'muted' }
-  if (!snap.managed) return { value: 'Entered by hand', tone: 'default' }
-  if (snap.stale) return { value: 'Update available', tone: 'default' }
-  return { value: 'Ready', tone: 'success' }
+function snapshotState(snap: SnapshotStatus, inUse: string | null): { value: string; tone: Tone } {
+  if (snap.state === 'building') return { value: 'Building', tone: 'running' }
+  if (snap.state === 'failed') return { value: 'Failed', tone: 'error' }
+  if (!inUse) return { value: 'Not built', tone: 'idle' }
+  if (!snap.managed) return { value: 'Custom', tone: 'connected' }
+  if (snap.stale) return { value: 'Update available', tone: 'warning' }
+  return { value: 'Ready', tone: 'connected' }
 }
 
 /** The one build button the snapshot's state calls for, if any. */
-function snapshotAction(snap: SnapshotStatus): { label: string; force?: boolean; variant?: 'outline' } | undefined {
-  if (snap.state === 'failed') return { label: 'Retry' }
-  if (!snap.managed) return { label: 'Prepare Boat' }
-  if (snap.stale) return { label: 'Update snapshot' }
+function snapshotAction(snap: SnapshotStatus): { label: string; force?: boolean; variant?: 'primary' | 'default' } | undefined {
+  if (snap.state === 'failed') return { label: 'Retry', variant: 'primary' }
+  if (!snap.managed) return { label: 'Prepare Boat', variant: 'primary' }
+  if (snap.stale) return { label: 'Update snapshot', variant: 'primary' }
   if (snap.state === 'building') return undefined
-  return { label: 'Rebuild', force: true, variant: 'outline' }
+  return { label: 'Rebuild', force: true, variant: 'default' }
 }
 
 /**
- * The base snapshot every session starts from. "Prepare Boat" builds it in the workspace's Boat account with one click and follows
- * the build step by step (the server pushes each step over the live stream); one built some other way is entered by name below.
+ * The base snapshot every session starts from: status + build action, plus an explicit ValueRow + Edit dialog for entering a custom
+ * snapshot name or share code.
  */
 function Snapshot({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
   const snap = useSnapshotState()
   const { run, pending } = usePending()
   const build = (force = false) => void run(async () => void (await actions.buildSnapshot(force)))
-  // A snapshot built some other way, entered by name or share code: only from people you trust, it runs with your tokens.
   const stored = settings.baseSnapshotId ?? ''
-  const [manual, setManual] = useState(stored)
-  useSettingsForm('base-snapshot', {
-    dirty: manual.trim() !== stored,
-    valid: !!manual.trim(),
-    save: () => actions.updateSettings({ baseSnapshotId: manual.trim() }),
-    reset: () => setManual(stored),
-  })
+  const [editing, setEditing] = useState(false)
+  const [draft, setDraft] = useState(stored)
+  const saveSnap = usePending()
+  const trimmed = draft.trim()
   return (
     <SettingsSection title="Base snapshot">
       <SettingsGroup label="base snapshot">
@@ -145,16 +143,38 @@ function Snapshot({ settings }: { settings: Settings }) {
         ) : (
           <SettingsLoadingRows rows={1} />
         )}
-        <SettingsInputRow
-          id="base-snapshot"
-          label="Your own snapshot"
-          description="A name or bsh_ share code"
-          aria-label="base snapshot"
-          value={manual}
-          onChange={(e) => setManual(e.target.value)}
-          placeholder="dorks-base-20260101"
+        <SettingsValueRow
+          label="Custom snapshot"
+          value={stored || undefined}
+          placeholder="Managed by Dorks"
+          mono={!!stored}
+          onEdit={() => {
+            setDraft(stored)
+            setEditing(true)
+          }}
         />
       </SettingsGroup>
+      <SettingsDialog
+        open={editing}
+        onOpenChange={setEditing}
+        title="Custom base snapshot"
+        description="Enter a snapshot name or bsh_ share code from someone you trust."
+        submitLabel={saveSnap.pending ? 'Saving…' : 'Save'}
+        disabled={!trimmed || trimmed === stored}
+        pending={saveSnap.pending}
+        onSubmit={() =>
+          void saveSnap.run(async () => {
+            await actions.updateSettings({ baseSnapshotId: trimmed })
+            setEditing(false)
+            toast.success('Snapshot updated')
+          })
+        }
+      >
+        <Field>
+          <FieldLabel htmlFor="base-snapshot">Snapshot name or code</FieldLabel>
+          <SettingsCodeInput id="base-snapshot" aria-label="base snapshot" value={draft} onChange={(e) => setDraft(e.target.value)} placeholder="dorks-base-20260101" autoFocus />
+        </Field>
+      </SettingsDialog>
     </SettingsSection>
   )
 }
@@ -167,19 +187,24 @@ function SnapshotRows({ snap, inUse, pending, build }: { snap: SnapshotStatus; i
   const state = snapshotState(snap, inUse)
   return (
     <>
-      <SettingsRow
+      <SettingsActionRow
+        icon={ServerIcon}
+        status={state.tone}
+        statusLabel={state.value}
         label="Status"
-        description={inUse ? <code data-testid="snapshot-in-use">{inUse}</code> : undefined}
-        control={
-          <>
-            <span className={`text-sm ${SETTINGS_TONE[state.tone]}`}>{state.value}</span>
-            {action && !building && (
-              <Button type="button" size="sm" variant={action.variant} disabled={pending || blocked} onClick={() => build(action.force)}>
-                {pending ? 'Starting…' : action.label}
-              </Button>
-            )}
-          </>
+        description={
+          inUse ? (
+            <span>
+              {state.value} · <code data-testid="snapshot-in-use">{inUse}</code>
+            </span>
+          ) : (
+            state.value
+          )
         }
+        actionLabel={action && !building ? (pending ? 'Starting…' : action.label) : undefined}
+        actionVariant={action?.variant ?? 'default'}
+        actionDisabled={pending || blocked}
+        onAction={action && !building ? () => build(action.force) : undefined}
       />
       {building && (
         <SettingsGroupBody role="status" aria-label="snapshot build progress" data-testid="snapshot-progress">
@@ -206,7 +231,7 @@ function SnapshotNotes({ snap, inUse }: { snap: SnapshotStatus; inUse: string | 
   return (
     <>
       {snap.state === 'failed' && (
-        <SettingsGroupBody role="alert" data-testid="snapshot-error" className="text-muted-foreground">
+        <SettingsGroupBody role="alert" data-testid="snapshot-error" className="text-destructive">
           <p>
             The build failed: {snap.error}
             {/[.!?]$/.test(snap.error ?? '') ? '' : '.'}

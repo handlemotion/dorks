@@ -1,7 +1,6 @@
-import { useState, type ReactNode } from 'react'
-import { SettingsDialogHeader } from './kit/dialog'
+import { useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ChevronDownIcon } from '@dorks/ui/icons'
+import { MailIcon, ShieldCheckIcon, Trash2Icon, UsersIcon } from '@dorks/ui/icons'
 import { type CloudMember, type CloudOrg, type CloudOrgDetail } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
 import { toast } from 'sonner'
@@ -10,32 +9,33 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
 import { Dialog, DialogClose, DialogContent, DialogFooter } from '@dorks/ui/dialog'
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuGroup,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuRadioGroup,
-  DropdownMenuRadioItem,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from '@dorks/ui/dropdown-menu'
 import { usePending } from '../../lib/pending'
 import { isTeamOrg, orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { SettingsEmptyState } from './kit/empty'
-import { CreateOrgDialog, OrgMark } from '../OrgSwitcher'
+import { SettingsDialogHeader } from './kit/dialog'
+import { CreateOrgDialog } from '../OrgSwitcher'
 import { isAdminRole } from './access'
-import { PictureRow } from './kit/picture'
 import { GithubInstallations } from './GithubInstallations'
 import { useSettingsWhere } from './pages'
-import { PersonAvatar } from '../Teammates'
-import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsInputRow, SettingsPageLoading, SettingsRow, SettingsSection, SettingsSections, SettingsLoadingGroup, useSettingsForm } from './kit'
+import { initials } from '../Teammates'
+import {
+  SettingsActionRow,
+  SettingsAddRow,
+  SettingsButton,
+  SettingsButtonRow,
+  SettingsDialog,
+  SettingsGroup,
+  SettingsLoadingGroup,
+  SettingsPageLoading,
+  SettingsProfileRow,
+  SettingsRowMenu,
+  SettingsSection,
+  SettingsSections,
+  type SettingsRowMenuItem,
+} from './kit'
 
-// Settings › Organization: the Dorks Cloud org you work in now (the sidebar switcher's), through Better Auth's organization endpoints
-// on the relay (the local server forwards them with your session). Its name, logo and plan (owners rename it, change its logo and
-// its plan is on Billing), where it runs, its members (admins invite, change roles, remove and cancel invitations), and leaving or deleting it.
-// A personal org has only you. In the cloud, its GitHub app installations are here too.
+// Settings › Organization: large-avatar identity header, GitHub installations, compact big-avatar member rows with 3-dot overflow
+// menus, and an isolated danger island for leaving or deleting the organization.
 
 const ROLES = [
   { value: 'member', label: 'Member' },
@@ -55,9 +55,9 @@ export function TeamPage() {
   if (!place?.cloud?.user)
     return (
       <SettingsEmptyState face="calm" title="Not signed in to Dorks Cloud" description="Organizations share chats and servers with the people in them.">
-        <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
+        <SettingsButton variant="primary" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
-        </Button>
+        </SettingsButton>
       </SettingsEmptyState>
     )
   const org = place.org ?? place.personal
@@ -73,62 +73,88 @@ function Team({ place, org }: { place: CloudPlace; org: CloudOrg }) {
   const cloud = useSettingsWhere() === 'cloud'
   return (
     <SettingsSections>
-      <About place={place} org={org} owner={role === 'owner'} leave={!org.personal && <LeaveRows place={place} org={org} owner={role === 'owner'} />} />
-      {/* The Dorks Agents app is the cloud org's GitHub; on a computer it is the GitHub CLI's login, on Connections. */}
+      <About place={place} org={org} owner={role === 'owner'} />
       {cloud && <GithubInstallations />}
-      {/* Inviting and managing teammates come with Teams. */}
       {isTeamOrg(org) && <Members place={place} org={org} detail={detail} meId={me.id} myRole={role} admin={admin} />}
+      {!org.personal && <DangerZone place={place} org={org} owner={role === 'owner'} />}
     </SettingsSections>
   )
 }
 
-/** Its name and logo: an owner edits them (the name is saved from the bottom-right toast). Its plan is on Settings › Billing. */
-function About({ place, org, owner, leave }: { place: CloudPlace; org: CloudOrg; owner: boolean; leave?: ReactNode }) {
-  const [name, setName] = useState(org.name)
+/** Top untitled organization identity island: big 48px logo/avatar on the left, Edit name dialog for owners, Create org for personal. */
+function About({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
+  const [editing, setEditing] = useState(false)
+  const [draftName, setDraftName] = useState(org.name)
+  const { run, pending } = usePending()
   const editable = owner && !org.personal
-  useSettingsForm('organization-name', {
-    dirty: editable && name.trim() !== org.name,
-    valid: !!name.trim(),
-    save: () => place.home.actions.cloudOrgAction('update', { organizationId: org.id, data: { name: name.trim() } }),
-    reset: () => setName(org.name),
-  })
-  if (!editable)
-    return (
-      <SettingsSection title="Organization">
-        <SettingsGroup>
-          <SettingsRow
-            label={<NameWithMark org={org} place={place} />}
-            description={org.personal ? 'Just you. An organization shares chats and automations with others' : roleLabel(org.role ?? 'member')}
-            control={org.personal && <CreateOrg />}
-          />
-          {leave}
-        </SettingsGroup>
-      </SettingsSection>
-    )
+  const displayName = orgName(org, place.cloud)
+  const trimmed = draftName.trim()
   return (
-    <SettingsSection title="Organization">
+    <>
       <SettingsGroup label="organization">
-        <PictureRow
-          label="Logo"
-          shape="square"
-          image={org.logo}
-          fallback={org.name.trim().charAt(0).toUpperCase() || '·'}
-          onUpload={(p) => place.home.actions.cloudSetOrgLogo(org.id, p)}
-          onRemove={() => place.home.actions.cloudSetOrgLogo(org.id, null)}
+        <SettingsProfileRow
+          name={displayName}
+          subtitle={org.personal ? 'Personal workspace · Just you' : `${roleLabel(org.role ?? 'member')} · Team organization`}
+          image={org.personal ? place.cloud?.user?.image : org.logo}
+          shape={org.personal ? 'round' : 'square'}
+          fallback={initials(displayName)}
+          uploadLabel="organization logo"
+          onUpload={
+            editable
+              ? async (p) => {
+                  await place.home.actions.cloudSetOrgLogo(org.id, p)
+                  toast.success('Logo updated')
+                }
+              : undefined
+          }
+          onRemove={
+            editable
+              ? async () => {
+                  await place.home.actions.cloudSetOrgLogo(org.id, null)
+                  toast.success('Logo removed')
+                }
+              : undefined
+          }
+          control={
+            editable ? (
+              <SettingsButton
+                onClick={() => {
+                  setDraftName(org.name)
+                  setEditing(true)
+                }}
+              >
+                Edit
+              </SettingsButton>
+            ) : org.personal ? (
+              <CreateOrg />
+            ) : undefined
+          }
         />
-        <SettingsInputRow id="org-name" label="Name" aria-label="organization name" value={name} maxLength={80} onChange={(e) => setName(e.target.value)} />
-        {leave}
       </SettingsGroup>
-    </SettingsSection>
-  )
-}
-
-function NameWithMark({ org, place }: { org: CloudOrg; place: CloudPlace }) {
-  return (
-    <span className="inline-flex items-center gap-2">
-      <OrgMark org={org} />
-      {orgName(org, place.cloud)}
-    </span>
+      {editable && (
+        <SettingsDialog
+          open={editing}
+          onOpenChange={setEditing}
+          title="Edit organization"
+          description="Shown in the workspace switcher and invitations."
+          submitLabel={pending ? 'Saving…' : 'Save'}
+          disabled={!trimmed || trimmed === org.name}
+          pending={pending}
+          onSubmit={() =>
+            void run(async () => {
+              await place.home.actions.cloudOrgAction('update', { organizationId: org.id, data: { name: trimmed } })
+              setEditing(false)
+              toast.success('Organization renamed')
+            })
+          }
+        >
+          <Field>
+            <FieldLabel htmlFor="org-name">Name</FieldLabel>
+            <Input id="org-name" aria-label="organization name" value={draftName} maxLength={80} autoFocus onChange={(e) => setDraftName(e.target.value)} />
+          </Field>
+        </SettingsDialog>
+      )}
+    </>
   )
 }
 
@@ -139,9 +165,7 @@ function CreateOrg() {
   const navigate = useNavigate()
   return (
     <>
-      <Button size="sm" variant="outline" onClick={() => setCreating(true)}>
-        Create organization
-      </Button>
+      <SettingsButton onClick={() => setCreating(true)}>Create organization</SettingsButton>
       <CreateOrgDialog
         open={creating}
         onOpenChange={setCreating}
@@ -154,58 +178,68 @@ function CreateOrg() {
   )
 }
 
-/** Who is in it, with their roles (an admin changes them), invitations still waiting, and Invite for an admin. */
+/** Team members rendered as compact big-avatar user rows (40px left avatar) with 3-dot icon menus, plus pending invitations. */
 function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlace; org: CloudOrg; detail: CloudOrgDetail | undefined; meId: string; myRole: string; admin: boolean }) {
   const { run } = usePending()
   const cancel = usePending()
   const [inviting, setInviting] = useState(false)
   const members = detail?.members ?? []
   const waiting = (detail?.invitations ?? []).filter((i) => i.status === 'pending')
-  // An admin manages members and admins; only an owner touches an owner.
   const canManage = (m: CloudMember) => m.userId !== meId && isAdminRole(myRole) && (strongest(m.role) !== 'owner' || myRole === 'owner')
+
+  const memberMenuItems = (m: CloudMember): SettingsRowMenuItem[] => {
+    const roles = myRole === 'owner' ? [...ROLES, { value: 'owner', label: 'Owner' }] : ROLES
+    const current = strongest(m.role)
+    return [
+      ...roles
+        .filter((r) => r.value !== current)
+        .map((r) => ({
+          label: `Make ${r.label.toLowerCase()}`,
+          icon: r.value === 'member' ? <UsersIcon /> : <ShieldCheckIcon />,
+          onSelect: () => void run(() => place.home.actions.cloudOrgAction('update-member-role', { organizationId: org.id, memberId: m.id, role: r.value })),
+        })),
+      { type: 'separator' },
+      {
+        label: 'Remove from organization',
+        icon: <Trash2Icon />,
+        tone: 'danger',
+        onSelect: () => void run(() => place.home.actions.cloudOrgAction('remove-member', { organizationId: org.id, memberIdOrEmail: m.id })),
+      },
+    ]
+  }
+
   return (
     <SettingsSection title="Members" count={members.length || undefined}>
       {!detail ? (
         <SettingsLoadingGroup rows={3} />
       ) : (
         <SettingsGroup label="members">
-          {members.map((m) => (
-            <SettingsRow
-              key={m.id}
-              label={
-                <span className="inline-flex items-center gap-2">
-                  <PersonAvatar person={{ id: m.userId, name: m.user.name || m.user.email }} size="xs" />
-                  {m.userId === meId ? `${m.user.name || m.user.email} (you)` : m.user.name || m.user.email}
-                </span>
-              }
-              description={m.user.email}
-              control={
-                canManage(m) ? (
-                  <MemberMenu
-                    member={m}
-                    owner={myRole === 'owner'}
-                    onRole={(role) => void run(() => place.home.actions.cloudOrgAction('update-member-role', { organizationId: org.id, memberId: m.id, role }))}
-                    onRemove={() => void run(() => place.home.actions.cloudOrgAction('remove-member', { organizationId: org.id, memberIdOrEmail: m.id }))}
-                  />
-                ) : (
-                  <span className="text-sm text-muted-foreground">{roleLabel(m.role)}</span>
-                )
-              }
-            />
-          ))}
-          {/* Invitations still waiting sit with the members they will be, then Invite. */}
+          {members.map((m) => {
+            const label = m.user.name || m.user.email
+            return (
+              <SettingsProfileRow
+                key={m.id}
+                size="compact"
+                image={m.user.image}
+                fallback={initials(label)}
+                name={m.userId === meId ? `${label} (you)` : label}
+                subtitle={m.user.email}
+                badge={roleLabel(m.role)}
+                control={canManage(m) ? <SettingsRowMenu ariaLabel={`Options for ${label}`} items={memberMenuItems(m)} /> : undefined}
+              />
+            )
+          })}
           {waiting.map((i) => (
-            <SettingsRow
+            <SettingsActionRow
               key={i.id}
+              icon={MailIcon}
+              status="signing_in"
+              statusLabel="Invitation pending"
               label={i.email}
-              description={`${roleLabel(i.role)} · invited, expires ${new Date(i.expiresAt).toLocaleDateString()}`}
-              control={
-                admin && (
-                  <Button size="sm" variant="outline" disabled={cancel.pending} onClick={() => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id }))}>
-                    Revoke
-                  </Button>
-                )
-              }
+              description={`${roleLabel(i.role)} · Invited · Expires ${new Date(i.expiresAt).toLocaleDateString()}`}
+              actionLabel={admin ? 'Revoke' : undefined}
+              actionDisabled={cancel.pending}
+              onAction={admin ? () => void cancel.run(() => place.home.actions.cloudOrgAction('cancel-invitation', { invitationId: i.id })) : undefined}
             />
           ))}
           {admin && <SettingsAddRow label="Invite someone" onClick={() => setInviting(true)} />}
@@ -213,34 +247,6 @@ function Members({ place, org, detail, meId, myRole, admin }: { place: CloudPlac
       )}
       {admin && <InviteDialog place={place} org={org} open={inviting} onOpenChange={setInviting} />}
     </SettingsSection>
-  )
-}
-
-function MemberMenu({ member, owner, onRole, onRemove }: { member: CloudMember; owner: boolean; onRole: (role: string) => void; onRemove: () => void }) {
-  const roles = owner ? [...ROLES, { value: 'owner', label: 'Owner' }] : ROLES
-  return (
-    <DropdownMenu modal={false}>
-      <DropdownMenuTrigger render={<Button size="sm" variant="outline" aria-label={`Role of ${member.user.name || member.user.email}`} />}>
-        {roleLabel(member.role)}
-        <ChevronDownIcon className="text-muted-foreground" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className="w-48">
-        <DropdownMenuGroup>
-          <DropdownMenuLabel>Role</DropdownMenuLabel>
-          <DropdownMenuRadioGroup value={strongest(member.role)} onValueChange={(v) => onRole(v as string)}>
-            {roles.map((r) => (
-              <DropdownMenuRadioItem key={r.value} value={r.value} closeOnClick>
-                {r.label}
-              </DropdownMenuRadioItem>
-            ))}
-          </DropdownMenuRadioGroup>
-        </DropdownMenuGroup>
-        <DropdownMenuSeparator />
-        <DropdownMenuItem variant="destructive" onClick={onRemove}>
-          Remove from organization
-        </DropdownMenuItem>
-      </DropdownMenuContent>
-    </DropdownMenu>
   )
 }
 
@@ -289,8 +295,8 @@ function InviteDialog({ place, org, open, onOpenChange }: { place: CloudPlace; o
   )
 }
 
-/** Leaving and (for its owner) deleting: rows at the end of the Organization group, no section of their own. */
-function LeaveRows({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
+/** Isolated danger zone at the bottom of the Organization page. */
+function DangerZone({ place, org, owner }: { place: CloudPlace; org: CloudOrg; owner: boolean }) {
   const navigate = useNavigate()
   const [deleting, setDeleting] = useState(false)
   const { run, pending } = usePending()
@@ -299,25 +305,17 @@ function LeaveRows({ place, org, owner }: { place: CloudPlace; org: CloudOrg; ow
     void navigate({ to: '/dorks', search: {} })
   }
   return (
-    <>
-      <SettingsRow
-        label="Leave organization"
-        control={
-          <Button size="sm" variant="destructive" disabled={pending} onClick={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}>
-            Leave
-          </Button>
-        }
-      />
-      {owner && (
-        <SettingsRow
-          label="Delete organization"
-          control={
-            <Button size="sm" variant="destructive" disabled={pending} onClick={() => setDeleting(true)}>
-              Delete
-            </Button>
-          }
+    <SettingsSection title="Danger zone" /* settings-kit: allow: isolated danger island at bottom of page */>
+      <SettingsGroup label="danger zone">
+        <SettingsButtonRow
+          label="Leave organization"
+          actionLabel="Leave"
+          variant="danger"
+          disabled={pending}
+          onAction={() => void run(async () => (await place.home.actions.cloudOrgAction('leave', { organizationId: org.id }), gone()))}
         />
-      )}
+        {owner && <SettingsButtonRow label="Delete organization" actionLabel="Delete" variant="danger" disabled={pending} onAction={() => setDeleting(true)} />}
+      </SettingsGroup>
       <Dialog open={deleting} onOpenChange={setDeleting}>
         <DialogContent>
           <SettingsDialogHeader title={<>Delete {org.name}?</>} description="Everyone loses access, and its hosted server stops. This cannot be undone." />
@@ -340,6 +338,6 @@ function LeaveRows({ place, org, owner }: { place: CloudPlace; org: CloudOrg; ow
           </DialogFooter>
         </DialogContent>
       </Dialog>
-    </>
+    </SettingsSection>
   )
 }

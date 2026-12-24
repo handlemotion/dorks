@@ -1,8 +1,7 @@
 import { useEffect } from 'react'
 import { createFileRoute, redirect, useNavigate } from '@tanstack/react-router'
 import { useSettings } from '@dorks/client/react'
-import { RailPage } from '../../../components/PageRail'
-import { SettingsFormsProvider, SettingsPageLoading } from '../../../components/settings/kit'
+import { SettingsFormsProvider, SettingsPageLoading, SettingsPageShell } from '../../../components/settings/kit'
 import { findSettingsPage, pageShows, useSettingsWhere } from '../../../components/settings/pages'
 import { isSettingsPage, lastSettingsPage, rememberSettingsPage, resolveSettingsPage } from '../../../components/settings/pageIds'
 
@@ -16,9 +15,8 @@ export const Route = createFileRoute('/_conn/settings/$page')({
 })
 
 /**
- * One settings page, laid out like Builds and Automations (RailPage): no header bar, the 24px page title at the top of the 768px column,
- * then its sections. While something is unsaved, Save and Discard sit in a toast at the bottom right. Until the settings load the column
- * shows the page's skeleton, never a "Loading…" line.
+ * One settings page, laid out by SettingsKit (`SettingsPageShell`): a calm centered 540px column of rounded 12px island cards over
+ * the page canvas, under a quiet 20px title.
  */
 function SettingsPage() {
   const { page } = Route.useParams()
@@ -35,7 +33,7 @@ function SettingsPage() {
     // Keyed by page so a page's unsaved inputs start from the stored values each time it opens.
     <SettingsFormsProvider key={def.id}>
       <div className="flex h-full min-h-0 flex-col">
-        <RailPage title={def.title}>{!settings || unavailable ? <SettingsPageLoading /> : def.body(settings)}</RailPage>
+        <SettingsPageShell title={def.title}>{!settings || unavailable ? <SettingsPageLoading /> : def.body(settings)}</SettingsPageShell>
       </div>
     </SettingsFormsProvider>
   )

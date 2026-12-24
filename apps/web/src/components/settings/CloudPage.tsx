@@ -2,7 +2,8 @@ import { useState } from 'react'
 import type { CloudSession, CloudUser } from '@dorks/client'
 import { useStoreValue } from '@dorks/client/react'
 import { useNavigate } from '@tanstack/react-router'
-import { Button } from '@dorks/ui/button'
+import { GlobeIcon, LaptopIcon, SmartphoneIcon, UsersIcon } from '@dorks/ui/icons'
+import { toast } from 'sonner'
 import { startCloudSignIn } from '../../lib/cloudSignIn'
 import { usePending } from '../../lib/pending'
 import { useCloudInvitations, useCloudPlace } from '../CloudPlace'
@@ -10,27 +11,25 @@ import { SettingsEmptyState } from './kit/empty'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import {
+  SettingsActionRow,
   SettingsAddRow,
+  SettingsButton,
   SettingsButtonRow,
   SettingsDialog,
   SettingsGroup,
-  SettingsInputRow,
   SettingsLoadError,
+  SettingsLoadingGroup,
   SettingsPageLoading,
-  SettingsRow,
+  SettingsProfileRow,
   SettingsSection,
   SettingsSections,
-  SettingsLoadingGroup,
   SettingsValueRow,
-  useSettingsForm,
+  type SettingsIcon,
 } from './kit'
-import { PictureRow } from './kit/picture'
 import { initials } from '../Teammates'
 
-// Dorks Cloud (docs/mobile.md, "Desktop: Dorks Cloud"): sign this app in with the account the phone uses, in the browser. The
-// session is kept by this Mac's server (encrypted), which then lists the account's organizations for the sidebar's switcher and
-// reaches their servers through the relay. Signed in, the profile is edited here (name, picture) and the account's sessions are listed
-// and signed out: the browser is only for signing in and onboarding.
+// Dorks Cloud account: prominent top profile card (large avatar on the left + Sign out), explicit Name edit dialog, invitations,
+// and signed-in devices.
 
 export function CloudPage() {
   const place = useCloudPlace()
@@ -43,85 +42,111 @@ function SignIn() {
   const place = useCloudPlace()!
   const [opened, setOpened] = useState(false)
   const { run, pending } = usePending()
-  // Signed out, the page is one action: an empty state with it, not a section holding one row.
   return (
     <SettingsEmptyState face="calm" title="Not signed in to Dorks Cloud" description={opened ? 'Finish signing in in your browser.' : 'For your organizations, your phone and your other Macs.'}>
-      <Button size="sm" variant="outline" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
+      <SettingsButton variant="primary" disabled={pending} onClick={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}>
         {opened ? 'Open again' : 'Sign in'}
-      </Button>
+      </SettingsButton>
     </SettingsEmptyState>
   )
 }
 
-/**
- * Signed in: who you are (picture, name, email, and signing this computer out), invitations waiting for you, and the devices signed
- * in to the account. The organizations themselves are the sidebar's switcher and Settings › Organization.
- */
 function SignedIn() {
   const place = useCloudPlace()!
   const user = place.cloud!.user!
   return (
     <SettingsSections>
-      <Profile user={user} />
+      <ProfileHeader user={user} />
+      <AccountDetails user={user} />
       <Invitations />
       <Sessions />
     </SettingsSections>
   )
 }
 
-/** Your name and picture, as teammates see them on messages, in presence and in the switcher; the name is saved from the bottom-right toast. */
-function Profile({ user }: { user: CloudUser }) {
+/** Top untitled identity island: large 48px clickable profile picture on the left, name + email, and Sign out on the right. */
+function ProfileHeader({ user }: { user: CloudUser }) {
   const place = useCloudPlace()!
   const actions = place.home.actions
-  const [name, setName] = useState(user.name)
-  useSettingsForm('profile', {
-    dirty: name.trim() !== user.name,
-    valid: !!name.trim(),
-    save: () => actions.cloudRename(name.trim()),
-    reset: () => setName(user.name),
-  })
+  const { run, pending } = usePending()
   return (
-    <SettingsSection title="Profile">
-      <SettingsGroup label="profile">
-        <PictureRow
-          label="Picture"
-          shape="round"
-          image={user.image}
-          fallback={initials(user.name || user.email)}
-          onUpload={(p) => actions.cloudSetAvatar(p)}
-          onRemove={() => actions.cloudRemoveAvatar()}
-        />
-        <SettingsInputRow id="account-name" label="Name" aria-label="your name" value={name} maxLength={80} autoComplete="name" onChange={(e) => setName(e.target.value)} />
-        <SettingsValueRow label="Email" value={user.email} />
-        <SignOutRow />
-      </SettingsGroup>
-    </SettingsSection>
+    <SettingsGroup label="profile">
+      <SettingsProfileRow
+        name={user.name || user.email}
+        subtitle={user.name ? user.email : undefined}
+        image={user.image}
+        shape="round"
+        fallback={initials(user.name || user.email)}
+        uploadLabel="profile picture"
+        onUpload={async (p) => {
+          await actions.cloudSetAvatar(p)
+          toast.success('Photo updated')
+        }}
+        onRemove={async () => {
+          await actions.cloudRemoveAvatar()
+          toast.success('Photo removed')
+        }}
+        control={
+          <SettingsButton
+            variant="danger"
+            disabled={pending}
+            onClick={() =>
+              void run(async () => {
+                place.chooseOrg(null)
+                await actions.cloudSignOut()
+              })
+            }
+          >
+            Sign out
+          </SettingsButton>
+        }
+      />
+    </SettingsGroup>
   )
 }
 
-/** Signing this computer out: one row with the account it signs out of, no section of its own and nothing to explain. */
-function SignOutRow() {
+/** Editable account facts: Name (via explicit SettingsDialog, no raw inline input) and Email. */
+function AccountDetails({ user }: { user: CloudUser }) {
   const place = useCloudPlace()!
+  const [editingName, setEditingName] = useState(false)
+  const [draftName, setDraftName] = useState(user.name)
   const { run, pending } = usePending()
+  const trimmed = draftName.trim()
   return (
-    <SettingsRow
-      label={place.directCloud ? 'Sign out of this browser' : 'Sign out of this computer'}
-      control={
-        <Button
-          size="sm"
-          variant="destructive"
-          disabled={pending}
-          onClick={() =>
-            void run(async () => {
-              place.chooseOrg(null)
-              await place.home.actions.cloudSignOut()
-            })
-          }
-        >
-          Sign out
-        </Button>
-      }
-    />
+    <SettingsSection title="Account">
+      <SettingsGroup label="account details">
+        <SettingsValueRow
+          label="Name"
+          value={user.name}
+          onEdit={() => {
+            setDraftName(user.name)
+            setEditingName(true)
+          }}
+        />
+        <SettingsValueRow label="Email" value={user.email} />
+      </SettingsGroup>
+      <SettingsDialog
+        open={editingName}
+        onOpenChange={setEditingName}
+        title="Edit name"
+        description="Shown on your messages, in presence, and in the workspace switcher."
+        submitLabel={pending ? 'Saving…' : 'Save'}
+        disabled={!trimmed || trimmed === user.name}
+        pending={pending}
+        onSubmit={() =>
+          void run(async () => {
+            await place.home.actions.cloudRename(trimmed)
+            setEditingName(false)
+            toast.success('Name updated')
+          })
+        }
+      >
+        <Field>
+          <FieldLabel htmlFor="account-name">Name</FieldLabel>
+          <Input id="account-name" aria-label="your name" value={draftName} maxLength={80} autoComplete="name" autoFocus onChange={(e) => setDraftName(e.target.value)} />
+        </Field>
+      </SettingsDialog>
+    </SettingsSection>
   )
 }
 
@@ -138,14 +163,22 @@ export function describeSession(s: Pick<CloudSession, 'userAgent' | 'current'>):
   return 'Unknown device'
 }
 
+function sessionIcon(s: Pick<CloudSession, 'userAgent' | 'current'>): SettingsIcon {
+  if (s.current) return LaptopIcon
+  const ua = s.userAgent ?? ''
+  if (/iPhone|iPad|Android|CFNetwork|Expo|okhttp/i.test(ua)) return SmartphoneIcon
+  if (/Chrome|Safari|Firefox|Edg\//.test(ua)) return GlobeIcon
+  return LaptopIcon
+}
+
 const ago = (iso: string) => {
   const t = Date.parse(iso)
   if (!t) return ''
   const m = Math.max(0, Math.round((Date.now() - t) / 60_000))
-  return m < 1 ? 'Active now' : m < 60 ? `Active ${m} min ago` : m < 48 * 60 ? `Active ${Math.round(m / 60)} h ago` : `Active ${Math.round(m / 1440)} days ago`
+  return m < 1 ? 'Active now' : m < 60 ? `Active ${m}m ago` : m < 48 * 60 ? `Active ${Math.round(m / 60)}h ago` : `Active ${Math.round(m / 1440)}d ago`
 }
 
-/** Where the account is signed in: sign one out, or all but this computer (this one's is Sign out below). */
+/** Where the account is signed in: sign one out, or all but this computer. */
 function Sessions() {
   const place = useCloudPlace()!
   const actions = place.home.actions
@@ -161,17 +194,17 @@ function Sessions() {
         <SettingsGroup label="sessions">
           {!account.data && <SettingsLoadError what="your devices" />}
           {sessions.map((s) => (
-            <SettingsRow
+            <SettingsActionRow
               key={s.id}
+              icon={sessionIcon(s)}
+              status={s.current ? 'online' : 'idle'}
+              statusLabel={s.current ? 'Online' : 'Signed in'}
               label={s.current ? 'This computer' : describeSession(s)}
               description={[s.current ? 'Active now' : ago(s.updatedAt), s.ipAddress].filter(Boolean).join(' · ')}
-              control={
-                s.current ? null : (
-                  <Button size="sm" variant="outline" disabled={pending} aria-label={`Sign out ${describeSession(s)}`} onClick={() => void run(() => actions.cloudSignOutSession(s.id))}>
-                    Sign out
-                  </Button>
-                )
-              }
+              actionLabel={s.current ? undefined : 'Sign out'}
+              actionAriaLabel={s.current ? undefined : `Sign out ${describeSession(s)}`}
+              actionDisabled={pending}
+              onAction={s.current ? undefined : () => void run(() => actions.cloudSignOutSession(s.id))}
             />
           ))}
           {others.length > 1 && (
@@ -202,18 +235,19 @@ function Invitations() {
     <SettingsSection title="Invitations">
       <SettingsGroup label="invitations">
         {invitations.map((i) => (
-          <SettingsRow
+          <SettingsActionRow
             key={i.id}
+            icon={UsersIcon}
             label={i.organizationName ?? 'An organization'}
-            description={`${i.inviterEmail ? `From ${i.inviterEmail}, as` : 'As'} ${i.role}`}
-            control={
+            description={`${i.inviterEmail ? `From ${i.inviterEmail} · ` : ''}${i.role}`}
+            trailing={
               <>
-                <Button size="sm" variant="outline" disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
+                <SettingsButton disabled={pending} onClick={() => answer(i.id, i.organizationId, false)}>
                   Decline
-                </Button>
-                <Button size="sm" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
+                </SettingsButton>
+                <SettingsButton variant="primary" disabled={pending} onClick={() => answer(i.id, i.organizationId, true)}>
                   Join
-                </Button>
+                </SettingsButton>
               </>
             }
           />

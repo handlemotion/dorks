@@ -1,29 +1,16 @@
-import { Link } from '@tanstack/react-router'
-import { CircleCheckIcon, CircleIcon } from '@dorks/ui/icons'
+import { useNavigate } from '@tanstack/react-router'
+import { CircleCheckFilledIcon, CircleIcon } from '@dorks/ui/icons'
 import { useTheme } from 'next-themes'
 import type { Settings } from '@dorks/client'
 import { errorMessage, useDorksClient, useMemberSettings } from '@dorks/client/react'
 import { toast } from 'sonner'
-import { Button } from '@dorks/ui/button'
-import { lazyIsland } from '../../effect/lazyIsland'
-import type { Theme } from '../../effect/settings/AppearancePage'
 import { STEPS, stepDone, type StepId } from '../../lib/onboarding'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, SettingsLoading } from './kit'
+import { SettingsActionRow, SettingsGroup, SettingsSection, SettingsSections, SettingsSelectRow, SettingsThemeRow, type ThemeChoice } from './kit'
 import type { SettingsPageId } from './pages'
 
-// Settings › General: what is left to set up (only while something is), how the member's dorks treat finished workers, and how the app
-// looks.
+// Settings › General: setup checklist while any step remains, plus everyday preferences (idle worker resolution and theme).
 
-const THEMES: readonly Theme[] = ['system', 'light', 'dark']
-
-const AppearanceIsland = lazyIsland(() => import('../../effect/islands').then((m) => m.AppearancePageIsland), <SettingsLoading rows={1} />)
-
-/** Appearance is drawn by Effect UI (effect/settings/AppearancePage.ts); React keeps the theme (next-themes) and hands it over. */
-function Appearance() {
-  const { theme, setTheme } = useTheme()
-  const current = THEMES.find((t) => t === theme) ?? 'system'
-  return <AppearanceIsland props={{ theme: current }} onEvent={(event) => setTheme(event.theme)} />
-}
+const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark']
 
 /** Where each setup step is set: its page and section. GitHub is the Dorks Agents app, on the Organization page. */
 const WHERE: Record<StepId, { page: SettingsPageId; hash?: string }> = {
@@ -37,8 +24,7 @@ export function GeneralPage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
       <Setup settings={settings} />
-      <Dorks />
-      <Appearance />
+      <Preferences />
     </SettingsSections>
   )
 }
@@ -53,26 +39,27 @@ const AUTO_RESOLVE = [
   { value: '0', label: 'Never' },
 ] as const
 
-/**
- * The member's dorks, all of them at once (docs/crew.md, "Finished workers"): when a dork marks a quiet worker done, so it leaves the
- * sidebar for the dork's Done group. One setting for the member, not one per dork. Shown where the server keeps it (Dorks Cloud).
- */
-function Dorks() {
+/** Everyday preferences grouped into one calm SettingsKit island: worker auto-resolve (when on Dorks Cloud) and app color scheme. */
+function Preferences() {
   const member = useMemberSettings()
   const { actions } = useDorksClient()
-  if (!member) return null
-  const value = String(member.autoResolveHours)
-  const options = AUTO_RESOLVE.some((o) => o.value === value) ? AUTO_RESOLVE : [...AUTO_RESOLVE, { value, label: `After ${value} hours` }]
+  const { theme, setTheme } = useTheme()
+  const currentTheme = THEMES.find((t) => t === theme) ?? 'system'
+  const autoValue = member ? String(member.autoResolveHours) : null
+  const autoOptions = autoValue && !AUTO_RESOLVE.some((o) => o.value === autoValue) ? [...AUTO_RESOLVE, { value: autoValue, label: `After ${autoValue} hours` }] : AUTO_RESOLVE
   return (
-    <SettingsSection title="Dorks" /* settings-kit: allow: the owner asked for this member-wide dork setting in General, under its own heading */>
-      <SettingsGroup label="dorks">
-        <SettingsSelectRow
-          label="Mark done when idle"
-          description="For all your dorks. Workers whose pull requests merged or closed are done at once."
-          value={value}
-          options={options}
-          onValueChange={(v) => void actions.setAutoResolve(Number(v)).catch((e: unknown) => toast.error('Could not change when workers are done', { description: errorMessage(e) }))}
-        />
+    <SettingsSection title="Preferences" /* settings-kit: allow: holds Theme and, on Dorks Cloud, auto-resolve */>
+      <SettingsGroup label="preferences">
+        {member && autoValue !== null && (
+          <SettingsSelectRow
+            label="Mark done when idle"
+            description="Workers with merged or closed PRs finish at once"
+            value={autoValue}
+            options={autoOptions}
+            onValueChange={(v) => void actions.setAutoResolve(Number(v)).catch((e: unknown) => toast.error('Could not change when workers are done', { description: errorMessage(e) }))}
+          />
+        )}
+        <SettingsThemeRow value={currentTheme} onValueChange={setTheme} />
       </SettingsGroup>
     </SettingsSection>
   )
@@ -80,25 +67,23 @@ function Dorks() {
 
 /** The steps this workspace needs, while one is left. */
 function Setup({ settings }: { settings: Settings }) {
+  const navigate = useNavigate()
   const done = stepDone(settings)
   if (STEPS.every((s) => done[s.id])) return null
   return (
     <SettingsSection title="Setup">
       <SettingsGroup label="setup checklist">
         {STEPS.map((s) => (
-          <SettingsRow
+          <SettingsActionRow
             key={s.id}
             icon={done[s.id] ? DoneIcon : TodoIcon}
+            status={done[s.id] ? 'connected' : 'idle'}
+            statusLabel={done[s.id] ? 'Done' : 'Not set up'}
             label={<span data-testid={`check-${s.id}`}>{s.title}</span>}
-            control={
-              done[s.id] ? (
-                <span className="text-sm text-muted-foreground">Done</span>
-              ) : (
-                <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: WHERE[s.id].page }} hash={WHERE[s.id].hash} replace />}>
-                  Set up
-                </Button>
-              )
-            }
+            description={done[s.id] ? 'Completed' : 'Required to run workers'}
+            actionLabel={done[s.id] ? undefined : 'Set up'}
+            onAction={done[s.id] ? undefined : () => void navigate({ to: '/settings/$page', params: { page: WHERE[s.id].page }, hash: WHERE[s.id].hash, replace: true })}
+            trailing={done[s.id] ? <span className="text-sm text-muted-foreground">Done</span> : undefined}
           />
         ))}
       </SettingsGroup>
@@ -107,7 +92,7 @@ function Setup({ settings }: { settings: Settings }) {
 }
 
 function DoneIcon({ className }: { className?: string }) {
-  return <CircleCheckIcon aria-label="done" className={`${className ?? ''} text-emerald-600 dark:text-emerald-400`} />
+  return <CircleCheckFilledIcon aria-label="done" className={`${className ?? ''} text-emerald-600 dark:text-emerald-400`} />
 }
 
 function TodoIcon({ className }: { className?: string }) {

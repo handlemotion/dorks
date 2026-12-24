@@ -1,14 +1,20 @@
 import { useEffect, useState } from 'react'
 import { useNavigate } from '@tanstack/react-router'
-import { ROSTER_CATALOG, ROSTER_RUNTIME_INFO, ROSTER_RUNTIMES, type RosterView } from '@dorks/shared/roster'
+import { ROSTER_CATALOG, ROSTER_RUNTIME_INFO, ROSTER_RUNTIMES, type RosterRuntime, type RosterView } from '@dorks/shared/roster'
 import { useDorksClient, useStoreValue } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
+import { LOGOS, Logo } from '@dorks/ui/logo'
 import { usePending } from '../../lib/pending'
 import { SettingsTextEditor } from './kit/fields'
-import { SettingsButtonRow, SettingsGroup, SettingsGroupBody, SettingsLoadError, SettingsLoading, SettingsSection, SettingsSections, SettingsValueRow, StatusDot, useSettingsForm } from './kit'
+import { SettingsActionRow, SettingsButtonRow, SettingsGroup, SettingsLoadError, SettingsLoading, SettingsSection, SettingsSections, useSettingsForm } from './kit'
 
 // Settings › Models (docs/roster.md): the subscriptions the member's dorks can run models on, and the guide they pick by, in the
-// member's own words. Dorks read the guide and the models they can run now, and pick the model and effort for each worker themselves.
+// member's own words.
+
+const RUNTIME_LOGO: Record<RosterRuntime, keyof typeof LOGOS> = {
+  claude: 'claude',
+  codex: 'codex',
+  antigravity: 'antigravity',
+}
 
 export function ModelsPage() {
   const client = useDorksClient()
@@ -37,15 +43,18 @@ function Models({ view }: { view: RosterView }) {
             const names = ROSTER_CATALOG.filter((c) => c.runtime === r)
               .map((c) => c.name)
               .join(', ')
-            return view.connected[r] ? (
-              <SettingsValueRow key={r} label={ROSTER_RUNTIME_INFO[r].via} description={names} value={<Connected />} />
-            ) : (
-              <SettingsButtonRow
+            const connected = view.connected[r]
+            return (
+              <SettingsActionRow
                 key={r}
+                icon={<Logo {...LOGOS[RUNTIME_LOGO[r]]} />}
+                status={connected ? 'connected' : 'idle'}
+                statusLabel={connected ? 'Connected' : 'Not connected'}
                 label={ROSTER_RUNTIME_INFO[r].via}
                 description={names}
-                actionLabel="Connect"
-                onAction={() => void navigate({ to: '/settings/$page', params: { page: 'connections' } })}
+                actionLabel={connected ? undefined : 'Connect'}
+                onAction={connected ? undefined : () => void navigate({ to: '/settings/$page', params: { page: 'connections' } })}
+                trailing={connected ? <span className="text-sm text-muted-foreground">Connected</span> : undefined}
               />
             )
           })}
@@ -62,25 +71,10 @@ function Models({ view }: { view: RosterView }) {
             onChange={(e) => setGuide(e.target.value)}
           />
           {view.roster.source === 'custom' && (
-            <SettingsGroupBody>
-              <span>
-                <Button type="button" variant="link" size="sm" disabled={pending} onClick={() => void run(() => actions.resetRoster()) /* settings-kit: allow: the one small link the page keeps */}>
-                  Reset to default
-                </Button>
-              </span>
-            </SettingsGroupBody>
+            <SettingsButtonRow label="Default guide" description="Restore Dorks' built-in model rules" actionLabel="Reset" disabled={pending} onAction={() => void run(() => actions.resetRoster())} />
           )}
         </SettingsGroup>
       </SettingsSection>
     </SettingsSections>
-  )
-}
-
-function Connected() {
-  return (
-    <span className="flex items-center gap-2">
-      <StatusDot tone="success" />
-      Connected
-    </span>
   )
 }

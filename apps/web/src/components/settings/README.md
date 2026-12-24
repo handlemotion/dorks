@@ -1,57 +1,57 @@
 # Settings kit
 
-Settings, Builds and every page like them are built from this kit and nothing else. A page composes sections, groups and rows; the
-look lives in `kit.tsx` and `kit/`, the only files allowed to style a `@dorks/ui` control. When a page needs something the kit lacks,
-add it to the kit (and to this file), then use it. Never style it in place.
+Settings, Builds and every page like them are built from this kit (`@handlemotion/settingskit` patterns) and nothing else. A page
+composes a centered island column (`SettingsPageShell`), titled or untitled sections (`SettingsSection`), rounded `12px` island cards
+(`SettingsGroup`), and semantic rows. All visual styling lives in `kit.tsx` and `kit/`; pages never restyle controls in place.
 
-The shared [kit](kit.tsx) exports the rows, sections and groups. A choice among a few values is a `SettingsSelectRow` (a select) or, inside a group of read-only values, a quiet `SettingsMenuRow` (the value and a chevron, opening a menu). [Fields](kit/fields.tsx) has the in-place editors: a script (mono) and notes (`SettingsTextEditor`). [Specialized controls](kit/) cover use cases such as
-plan cards, pictures and dialogs.
+See `.claude/skills/settingskit/SKILL.md` for the full SettingsKit UX and implementation guide.
+
+## Components
+
+- **`SettingsPageShell`**: Calm single-column settings canvas (`max-w-[540px]`) over `bg-app` (light) / `bg-background` (dark) so
+  `12px` island cards cleanly separate in both themes.
+- **`SettingsProfileRow`** (`kit/profile.tsx`): Prominent user or organization identity row with a large left profile picture (`48px`
+  by default, `40px` in `size="compact"` for team member lists). Clicking the avatar uploads or manages the photo directly when
+  `onUpload` is passed.
+- **`SettingsActionRow`**: `56px` rich row with a `34×34` `SettingsIconBadge` (or `faviconUrl` via `SettingsServiceFavicon`), inline
+  `6px` `StatusDot` beside the title, one-line subtitle, and a calm `SettingsButton` and/or 3-dot `SettingsRowMenu`.
+- **`SettingsValueRow`**: Label + muted value with an optional `Edit` button opening a focused `SettingsDialog` (avoid raw inline
+  inputs in main preference islands).
+- **`SettingsSelectRow` / `SettingsThemeRow`**: Quiet inline select (transparent at rest, tinted fill on hover/open, chevron grabber).
+  Only visual-mode selects like `SettingsThemeRow` (`System` / `Dark` / `Light`) carry option icons.
+- **`SettingsToggleRow`**: Crisp `34×20` toggle switch that applies immediately on change.
+- **`SettingsRowMenu`**: 3-dot overflow menu (`EllipsisIcon`) where every menu item carries a leading `14px` outlined icon and
+  destructive items sit last after a separator.
+- **`SettingsAddRow` / `SettingsAddPicker`**: Dashed-badge add row at the bottom of collection islands.
+- **Specialized controls (`kit/`)**: `kit/fields.tsx` (script/notes editors), `kit/plan.tsx` (billing cards), `kit/meter.tsx`,
+  `kit/feature.tsx`, `kit/empty.tsx`, `kit/dialog.tsx`, `kit/picture.tsx`.
 
 ## Rules
 
-**Saving.** Each section registers its typed values with `useSettingsForm` (dirty, valid, save, reset). While anything is unsaved,
-the app's own toast (Sonner) says *Unsaved changes* in the bottom-right corner, with Discard and Save. Enter in an input saves too.
-Switches and selects apply at once.
-- Not: a Save above a section, in the page header, beside an input or in a footer under a group.
-- Not: a bespoke bar, panel or restyled toast. Call `toast()` the way `SettingsSaveBar` does.
+**Island-vs-canvas contrast.** Islands (`SettingsGroup`) are `12px`-rounded solid cards (`bg-surface` in light, raised dark
+`oklch(0.255 0 0)` in dark) with subtle hairline borders and no drop shadows. Never place a card on a matching background.
 
-**Title rows hold words.** A section's title row has its title, an optional count and an optional one-line description.
-- Not: a button, select or link in the title row, or floating over the top of the group. The type has no `actions` prop.
+**Identity & member rows.** Use `SettingsProfileRow` with a big profile picture on the left (`48px` for the top untitled account or
+organization card, `40px` compact for team members). Never squeeze a tiny inline avatar inside a text label.
 
-**Actions are rows.** A list ends with a `SettingsAddRow` (*Add a variable*, *Invite someone*, *Enter an invitation code*) that opens a
-`SettingsDialog`. An action on the whole group is a `SettingsButtonRow` (*Sign out all*, *Manage billing*, *Rebuild now*). Two
-buttons in one row's control are fine when they answer the row (*Decline*, *Join*). A choice that changes one button sits beside that
-button (Billing's Monthly / Yearly in the Teams card).
-- Not: a textarea of names (logins, emails, one per line). A list is rows, each with Remove, ending with an add row.
+**Icons & favicons.** Put service/provider icons inside `SettingsIconBadge` (`34×34`, `8px` radius). Use official marks from
+`@dorks/ui/logo` (`LOGOS`) or `faviconUrl` (`SettingsServiceFavicon`, `18×18` inside `IconBadge`) for web services like Boat or vault
+logins. Use filled icons for grey row islands when available; keep utility and menu action icons outlined.
 
-**Buttons.** A row's button is outlined. Use solid (default) for the one thing a row is for (*Connect*, *Upgrade*). Use red
-(destructive) only for what loses the account, the workspace or the data (sign out, leave, delete, disconnect production), as the
-last row of its group.
-- Not: a text-only (ghost or link) button. Ghost is only for icon-only buttons (a row's menu, a trash can).
-- Not: red for removing one row of a list (a device, a variable, an invitation). Those are outlined.
+**Explicit edits, instant preferences.** `SettingsToggleRow`, `SettingsSelectRow`, and `SettingsThemeRow` apply at once. Editable
+identity fields (`Name`, `Custom snapshot`, `Organization name`) use `SettingsValueRow` + `Edit` opening a `SettingsDialog` instead
+of raw inline inputs. Pages with long-form editors (`Models` guide, `Builds`) save from the bottom-right `SettingsSaveBar` toast.
 
-**No section for one row.** A single action goes at the end of the group it belongs to: sign out with the account's profile, leave and
-delete with the organization, disconnect with the copy it deletes. When a whole page is one action (signed out, not on the plan),
-the page uses `SettingsEmptyState` with that action.
+**Buttons & menus.** Row buttons use `SettingsButton` (soft tinted fill by default, prominent for primary, red `variant="danger"`
+only for sign out, leave, delete, or disconnect). Use `SettingsRowMenu` whenever a row has 3+ actions or an Edit + Delete pair.
 
-**Empty states.** Use `SettingsEmptyState` for an empty page or standalone section. Place the tall card directly below the title or toolbar and let it fill the available body. Center the face (the grey dork ball, its expression fitting the state: `asleep` for nothing yet, `sad` for errors, `curious` for an empty search, `calm` for a step that is the reader's), message, and available actions inside the card. In an already bounded panel, editor, log or dialog, use the shared `EmptyState` directly.
-- Floating page state → `<SettingsEmptyState face="calm" title="Not signed in to Dorks Cloud">…</SettingsEmptyState>`.
+**Empty states.** Use `SettingsEmptyState` for an empty page or standalone section.
 
-**Say less.** Use a description only when the row cannot be read without one. A state (*Signed in as octocat*, *Not set*) is fine;
-a sentence explaining a simple action (sign out) is not.
-
-**Only what works here, only what helps.** Leave out a control the server ignores where the app is (an org Dorks runs in the cloud
-sets its own sleep), rather than show one that does nothing.
-- Not: rows that only print a terminal command, or a list that repeats the sidebar (the org switcher).
-- Not: a table of contents.
+**Say less.** Sentence case everywhere, one-line subtitles, middle-dot metadata (` · `), and specific action verbs.
 
 ## Enforcement
 
-- **Types.** `SettingsSection` has no `actions`. `SettingsButtonRow` has no ghost variant.
-- **`pnpm check`** (`vite.config.ts`). In `components/settings/**` and `components/builds/**`, `shadcn/no-restyle` (a page may set
-  layout on a `@dorks/ui` control, never its look) and `shadcn/no-arbitrary-values` (theme scale only) are errors. `kit.tsx`, `kit/`
-  and the sidebar's chrome are exempt.
-- **`pnpm test`** runs `apps/web/scripts/check-settings-kit.mjs`. It fails on text-only buttons, hand-made floating bars or toasts,
-  controls in a settings page's header, sections holding one row, and bare empty states on settings pages. A line with `settings-kit: allow` and its reason is skipped.
-- `packages/ui/scripts/check-ui-rules.mjs` covers the app-wide rules (no shadows, no weight over medium).
-- Look at the page headless (Playwright) in light and dark before calling it done (`DESIGN.md`, "How to check your work").
+- **`pnpm check`** (`vite.config.ts`): In `components/settings/**` and `components/builds/**`, `shadcn/no-restyle` and
+  `shadcn/no-arbitrary-values` are errors (`kit.tsx`, `kit/`, and `SettingsSidebar.tsx` are exempt).
+- **`pnpm test`** runs `apps/web/scripts/check-settings-kit.mjs`.
+- `packages/ui/scripts/check-ui-rules.mjs` enforces app-wide rules (no shadows, no font weight over medium).

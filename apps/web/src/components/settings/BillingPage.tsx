@@ -9,7 +9,7 @@ import { usePending } from '../../lib/pending'
 import { orgName, useCloudPlace, type CloudPlace } from '../CloudPlace'
 import { SettingsEmptyState } from './kit/empty'
 import { SettingsCardState, SettingsPlanCard, SettingsPlanGrid, SettingsSegmented } from './kit/plan'
-import { SettingsButtonRow, SettingsGroup, SettingsPageLoading, SettingsRow, SettingsSection, SettingsSections, SettingsLoadingGroup, SettingsValueRow } from './kit'
+import { SettingsButton, SettingsButtonRow, SettingsGroup, SettingsLoadingGroup, SettingsPageLoading, SettingsRow, SettingsSection, SettingsSections, SettingsValueRow } from './kit'
 
 // Settings › Billing: the plan of the organization you work in now, side by side with the other one, and for a paid one what the
 // subscription is (renewal, trial, members). The owner subscribes (Stripe Checkout, monthly or yearly) and manages billing (Stripe's
@@ -47,9 +47,9 @@ export function BillingPage() {
   if (place?.cloud && !place.cloud.user)
     return (
       <SettingsEmptyState face="calm" title="Not signed in to Dorks Cloud" description="Plans belong to an organization in Dorks Cloud.">
-        <Button size="sm" variant="outline" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
+        <SettingsButton variant="primary" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'account' } })}>
           Sign in
-        </Button>
+        </SettingsButton>
       </SettingsEmptyState>
     )
   const org = place?.org ?? place?.personal

@@ -21,13 +21,13 @@ export function SettingsFeatureCard({
   action?: ReactNode
 }) {
   return (
-    <section className="grid min-w-0 gap-2 rounded-[8px] border border-border bg-surface p-2 sm:grid-cols-2 dark:border-transparent">
-      <div aria-hidden className={cn('flex min-h-40 items-center justify-center overflow-hidden rounded-[6px] bg-app p-2', graphicClassName)}>
+    <section className="grid min-w-0 gap-2 rounded-[12px] border border-black/[0.075] bg-surface p-2 sm:grid-cols-2 dark:border-white/[0.08] dark:bg-[oklch(0.255_0_0)]">
+      <div aria-hidden className={cn('flex min-h-40 items-center justify-center overflow-hidden rounded-[8px] bg-app p-2', graphicClassName)}>
         {graphic}
       </div>
       <div className="flex min-w-0 flex-col items-start gap-1.5 px-3 pt-2 pb-3">
-        <h2 className="text-[15px] leading-6 font-normal! text-foreground">{title}</h2>
-        <p className="text-sm text-muted-foreground">{description}</p>
+        <h2 className="text-[15px] leading-6 font-medium text-foreground">{title}</h2>
+        <p className="text-[13px] leading-relaxed text-muted-foreground">{description}</p>
         {action && <div className="mt-auto pt-4">{action}</div>}
       </div>
     </section>
