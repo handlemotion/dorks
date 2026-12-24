@@ -23,16 +23,17 @@ export function checkBroadCommand(command: string, dirtyFiles: string[] = [], wo
   if (!cmd || ALLOW_ENV.test(cmd)) return null;
 
   // Split chained commands so we inspect each segment independently.
-  const segments = cmd.split(/&&|\|\||;|\n/).map((s) => s.trim()).filter(Boolean);
+  const segments = cmd
+    .split(/&&|\|\||;|\n/)
+    .map((s) => s.trim())
+    .filter(Boolean);
   for (const seg of segments) {
     if (HAS_FILTER.test(seg) || HAS_TEST_PATH.test(seg)) continue;
 
     // 1. `pnpm test`, `pnpm run test`, `pnpm -r test`, `pnpm -r --if-present test`
     if (/^(?:COREPACK_\S+=\S+\s+)*pnpm(?:\s+-r|\s+--recursive|\s+--if-present)*\s+(?:run\s+)?test(?:\s|$)/.test(seg)) {
       const pkgs = inferPackages(dirtyFiles, workDir);
-      const hint = pkgs.length
-        ? pkgs.map((p) => `pnpm --filter ${p} test <file>`).join(" or ")
-        : "pnpm --filter <pkg> test <file>";
+      const hint = pkgs.length ? pkgs.map((p) => `pnpm --filter ${p} test <file>`).join(" or ") : "pnpm --filter <pkg> test <file>";
       return {
         kind: "test",
         reason: `Blocked full-repo \`${seg}\` (takes minutes). Run a targeted test instead: \`${hint}\`. (Set \`DORKS_ALLOW_BROAD=1\` only if you truly need the entire monorepo suite.)`,
@@ -42,9 +43,7 @@ export function checkBroadCommand(command: string, dirtyFiles: string[] = [], wo
     // 2. `pnpm typecheck`, `pnpm run typecheck`, `pnpm -r typecheck`
     if (/^(?:COREPACK_\S+=\S+\s+)*pnpm(?:\s+-r|\s+--recursive|\s+--if-present)*\s+(?:run\s+)?typecheck(?:\s|$)/.test(seg)) {
       const pkgs = inferPackages(dirtyFiles, workDir);
-      const hint = pkgs.length
-        ? pkgs.map((p) => `pnpm --filter ${p} typecheck`).join(" && ")
-        : "pnpm --filter <pkg> typecheck";
+      const hint = pkgs.length ? pkgs.map((p) => `pnpm --filter ${p} typecheck`).join(" && ") : "pnpm --filter <pkg> typecheck";
       return {
         kind: "typecheck",
         reason: `Blocked full-repo \`${seg}\` (slow and memory-heavy). Scope typecheck to what changed: \`${hint}\`. (Set \`DORKS_ALLOW_BROAD=1\` to override.)`,
@@ -54,9 +53,7 @@ export function checkBroadCommand(command: string, dirtyFiles: string[] = [], wo
     // 3. `pnpm check` / `pnpm run check` (runs full-repo `vp check`)
     if (/^(?:COREPACK_\S+=\S+\s+)*pnpm\s+(?:run\s+)?check(?:\s|$)/.test(seg)) {
       const pkgs = inferPackages(dirtyFiles, workDir);
-      const hint = pkgs.length
-        ? pkgs.map((p) => `pnpm --filter ${p} typecheck`).join(" && ")
-        : "pnpm --filter <pkg> typecheck";
+      const hint = pkgs.length ? pkgs.map((p) => `pnpm --filter ${p} typecheck`).join(" && ") : "pnpm --filter <pkg> typecheck";
       return {
         kind: "check",
         reason: `Blocked full-repo \`${seg}\` (runs across the whole monorepo). Run targeted checks on what changed instead: \`${hint}\`. (Set \`DORKS_ALLOW_BROAD=1\` to override.)`,

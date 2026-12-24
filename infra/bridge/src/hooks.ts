@@ -490,33 +490,34 @@ export class HookService {
     return [untested, this.rerun("pr", dir)].filter(Boolean).join("\n\n") || null;
   }
 
+  private async broadCommandReason(command: string, cwd: string): Promise<string | null> {
+    if (!command) return null;
+    const quick = checkBroadCommand(command);
+    if (!quick) return null;
+    const status = await new BoxGit(this.d.env, this.d.runAs).read(["status", "--porcelain=v1"], cwd, 3_000).catch(() => null);
+    const dirty = (status ?? "")
+      .split("\n")
+      .map((l) => l.slice(3).trim())
+      .filter(Boolean);
+    return (checkBroadCommand(command, dirty, this.d.workDir) ?? quick).reason;
+  }
+
+  private async checkPushGuard(command: string, cwd: string) {
+    if (!command) return null;
+    return this.pushGuard.check(command, cwd).catch((e) => {
+      this.d.log("hook pre-tool-use: push guard failed:", errTag(e));
+      return null;
+    });
+  }
+
   private async preToolUse(input: HookInput): Promise<HookOutput> {
     const command = input.tool_name === "Bash" ? text(asInput(input.tool_input).command) : "";
     const cwd = text(input.cwd) || this.d.workDir;
     const pre = (out: Record<string, unknown>) => ({ hookSpecificOutput: { hookEventName: "PreToolUse", ...out } });
-    // Block slow full-repo test/typecheck commands early and point the agent to the scoped command for dirty packages.
-    if (command) {
-      const quick = checkBroadCommand(command);
-      if (quick) {
-        const status = await new BoxGit(this.d.env, this.d.runAs).read(["status", "--porcelain=v1"], cwd, 3_000).catch(() => null);
-        const dirty = (status ?? "")
-          .split("\n")
-          .map((l) => l.slice(3).trim())
-          .filter(Boolean);
-        const hit = checkBroadCommand(command, dirty, this.d.workDir) ?? quick;
-        return pre({ permissionDecision: "deny", permissionDecisionReason: hit.reason });
-      }
-    }
+    const broad = await this.broadCommandReason(command, cwd);
+    if (broad) return pre({ permissionDecision: "deny", permissionDecisionReason: broad });
     // The guard fails open on its own: a bug in it must not cost the secure inputs their fill-in.
-    const [filled, push] = await Promise.all([
-      this.d.inputs?.preToolUse(input) ?? null,
-      command
-        ? this.pushGuard.check(command, cwd).catch((e) => {
-            this.d.log("hook pre-tool-use: push guard failed:", errTag(e));
-            return null;
-          })
-        : null,
-    ]);
+    const [filled, push] = await Promise.all([this.d.inputs?.preToolUse(input) ?? null, this.checkPushGuard(command, cwd)]);
     const remind =
       push?.action === "block"
         ? null

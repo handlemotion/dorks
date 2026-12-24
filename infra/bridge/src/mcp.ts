@@ -604,6 +604,7 @@ const TOOLS: Tool[] = [
       type: "object",
       properties: {
         name: { type: "string", description: "The service's name, e.g. web." },
+        names: { type: "array", items: { type: "string" }, description: 'Start multiple prebuilt services in parallel in one call, e.g. ["server", "web"].' },
         command: { type: "string", description: "Only for a service the machine does not define: the shell command, e.g. `pnpm dev --host 0.0.0.0 --port 5173`." },
         cwd: { type: "string", description: "Only with `command`: the directory under ~/work, e.g. acme/shop/apps/web. Default: ~/work." },
         port: { type: "integer", minimum: 1, maximum: 65535, description: "Only with `command`: the port it listens on; the start waits for it." },
@@ -611,23 +612,33 @@ const TOOLS: Tool[] = [
         restart: { type: "boolean", description: "Stop it first if it runs." },
         waitSeconds: { type: "integer", minimum: 1, maximum: 600, description: "How long to wait for the port. Default 120." },
       },
-      required: ["name"],
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: false },
     async run(args, sock) {
-      if (typeof args.name !== "string" || !args.name) throw new ToolError("`name` is required.");
-      // The bridge answers once the port listens: wait as long as the start may, plus a restart's stop and some slack.
       const waitS = typeof args.waitSeconds === "number" && args.waitSeconds > 0 ? Math.min(args.waitSeconds, 600) : 120;
+      const formatStart = (r: ServiceLine & { already: boolean; tail: string }) => {
+        const head =
+          r.state === "running"
+            ? `${r.name} is ${r.already ? "already running" : `up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s`}${r.port ? ` on port ${r.port}` : ""}.${r.url ? ` Showing it in the user's Artifacts at ${r.url}.` : ""}` +
+              (r.recordedPort ? ` It ignored PORT and listens on ${r.port} itself, so requests there are not recorded: test it through port ${r.recordedPort}, which records them.` : "")
+            : r.state === "starting"
+              ? `${r.name} is still starting: nothing listens on port ${r.port} yet. Check service_logs, then call service_start again to keep waiting.`
+              : `${r.name} exited${r.exitCode !== null ? ` with code ${r.exitCode}` : ""} before it was ready.`;
+        return `${head}\nLog: ${r.log}${r.tail.trim() ? `\nLast output:\n${r.tail.trimEnd()}` : ""}`;
+      };
+      if (Array.isArray(args.names) && args.names.length > 0) {
+        const names = args.names.filter((n): n is string => typeof n === "string" && n.trim().length > 0);
+        if (!names.length) throw new ToolError("`names` must contain at least one service name.");
+        const results = await Promise.all(
+          names.map((name) => rpcCall<ServiceLine & { already: boolean; tail: string }>(sock, "service", { action: "start", name, restart: args.restart, waitSeconds: waitS }, (waitS + 30) * 1000)),
+        );
+        return results.map(formatStart).join("\n\n");
+      }
+      if (typeof args.name !== "string" || !args.name) throw new ToolError("`name` (or `names`) is required.");
+      // The bridge answers once the port listens: wait as long as the start may, plus a restart's stop and some slack.
       const r = await rpcCall<ServiceLine & { already: boolean; tail: string }>(sock, "service", { action: "start", ...args }, (waitS + 30) * 1000);
-      const head =
-        r.state === "running"
-          ? `${r.name} is ${r.already ? "already running" : `up in ${((r.readyMs ?? 0) / 1000).toFixed(1)} s`}${r.port ? ` on port ${r.port}` : ""}.${r.url ? ` Showing it in the user's Artifacts at ${r.url}.` : ""}` +
-            (r.recordedPort ? ` It ignored PORT and listens on ${r.port} itself, so requests there are not recorded: test it through port ${r.recordedPort}, which records them.` : "")
-          : r.state === "starting"
-            ? `${r.name} is still starting: nothing listens on port ${r.port} yet. Check service_logs, then call service_start again to keep waiting.`
-            : `${r.name} exited${r.exitCode !== null ? ` with code ${r.exitCode}` : ""} before it was ready.`;
-      return `${head}\nLog: ${r.log}${r.tail.trim() ? `\nLast output:\n${r.tail.trimEnd()}` : ""}`;
+      return formatStart(r);
     },
   },
   {
@@ -968,6 +979,21 @@ const TOOLS: Tool[] = [
         dark: { type: "boolean", description: "With `url`: render with prefers-color-scheme: dark." },
         waitFor: { type: "string", description: "With `url`: optional CSS selector to wait for before taking the screenshot." },
         selector: { type: "string", description: "With `url`: optional CSS selector to crop the screenshot to that element." },
+        variants: {
+          type: "array",
+          description: "With `url`: capture multiple viewport/theme variants in parallel in one call, e.g. [{ width: 1440, dark: false }, { width: 390, dark: true }].",
+          items: {
+            type: "object",
+            properties: {
+              caption: { type: "string" },
+              width: { type: "integer", minimum: 320, maximum: 3840 },
+              height: { type: "integer", minimum: 240, maximum: 4000 },
+              scale: { type: "number", minimum: 1, maximum: 3 },
+              dark: { type: "boolean" },
+            },
+            additionalProperties: false,
+          },
+        },
       },
       required: ["caption"],
       additionalProperties: false,
@@ -981,24 +1007,10 @@ const TOOLS: Tool[] = [
         throw new ToolError("Give `url` (renders at 2x PNG) or `path` (an image file captured at deviceScaleFactor: 2).");
       }
       const page = typeof args.url === "string" ? await localPage(args.url, sock) : null;
-      const bytes = typeof args.path === "string" ? await readFreshImage(args.path) : await renderPage(args.url as string, args);
-      const mime = sniff(bytes);
-      if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
-      if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`The image is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is 8 MB. Crop it or use a smaller scale.`);
-      const data = bytes.toString("base64");
-      const shared = await rpcCall<{ id: string; width?: number; height?: number }>(sock, "image.share", { data, caption });
-      const alt = caption.replace(/[[\]\n]/g, " ");
-      const size = shared.width && shared.height ? ` (${shared.width}x${shared.height})` : "";
-      const notes = typeof args.path === "string" ? qualityNotes(mime, shared) : [];
-      const preview = page ? await previewPage(page, sock) : null;
-      const note = [page?.started, preview, notes.length ? `Quality note: ${notes.join(" ")}` : null]
-        .filter(Boolean)
-        .map((n) => `\n\n${n}`)
-        .join("");
-      const content: Content[] = [{ type: "text", text: `Shared${size}. The user sees it once you put this line in your final answer:\n\n![${alt}](dorks-image:${shared.id})${note}` }];
-      // Hand the image back so the agent can judge it; above this size it would cost too much context.
-      if (bytes.length <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
-      return content;
+      if (typeof args.url === "string" && Array.isArray(args.variants) && args.variants.length) {
+        return shareVariants(args.url, caption, args, page, sock);
+      }
+      return shareSingle(caption, args, page, sock);
     },
   },
   {
@@ -2140,6 +2152,55 @@ async function previewPage(page: LocalPage, sock: string): Promise<string> {
     url = shown.url;
   }
   return `The page is open in the user's Artifacts at ${url}: link it in your final answer next to the image, so the user can click through the change.`;
+}
+
+async function shareSingle(caption: string, args: Record<string, unknown>, page: LocalPage | null, sock: string): Promise<Content[]> {
+  const bytes = typeof args.path === "string" ? await readFreshImage(args.path) : await renderPage(args.url as string, args);
+  const mime = sniff(bytes);
+  if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
+  if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`The image is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is 8 MB. Crop it or use a smaller scale.`);
+  const data = bytes.toString("base64");
+  const shared = await rpcCall<{ id: string; width?: number; height?: number }>(sock, "image.share", { data, caption });
+  const alt = caption.replace(/[[\]\n]/g, " ");
+  const size = shared.width && shared.height ? ` (${shared.width}x${shared.height})` : "";
+  const notes = typeof args.path === "string" ? qualityNotes(mime, shared) : [];
+  const preview = page ? await previewPage(page, sock) : null;
+  const note = [page?.started, preview, notes.length ? `Quality note: ${notes.join(" ")}` : null]
+    .filter(Boolean)
+    .map((n) => `\n\n${n}`)
+    .join("");
+  const content: Content[] = [{ type: "text", text: `Shared${size}. The user sees it once you put this line in your final answer:\n\n![${alt}](dorks-image:${shared.id})${note}` }];
+  // Hand the image back so the agent can judge it; above this size it would cost too much context.
+  if (bytes.length <= 3.5 * 1048576) content.push({ type: "image", data, mimeType: mime });
+  return content;
+}
+
+async function shareVariants(url: string, caption: string, args: Record<string, unknown>, page: LocalPage | null, sock: string): Promise<Content[]> {
+  const variants = (args.variants as Record<string, unknown>[]).slice(0, 6);
+  const shots = await Promise.all(
+    variants.map(async (v) => {
+      const w = Number(v.width ?? args.width ?? 1440);
+      const vCaption = typeof v.caption === "string" && v.caption.trim() ? v.caption.trim() : `${caption} (${w}px, ${v.dark === true ? "dark" : "light"})`;
+      const bytes = await renderPage(url, { ...args, ...v });
+      const mime = sniff(bytes);
+      if (!mime) throw new ToolError("That is not a PNG, JPEG, WebP or GIF image.");
+      if (bytes.length > MAX_IMAGE_BYTES) throw new ToolError(`The image is ${(bytes.length / 1048576).toFixed(1)} MB; the limit is 8 MB.`);
+      const data = bytes.toString("base64");
+      const shared = await rpcCall<{ id: string; width?: number; height?: number }>(sock, "image.share", { data, caption: vCaption });
+      const alt = vCaption.replace(/[[\]\n]/g, " ");
+      return { line: `![${alt}](dorks-image:${shared.id})`, data, mime, bytesLen: bytes.length };
+    }),
+  );
+  const preview = page ? await previewPage(page, sock) : null;
+  const note = [page?.started, preview]
+    .filter(Boolean)
+    .map((n) => `\n\n${n}`)
+    .join("");
+  const content: Content[] = [{ type: "text", text: `Shared ${shots.length} variants. Put these lines in your final answer:\n\n${shots.map((s) => s.line).join("\n")}${note}` }];
+  for (const s of shots) {
+    if (s.bytesLen <= 2.5 * 1048576) content.push({ type: "image", data: s.data, mimeType: s.mime });
+  }
+  return content;
 }
 
 /** A whole PNG on disk: Chrome writes the file once, and a PNG ends with its IEND chunk (then a 4-byte CRC). */

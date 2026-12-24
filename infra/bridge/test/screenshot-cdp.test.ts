@@ -1,4 +1,4 @@
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it } from "vite-plus/test";
 import { createServer, type Server } from "node:http";
 import { existsSync } from "node:fs";
 import { captureWithCdp, closeWarmChrome } from "../src/screenshot-cdp";
