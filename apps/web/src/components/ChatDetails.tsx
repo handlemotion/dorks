@@ -125,13 +125,22 @@ const readAskedPr = () => askedPrVersion
 
 const detailsPanelAttr = (onThread: boolean) => (onThread ? undefined : '')
 
-/** On desktop, brings up a newly opened PR's tab automatically; on phone main chat, never hijacks the conversation. */
-function useAutoOpenHeadlinePr(headline: string | undefined, phone: boolean, initialPanel: string | undefined, open: (key: TabKey) => void) {
+/** On desktop, brings up a newly opened PR's tab automatically; on phone, never hijacks chat or other tabs. */
+function useAutoOpenHeadlinePr(headline: string | undefined, phone: boolean, open: (key: TabKey) => void) {
   const seen = useRef(headline)
   useEffect(() => {
-    if (!(phone && !initialPanel) && headline && headline !== seen.current) open(`pr:${headline}`)
+    if (!phone && headline && headline !== seen.current) open(`pr:${headline}`)
     seen.current = headline
-  }, [phone, initialPanel, headline, open])
+  }, [phone, headline, open])
+}
+
+/** On desktop, opens tabs for newly subscribed PRs; on phone, the dedicated PRs tab lists them without hijacking other tabs. */
+function useAutoOpenSubscribedPrs(phone: boolean, subscribed: ChatDetailsData['subscriptions'], headline: string | undefined, openNewPrs: (urls: string[], ready: boolean) => void) {
+  useEffect(() => {
+    if (phone || (!subscribed && !headline)) return
+    const urls = [...(subscribed?.map((s) => s.url) ?? []), ...(headline ? [headline] : [])]
+    openNewPrs(urls, subscribed !== undefined)
+  }, [phone, subscribed, headline, openNewPrs])
 }
 
 export function ChatDetails({
@@ -199,16 +208,8 @@ export function ChatDetails({
     askedPr.delete(sessionId)
     open(`pr:${url}`)
   }, [sessionId, open, asked])
-  useAutoOpenHeadlinePr(headline, phone, initialPanel, open)
-  // Every PR the agent opens or subscribes to gets its tab (its own PRs are subscribed automatically), once: the session remembers
-  // which PRs had theirs, so one added while this panel was closed or another chat was in front opens when the panel shows.
-  const subscribed = data.subscriptions
-  const { openNewPrs } = tabs
-  useEffect(() => {
-    if (!subscribed && !headline) return
-    const urls = [...(subscribed?.map((s) => s.url) ?? []), ...(headline ? [headline] : [])]
-    openNewPrs(urls, subscribed !== undefined)
-  }, [subscribed, headline, openNewPrs])
+  useAutoOpenHeadlinePr(headline, phone, open)
+  useAutoOpenSubscribedPrs(phone, data.subscriptions, headline, tabs.openNewPrs)
   // A stack's PRs share one tab, named for the stack, showing whichever of its PRs was opened last; before paint, so three tabs
   // never flash up for a stack the agent just opened.
   const { collapse } = tabs
