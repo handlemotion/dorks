@@ -74,7 +74,8 @@ function withoutRows(body) {
   }
   return out
 }
-const ROWS = /<(SettingsRow|SettingsButtonRow|SettingsValueRow|SettingsInputRow|SettingsSelectRow|SettingsAddRow|SettingsMeterRow|PictureRow|SettingsAddPicker)\b/g
+const ROWS =
+  /<(SettingsRow|SettingsActionRow|SettingsButtonRow|SettingsValueRow|SettingsInputRow|SettingsSelectRow|SettingsThemeRow|SettingsToggleRow|SettingsProfileRow|SettingsAddRow|SettingsMeterRow|PictureRow|SettingsAddPicker)\b/g
 
 const found = []
 const flag = (file, src, at, what, fix) => !allowed(src, at) && found.push(`${relative(web, file)}:${lineOf(src, at)}  ${what}\n    fix: ${fix}`)

@@ -1,7 +1,8 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { createContext, isValidElement, useCallback, useContext, useEffect, useMemo, useRef, useState, type ComponentProps, type ComponentType, type KeyboardEvent, type ReactNode } from 'react'
+import { Switch as SwitchPrimitive } from '@base-ui/react/switch'
 import { toast } from 'sonner'
-import { ChevronDownIcon, PlusIcon } from '@dorks/ui/icons'
-import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
+import { ChevronDownIcon, ChevronsUpDownIcon, EllipsisIcon, LaptopIcon, MoonIcon, PlugIcon, PlusIcon, SunIcon } from '@dorks/ui/icons'
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuSeparator, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { cn } from '@dorks/ui/cn'
 import { errorMessage } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -11,42 +12,93 @@ import { Input } from '@dorks/ui/input'
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@dorks/ui/select'
 import { DorkLoader, DorkPulse, PanelLoader } from '@dorks/ui/dork-loader'
 
+export { SettingsProfileRow } from './kit/profile'
+
 /**
- * The settings kit. Its parts, rules and what enforces them: README.md beside this file. Add a pattern here (or in kit/), never in a page.
+ * The settings kit, built on @handlemotion/settingskit's approved island-and-row design system.
  *
- * After Omni's: a page is a stack of titled sections, a section holds one or more groups, and a group is a column of
- * rows (label and description on the left, the control on the right). A group is the one raised surface on the page: `--surface` with
- * the `--surface-line` hairline in light (white on the off-white frame is under 1.15:1), rows split by full 6% hairlines.
+ * A settings page is a calm centered column (`SettingsPageShell`) over the canvas (`bg-app` in light, `bg-background` in dark),
+ * composed of rounded `12px` island cards (`SettingsGroup`) with hairline borders and automatic row dividers. Pages compose these
+ * semantic rows (`SettingsProfileRow`, `SettingsActionRow`, `SettingsToggleRow`, `SettingsSelectRow`, `SettingsThemeRow`,
+ * `SettingsValueRow`, `SettingsButtonRow`, `SettingsAddRow`, `SettingsRowMenu`) and never restyle controls in place.
  */
 
 export type SettingsIcon = ComponentType<{ className?: string }>
 
-/** The page's stack of sections, 32px apart. */
+/**
+ * Calm single-column settings canvas (`max-w-[540px]`): solid light-grey canvas in light mode (`bg-app`) and dark base in dark mode
+ * (`bg-background`) so rounded `12px` island cards cleanly separate from the page in both themes.
+ */
+export function SettingsPageShell({ title, children }: { title: string; children: ReactNode }) {
+  return (
+    <div data-settings-canvas className="app-main flex min-h-0 flex-1 flex-col overflow-y-auto bg-app dark:bg-background">
+      <div data-tauri-drag-region className="h-12 shrink-0" />
+      <div className="mx-auto flex w-full max-w-[540px] flex-auto flex-col gap-5 px-4 pb-16 has-[>[data-slot=settings-empty]]:pb-6 sm:px-6">
+        <h1 className="shrink-0 px-1 text-[20px] leading-7 font-medium tracking-tight text-foreground">{title}</h1>
+        {children}
+      </div>
+    </div>
+  )
+}
+
+/** The page's stack of islands, 20px apart (SettingsKit `.sk-stack`). */
 export function SettingsSections({ children }: { children: ReactNode }) {
-  return <div className="flex flex-col gap-8">{children}</div>
+  return <div className="flex flex-col gap-5">{children}</div>
+}
+
+/** Quiet inline header button for collection islands (`+ Add`, etc.). */
+export function SettingsSectionAction({ className, ...props }: ComponentProps<'button'>) {
+  return (
+    <button
+      type="button"
+      className={cn(
+        'inline-flex h-6 cursor-pointer items-center gap-1 rounded-[6px] border-0 bg-transparent px-2 text-[12px] font-normal text-muted-foreground transition-colors duration-150 select-none hover:bg-black/[0.045] hover:text-foreground dark:hover:bg-white/[0.06]',
+        className,
+      )}
+      {...props}
+    />
+  )
 }
 
 /**
- * A titled set of groups. The title is a muted label, inset to the rows' text, with an optional count and one-line description.
- *
- * NOT: a section for one row. A single action (sign out, leave, disconnect) is a row at the end of the group it belongs to, with no
- * description when its label says it all.
- * NOT: a button, select or link in the title row, or floating above the group. A section's title row holds only words. Its actions
- * live in its rows: a list ends with a `SettingsAddRow` (Add variable, Invite, Enter a code), an action on the whole section is a
- * `SettingsButtonRow` inside the group (Sign out all others, Manage billing), and saving is the bottom-right `SettingsSaveBar` toast.
+ * A titled island section: quiet sentence-case heading above the card, with optional count, description, header action, and footer.
+ * Omit `title` for self-evident standalone islands (such as the top `SettingsProfileRow`).
  */
-export function SettingsSection({ title, count, description, children }: { title: string; count?: number; description?: ReactNode; children: ReactNode }) {
-  // The id is the section's anchor, for links that open a page at one section (the setup checklist's).
+export function SettingsSection({
+  title,
+  count,
+  description,
+  action,
+  footer,
+  children,
+}: {
+  title?: string
+  count?: number
+  description?: ReactNode
+  action?: ReactNode
+  footer?: ReactNode
+  children: ReactNode
+}) {
   return (
-    <section id={sectionId(title)} aria-label={title} className={cn('flex min-w-0 scroll-mt-8 flex-col', description ? 'gap-3' : 'gap-2')}>
-      <div className="flex min-h-7 min-w-0 flex-col justify-center ps-4 pe-3">
-        <h2 className="text-sm text-muted-foreground">
-          {title}
-          {count !== undefined && <span className="ms-1.5 text-xs tabular-nums">{count}</span>}
-        </h2>
-        {description && <p className="mt-0.5 text-xs text-pretty text-muted-foreground">{description}</p>}
-      </div>
+    <section id={title ? sectionId(title) : undefined} aria-label={title} className="flex min-w-0 scroll-mt-8 flex-col gap-2">
+      {(title || description || action) && (
+        <div className="flex min-w-0 flex-col gap-0.5 px-1">
+          <div className="flex items-center justify-between gap-2">
+            {title ? (
+              <h2 className="text-[13px] leading-snug font-normal text-muted-foreground">
+                {title}
+                {count !== undefined && <span className="ms-1.5 text-[12px] tabular-nums">{count}</span>}
+              </h2>
+            ) : (
+              <span />
+            )}
+            {action}
+          </div>
+          {description && <p className="text-[12px] leading-snug text-pretty text-muted-foreground">{description}</p>}
+        </div>
+      )}
       <div className="flex min-w-0 flex-col gap-2.5">{children}</div>
+      {footer && <p className="px-1 text-[12px] leading-relaxed text-pretty text-muted-foreground">{footer}</p>}
     </section>
   )
 }
@@ -58,9 +110,10 @@ export const sectionId = (title: string) =>
     .replace(/[^a-z0-9]+/g, '-')
     .replace(/^-|-$/g, '')
 
-const GROUP = '@container flex min-w-0 flex-col divide-y divide-border overflow-hidden rounded-md border border-border bg-surface dark:border-transparent'
+const GROUP =
+  '@container flex min-w-0 flex-col divide-y divide-black/[0.07] overflow-hidden rounded-[12px] border border-black/[0.075] bg-surface dark:divide-white/[0.075] dark:border-white/[0.08] dark:bg-[oklch(0.255_0_0)]'
 
-/** A raised column of rows. What it edits is saved from the bottom-right toast (`useSettingsForm`), never from a button beside it. */
+/** A rounded 12px island card containing rows split by subtle hairlines. */
 export function SettingsGroup({ children, className, label }: { children: ReactNode; className?: string; label?: string }) {
   return (
     <div aria-label={label} className={cn(GROUP, className)}>
@@ -69,10 +122,10 @@ export function SettingsGroup({ children, className, label }: { children: ReactN
   )
 }
 
-/** Free content inside a group: an explanation, a progress bar, a list. Small and muted unless it says otherwise. */
+/** Free content inside an island card: an explanation, a progress bar, a status notice. */
 export function SettingsGroupBody({ children, className, ...props }: ComponentProps<'div'>) {
   return (
-    <div className={cn('flex flex-col gap-2 px-4 py-3 text-xs text-pretty text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4', className)} {...props}>
+    <div className={cn('flex flex-col gap-2 px-3.5 py-3 text-[12.5px] text-pretty text-muted-foreground [&_a]:text-foreground [&_a]:underline [&_a]:underline-offset-4', className)} {...props}>
       {children}
     </div>
   )
@@ -122,7 +175,6 @@ export function SettingsFormsProvider({ children }: { children: ReactNode }) {
     if (!dirty.length || dirty.some((f) => f.valid === false)) return
     setSaving(true)
     try {
-      // One after another: two saves of the same settings row must not race.
       for (const f of dirty) await f.save()
       toast.success('Saved')
     } catch (e) {
@@ -163,7 +215,6 @@ export function useSettingsForm(id: string, form: SettingsForm) {
 export function useSaveOnEnter() {
   const ctx = useContext(Forms)
   return (e: KeyboardEvent<HTMLInputElement>) => {
-    // Inside a form that does one thing (SettingsFormGroup), Enter submits that form, as a browser does.
     if (e.key !== 'Enter' || !ctx || e.nativeEvent.isComposing || e.currentTarget.form) return
     e.preventDefault()
     void ctx.saveAll()
@@ -174,15 +225,13 @@ const UNSAVED_TOAST = 'settings-unsaved'
 
 /**
  * The page's Save: the app's own toast (Sonner, as styled in @dorks/ui), in the bottom-right corner while something is unsaved, with
- * Discard and Save as its buttons. Nothing else on a settings page saves, and nothing sits in the page's header for it. Rendered by
- * `SettingsFormsProvider`; it draws nothing itself.
+ * Discard and Save as its buttons.
  */
 export function SettingsSaveBar() {
   const state = useContext(FormsState)
   const dirty = !!state?.dirty
   const latest = useRef(state)
   latest.current = state
-  // Swiped away while something is still unsaved, it comes back: the changes are still there.
   const [shown, reshow] = useState(0)
   useEffect(() => {
     if (!dirty) return void toast.dismiss(UNSAVED_TOAST)
@@ -196,7 +245,6 @@ export function SettingsSaveBar() {
       action: {
         label: 'Save',
         onClick: (e) => {
-          // Sonner closes a toast on its action; this one stays until the save lands (and goes when nothing is unsaved).
           e.preventDefault()
           const now = latest.current
           if (!now || now.saving) return
@@ -210,10 +258,6 @@ export function SettingsSaveBar() {
   return null
 }
 
-/**
- * A form that does one thing with what is typed (Connect, Copy) rather than saving settings: its button is the last row of the form's
- * group (`SettingsButtonRow` with `submit`). Plain settings are saved from the bottom-right toast (`useSettingsForm`).
- */
 /** A form whose last row submits it (`SettingsButtonRow` with `submit`): a group of rows that does one thing with what is typed. */
 export function SettingsFormGroup({ children, className, onSubmit, label, id }: { children: ReactNode; className?: string; onSubmit: () => void; label?: string; id: string }) {
   return (
@@ -233,8 +277,7 @@ export function SettingsFormGroup({ children, className, onSubmit, label, id }: 
 }
 
 /**
- * Adding something from a settings page (a variable, an invitation, an invitation code): a dialog with its fields stacked and the
- * action in its footer, opened from a button in the section's title row. The dialog closes when `onSubmit` succeeds.
+ * Focused edit or add dialog opened from a settings row (`ValueRow` Edit, `ActionRow` Manage/Connect, `SettingsAddRow`).
  */
 export function SettingsDialog({
   open,
@@ -284,47 +327,215 @@ export function SettingsDialog({
   )
 }
 
-// Narrower than 448px (a phone), the control drops under the text and takes the row's width.
-const ROW = 'flex min-h-13 w-full min-w-0 flex-col items-stretch gap-3 py-2.5 ps-4 pe-3 text-start @md:flex-row @md:items-center @md:gap-4'
+/** SettingsKit 34×34 grey icon island (`rounded-[8px]`) for rich rows. */
+export function SettingsIconBadge({ className, children }: { className?: string; children: ReactNode }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={cn(
+        'inline-flex size-[34px] shrink-0 items-center justify-center overflow-hidden rounded-[8px] bg-black/[0.055] text-muted-foreground select-none pointer-events-none dark:bg-white/[0.09] [&_svg]:block [&_svg]:size-4',
+        className,
+      )}
+    >
+      {children}
+    </span>
+  )
+}
 
-/** A row's icon, label and description. */
-function RowText({ icon: Icon, label, description, htmlFor }: { icon?: SettingsIcon; label: ReactNode; description?: ReactNode; htmlFor?: string }) {
-  const title = <span className="block min-w-0 truncate text-sm leading-4 text-foreground">{label}</span>
+function faviconUrlFor(rawUrl: string): string | null {
+  try {
+    const normalized = rawUrl.includes('://') ? rawUrl : `https://${rawUrl}`
+    const { hostname } = new URL(normalized)
+    if (!hostname || hostname === 'localhost' || hostname === '127.0.0.1' || hostname === '::1') return null
+    return `https://www.google.com/s2/favicons?domain=${encodeURIComponent(hostname)}&sz=64`
+  } catch {
+    return null
+  }
+}
+
+/** Renders an 18×18 web-service favicon inside `SettingsIconBadge`, falling back cleanly on error. */
+export function SettingsServiceFavicon({ url, fallback }: { url: string; fallback?: ReactNode }) {
+  const [failed, setFailed] = useState(false)
+  const src = faviconUrlFor(url)
+  useEffect(() => {
+    setFailed(false)
+  }, [url])
+  if (!src || failed) return <>{fallback ?? <PlugIcon />}</>
+  return (
+    <img
+      src={src}
+      width={18}
+      height={18}
+      alt=""
+      aria-hidden="true"
+      draggable={false}
+      referrerPolicy="no-referrer"
+      onError={() => setFailed(true)}
+      className="block size-[18px] rounded-[4px] object-contain select-none pointer-events-none"
+    />
+  )
+}
+
+export type SettingsButtonTone = 'default' | 'primary' | 'danger' | 'outline' | 'destructive'
+
+const SETTINGS_BUTTON_BASE =
+  'inline-flex h-7 shrink-0 cursor-pointer items-center justify-center gap-1.5 rounded-[7px] border-0 px-2.5 text-[13px] font-normal leading-none whitespace-nowrap select-none outline-none transition-[background-color,transform,opacity] duration-150 ease-out active:enabled:scale-[0.97] focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-45'
+
+const SETTINGS_BUTTON_TONES: Record<SettingsButtonTone, string> = {
+  default: 'bg-black/[0.065] text-foreground hover:bg-black/[0.1] active:bg-black/[0.14] dark:bg-white/[0.115] dark:hover:bg-white/[0.17] dark:active:bg-white/[0.08]',
+  outline: 'bg-black/[0.065] text-foreground hover:bg-black/[0.1] active:bg-black/[0.14] dark:bg-white/[0.115] dark:hover:bg-white/[0.17] dark:active:bg-white/[0.08]',
+  primary: 'bg-black/[0.11] text-foreground hover:bg-black/[0.15] active:bg-black/[0.18] dark:bg-white/[0.18] dark:hover:bg-white/[0.24] dark:active:bg-white/[0.12]',
+  danger: 'bg-danger text-danger-foreground hover:bg-danger-hover active:opacity-85',
+  destructive: 'bg-danger text-danger-foreground hover:bg-danger-hover active:opacity-85',
+}
+
+/** Calm SettingsKit tinted-fill row button (`h-7`, soft neutral fill by default, prominent for primary, red for danger). */
+export function SettingsButton({ variant = 'default', className, type = 'button', ...props }: ComponentProps<'button'> & { variant?: SettingsButtonTone }) {
+  return <button type={type} className={cn(SETTINGS_BUTTON_BASE, SETTINGS_BUTTON_TONES[variant], className)} {...props} />
+}
+
+/** Where something stands, for a status dot and its words. */
+export type Tone = 'success' | 'connected' | 'online' | 'running' | 'warning' | 'signing_in' | 'danger' | 'error' | 'idle'
+
+/** The words beside a status dot. Success and running read as plain text: the dot says it. */
+export const TONE_TEXT: Record<Tone, string> = {
+  success: '',
+  connected: '',
+  online: '',
+  running: '',
+  warning: 'text-amber-700 dark:text-amber-400',
+  signing_in: 'text-amber-700 dark:text-amber-400',
+  danger: 'text-destructive',
+  error: 'text-destructive',
+  idle: 'text-muted-foreground',
+}
+
+/** A 6px SettingsKit status dot placed inline beside a row title. */
+export function StatusDot({ tone, title }: { tone: Tone; title?: string }) {
+  const ok = tone === 'success' || tone === 'connected' || tone === 'online'
+  const warn = tone === 'warning' || tone === 'signing_in'
+  const err = tone === 'danger' || tone === 'error'
+  return (
+    <span
+      aria-hidden
+      title={title}
+      className={cn(
+        'size-1.5 shrink-0 rounded-full',
+        ok && 'bg-[#28a745] dark:bg-[#30d158]',
+        tone === 'running' && 'bg-brand',
+        warn && 'bg-[#d97706] dark:bg-[#ff9f0a]',
+        err && 'bg-[#d70015] dark:bg-[#ff453a]',
+        tone === 'idle' && 'bg-muted-foreground/45',
+      )}
+    />
+  )
+}
+
+function isComponentType(value: unknown): value is SettingsIcon {
+  if (typeof value === 'function') return true
+  return typeof value === 'object' && value !== null && '$$typeof' in value && !isValidElement(value)
+}
+
+function renderRowIcon(icon?: SettingsIcon | ReactNode, faviconUrl?: string): ReactNode {
+  if (faviconUrl) {
+    const fallback = isComponentType(icon) ? <RowIconComponent icon={icon} /> : icon
+    return (
+      <SettingsIconBadge>
+        <SettingsServiceFavicon url={faviconUrl} fallback={fallback} />
+      </SettingsIconBadge>
+    )
+  }
+  if (!icon) return null
+  if (isComponentType(icon)) {
+    return (
+      <SettingsIconBadge>
+        <RowIconComponent icon={icon} />
+      </SettingsIconBadge>
+    )
+  }
+  return <SettingsIconBadge>{icon}</SettingsIconBadge>
+}
+
+function RowIconComponent({ icon: Icon }: { icon: SettingsIcon }) {
+  return <Icon className="size-4" />
+}
+
+const ROW = 'flex w-full min-w-0 items-center justify-between gap-3 px-3 py-2.5 text-start'
+
+/** A row's optional IconBadge, label + optional inline StatusDot, and one-line subtitle. */
+function RowText({
+  icon,
+  faviconUrl,
+  label,
+  description,
+  error,
+  status,
+  statusLabel,
+  htmlFor,
+}: {
+  icon?: SettingsIcon | ReactNode
+  faviconUrl?: string
+  label: ReactNode
+  description?: ReactNode
+  error?: string | null
+  status?: Tone
+  statusLabel?: string
+  htmlFor?: string
+}) {
+  const graphic = renderRowIcon(icon, faviconUrl)
+  const subtitle = error || description
+  const title = <span className="block min-w-0 truncate text-[13.5px] leading-snug font-normal text-foreground">{label}</span>
   return (
     <div className="flex min-w-0 flex-1 items-center gap-3">
-      {Icon && (
-        <span className="-ms-1.5 flex size-8 shrink-0 items-center justify-center text-muted-foreground">
-          <Icon className="size-4" />
-        </span>
-      )}
-      <div className="flex min-w-0 flex-1 flex-col gap-1">
-        {htmlFor ? <label htmlFor={htmlFor}>{title}</label> : title}
-        {description && <div className="text-xs leading-4 text-pretty text-muted-foreground">{description}</div>}
+      {graphic}
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <div className="flex min-w-0 items-center gap-[7px]">
+          {htmlFor ? (
+            <label htmlFor={htmlFor} className="min-w-0 truncate">
+              {title}
+            </label>
+          ) : (
+            title
+          )}
+          {status && <StatusDot tone={status} title={statusLabel} />}
+        </div>
+        {subtitle && <div className={cn('min-w-0 truncate text-[12px] leading-snug font-normal', error ? 'text-destructive' : 'text-muted-foreground')}>{subtitle}</div>}
       </div>
     </div>
   )
 }
 
-export type SettingsRowProps = { icon?: SettingsIcon; label: ReactNode; description?: ReactNode; htmlFor?: string; className?: string; control?: ReactNode }
+export type SettingsRowProps = {
+  icon?: SettingsIcon | ReactNode
+  faviconUrl?: string
+  label: ReactNode
+  description?: ReactNode
+  error?: string | null
+  status?: Tone
+  statusLabel?: string
+  htmlFor?: string
+  className?: string
+  control?: ReactNode
+}
 
-/** The generic row: text on the left, any control on the right. Use the typed rows below when one fits. */
+/** The generic row: optional IconBadge + label + inline StatusDot + subtitle on the left, control on the right. */
 export function SettingsRow({ control, className, ...text }: SettingsRowProps) {
+  const rich = Boolean(text.icon || text.faviconUrl)
   return (
-    <div data-slot="settings-row" className={cn(ROW, className)}>
+    <div data-slot="settings-row" className={cn(ROW, rich ? 'min-h-[56px]' : 'min-h-[52px]', className)}>
       <RowText {...text} />
-      {control && <div className="flex min-w-0 shrink-0 items-center gap-2 @md:justify-end">{control}</div>}
+      {control && <div className="flex min-w-0 shrink-0 items-center gap-2">{control}</div>}
     </div>
   )
 }
 
 /**
- * The one width of every control with text in it, inputs and selects alike: 224px (the row's width on a phone), as tall as the small
- * buttons. Only buttons size to their label. Number inputs drop the browser's spinner.
+ * Control width for inputs inside rows (`w-full @md:w-56`). Selects use compact inline width by default.
  */
 export const SETTINGS_CONTROL_WIDTH = 'w-full min-w-0 @md:w-56 @md:flex-none'
 export const SETTINGS_INPUT = cn('h-8', SETTINGS_CONTROL_WIDTH, '[appearance:textfield] [&::-webkit-inner-spin-button]:appearance-none [&::-webkit-outer-spin-button]:appearance-none')
 
-/** A short text value edited in place. Nothing sits beside the input: the page saves from the bottom-right toast, and Enter saves too. */
+/** A short text value edited in place (prefer `SettingsValueRow` + `SettingsDialog` in main preference islands). */
 export function SettingsInputRow({
   id,
   icon,
@@ -335,66 +546,233 @@ export function SettingsInputRow({
 }: Omit<ComponentProps<'input'>, 'id' | 'className'> & { id: string; icon?: SettingsIcon; label: ReactNode; description?: ReactNode; inputClassName?: string }) {
   const enter = useSaveOnEnter()
   return (
-    <SettingsRow
-      icon={icon}
-      label={label}
-      description={description}
-      htmlFor={id}
-      control={<Input id={id} className={cn(SETTINGS_INPUT, inputClassName)} {...input} onKeyDown={input.onKeyDown ?? enter} />}
-    />
+    <div data-slot="settings-row" className="flex min-h-[52px] w-full min-w-0 flex-col items-stretch gap-2.5 px-3 py-2.5 text-start @md:flex-row @md:items-center @md:gap-4">
+      <RowText icon={icon} label={label} description={description} htmlFor={id} />
+      <div className="flex min-w-0 shrink-0 items-center gap-2 @md:justify-end">
+        <Input id={id} className={cn(SETTINGS_INPUT, inputClassName)} {...input} onKeyDown={input.onKeyDown ?? enter} />
+      </div>
+    </div>
   )
 }
 
 /** How a value reads: data, a state (Not set), a failure, or done. */
 export const SETTINGS_TONE = {
-  default: 'text-foreground',
-  muted: 'text-muted-foreground',
+  default: 'text-muted-foreground',
+  muted: 'text-muted-foreground/75',
   danger: 'text-destructive',
-  success: 'text-emerald-600 dark:text-emerald-400',
+  success: 'text-[#28a745] dark:text-[#30d158]',
 } as const
 
-/** A read-only fact: a login, a status, a count. `tone` colours states (Not set, Failed) rather than data. */
+/**
+ * SettingsKit ValueRow: label on the left, muted value beside it, and an optional Edit button that opens a focused dialog.
+ */
 export function SettingsValueRow({
   value,
+  placeholder = 'Not set',
   mono,
   tone = 'default',
+  actionLabel = 'Edit',
+  onEdit,
+  disabled,
   valueTestId,
   ...text
-}: Omit<SettingsRowProps, 'control'> & { value: ReactNode; mono?: boolean; tone?: keyof typeof SETTINGS_TONE; valueTestId?: string }) {
+}: Omit<SettingsRowProps, 'control'> & {
+  value?: ReactNode
+  placeholder?: string
+  mono?: boolean
+  tone?: keyof typeof SETTINGS_TONE
+  actionLabel?: string
+  onEdit?: () => void
+  disabled?: boolean
+  valueTestId?: string
+}) {
+  const empty = value === null || value === undefined || value === ''
+  const shown = empty ? placeholder : value
   return (
     <SettingsRow
       {...text}
-      className="pe-4"
       control={
-        <span data-testid={valueTestId} className={cn('max-w-64 truncate text-sm tabular-nums', mono && 'font-mono text-xs', SETTINGS_TONE[tone])}>
-          {value}
-        </span>
+        <div className="flex min-w-0 items-center gap-2.5">
+          <span data-testid={valueTestId} className={cn('max-w-60 truncate text-[13px] tabular-nums', mono && 'font-mono text-xs', empty ? 'text-muted-foreground/65' : SETTINGS_TONE[tone])}>
+            {shown}
+          </span>
+          {onEdit && (
+            <SettingsButton aria-label={typeof text.label === 'string' ? `${actionLabel} ${text.label.toLowerCase()}` : actionLabel} disabled={disabled} onClick={onEdit}>
+              {actionLabel}
+            </SettingsButton>
+          )}
+        </div>
+      }
+    />
+  )
+}
+
+export type SettingsRowMenuItem =
+  | {
+      type?: 'item'
+      id?: string
+      label: string
+      /** Outlined/line icon (14px) shown before the label. Every 3-dot overflow menu item should include one. */
+      icon?: ReactNode
+      tone?: 'default' | 'danger'
+      disabled?: boolean
+      onSelect: () => void
+    }
+  | {
+      type: 'separator'
+      id?: string
+    }
+
+/** SettingsKit 3-dot overflow menu wired to @dorks/ui DropdownMenu. Every item includes a 14px outlined icon. */
+export function SettingsRowMenu({ ariaLabel, items, disabled }: { ariaLabel: string; items: SettingsRowMenuItem[]; disabled?: boolean }) {
+  return (
+    <DropdownMenu modal={false}>
+      <DropdownMenuTrigger
+        disabled={disabled}
+        render={
+          <button
+            type="button"
+            aria-label={ariaLabel}
+            className="inline-flex size-7 shrink-0 cursor-pointer items-center justify-center rounded-[7px] border-0 bg-transparent text-muted-foreground transition-colors duration-150 outline-none hover:bg-black/[0.065] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring/40 disabled:pointer-events-none disabled:opacity-45 data-[popup-open]:bg-black/[0.065] data-[popup-open]:text-foreground dark:hover:bg-white/[0.115] dark:data-[popup-open]:bg-white/[0.115]"
+          />
+        }
+      >
+        <EllipsisIcon className="size-4" />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent align="end" className="min-w-44">
+        {items.map((item, idx) =>
+          item.type === 'separator' ? (
+            <DropdownMenuSeparator key={item.id ?? `sep-${idx}`} />
+          ) : (
+            <DropdownMenuItem key={item.id ?? item.label} disabled={item.disabled} variant={item.tone === 'danger' ? 'destructive' : 'default'} onClick={item.onSelect}>
+              {item.icon}
+              <span>{item.label}</span>
+            </DropdownMenuItem>
+          ),
+        )}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  )
+}
+
+/**
+ * A row whose control is one action; `submit` makes it submit the form it sits in (`SettingsFormGroup`).
+ */
+export function SettingsButtonRow({
+  actionLabel,
+  actionAriaLabel,
+  onAction,
+  submit,
+  disabled,
+  variant = 'outline',
+  ...text
+}: Omit<SettingsRowProps, 'control'> & {
+  actionLabel: string
+  actionAriaLabel?: string
+  onAction?: () => void
+  submit?: boolean
+  disabled?: boolean
+  variant?: 'outline' | 'default' | 'destructive' | 'primary' | 'danger'
+}) {
+  const tone: SettingsButtonTone = variant === 'destructive' || variant === 'danger' ? 'danger' : variant === 'default' || variant === 'primary' ? 'primary' : 'default'
+  return (
+    <SettingsRow
+      {...text}
+      control={
+        <SettingsButton type={submit ? 'submit' : 'button'} variant={tone} aria-label={actionAriaLabel} disabled={disabled} onClick={onAction}>
+          {actionLabel}
+        </SettingsButton>
       }
     />
   )
 }
 
 /**
- * A row whose control is one action; `submit` makes it submit the form it sits in (`SettingsFormGroup`).
- *
- * NOT: a text-only (ghost or link) button in a row. A row's button is outlined, solid for the one thing the row is for (Connect,
- * Upgrade), red only for the last section's sign out, leave or delete. Ghost stays for icon-only buttons (a row's menu, a trash can).
+ * SettingsKit ActionRow: 56px rich row with 34×34 IconBadge (or faviconUrl), inline StatusDot beside title, 1-line subtitle,
+ * and a calm primary button and/or 3-dot RowMenu on the right.
  */
-export function SettingsButtonRow({
+export function SettingsActionRow({
   actionLabel,
+  actionAriaLabel,
+  actionVariant = 'default',
+  actionDisabled,
   onAction,
-  submit,
+  menuItems,
+  menuAriaLabel,
+  trailing,
+  ...row
+}: Omit<SettingsRowProps, 'control'> & {
+  actionLabel?: string
+  actionAriaLabel?: string
+  actionVariant?: SettingsButtonTone
+  actionDisabled?: boolean
+  onAction?: () => void
+  menuItems?: SettingsRowMenuItem[]
+  menuAriaLabel?: string
+  trailing?: ReactNode
+}) {
+  const control = trailing ?? (
+    <>
+      {actionLabel && onAction && (
+        <SettingsButton variant={actionVariant} aria-label={actionAriaLabel} disabled={actionDisabled} onClick={onAction}>
+          {actionLabel}
+        </SettingsButton>
+      )}
+      {menuItems && menuItems.length > 0 && <SettingsRowMenu ariaLabel={menuAriaLabel ?? (typeof row.label === 'string' ? `Options for ${row.label}` : 'Row options')} items={menuItems} />}
+    </>
+  )
+  return <SettingsRow {...row} control={control} />
+}
+
+/** SettingsKit crisp 34×20 toggle switch (green active state, round white thumb, built on Base UI Switch). */
+export function SettingsToggleSwitch({
+  id,
+  checked,
+  onCheckedChange,
+  ariaLabel,
+  disabled = false,
+}: {
+  id?: string
+  checked: boolean
+  onCheckedChange: (next: boolean) => void
+  ariaLabel?: string
+  disabled?: boolean
+}) {
+  return (
+    <SwitchPrimitive.Root
+      id={id}
+      checked={checked}
+      disabled={disabled}
+      aria-label={ariaLabel}
+      onCheckedChange={onCheckedChange}
+      className="relative inline-flex h-5 w-[34px] shrink-0 cursor-pointer items-center rounded-full border-0 bg-black/[0.14] p-0.5 transition-colors duration-150 ease-out outline-none focus-visible:ring-2 focus-visible:ring-ring/40 focus-visible:ring-offset-2 focus-visible:ring-offset-surface disabled:cursor-not-allowed disabled:opacity-45 data-checked:bg-[#28a745] dark:bg-white/[0.18] dark:data-checked:bg-[#30d158]"
+    >
+      <SwitchPrimitive.Thumb className="pointer-events-none block size-4 translate-x-0 rounded-full bg-white transition-transform duration-150 ease-out data-checked:translate-x-[14px]" />
+    </SwitchPrimitive.Root>
+  )
+}
+
+/** SettingsKit ToggleRow: auto-saving boolean switch row. */
+export function SettingsToggleRow({
+  id,
+  checked,
+  onCheckedChange,
   disabled,
-  variant = 'outline',
+  ariaLabel,
   ...text
-}: Omit<SettingsRowProps, 'control'> & { actionLabel: string; onAction?: () => void; submit?: boolean; disabled?: boolean; variant?: 'outline' | 'default' | 'destructive' }) {
+}: Omit<SettingsRowProps, 'control' | 'htmlFor'> & {
+  id?: string
+  checked: boolean
+  onCheckedChange: (next: boolean) => void
+  disabled?: boolean
+  ariaLabel?: string
+}) {
   return (
     <SettingsRow
       {...text}
+      htmlFor={id}
       control={
-        <Button type={submit ? 'submit' : 'button'} size="sm" variant={variant} disabled={disabled} onClick={onAction}>
-          {actionLabel}
-        </Button>
+        <SettingsToggleSwitch id={id} checked={checked} disabled={disabled} ariaLabel={ariaLabel ?? (typeof text.label === 'string' ? text.label : undefined)} onCheckedChange={onCheckedChange} />
       }
     />
   )
@@ -402,16 +780,20 @@ export function SettingsButtonRow({
 
 /** The add row's look, for a trigger that must be its own element (a popover's). */
 export const SETTINGS_ADD_ROW =
-  'flex min-h-11 w-full min-w-0 items-center gap-3 ps-4 pe-3 text-start text-sm text-muted-foreground transition-colors outline-none hover:bg-foreground/3 hover:text-foreground focus-visible:bg-foreground/3 focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50'
+  'group flex min-h-[48px] w-full min-w-0 cursor-pointer items-center gap-3 px-3 text-start text-[13.5px] font-normal text-muted-foreground transition-colors duration-150 outline-none hover:bg-black/[0.045] hover:text-foreground focus-visible:bg-black/[0.045] focus-visible:text-foreground disabled:pointer-events-none disabled:opacity-50 dark:hover:bg-white/[0.055] dark:focus-visible:bg-white/[0.055]'
 
 /**
- * The last row of a list: what adds to it (Add variable, Invite, Enter a code), as a row-wide button with a plus, inside the group.
- * Never a button in the section's title row.
+ * The last row of a list: what adds to it (Add a variable, Invite someone, Enter an invitation code), with a quiet dashed icon badge.
  */
 export function SettingsAddRow({ label, onClick, disabled, children }: { label: string; onClick?: () => void; disabled?: boolean; children?: ReactNode }) {
   return (
     <button type="button" data-slot="settings-row" disabled={disabled} onClick={onClick} className={SETTINGS_ADD_ROW}>
-      <PlusIcon aria-hidden className="size-4 shrink-0" />
+      <span
+        aria-hidden
+        className="inline-flex size-[30px] shrink-0 items-center justify-center rounded-[8px] border border-dashed border-black/[0.14] text-muted-foreground transition-colors group-hover:text-foreground dark:border-white/[0.16]"
+      >
+        <PlusIcon className="size-3.5" />
+      </span>
       <span className="min-w-0 truncate">{label}</span>
       {children}
     </button>
@@ -421,29 +803,44 @@ export function SettingsAddRow({ label, onClick, disabled, children }: { label: 
 export interface SettingsOption<V extends string> {
   value: V
   label: string
+  icon?: ReactNode
 }
 
-/** One choice from a short list: a select as wide as its choice, never wider than an input. */
+/**
+ * SettingsKit InlineSelect row: quiet text + chevron grabber on the right (transparent at rest, tinted pill on hover/open).
+ * Options stay text-only unless each option represents a distinct visual mode (like Theme).
+ */
 export function SettingsSelectRow<V extends string>({
   label,
   value,
   options,
   onValueChange,
+  disabled,
   ...text
-}: Omit<SettingsRowProps, 'control' | 'label'> & { label: string; value: V; options: readonly SettingsOption<V>[]; onValueChange: (value: V) => void }) {
+}: Omit<SettingsRowProps, 'control' | 'label'> & { label: string; value: V; options: readonly SettingsOption<V>[]; onValueChange: (value: V) => void; disabled?: boolean }) {
+  const current = options.find((o) => o.value === value) ?? options[0]
   return (
     <SettingsRow
       {...text}
       label={label}
       control={
-        <Select items={options} value={value} onValueChange={(next) => next !== null && onValueChange(next as V)}>
-          <SelectTrigger size="sm" aria-label={label} className={SETTINGS_CONTROL_WIDTH}>
+        <Select items={options} value={value} disabled={disabled} onValueChange={(next) => next !== null && onValueChange(next as V)}>
+          <SelectTrigger
+            size="sm"
+            aria-label={label}
+            className="h-7 w-auto gap-1.5 rounded-[7px] border-0 bg-transparent pr-1.5 pl-2.5 text-[13px] font-normal text-foreground transition-colors duration-150 hover:bg-black/[0.065] data-[popup-open]:bg-black/[0.065] dark:bg-transparent dark:hover:bg-white/[0.115] dark:data-[popup-open]:bg-white/[0.115] [&>svg:last-child]:hidden"
+          >
+            {current?.icon && <span className="inline-flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">{current.icon}</span>}
             <SelectValue />
+            <ChevronsUpDownIcon aria-hidden className="size-3.5 shrink-0 text-muted-foreground" />
           </SelectTrigger>
-          <SelectContent align="end">
+          <SelectContent align="end" className="min-w-36">
             {options.map((o) => (
               <SelectItem key={o.value} value={o.value}>
-                {o.label}
+                <span className="inline-flex items-center gap-2">
+                  {o.icon && <span className="inline-flex shrink-0 items-center text-muted-foreground [&_svg]:size-3.5">{o.icon}</span>}
+                  <span>{o.label}</span>
+                </span>
               </SelectItem>
             ))}
           </SelectContent>
@@ -453,9 +850,22 @@ export function SettingsSelectRow<V extends string>({
   )
 }
 
-/** A quiet choice: the current value in secondary text with a small chevron, opening a menu. A Details row's value, in a settings row. */
+export type ThemeChoice = 'system' | 'dark' | 'light'
+
+const THEME_OPTIONS: readonly SettingsOption<ThemeChoice>[] = [
+  { value: 'system', label: 'System', icon: <LaptopIcon /> },
+  { value: 'dark', label: 'Dark', icon: <MoonIcon /> },
+  { value: 'light', label: 'Light', icon: <SunIcon /> },
+]
+
+/** SettingsKit ThemeRow: color scheme selector with System / Dark / Light visual mode icons. */
+export function SettingsThemeRow({ label = 'Theme', description, value, onValueChange }: { label?: string; description?: ReactNode; value: ThemeChoice; onValueChange: (next: ThemeChoice) => void }) {
+  return <SettingsSelectRow label={label} description={description} value={value} options={THEME_OPTIONS} onValueChange={onValueChange} />
+}
+
+/** A quiet choice: the current value in secondary text with a small chevron, opening a menu. */
 const MENU_VALUE =
-  '-mr-1.5 flex min-w-0 shrink-0 items-center gap-1 rounded-[6px] px-1.5 py-1 text-sm text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:bg-foreground/[0.05] data-popup-open:text-foreground'
+  '-mr-1.5 flex min-w-0 shrink-0 cursor-pointer items-center gap-1 rounded-[7px] px-2 py-1 text-[13px] font-normal text-muted-foreground outline-none hover:bg-black/[0.065] hover:text-foreground focus-visible:bg-black/[0.065] data-popup-open:bg-black/[0.065] data-popup-open:text-foreground dark:hover:bg-white/[0.115] dark:data-popup-open:bg-white/[0.115]'
 
 /** One choice from a short list, quiet: the value reads like the rows around it, with a chevron, and the list opens as a menu. */
 export function SettingsMenuRow<V extends string>({
@@ -492,35 +902,6 @@ export function SettingsMenuRow<V extends string>({
   )
 }
 
-/** Where something stands, for a status dot and its words. */
-export type Tone = 'success' | 'running' | 'warning' | 'danger' | 'idle'
-
-/** The words beside a status dot. Success and running read as plain text: the dot says it. */
-export const TONE_TEXT: Record<Tone, string> = {
-  success: '',
-  running: '',
-  warning: 'text-amber-700 dark:text-amber-400',
-  danger: 'text-destructive',
-  idle: 'text-muted-foreground',
-}
-
-/** A status dot: filled for a state, a ring for nothing yet. */
-export function StatusDot({ tone }: { tone: Tone }) {
-  return (
-    <span
-      aria-hidden
-      className={cn(
-        'size-2 shrink-0 rounded-full',
-        tone === 'success' && 'bg-emerald-600 dark:bg-emerald-400',
-        tone === 'running' && 'bg-brand',
-        tone === 'warning' && 'bg-amber-600 dark:bg-amber-400',
-        tone === 'danger' && 'bg-destructive',
-        tone === 'idle' && 'border-[1.5px] border-muted-foreground/60',
-      )}
-    />
-  )
-}
-
 /** A strip of facts across the top of a group: label over value, split by full hairlines. Four across, two on narrow windows. */
 export function SettingsFacts({ items }: { items: { label: string; value: ReactNode; testId?: string }[] }) {
   return (
@@ -528,9 +909,9 @@ export function SettingsFacts({ items }: { items: { label: string; value: ReactN
       {items.map((f) => (
         <div
           key={f.label}
-          className="flex min-w-0 flex-col gap-1.5 border-e border-b px-4 py-3.5 text-sm [&:nth-child(2n)]:border-e-0 md:border-b-0 md:[&:nth-child(2n)]:border-e md:[&:nth-child(4n)]:border-e-0"
+          className="flex min-w-0 flex-col gap-1.5 border-e border-b px-3.5 py-3 text-[13px] [&:nth-child(2n)]:border-e-0 md:border-b-0 md:[&:nth-child(2n)]:border-e md:[&:nth-child(4n)]:border-e-0"
         >
-          <span className="text-xs text-muted-foreground">{f.label}</span>
+          <span className="text-[12px] text-muted-foreground">{f.label}</span>
           <span data-testid={f.testId} className="flex min-w-0 items-center gap-2 truncate tabular-nums">
             {f.value}
           </span>
@@ -540,11 +921,7 @@ export function SettingsFacts({ items }: { items: { label: string; value: ReactN
   )
 }
 
-/**
- * A section before its data is there: the circle of dorks at the panel size (PanelLoader's 96px), centred where its rows will be, at about
- * their height (never less than the circle needs) so little moves when they land (packages/ui/README.md, "Design rules": loading is the
- * dorks, never a "Loading…" line).
- */
+/** A section before its data is there: the circle of dorks at the panel size, centred where its rows will be. */
 export function SettingsLoading({ rows = 2, title = true }: { rows?: number; title?: boolean }) {
   return (
     <div data-testid="settings-loading" className="flex min-w-0 items-center justify-center" style={{ minHeight: Math.max(LOADER_ROOM, rows * ROW_HEIGHT + (title ? 36 : 0)) }}>
@@ -562,10 +939,7 @@ export function SettingsLoadingGroup({ rows = 2 }: { rows?: number }) {
   )
 }
 
-/**
- * Rows still loading inside a group that is already there (a list under its heading row), centred in their room: the circle of dorks at the
- * panel size when the room is a few rows, one pulsing dork when it is a single row (a shrunk circle is never used).
- */
+/** Rows still loading inside a group that is already there. */
 export function SettingsLoadingRows({ rows = 2 }: { rows?: number }) {
   return (
     <div data-testid="settings-loading-rows" className="flex items-center justify-center" style={{ minHeight: rows > 1 ? Math.max(LOADER_ROOM, rows * ROW_HEIGHT) : ROW_HEIGHT }}>
@@ -579,12 +953,10 @@ export function SettingsPageLoading() {
   return <PanelLoader label="Loading" className="min-h-80" />
 }
 
-/** A row's height (`min-h-13`), for loading states that hold the rows' room. */
 const ROW_HEIGHT = 52
-/** The panel-size circle of dorks (96px) with room round it. */
 const LOADER_ROOM = 128
 
-/** A rows' worth of nothing loaded, in place, when a list failed to come back: said plainly instead of loading forever. */
+/** A rows' worth of nothing loaded, in place, when a list failed to come back. */
 export function SettingsLoadError({ what }: { what: string }) {
-  return <SettingsRow label={`Could not load ${what}`} description="Check the connection, then open this page again." />
+  return <SettingsRow label={`Could not load ${what}`} error="Check the connection, then open this page again." />
 }

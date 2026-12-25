@@ -1,12 +1,27 @@
 import { useState } from 'react'
 import type { Settings } from '@dorks/client'
 import { useDorksClient } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
 import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
-import { SettingsDialog, SettingsGroup, SettingsRow } from './kit'
+import { SettingsActionRow, SettingsDialog, SettingsGroup, SettingsSection, type Tone } from './kit'
+
+function boatState(settings: Settings, waiting: boolean): { tone: Tone; label: string; description: string; revoked: boolean } {
+  const oauth = settings.boatOAuth
+  if (settings.boatKey) {
+    if (oauth?.connected && oauth.lastFailure) {
+      return { tone: 'warning', label: 'Renewal failed', description: `Connected · Last renewal failed ${at(oauth.lastFailure.at)}: ${oauth.lastFailure.reason}`, revoked: false }
+    }
+    return { tone: 'connected', label: 'Connected', description: 'Cloud machines for worker sandboxes', revoked: false }
+  }
+  if (waiting) return { tone: 'signing_in', label: 'Signing in', description: 'Finish signing in in your browser', revoked: false }
+  if (oauth?.revoked) {
+    const reason = oauth.revoked.reason.replace(/^Boat refused Dorks' sign-in \((.*)\): connect Boat again$/, '$1')
+    return { tone: 'error', label: 'Disconnected', description: `Boat disconnected Dorks ${at(oauth.revoked.at)}: ${reason}`, revoked: true }
+  }
+  return { tone: 'idle', label: 'Not connected', description: 'Not connected', revoked: false }
+}
 
 export function BoatAccount({ settings }: { settings: Settings }) {
   const { actions } = useDorksClient()
@@ -14,20 +29,13 @@ export function BoatAccount({ settings }: { settings: Settings }) {
   const [waiting, setWaiting] = useState(false)
   const { run, pending } = usePending()
   const oauth = settings.boatOAuth
-  const description = settings.boatKey
-    ? oauth?.connected && oauth.lastFailure
-      ? `Connected. Last renewal failed ${at(oauth.lastFailure.at)}: ${oauth.lastFailure.reason}`
-      : 'Connected'
-    : waiting
-      ? 'Finish signing in in your browser'
-      : oauth?.revoked
-        ? `Boat disconnected Dorks ${at(oauth.revoked.at)}: ${oauth.revoked.reason.replace(/^Boat refused Dorks' sign-in \((.*)\): connect Boat again$/, '$1')}`
-        : 'Not connected'
+  const connected = !!settings.boatKey
+  const state = boatState(settings, waiting)
   const signIn = () =>
     void run(async () => {
-      const state = await actions.signInBoat()
-      if (state?.url) {
-        openExternal(state.url)
+      const next = await actions.signInBoat()
+      if (next?.url) {
+        openExternal(next.url)
         setWaiting(true)
       }
     })
@@ -36,29 +44,25 @@ export function BoatAccount({ settings }: { settings: Settings }) {
       await actions.updateSettings({ boatKey: '' })
       setWaiting(false)
     })
+  const connectLabel = oauth?.available ? (waiting ? 'Open again' : oauth.revoked ? 'Reconnect' : 'Connect') : 'Connect'
   return (
-    <SettingsGroup label="Sandbox provider">
-      <SettingsRow
-        label="Boat"
-        description={description}
-        control={
-          settings.boatKey ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={disconnect}>
-              Disconnect
-            </Button>
-          ) : oauth?.available ? (
-            <Button size="sm" variant="outline" disabled={pending} onClick={signIn}>
-              {waiting ? 'Open sign-in again' : oauth.revoked ? 'Reconnect' : 'Connect'}
-            </Button>
-          ) : (
-            <Button size="sm" variant="outline" onClick={() => setManual(true)}>
-              Connect
-            </Button>
-          )
-        }
-      />
-      {manual && <BoatKey org={settings.boatOrg ?? ''} onClose={() => setManual(false)} />}
-    </SettingsGroup>
+    <SettingsSection title="Sandbox" /* settings-kit: allow: standalone sandbox provider island */>
+      <SettingsGroup label="Sandbox provider">
+        <SettingsActionRow
+          faviconUrl="https://boat.dev"
+          status={state.tone}
+          statusLabel={state.label}
+          label="Boat"
+          description={state.description}
+          error={state.revoked ? state.description : undefined}
+          actionLabel={connected ? 'Disconnect' : connectLabel}
+          actionVariant={connected ? 'danger' : 'default'}
+          actionDisabled={pending}
+          onAction={connected ? disconnect : oauth?.available ? signIn : () => setManual(true)}
+        />
+        {manual && <BoatKey org={settings.boatOrg ?? ''} onClose={() => setManual(false)} />}
+      </SettingsGroup>
+    </SettingsSection>
   )
 }
 

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from '@tanstack/react-router'
+import { useNavigate } from '@tanstack/react-router'
 import type { VerificationAllowance, VerificationMeter, VerificationView } from '@dorks/client'
 import { ApiError } from '@dorks/client'
 import type { VerificationRun } from '@dorks/shared'
@@ -9,22 +9,22 @@ import { SettingsMeterRow } from './kit/meter'
 import { SettingsFeatureCard } from './kit/feature'
 import { SettingsEmptyState } from './kit/empty'
 import { VerificationScene } from '../VerificationScene'
-import { Switch } from '@dorks/ui/switch'
 import { RETURN_LINKS } from '@dorks/desktop/shell'
 import { isDesktop, openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import {
-  SettingsGroup,
-  SettingsGroupBody,
+  SettingsButton,
   SettingsButtonRow,
   SettingsFormGroup,
+  SettingsGroup,
+  SettingsGroupBody,
   SettingsInputRow,
+  SettingsLoadingRows,
   SettingsPageLoading,
-  SettingsRow,
   SettingsSection,
   SettingsSections,
   SettingsSelectRow,
-  SettingsLoadingRows,
+  SettingsToggleRow,
   SettingsValueRow,
 } from './kit'
 
@@ -74,34 +74,30 @@ function VerificationBody({ view, act, pending }: { view: VerificationView } & A
 /** Where the masked copies are kept, and the team-wide actions on them. Each build's production is on that build's page. */
 function Copies({ view, act, pending }: { view: VerificationView } & Act) {
   const { api } = useDorksClient()
+  const navigate = useNavigate()
   const hosted = view.mode === 'hosted'
   const builds = view.productions === 1 ? '1 build' : `${view.productions} builds`
   return (
     <SettingsSection title="Copies">
       <SettingsGroup label="copies">
         <SettingsValueRow label="Kept in" value={keptIn(view)} />
-        <SettingsRow
+        <SettingsButtonRow
           label="Production"
-          description={view.productions ? `Set for ${builds}. Each build sets its own, on its page` : "Each build sets its own, on its page's Verification"}
-          control={
-            <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/builds" />}>
-              Open builds
-            </Button>
-          }
+          description={view.productions ? `Set for ${builds}. Each build sets its own` : 'Set per build on each build page'}
+          actionLabel="Open builds"
+          onAction={() => void navigate({ to: '/builds' })}
         />
         <Refresh view={view} act={act} pending={pending} />
-        {/* Deleting is one row, so it ends the group rather than standing in a section of its own. */}
         {hosted && !view.hosted.projectId && !view.productions ? (
           <SettingsButtonRow label="Cancel hosted setup" actionLabel="Cancel" variant="outline" disabled={pending} onAction={() => act(() => api.verificationDisconnect())} />
         ) : (
-          <SettingsRow
+          <SettingsButtonRow
             label={hosted ? 'Delete every copy' : 'Disconnect Neon'}
-            description={hosted ? "Every build's copy and production URL. Production is untouched" : 'Deletes the copies. Production is untouched'}
-            control={
-              <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => act(() => api.verificationDisconnect())}>
-                {hosted ? 'Delete' : 'Disconnect'}
-              </Button>
-            }
+            description={hosted ? 'Every build copy and production URL · Production is untouched' : 'Deletes copies · Production is untouched'}
+            actionLabel={hosted ? 'Delete' : 'Disconnect'}
+            variant="danger"
+            disabled={pending}
+            onAction={() => act(() => api.verificationDisconnect())}
           />
         )}
       </SettingsGroup>
@@ -142,12 +138,12 @@ function Meter({ label, meter, unit }: { label: string; meter: VerificationMeter
 }
 
 function UpgradePrompt() {
-  // Without Dorks Teams the page is one action: an empty state pointing to Billing, not a section holding one row.
+  const navigate = useNavigate()
   return (
     <SettingsEmptyState face="calm" title="Verification comes with Dorks Teams" description="Workers test against a masked copy of production.">
-      <Button size="sm" variant="outline" nativeButton={false} render={<Link to="/settings/$page" params={{ page: 'billing' }} />}>
+      <SettingsButton variant="primary" onClick={() => void navigate({ to: '/settings/$page', params: { page: 'billing' } })}>
         See plans
-      </Button>
+      </SettingsButton>
     </SettingsEmptyState>
   )
 }
@@ -265,10 +261,13 @@ function Refresh({ view, act, pending }: { view: VerificationView } & Act) {
   return (
     <>
       {view.refresh && (
-        <SettingsRow
+        <SettingsToggleRow
           label="Rebuild nightly"
-          description={view.refresh.enabled ? `${view.refresh.schedule}. Next: ${when(view.refresh.nextRunAt)}` : 'Off'}
-          control={<Switch aria-label="rebuild nightly" checked={view.refresh.enabled} disabled={pending} onCheckedChange={(on) => act(() => api.verificationRefresh(on, tz()))} />}
+          ariaLabel="rebuild nightly"
+          description={view.refresh.enabled ? `${view.refresh.schedule} · Next: ${when(view.refresh.nextRunAt)}` : 'Off'}
+          checked={view.refresh.enabled}
+          disabled={pending}
+          onCheckedChange={(on) => act(() => api.verificationRefresh(on, tz()))}
         />
       )}
       {view.hosted.usage && !view.allowance && <SettingsValueRow label="This month" value={`${view.hosted.usage.computeHours} compute h · $${(view.hosted.usage.cents / 100).toFixed(2)}`} />}

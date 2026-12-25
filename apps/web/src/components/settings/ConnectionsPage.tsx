@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AccountScope, AgentAccounts, AgentSource, ConnectFlow, ConnectProvider, Settings } from '@dorks/client'
 import { useDorksClient, useUsage } from '@dorks/client/react'
 import { nscTokenCreateCommand } from '@dorks/shared'
-import { MicIcon, SmartphoneIcon } from '@dorks/ui/icons'
+import { MicFilledIcon, SmartphoneIcon } from '@dorks/ui/icons'
 import { AppleLogo } from '../OsLogos'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
@@ -14,7 +14,7 @@ import { DictationKeyDialog } from '../Dictation'
 import { browserSpeech } from '../../lib/dictation/browser'
 import { dictationEngine, ENGINE_LABELS } from '../../lib/dictation/engine'
 import { usePending } from '../../lib/pending'
-import { SettingsGroup, SettingsRow, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
+import { SettingsActionRow, SettingsGroup, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
 import { SettingsDialogHeader } from './kit/dialog'
 
 /**
@@ -26,10 +26,12 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
   if (settings.accounts) return <TeamConnections settings={settings} accounts={settings.accounts} />
   return (
     <SettingsSections>
-      <SettingsGroup label="Provider connections">
-        <OwnAccounts settings={settings} own={settings} />
-        <DictationAccount settings={settings} />
-      </SettingsGroup>
+      <SettingsSection title="Providers">
+        <SettingsGroup label="Provider connections">
+          <OwnAccounts settings={settings} own={settings} />
+          <DictationAccount settings={settings} />
+        </SettingsGroup>
+      </SettingsSection>
       <Machines settings={settings} />
     </SettingsSections>
   )
@@ -53,9 +55,10 @@ function Machines({ settings }: { settings: Settings }) {
       <SettingsGroup>
         <MachineKey
           icon={AppleLogo}
-          name="Mac Workers"
+          name="Mac workers"
           description={status(!!settings.namespaceKey, settings.mac.billing === 'dorks-hosted', 'mac')}
           connected={!!settings.namespaceKey}
+          included={settings.mac.billing === 'dorks-hosted'}
           field="namespaceToken"
           provider="namespace"
           canConnect={!!settings.local?.available}
@@ -71,9 +74,10 @@ function Machines({ settings }: { settings: Settings }) {
         />
         <MachineKey
           icon={SmartphoneIcon}
-          name="iOS Simulators"
+          name="iOS simulators"
           description={status(!!settings.runcloudKey, settings.simulators?.billing === 'dorks-hosted', 'simulator')}
           connected={!!settings.runcloudKey}
+          included={settings.simulators?.billing === 'dorks-hosted'}
           field="runcloudKey"
           provider="runcloud"
           canConnect={!!settings.local?.available}
@@ -143,6 +147,7 @@ function MachineKey({
   name,
   description,
   connected,
+  included,
   field,
   provider,
   canConnect,
@@ -155,6 +160,7 @@ function MachineKey({
   name: string
   description: string
   connected: boolean
+  included?: boolean
   field: 'namespaceToken' | 'runcloudKey'
   /** What Connect from your Mac makes (docs/connect.md). */
   provider: ConnectProvider
@@ -179,17 +185,18 @@ function MachineKey({
       setOpen(false)
     })
   const id = `machine-${field}`
+  const active = connected || included
   return (
     <>
-      <SettingsRow
+      <SettingsActionRow
         icon={icon}
+        status={active ? 'connected' : 'idle'}
+        statusLabel={connected ? 'Connected' : included ? 'Included' : 'Not connected'}
         label={name}
         description={description}
-        control={
-          <Button size="sm" variant="outline" aria-label={connected ? `Manage ${name}` : `Connect ${name}`} onClick={() => setOpen(true)}>
-            {connected ? 'Manage' : 'Connect'}
-          </Button>
-        }
+        actionLabel={connected ? 'Manage' : 'Connect'}
+        actionAriaLabel={connected ? `Manage ${name}` : `Connect ${name}`}
+        onAction={() => setOpen(true)}
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
@@ -239,8 +246,8 @@ function MachineKey({
 }
 
 const SOURCES: readonly SettingsOption<AgentSource>[] = [
-  { value: 'shared', label: 'Team Subscription' },
-  { value: 'personal', label: 'Your Subscription' },
+  { value: 'shared', label: 'Team subscription' },
+  { value: 'personal', label: 'Your subscription' },
 ]
 
 function TeamConnections({ settings, accounts }: { settings: Settings; accounts: AgentAccounts }) {
@@ -255,7 +262,7 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
           <SettingsGroup>
             <SettingsSelectRow
               icon={MARKS.codex}
-              label="Your Workers Use"
+              label="Your workers use"
               description={connected ? undefined : 'Not connected'}
               value={use.codex}
               options={SOURCES}
@@ -314,25 +321,24 @@ function DictationAccount({ settings }: { settings: Settings }) {
   const dictation = settings.dictation
   if (!dictation) return null
   const engine = dictationEngine(dictation)
-  // Their own key is managed; on the plan nothing needs connecting, so the key is an offer; otherwise it is what connects.
-  const action = engine === 'key' ? 'Manage' : engine === 'plan' ? 'Use Your Key' : 'Connect'
+  const action = engine === 'key' ? 'Manage' : engine === 'plan' ? 'Use your key' : 'Connect'
+  const ready = engine === 'key' || engine === 'plan'
   return (
     <>
-      <SettingsRow
-        icon={MicIcon}
+      <SettingsActionRow
+        icon={MicFilledIcon}
+        status={ready ? 'connected' : 'idle'}
+        statusLabel={ready ? 'Ready' : 'Not set up'}
         label="Dictation"
         description={
           <span data-testid="dictation-status" data-state={engine}>
             {ENGINE_LABELS[engine]}
-            {/* Neither the plan nor a key: the mic still works where the browser can listen by itself. */}
             {dictationEngine(dictation, browserSpeech()) === 'browser' && ` · Uses ${ENGINE_LABELS.browser.replace(/^T/, 't')}`}
           </span>
         }
-        control={
-          <Button size="sm" variant="outline" aria-label={`${action} for Dictation`} onClick={() => setOpen(true)}>
-            {action}
-          </Button>
-        }
+        actionLabel={action}
+        actionAriaLabel={`${action} for Dictation`}
+        onAction={() => setOpen(true)}
       />
       <DictationKeyDialog open={open} onOpenChange={setOpen} connected={dictation.connected} included={engine === 'plan'} saveKey={actions.setDictationKey} />
     </>
@@ -357,15 +363,15 @@ function Account({ name, provider, connected, email, children }: { name: string;
   const status = connected ? (email ? `Signed in as ${email}` : 'Signed in') : 'Not signed in'
   return (
     <>
-      <SettingsRow
+      <SettingsActionRow
         icon={Mark}
+        status={connected ? 'connected' : 'idle'}
+        statusLabel={connected ? 'Connected' : 'Not signed in'}
         label={name}
         description={status}
-        control={
-          <Button size="sm" variant="outline" aria-label={connected ? `Manage ${name}` : `Connect ${name}`} onClick={() => setOpen(true)}>
-            {connected ? 'Manage' : 'Connect'}
-          </Button>
-        }
+        actionLabel={connected ? 'Manage' : 'Connect'}
+        actionAriaLabel={connected ? `Manage ${name}` : `Connect ${name}`}
+        onAction={() => setOpen(true)}
       />
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>

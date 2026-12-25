@@ -1,17 +1,18 @@
 import { useState } from 'react'
-import { Trash2Icon } from '@dorks/ui/icons'
+import { ExternalLinkIcon, PencilIcon, Trash2Icon } from '@dorks/ui/icons'
 import { VAULT_KIND_LABEL, VAULT_KINDS, VAULT_TEMPLATES, type VaultField, type VaultItemView, type VaultKind, type VaultScope } from '@dorks/shared'
 import { useDorksClient, useStoreValue } from '@dorks/client/react'
-import { Button } from '@dorks/ui/button'
 import { Field, FieldDescription, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { NativeSelect, NativeSelectOption } from '@dorks/ui/native-select'
+import { toast } from 'sonner'
+import { openExternal } from '../../lib/desktop'
 import { usePending } from '../../lib/pending'
 import { VAULT_KIND_ICON } from '../VaultRequest'
-import { SettingsAddRow, SettingsDialog, SettingsGroup, SettingsLoadError, SettingsRow, SettingsSection, SettingsSections, SettingsLoadingGroup } from './kit'
+import { SettingsActionRow, SettingsAddRow, SettingsDialog, SettingsGroup, SettingsLoadError, SettingsLoadingGroup, SettingsSection, SettingsSections, type SettingsRowMenuItem } from './kit'
 
-// Settings › Vault (docs/vault.md): the logins, keys, cards and notes agents may ask to use, at two levels: yours alone, and the
-// team's. Values go in once and never come back to the app; agents never see them either. Each use is an Allow / Deny card in the chat.
+// Settings › Vault (docs/vault.md): logins, keys, cards and notes agents may ask to use, rendered with SettingsKit ActionRows,
+// automatic site favicons for logins, and 3-dot overflow menus with outlined icons.
 
 const KIND_ORDER: Record<VaultKind, number> = { login: 0, secret: 1, card: 2, note: 3 }
 
@@ -61,49 +62,45 @@ const hostOf = (url: string | null) => {
 }
 
 const ago = (t: number | null) => {
-  if (!t) return 'never used'
+  if (!t) return 'Never used'
   const s = Math.max(0, (Date.now() - t) / 1000)
-  if (s < 60) return 'used just now'
-  if (s < 3600) return `used ${Math.round(s / 60)} min ago`
-  if (s < 86400) return `used ${Math.round(s / 3600)} h ago`
-  return `used ${Math.round(s / 86400)} d ago`
+  if (s < 60) return 'Used just now'
+  if (s < 3600) return `Used ${Math.round(s / 60)}m ago`
+  if (s < 86400) return `Used ${Math.round(s / 3600)}h ago`
+  return `Used ${Math.round(s / 86400)}d ago`
 }
 
 function ItemRow({ item, onEdit }: { item: VaultItemView; onEdit: () => void }) {
   const { actions } = useDorksClient()
   const { run, pending } = usePending()
   const host = hostOf(item.url)
+  const menuItems: SettingsRowMenuItem[] | undefined = item.canEdit
+    ? [
+        { label: 'Edit', icon: <PencilIcon />, disabled: pending, onSelect: onEdit },
+        ...(item.kind === 'login' && item.url ? [{ label: 'Open sign-in page', icon: <ExternalLinkIcon />, onSelect: () => openExternal(item.url!) }] : []),
+        { type: 'separator' },
+        {
+          label: 'Delete',
+          icon: <Trash2Icon />,
+          tone: 'danger',
+          disabled: pending,
+          onSelect: () =>
+            void run(async () => {
+              await actions.deleteVaultItem(item.id)
+              toast.success(`Removed ${item.title}`)
+            }),
+        },
+      ]
+    : undefined
+
   return (
-    <SettingsRow
+    <SettingsActionRow
       icon={VAULT_KIND_ICON[item.kind]}
+      faviconUrl={item.kind === 'login' && item.url ? item.url : undefined}
       label={item.title}
-      description={
-        <span className="flex min-w-0 flex-wrap items-center gap-x-1.5" title={item.refs.join(', ')}>
-          <span>{VAULT_KIND_LABEL[item.kind]}</span>
-          <span aria-hidden>·</span>
-          <code className="font-mono">{item.name}</code>
-          {host && (
-            <>
-              <span aria-hidden>·</span>
-              <span>{host}</span>
-            </>
-          )}
-          <span aria-hidden>·</span>
-          <span>{ago(item.lastUsedAt)}</span>
-        </span>
-      }
-      control={
-        item.canEdit && (
-          <>
-            <Button type="button" variant="outline" size="sm" disabled={pending} onClick={onEdit}>
-              Edit
-            </Button>
-            <Button type="button" variant="ghost" size="icon-sm" aria-label={`Delete ${item.title}`} disabled={pending} onClick={() => void run(() => actions.deleteVaultItem(item.id))}>
-              <Trash2Icon />
-            </Button>
-          </>
-        )
-      }
+      description={[VAULT_KIND_LABEL[item.kind], item.name, host, ago(item.lastUsedAt)].filter(Boolean).join(' · ')}
+      menuItems={menuItems}
+      menuAriaLabel={`Options for ${item.title}`}
     />
   )
 }
@@ -161,8 +158,9 @@ function AddDialog({ scope, onClose, initialKind }: { scope: VaultScope | null; 
         void add.run(async () => {
           const filled = Object.fromEntries(Object.entries(values).filter(([k, v]) => v !== '' && fields.some((f) => f.key === k)))
           await actions.createVaultItem({ scope: scope ?? 'personal', kind, title: title.trim(), url: kind === 'login' && url.trim() ? url.trim() : null, values: filled })
-          reset() // never hold a value longer than it takes to send it
+          reset()
           onClose()
+          toast.success('Added to vault')
         })
       }
     >
@@ -226,6 +224,7 @@ function EditDialog({ item, onClose }: { item: VaultItemView | null; onClose: ()
           const filled = Object.fromEntries(Object.entries(values).filter(([, v]) => v !== ''))
           await actions.updateVaultItem(item.id, { title: nextTitle.trim(), ...(Object.keys(filled).length ? { values: filled } : {}) })
           close()
+          toast.success('Vault item updated')
         })
       }
     >
