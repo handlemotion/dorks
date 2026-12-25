@@ -7,9 +7,11 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useBarInset } from "@/components/FloatingBar";
-import { GlassCircle } from "@/components/Glass";
+import { HeaderButton } from "@/components/HeaderChrome";
+import { Icon } from "@/components/Icon";
 import { useMessageMenu } from "@/lib/messageMenu";
 import { closePhotoSheet, subscribePhotoSheetHeight } from "@/lib/photos";
+import { useColors } from "@/lib/theme";
 
 export type DrawerPanGesture = ReturnType<typeof Gesture.Pan>;
 
@@ -68,6 +70,7 @@ export function ChatPage({
   onKeyboard?: (keyboard: ChatKeyboard) => void;
   children: (insets: ChatInsets) => ReactNode;
 }) {
+  const c = useColors();
   const defaultTop = useBarInset();
   const top = topInset ?? defaultTop;
   // The one source of the bottom safe area: the composer keeps `rest` under it with the keyboard down and gives it back as it rises.
@@ -99,9 +102,15 @@ export function ChatPage({
     });
   }, [rest, trayLift]);
 
+  const dismiss = useCallback(() => {
+    Keyboard.dismiss();
+    void KeyboardController.dismiss();
+    if (trayOpen.current) closePhotoSheet();
+  }, []);
   const trayLiftStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: -trayLift.get() }],
   }));
+
   // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
   const menu = useMessageMenu();
   useKeyboardHandler(
@@ -133,11 +142,12 @@ export function ChatPage({
               importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
               style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
             >
-              {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
-              <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
+              <HeaderButton label="Scroll to latest" onPress={jump.onPress}>
+                <Icon icon={ArrowDown} size={18} color={c.text} />
+              </HeaderButton>
             </Animated.View>
           )}
-          <KeyboardOpenScope listeners={keyboardOpenListeners}>
+          <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss}>
             <Animated.View
               pointerEvents={menu ? "none" : "auto"}
               accessibilityElementsHidden={menu}
@@ -155,14 +165,8 @@ export function ChatPage({
   );
 }
 
-function dismissInput() {
-  Keyboard.dismiss();
-  void KeyboardController.dismiss();
-  closePhotoSheet();
-}
-
 /** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. Also lets a downward drag from the composer footer dismiss the keyboard or photo tray. */
-function KeyboardOpenScope({ listeners, children }: { listeners: React.RefObject<Set<(open: boolean) => void>>; children: ReactNode }) {
+function KeyboardOpenScope({ listeners, onDismiss, children }: { listeners: React.RefObject<Set<(open: boolean) => void>>; onDismiss: () => void; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const set = listeners.current;
@@ -180,9 +184,9 @@ function KeyboardOpenScope({ listeners, children }: { listeners: React.RefObject
         .failOffsetX([-18, 18])
         .onStart(() => {
           "worklet";
-          scheduleOnRN(dismissInput);
+          scheduleOnRN(onDismiss);
         }),
-    [open],
+    [open, onDismiss],
   );
   return (
     <KeyboardOpenContext value={open}>

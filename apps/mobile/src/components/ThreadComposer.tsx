@@ -1,10 +1,11 @@
+import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { StyleSheet, View } from "react-native";
+import { ActionSheetIOS, Platform, StyleSheet, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
 import { imageDataUrl } from "@/lib/images";
 import type { SessionThreadHandle } from "@/components/SessionThread";
-import type { ThreadAttachment, ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import type { ThreadAttachment, ThreadComposerState, ThreadModel, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 
 export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" | "scroll" }>;
 
@@ -111,6 +112,53 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
   return { link, state, text, setText, focusKey, send, emit, jump };
 }
 
+const PROVIDER_SYMBOLS: Record<string, string> = {
+  claude: "sparkle",
+  codex: "cpu",
+  antigravity: "sparkles",
+  devin: "terminal",
+  opencode: "chevron.left.forwardslash.chevron.right",
+};
+
+function formatEffort(effort?: string): string | undefined {
+  if (!effort) return undefined;
+  return effort.charAt(0).toUpperCase() + effort.slice(1);
+}
+
+function modelChipFor(model: ThreadModel | undefined, onPick: (model: string, effort?: string) => void) {
+  if (!model || !model.choices.length) return undefined;
+  const activeId = model.model ?? model.active?.model;
+  const current = model.choices.find((c) => c.model === activeId) ?? model.choices[0];
+  const label = current?.name ?? activeId ?? model.provider;
+  const detail = formatEffort(model.effort ?? model.active?.effort);
+  const symbol = PROVIDER_SYMBOLS[model.provider] ?? "sparkles";
+
+  const openPicker = () => {
+    const items: { label: string; model: string; effort?: string }[] = [];
+    for (const c of model.choices) {
+      if (c.efforts?.length) {
+        for (const e of c.efforts) {
+          const selected = c.model === current?.model && e === (model.effort ?? model.active?.effort);
+          items.push({ label: `${c.name} · ${formatEffort(e)}${selected ? " ✓" : ""}`, model: c.model, effort: e });
+        }
+      } else {
+        const selected = c.model === current?.model;
+        items.push({ label: `${c.name}${selected ? " ✓" : ""}`, model: c.model });
+      }
+    }
+    if (Platform.OS === "ios") {
+      ActionSheetIOS.showActionSheetWithOptions({ title: "Model", options: [...items.map((i) => i.label), "Cancel"], cancelButtonIndex: items.length }, (idx) => {
+        const picked = items[idx];
+        if (!picked) return;
+        void Haptics.selectionAsync();
+        onPick(picked.model === "default" ? "" : picked.model, picked.effort);
+      });
+    }
+  };
+
+  return { symbol, label, detail, onPress: openPicker };
+}
+
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
 export function ThreadComposer({ composer, accent }: { composer: ReturnType<typeof useThreadComposer>; accent?: string }) {
   const { state, text, setText, focusKey, send, emit } = composer;
@@ -118,6 +166,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
   useEffect(() => {
     if (hidden) void KeyboardController.dismiss();
   }, [hidden]);
+  const modelChip = useMemo(() => modelChipFor(state?.model, (model, effort) => emit({ kind: "model", model, effort })), [state?.model, emit]);
   return (
     <View style={hidden ? s.hidden : undefined}>
       <Composer
@@ -135,6 +184,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
         sendsWhileUploading
         focusKey={focusKey}
         accent={accent}
+        modelChip={modelChip}
       />
     </View>
   );

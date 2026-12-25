@@ -120,7 +120,7 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
     else if (drawer === "right") translateX.set(-screenWidth);
   }, [screenWidth, drawerWidth, drawer, translateX]);
 
-  const pan = useMemo(
+  const makePan = useCallback(
     () =>
       Gesture.Pan()
         .activeOffsetX([-10, 10])
@@ -139,10 +139,10 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
           "worklet";
           const pos = translateX.get();
           const vx = e.velocityX;
-          const projected = pos + vx * 0.16;
+          const projected = pos + vx * 0.18;
           let target: DrawerState = "closed";
-          if (pos > 0 && projected > drawerWidth * 0.4) target = "left";
-          else if (pos < 0 && hasRight && projected < -screenWidth * 0.4) target = "right";
+          if (pos > 0 && projected > drawerWidth * 0.45) target = "left";
+          else if (pos < 0 && hasRight && projected < -screenWidth * 0.45) target = "right";
           const dest = target === "left" ? drawerWidth : target === "right" ? -screenWidth : 0;
           translateX.set(withSpring(dest, { ...SETTLE, velocity: vx }));
           scheduleOnRN(commitDrawer, target, true);
@@ -150,15 +150,15 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
     [drawerWidth, screenWidth, hasRight, startX, translateX, commitDrawer],
   );
 
-  const islandStyle = useAnimatedStyle(() => {
-    const tx = translateX.get();
-    // Round corners only when peeking the left sidebar; full-page right panel slides flush edge-to-edge.
-    const radius = tx > 0 ? interpolate(tx, [0, 28], [0, 38], Extrapolation.CLAMP) : 0;
-    return {
-      transform: [{ translateX: tx }],
-      borderRadius: radius,
-    };
-  });
+  // RNGH v3 requires distinct gesture instances per GestureDetector so every layer responds to swipes (including swiping left from full-page nav).
+  const leftPan = useMemo(makePan, [makePan]);
+  const centerPan = useMemo(makePan, [makePan]);
+  const headerPan = useMemo(makePan, [makePan]);
+  const rightPan = useMemo(makePan, [makePan]);
+
+  const islandStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: translateX.get() }],
+  }));
 
   const leftLayerStyle = useAnimatedStyle(() => {
     const tx = translateX.get();
@@ -181,7 +181,7 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
     return { opacity: progress * (dark ? 0.36 : 0.1) };
   });
 
-  return { drawer, pan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle, scrimStyle };
+  return { drawer, leftPan, centerPan, headerPan, rightPan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle, scrimStyle };
 }
 
 /**
@@ -232,7 +232,7 @@ export default function Home() {
   usePushOnReply(live, token);
 
   const hasRight = !!current && !creatingWorker;
-  const { drawer, pan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle } = useDrawerShell(screenWidth, drawerWidth, hasRight, dark);
+  const { drawer, leftPan, centerPan, headerPan, rightPan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle } = useDrawerShell(screenWidth, drawerWidth, hasRight, dark);
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
@@ -335,7 +335,7 @@ export default function Home() {
 
   return (
     <View style={[s.shell, { backgroundColor: c.shell }]}>
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={leftPan}>
         <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
           <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
         </DrawerLayer>
@@ -347,7 +347,7 @@ export default function Home() {
             topInset={insets.top + HEADER}
             dorksLoaded={dorks !== undefined}
             current={current}
-            pan={pan}
+            pan={centerPan}
             threadRef={threadRef}
             onStartNewWorker={startNewWorker}
             onNewDork={newDork}
@@ -357,7 +357,7 @@ export default function Home() {
         </View>
 
         <TopFade height={insets.top + HEADER + 28} />
-        <GestureDetector gesture={pan}>
+        <GestureDetector gesture={headerPan}>
           <View pointerEvents="box-none" style={[s.floatingHeader, { top: insets.top }]}>
             <View pointerEvents="box-none" style={s.header}>
               <HeaderButton label="Open sidebar" onPress={openLeft}>
@@ -369,7 +369,7 @@ export default function Home() {
         </GestureDetector>
       </Animated.View>
 
-      <GestureDetector gesture={pan}>
+      <GestureDetector gesture={rightPan}>
         <DrawerLayer open={rightOpen} style={[StyleSheet.absoluteFill, rightLayerStyle]}>
           <RightPanel chat={activeChat} open={rightOpen} activePanel={activePanel} onSelectPanel={setActivePanel} onSelectSession={selectChat} onArchive={archiveChat} onClose={closeDrawer} />
         </DrawerLayer>

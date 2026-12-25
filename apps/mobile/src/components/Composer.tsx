@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Button, HStack, Host, Image as SwiftImage, Menu, Spacer, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
+import { Button, HStack, Host, Image as SwiftImage, Menu, Spacer, Text as SwiftText, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -9,6 +9,7 @@ import {
   contentShape,
   disabled as disabledModifier,
   font,
+  foregroundStyle,
   frame,
   lineLimit,
   menuIndicator,
@@ -80,6 +81,7 @@ export function Composer({
   canSendEmpty = false,
   sendsWhileUploading,
   accent,
+  modelChip,
 }: {
   /** Persists attached images across chat switches and app restarts for this chat id. */
   draftKey?: string;
@@ -103,6 +105,8 @@ export function Composer({
   sendsWhileUploading?: boolean;
   /** Send's colour: a dork's own (its bubbles' colour in the thread); without one, ink. */
   accent?: string;
+  /** Optional model/agent chooser pill rendered beside + inside the composer in the same solid pill style. */
+  modelChip?: { symbol?: string; label: string; detail?: string; onPress: () => void };
 }) {
   const c = useColors();
   const { target, token, user } = useWorkspace();
@@ -269,7 +273,15 @@ export function Composer({
         {Platform.OS === "ios" ? (
           <ComposerCard>
             <Attachments images={images} onRemove={detach} />
-            <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} add={{ camera: () => void takePhoto(), photos: () => void pickPhotos() }} />
+            <NativeField
+              text={text}
+              setText={setText}
+              placeholder={placeholder}
+              focusKey={focusKey}
+              send={sendProps}
+              add={{ camera: () => void takePhoto(), photos: () => void pickPhotos() }}
+              modelChip={modelChip}
+            />
           </ComposerCard>
         ) : (
           <>
@@ -325,6 +337,7 @@ function NativeField({
   focusKey,
   send,
   add,
+  modelChip,
 }: {
   text: string;
   setText: (t: string) => void;
@@ -332,9 +345,11 @@ function NativeField({
   focusKey?: unknown;
   send: SendProps;
   add: { camera: () => void; photos: () => void };
+  modelChip?: { symbol?: string; label: string; detail?: string; onPress: () => void };
 }) {
   const c = useColors();
-  const expanded = useKeyboardOpen();
+  const keyboardOpen = useKeyboardOpen();
+  const expanded = keyboardOpen || !!modelChip;
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
@@ -391,6 +406,26 @@ function NativeField({
         {expanded && (
           <HStack alignment="center" spacing={0} modifiers={[padding({ horizontal: 4, bottom: 4 })]}>
             {addButton}
+            {modelChip && (
+              <Button onPress={modelChip.onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(`Model ${modelChip.label}${modelChip.detail ? ` ${modelChip.detail}` : ""}`)]}>
+                <HStack
+                  alignment="center"
+                  spacing={5}
+                  modifiers={[
+                    padding({ horizontal: 12 }),
+                    frame({ height: KNOB }),
+                    background(c.selected, shapes.capsule()),
+                    padding({ horizontal: 4 }),
+                    frame({ height: SLOT }),
+                    contentShape(shapes.rectangle()),
+                  ]}
+                >
+                  <SwiftImage systemName={(modelChip.symbol ?? "sparkles") as "sparkles"} color={c.text} modifiers={[font({ size: 12, weight: "semibold" })]} />
+                  <SwiftText modifiers={[font({ size: 14, weight: "medium" }), foregroundStyle(c.text)]}>{modelChip.label}</SwiftText>
+                  {modelChip.detail && <SwiftText modifiers={[font({ size: 13.5, weight: "regular" }), foregroundStyle(c.muted)]}>{modelChip.detail}</SwiftText>}
+                </HStack>
+              </Button>
+            )}
             <Spacer />
             {sendButton}
           </HStack>

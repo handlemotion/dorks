@@ -1,22 +1,20 @@
-import type { CloudOrg, Dork } from "@dorks/client";
+import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useDorks, useOptionalDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
-import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { GlassSurface, LIQUID } from "@/components/Glass";
-import { HEADER, HeaderButton, PressableScale } from "@/components/HeaderChrome";
+import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { Blocks, Box, ChevronDown, Clock, GitCompareArrows, Plus, Search, Settings } from "@/components/icons";
-import { WorkspaceExtras } from "@/components/OrgSwitcher";
+import { Blocks, Box, Clock, GitCompareArrows, Plus, Search, X } from "@/components/icons";
+import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
 import { dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf, isDork } from "@/lib/screenKind";
 import { prColor, useColors } from "@/lib/theme";
-import { workspaceName } from "@/lib/workspace";
-import { useWorkspace } from "@/lib/workspaces";
 
 /** The short name of an `owner/name` repository. */
 const shortRepo = (repo: string) => repo.slice(repo.indexOf("/") + 1);
@@ -66,16 +64,26 @@ export function LeftSidebar({
   const client = useOptionalDorksClient();
   return client ? (
     <WorkspaceExtras>
-      {(_login, automations) => (
-        <SidebarContent automations={automations} activeId={activeId} creatingWorker={creatingWorker} onSelect={onSelect} onNewWorker={onNewWorker} onSearch={onSearch} onClose={onClose} />
+      {(login, automations) => (
+        <SidebarContent
+          login={login}
+          automations={automations}
+          activeId={activeId}
+          creatingWorker={creatingWorker}
+          onSelect={onSelect}
+          onNewWorker={onNewWorker}
+          onSearch={onSearch}
+          onClose={onClose}
+        />
       )}
     </WorkspaceExtras>
   ) : (
-    <SidebarContent automations={false} activeId={activeId} creatingWorker={creatingWorker} onSelect={onSelect} onNewWorker={onNewWorker} onSearch={onSearch} onClose={onClose} />
+    <SidebarContent login={null} automations={false} activeId={activeId} creatingWorker={creatingWorker} onSelect={onSelect} onNewWorker={onNewWorker} onSearch={onSearch} onClose={onClose} />
   );
 }
 
 function SidebarContent({
+  login,
   automations,
   activeId,
   creatingWorker,
@@ -84,6 +92,7 @@ function SidebarContent({
   onSearch,
   onClose,
 }: {
+  login: string | null;
   automations: boolean;
   activeId?: string;
   creatingWorker?: boolean;
@@ -95,7 +104,6 @@ function SidebarContent({
   const c = useColors();
   const router = useRouter();
   const { top, bottom } = useSafeAreaInsets();
-  const { org, orgs, user, select: selectOrg } = useWorkspace();
   const all = useDorks(false);
 
   const sections = useMemo(() => {
@@ -104,28 +112,6 @@ function SidebarContent({
     const standalone = live.filter((d) => !isDork(d) && !(d.parentId && nerdIds.has(d.parentId))).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
     return repoSections(standalone);
   }, [all]);
-
-  const pickOrg = () => {
-    const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-    if (sorted.length <= 1) {
-      onClose();
-      router.push("/account");
-      return;
-    }
-    if (Platform.OS === "ios") {
-      const labels = sorted.map((o) => `${workspaceName(o, user)}${o.id === org?.id ? " ✓" : ""}`);
-      ActionSheetIOS.showActionSheetWithOptions({ title: "Workspaces", options: [...labels, "Cancel"], cancelButtonIndex: labels.length }, (idx) => {
-        const picked: CloudOrg | undefined = sorted[idx];
-        if (picked && picked.id !== org?.id) {
-          void Haptics.selectionAsync();
-          selectOrg(picked.id);
-        }
-      });
-      return;
-    }
-    onClose();
-    router.push("/account");
-  };
 
   const openRoute = (path: "/builds" | "/customize" | "/automations" | "/account") => {
     onClose();
@@ -137,28 +123,18 @@ function SidebarContent({
 
   return (
     <View style={[s.root, { backgroundColor: c.shell, paddingTop: top }]}>
-      {/* Top bar aligned with the island header (60pt): workspace title + circular Search button */}
+      {/* Top bar aligned with the island header (60pt): plain "Dorks" title + joined Search / Close pill */}
       <View style={s.header}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={org ? `Workspace ${workspaceName(org, user)}` : "Workspaces"}
-          onPress={pickOrg}
-          style={({ pressed }) => [s.orgButton, pressed && { opacity: 0.7 }]}
-        >
-          <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
-            {org ? workspaceName(org, user) : "Dorks"}
-          </Text>
-          {(orgs?.length ?? 0) > 1 && <Icon icon={ChevronDown} size={15} color={c.muted} />}
-        </Pressable>
-        <HeaderButton
-          label="Search"
-          onPress={() => {
+        <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
+          Dorks
+        </Text>
+        <TopActionGroup
+          onSearch={() => {
             onClose();
             onSearch();
           }}
-        >
-          <Icon icon={Search} size={19} color={c.text} />
-        </HeaderButton>
+          onClose={onClose}
+        />
       </View>
 
       <ScrollView
@@ -200,11 +176,11 @@ function SidebarContent({
         ))}
       </ScrollView>
 
-      {/* Bottom dock: circular Settings button on the left + bottom-center composer pill to start a new worker */}
+      {/* Bottom dock: user profile picture (opens Settings & org chooser) + composer pill to start a new worker */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad, backgroundColor: c.shell }]}>
-        <HeaderButton label="Settings and account" onPress={() => openRoute("/account")}>
-          <Icon icon={Settings} size={19} color={c.text} />
-        </HeaderButton>
+        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+          <OrgMark org={undefined} login={login} size={38} />
+        </PressableScale>
 
         <PressableScale
           accessibilityLabel="New worker"
@@ -239,6 +215,29 @@ function SidebarContent({
       </View>
     </View>
   );
+}
+
+function TopActionGroup({ onSearch, onClose }: { onSearch: () => void; onClose: () => void }) {
+  const c = useColors();
+  const inner = (
+    <>
+      <PressableScale accessibilityLabel="Search" hitSlop={6} onPress={onSearch} style={s.topGroupBtn}>
+        <Icon icon={Search} size={19} color={c.text} />
+      </PressableScale>
+      <View style={[s.topGroupRule, { backgroundColor: c.hairline }]} />
+      <PressableScale accessibilityLabel="Close sidebar" hitSlop={6} onPress={onClose} style={s.topGroupBtn}>
+        <Icon icon={X} size={18} color={c.text} />
+      </PressableScale>
+    </>
+  );
+  if (LIQUID) {
+    return (
+      <GlassSurface interactive style={s.topGroup}>
+        {inner}
+      </GlassSurface>
+    );
+  }
+  return <View style={[s.topGroup, { backgroundColor: c.headerButtonBg }]}>{inner}</View>;
 }
 
 function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.ReactNode; muted?: boolean; onPress: () => void }) {
@@ -311,8 +310,20 @@ const s = StyleSheet.create({
   root: { flex: 1 },
   // Exact 18pt left grid alignment across header, rows (10 + 8), section headers (10 + 8), divider (10 + 8), and bottom dock (18).
   header: { height: HEADER, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 18, paddingRight: 14, gap: 10 },
-  orgButton: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: 44 },
   orgName: { flexShrink: 1, fontSize: 22, lineHeight: 27, fontWeight: "500", letterSpacing: -0.35 },
+  topGroup: {
+    height: HEADER_BUTTON,
+    borderRadius: HEADER_BUTTON / 2,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  topGroupBtn: {
+    width: HEADER_BUTTON,
+    height: HEADER_BUTTON,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  topGroupRule: { width: StyleSheet.hairlineWidth, height: 18 },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 10, paddingTop: 2 },
   topBlock: { gap: 1 },
@@ -353,4 +364,5 @@ const s = StyleSheet.create({
   },
   composerPlaceholder: { fontSize: 15.5, lineHeight: 20, fontWeight: "400" },
   composerPlus: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  avatarBtn: { width: HEADER_BUTTON, height: HEADER_BUTTON, borderRadius: HEADER_BUTTON / 2, alignItems: "center", justifyContent: "center" },
 });

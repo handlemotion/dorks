@@ -9,7 +9,7 @@ import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
 import { HeaderButton } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
-import { ChevronDown, Cpu, FolderTree, X } from "@/components/icons";
+import { ChevronDown, FolderTree, X } from "@/components/icons";
 import { repoName } from "@/lib/format";
 import { type as size, useColors, useIsDark } from "@/lib/theme";
 
@@ -52,6 +52,7 @@ export function NewWorkerPage({
   const dark = useIsDark();
   const insets = useSafeAreaInsets();
   const [focusKey, setFocusKey] = useState<number>();
+  const [keyboardLift, setKeyboardLift] = useState(0);
   useEffect(() => {
     if (!overlay) return;
     const timer = setTimeout(() => setFocusKey(Date.now()), 80);
@@ -155,10 +156,25 @@ export function NewWorkerPage({
       background={overlay ? "transparent" : c.island}
       topInset={0}
       gesture={gesture}
-      composer={<Composer busy={false} focusKey={focusKey} placeholder="Ask anything, or start a worker…" error={error} onSend={(message, parts) => handleSend(message, parts)} />}
+      onKeyboard={(k) => setKeyboardLift(k.lift)}
+      composer={
+        <Composer
+          busy={false}
+          focusKey={focusKey}
+          placeholder="Ask anything, or start a worker…"
+          error={error}
+          modelChip={{ label: PROVIDER_LABELS[provider] ?? provider, onPress: chooseProvider }}
+          onSend={(message, parts) => handleSend(message, parts)}
+        />
+      }
     >
       {({ bottom }) => (
-        <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+        <ScrollView
+          style={s.scroll}
+          contentContainerStyle={[s.body, { paddingTop: insets.top + 56, paddingBottom: bottom + keyboardLift + 24 }]}
+          keyboardDismissMode="interactive"
+          keyboardShouldPersistTaps="handled"
+        >
           <View style={s.center}>
             <Text style={[s.heading, { color: c.text }]}>What should we work on?</Text>
             <View style={s.pills}>
@@ -173,20 +189,6 @@ export function NewWorkerPage({
                   {repo ? repoName(repo) : "No repository"}
                 </Text>
                 <Icon icon={ChevronDown} size={12} color={c.muted} />
-              </Pressable>
-
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={`Agent ${PROVIDER_LABELS[provider] ?? provider}`}
-                onPress={chooseProvider}
-                disabled={availableProviders.length <= 1}
-                style={({ pressed }) => [s.pill, { backgroundColor: c.fill, borderColor: c.hairline }, pressed && { backgroundColor: c.selected }]}
-              >
-                <Icon icon={Cpu} size={15} color={c.muted} />
-                <Text numberOfLines={1} style={[s.pillText, { color: c.text }]}>
-                  {PROVIDER_LABELS[provider] ?? provider}
-                </Text>
-                {availableProviders.length > 1 && <Icon icon={ChevronDown} size={12} color={c.muted} />}
               </Pressable>
             </View>
           </View>
