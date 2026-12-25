@@ -8,6 +8,7 @@ import { Input } from '@dorks/ui/input'
 import { toast } from 'sonner'
 import { usePending } from '../../lib/pending'
 import { BoatAccount } from './BoatAccount'
+import { WorkerBehaviour } from './OrganizationPages'
 import { StepProgress } from '../StepProgress'
 import { SettingsCodeInput } from './kit/fields'
 import {
@@ -25,11 +26,12 @@ import {
   type Tone,
 } from './kit'
 
-// Settings › Machine: sandbox provider (Boat), shared environment variables, and base snapshot.
+// Settings › Workers: worker behaviour, sandbox provider (Boat), shared environment variables, and base snapshot.
 
 export function MachinePage({ settings }: { settings: Settings }) {
   return (
     <SettingsSections>
+      <WorkerBehaviour settings={settings} />
       <BoatAccount settings={settings} />
       <Variables />
       <Snapshot settings={settings} />

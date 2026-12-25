@@ -27,14 +27,14 @@ export { SettingsProfileRow } from './kit/profile'
 export type SettingsIcon = ComponentType<{ className?: string }>
 
 /**
- * Calm single-column settings canvas (`max-w-[540px]`) sitting directly on the normal page island surface (`--page-fill`), matching
+ * Calm single-column settings canvas (`max-w-[640px]`) sitting directly on the normal page island surface (`--page-fill`), matching
  * chat pages in both light and dark themes.
  */
 export function SettingsPageShell({ title, children }: { title: string; children: ReactNode }) {
   return (
     <div className="app-main flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div data-tauri-drag-region className="h-12 shrink-0" />
-      <div className="mx-auto flex w-full max-w-[540px] flex-auto flex-col gap-5 px-4 pb-16 has-[>[data-slot=settings-empty]]:pb-6 sm:px-6">
+      <div className="mx-auto flex w-full max-w-[640px] flex-auto flex-col gap-5 px-4 pb-16 has-[>[data-slot=settings-empty]]:pb-6 sm:px-6">
         <h1 className="shrink-0 px-1 text-[20px] leading-7 font-medium tracking-tight text-foreground">{title}</h1>
         {children}
       </div>
