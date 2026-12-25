@@ -1,7 +1,9 @@
 import type { BuildView, CreateDorkInput } from "@dorks/client";
 type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import * as Haptics from "expo-haptics";
+import { useEffect } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
@@ -45,6 +47,18 @@ export function WorkspaceSheet({
 }) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
+  const sheetY = useSharedValue(360);
+
+  useEffect(() => {
+    if (visible) {
+      sheetY.set(360);
+      sheetY.set(withSpring(0, { damping: 28, stiffness: 320 }));
+    }
+  }, [visible, sheetY]);
+
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.get() }],
+  }));
 
   const envs: EnvChoice[] = [
     { id: "cloud", label: "Ubuntu", subtitle: "Cloud sandbox" },
@@ -55,10 +69,10 @@ export function WorkspaceSheet({
   const readyBuilds = builds.filter((b) => !!b.image);
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={s.modalRoot}>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss workspace picker" onPress={onClose} style={s.backdrop} />
-        <View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }]}>
+        <Animated.View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }, sheetStyle]}>
           <View style={[s.grabber, { backgroundColor: c.hairline }]} />
           <View style={s.header}>
             <View style={s.headerSpacer} />
@@ -172,7 +186,7 @@ export function WorkspaceSheet({
               </View>
             </View>
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
   );

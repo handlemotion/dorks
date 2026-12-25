@@ -2,18 +2,19 @@ import type { BuildView, CreateDorkInput } from "@dorks/client";
 type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings } from "@dorks/client/react";
 import { BlurView } from "expo-blur";
-import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
+import { Alert, Keyboard, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
 import { HEADER, HEADER_BUTTON, HeaderButton } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
 import { X } from "@/components/icons";
+import { ModelSheet, splitModelLabel } from "@/components/ModelSheet";
 import { WorkspaceSheet } from "@/components/WorkspaceSheet";
 import { repoName } from "@/lib/format";
 import { useColors, useIsDark } from "@/lib/theme";
+import type { ThreadModel } from "@/lib/threadProtocol";
 
 type Provider = NonNullable<CreateDorkInput["provider"]>;
 
@@ -30,6 +31,60 @@ function taskTitle(text: string): string | undefined {
   const at = text.indexOf("\n");
   if (at < 0 || !text.slice(at + 1).trim()) return undefined;
   return text.slice(0, at).trim() || undefined;
+}
+
+function resolveBuildId(pickedBuildId: string | null | undefined, repo: string | null, builds: BuildView[] | undefined, defaultBuildId?: string | null) {
+  if (pickedBuildId !== undefined) return pickedBuildId;
+  if (!repo) return null;
+  const built = (builds ?? []).filter((b) => !!b.image && (b.repos?.length ?? 0) > 0);
+  const exact = built.find((b) => b.repos?.some((r) => r.repo === repo));
+  if (exact) return exact.id;
+  if (defaultBuildId && built.some((b) => b.id === defaultBuildId)) return defaultBuildId;
+  return undefined;
+}
+
+function availableProvidersOf(settings: ReturnType<typeof useSettings>): Provider[] {
+  const list: Provider[] = [];
+  if (settings?.claudeToken || settings?.claudeInThread || !settings) list.push("claude");
+  if (settings?.codexAccount && settings?.codexHosted !== false) list.push("codex");
+  if (settings?.antigravityReady) list.push("antigravity");
+  if (settings?.devinReady && settings?.devinAvailable) list.push("devin");
+  return list.length ? list : ["claude"];
+}
+
+function providerChoicesOf(provider: Provider, settings: ReturnType<typeof useSettings>) {
+  if (provider === "claude") return settings?.claudeModels ?? [];
+  if (provider === "antigravity") return settings?.antigravityModels ?? [];
+  if (provider === "codex") return settings?.codexModels ?? [];
+  return [];
+}
+
+function useNewWorkerModel(settings: ReturnType<typeof useSettings>) {
+  const availableProviders = useMemo(() => availableProvidersOf(settings), [settings]);
+  const [pickedProvider, setPickedProvider] = useState<Provider | undefined>(undefined);
+  const [pickedModel, setPickedModel] = useState<string | undefined>(undefined);
+  const [pickedEffort, setPickedEffort] = useState<string | undefined>(undefined);
+  const provider: Provider = pickedProvider && availableProviders.includes(pickedProvider) ? pickedProvider : availableProviders[0];
+  const providerChoices = useMemo(() => providerChoicesOf(provider, settings), [provider, settings]);
+  const threadModel = useMemo<ThreadModel | undefined>(() => {
+    if (!providerChoices.length) return undefined;
+    return { provider, model: pickedModel, effort: pickedEffort, choices: providerChoices };
+  }, [provider, pickedModel, pickedEffort, providerChoices]);
+  const activeChoice = providerChoices.find((x) => x.model === pickedModel) ?? providerChoices[0];
+  const chipParts = activeChoice ? splitModelLabel(activeChoice.name, pickedEffort) : { label: PROVIDER_LABELS[provider] ?? provider, detail: undefined };
+
+  const selectProvider = (next: string) => {
+    setPickedProvider(next as Provider);
+    setPickedModel(undefined);
+    setPickedEffort(undefined);
+  };
+
+  const selectModel = (m: string, e?: string) => {
+    setPickedModel(m || undefined);
+    setPickedEffort(e);
+  };
+
+  return { availableProviders, provider, pickedModel, pickedEffort, threadModel, chipParts, selectProvider, selectModel };
 }
 
 /**
@@ -79,36 +134,23 @@ export function NewWorkerPage({
   const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const repo: string | null = pickedRepo === undefined ? (initialRepo ?? repos[0] ?? null) : pickedRepo;
 
-  // Match the chosen repo to a built build if one exists (unless user explicitly picked a build).
-  const buildId = useMemo<string | null | undefined>(() => {
-    if (pickedBuildId !== undefined) return pickedBuildId;
-    if (!repo) return null;
-    const built = (builds ?? []).filter((b) => !!b.image && (b.repos?.length ?? 0) > 0);
-    const exact = built.find((b) => b.repos?.some((r) => r.repo === repo));
-    if (exact) return exact.id;
-    if (settings?.defaultBuildId && built.some((b) => b.id === settings.defaultBuildId)) return settings.defaultBuildId;
-    return undefined;
-  }, [pickedBuildId, repo, builds, settings?.defaultBuildId]);
+  const buildId = useMemo(() => resolveBuildId(pickedBuildId, repo, builds, settings?.defaultBuildId), [pickedBuildId, repo, builds, settings?.defaultBuildId]);
 
   const activeBuild = useMemo(() => (builds ?? []).find((b) => b.id === buildId), [builds, buildId]);
   const targetLabel = activeBuild?.name ?? (repo ? repoName(repo) : "a workspace");
 
-  const availableProviders = useMemo<Provider[]>(() => {
-    const list: Provider[] = [];
-    if (settings?.claudeToken || settings?.claudeInThread || !settings) list.push("claude");
-    if (settings?.codexAccount && settings?.codexHosted !== false) list.push("codex");
-    if (settings?.antigravityReady) list.push("antigravity");
-    if (settings?.devinReady && settings?.devinAvailable) list.push("devin");
-    return list.length ? list : ["claude"];
-  }, [settings]);
-
-  const [pickedProvider, setPickedProvider] = useState<Provider | undefined>(undefined);
-  const provider: Provider = pickedProvider && availableProviders.includes(pickedProvider) ? pickedProvider : availableProviders[0];
+  const { availableProviders, provider, pickedModel, pickedEffort, threadModel, chipParts, selectProvider, selectModel } = useNewWorkerModel(settings);
+  const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [error, setError] = useState<string>();
 
   const openWorkspaceSheet = () => {
     Keyboard.dismiss();
     setWorkspaceOpen(true);
+  };
+
+  const openModelSheet = () => {
+    Keyboard.dismiss();
+    setModelSheetOpen(true);
   };
 
   const handleSelectBuild = (build: BuildView) => {
@@ -121,23 +163,6 @@ export function NewWorkerPage({
     setPickedRepo(next);
   };
 
-  const chooseProvider = () => {
-    if (availableProviders.length <= 1) return;
-    const labels = availableProviders.map((p) => `${PROVIDER_LABELS[p] ?? p}${p === provider ? " ✓" : ""}`);
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions({ title: "Agent", options: [...labels, "Cancel"], cancelButtonIndex: labels.length }, (idx) => {
-        const picked = availableProviders[idx];
-        if (picked) {
-          void Haptics.selectionAsync();
-          setPickedProvider(picked);
-        }
-      });
-      return;
-    }
-    const nextIdx = (availableProviders.indexOf(provider) + 1) % availableProviders.length;
-    setPickedProvider(availableProviders[nextIdx]);
-  };
-
   const handleSend = async (message: string, parts: { text: string }) => {
     setError(undefined);
     try {
@@ -147,6 +172,8 @@ export function NewWorkerPage({
         buildId,
         location,
         provider,
+        model: pickedModel || undefined,
+        effort: pickedEffort || undefined,
         message,
         title: taskTitle(parts.text),
       });
@@ -174,7 +201,7 @@ export function NewWorkerPage({
           focusKey={focusKey}
           placeholder="Ask anything, or start a worker…"
           error={error}
-          modelChip={{ provider, label: PROVIDER_LABELS[provider] ?? provider, onPress: chooseProvider }}
+          modelChip={{ label: chipParts.label, detail: chipParts.detail, onPress: openModelSheet }}
           onSend={(message, parts) => handleSend(message, parts)}
         />
       }
@@ -201,20 +228,33 @@ export function NewWorkerPage({
   );
 
   const sheet = (
-    <WorkspaceSheet
-      visible={workspaceOpen}
-      location={location}
-      macAvailable={!!settings?.mac?.available}
-      localAvailable={!!settings?.local?.available}
-      builds={builds ?? []}
-      selectedBuildId={buildId}
-      repos={repos}
-      selectedRepo={repo}
-      onSelectLocation={setLocation}
-      onSelectBuild={handleSelectBuild}
-      onSelectRepo={handleSelectRepo}
-      onClose={() => setWorkspaceOpen(false)}
-    />
+    <>
+      <WorkspaceSheet
+        visible={workspaceOpen}
+        location={location}
+        macAvailable={!!settings?.mac?.available}
+        localAvailable={!!settings?.local?.available}
+        builds={builds ?? []}
+        selectedBuildId={buildId}
+        repos={repos}
+        selectedRepo={repo}
+        onSelectLocation={setLocation}
+        onSelectBuild={handleSelectBuild}
+        onSelectRepo={handleSelectRepo}
+        onClose={() => setWorkspaceOpen(false)}
+      />
+      <ModelSheet
+        visible={modelSheetOpen}
+        model={threadModel}
+        providers={{
+          list: availableProviders.map((id) => ({ id, label: PROVIDER_LABELS[id] ?? id })),
+          active: provider,
+          onPick: selectProvider,
+        }}
+        onPick={selectModel}
+        onClose={() => setModelSheetOpen(false)}
+      />
+    </>
   );
 
   if (!overlay) {
