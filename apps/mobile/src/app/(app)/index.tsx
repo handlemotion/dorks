@@ -12,8 +12,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
 import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
-import { HEADER, HeaderButton, MenuTwoLines, TopFade } from "@/components/HeaderChrome";
-import { Icon } from "@/components/Icon";
+import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
+import { Icon, PrIcon } from "@/components/Icon";
 import { SidebarRight } from "@/components/icons";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
@@ -292,15 +292,25 @@ export default function Home() {
 
   const threadRef = useRef<SessionThreadHandle>(null);
 
-  // When a card/link inside the chat asks to open a PR, Progress, Preview, or File, open it on the Right Panel.
-  const handleChatPanelRequest = useCallback(
-    (panel: ActivePanel) => {
-      if (!panel.key) return;
-      setActivePanel(panel);
-      openRight();
-    },
-    [openRight],
-  );
+  // Track the active panel reported by the chat without force-opening the Right Panel.
+  const handleChatPanelRequest = useCallback((panel: ActivePanel) => {
+    if (!panel.key) return;
+    setActivePanel(panel);
+  }, []);
+
+  const openPrs = useMemo(() => {
+    if (!current || isDork(current)) return [];
+    const list = current.prs?.length ? current.prs : current.prUrl ? [{ url: current.prUrl, number: Number(/\/pull\/(\d+)/.exec(current.prUrl)?.[1]) || undefined, state: current.prState }] : [];
+    return list.filter((pr) => pr.state !== "merged" && pr.state !== "closed");
+  }, [current]);
+
+  const openPrPanel = useCallback(() => {
+    const first = openPrs[0];
+    if (first) {
+      setActivePanel({ key: `pr:${first.url ?? 0}`, title: first.number ? `#${first.number}` : "PR" });
+    }
+    openRight();
+  }, [openPrs, openRight]);
 
   const viewingId = drawer === "closed" && !searching && !creatingWorker && current && pushesOnTurn(current) ? current.id : undefined;
   useViewingDork(viewingId, actions.viewing);
@@ -344,11 +354,7 @@ export default function Home() {
               <HeaderButton label="Open sidebar" onPress={openLeft}>
                 <MenuTwoLines size={20} color={c.text} />
               </HeaderButton>
-              {activeChat && (
-                <HeaderButton label="Open details panel" onPress={openRight}>
-                  <Icon icon={SidebarRight} size={19} color={activePanel.key ? c.brand : c.text} />
-                </HeaderButton>
-              )}
+              {activeChat && <RightHeaderControl openPrs={openPrs} onOpenPr={openPrPanel} onOpenPanel={openRight} />}
             </View>
           </View>
         </GestureDetector>
@@ -369,6 +375,35 @@ export default function Home() {
       </GestureDetector>
 
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
+    </View>
+  );
+}
+
+function RightHeaderControl({ openPrs, onOpenPr, onOpenPanel }: { openPrs: { url?: string; number?: number }[]; onOpenPr: () => void; onOpenPanel: () => void }) {
+  const c = useColors();
+  if (!openPrs.length) {
+    return (
+      <HeaderButton label="Open details panel" onPress={onOpenPanel}>
+        <Icon icon={SidebarRight} size={19} color={c.text} />
+      </HeaderButton>
+    );
+  }
+  const first = openPrs[0]!;
+  const label = first.number ? `#${first.number}` : "PR";
+  const extra = openPrs.length > 1 ? ` +${openPrs.length - 1}` : "";
+  return (
+    <View style={[s.rightPill, { backgroundColor: c.headerButtonBg }]}>
+      <PressableScale accessibilityLabel={`Open pull request ${label}`} hitSlop={6} onPress={onOpenPr} style={s.prPillBtn}>
+        <PrIcon state="open" size={15} />
+        <Text numberOfLines={1} style={[s.prPillText, { color: c.text }]}>
+          {label}
+          {extra}
+        </Text>
+      </PressableScale>
+      <View style={[s.rightPillRule, { backgroundColor: c.hairline }]} />
+      <PressableScale accessibilityLabel="Open details panel" hitSlop={6} onPress={onOpenPanel} style={s.rightPillIcon}>
+        <Icon icon={SidebarRight} size={19} color={c.text} />
+      </PressableScale>
     </View>
   );
 }
@@ -458,6 +493,28 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 14,
+  },
+  rightPill: {
+    height: HEADER_BUTTON,
+    borderRadius: HEADER_BUTTON / 2,
+    flexDirection: "row",
+    alignItems: "center",
+  },
+  prPillBtn: {
+    height: HEADER_BUTTON,
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    paddingLeft: 14,
+    paddingRight: 11,
+  },
+  prPillText: { fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
+  rightPillRule: { width: StyleSheet.hairlineWidth, height: 18 },
+  rightPillIcon: {
+    width: HEADER_BUTTON,
+    height: HEADER_BUTTON,
+    alignItems: "center",
+    justifyContent: "center",
   },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   emptyText: { fontSize: size.ui, lineHeight: 21 },

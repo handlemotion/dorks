@@ -73,14 +73,15 @@ export function ChatPage({
   const { bottom } = useSafeAreaInsets();
   const rest = Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
-  const [keyboardOpen, setKeyboardOpen] = useState(false);
+  const keyboardOpenListeners = useRef(new Set<(open: boolean) => void>());
   const handler = useRef(onKeyboard);
   useEffect(() => {
     handler.current = onKeyboard;
   });
   const post = useCallback((keyboard: ChatKeyboard) => {
-    setKeyboardOpen(keyboard.height > 0);
     handler.current?.(keyboard);
+    const open = keyboard.height > 0;
+    for (const notify of keyboardOpenListeners.current) notify(open);
   }, []);
   // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
   const menu = useMessageMenu();
@@ -96,27 +97,27 @@ export function ChatPage({
   );
   const content = children({ top, bottom: height });
   return (
-    <KeyboardOpenContext value={keyboardOpen}>
-      <View style={[s.fill, { backgroundColor: background }]}>
-        {gesture ? (
-          <GestureDetector gesture={gesture}>
-            <View style={s.fill}>{content}</View>
-          </GestureDetector>
-        ) : (
-          content
+    <View style={[s.fill, { backgroundColor: background }]}>
+      {gesture ? (
+        <GestureDetector gesture={gesture}>
+          <View style={s.fill}>{content}</View>
+        </GestureDetector>
+      ) : (
+        content
+      )}
+      <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
+        {jump && (
+          <Animated.View
+            pointerEvents={jump.shown && !menu ? "box-none" : "none"}
+            accessibilityElementsHidden={!jump.shown || menu}
+            importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
+            style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
+          >
+            {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
+            <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
+          </Animated.View>
         )}
-        <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
-          {jump && (
-            <Animated.View
-              pointerEvents={jump.shown && !menu ? "box-none" : "none"}
-              accessibilityElementsHidden={!jump.shown || menu}
-              importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
-              style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
-            >
-              {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
-              <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
-            </Animated.View>
-          )}
+        <KeyboardOpenScope listeners={keyboardOpenListeners}>
           <Animated.View
             pointerEvents={menu ? "none" : "auto"}
             accessibilityElementsHidden={menu}
@@ -126,11 +127,24 @@ export function ChatPage({
           >
             {composer}
           </Animated.View>
-        </KeyboardStickyView>
-        {bar}
-      </View>
-    </KeyboardOpenContext>
+        </KeyboardOpenScope>
+      </KeyboardStickyView>
+      {bar}
+    </View>
   );
+}
+
+/** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. */
+function KeyboardOpenScope({ listeners, children }: { listeners: React.RefObject<Set<(open: boolean) => void>>; children: ReactNode }) {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const set = listeners.current;
+    set.add(setOpen);
+    return () => {
+      set.delete(setOpen);
+    };
+  }, [listeners]);
+  return <KeyboardOpenContext value={open}>{children}</KeyboardOpenContext>;
 }
 
 const s = StyleSheet.create({

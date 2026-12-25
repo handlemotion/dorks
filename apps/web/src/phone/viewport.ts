@@ -10,8 +10,15 @@
  */
 export function setInsets({ top, bottom }: { top: number; bottom: number }) {
   const style = document.documentElement.style
+  const pinned =
+    lift > 0
+      ? [...document.querySelectorAll<HTMLElement>('[data-slot="message-scroller-viewport"]')]
+          .filter((v) => v.getClientRects().length > 0 && !(v.getAttribute('data-scrollable') ?? '').split(' ').includes('end'))
+          .map((v) => ({ v, gap: v.scrollHeight - v.clientHeight - v.scrollTop }))
+      : []
   style.setProperty('--phone-top', `${Math.max(0, top)}px`)
   style.setProperty('--phone-bottom', `${Math.max(0, bottom)}px`)
+  for (const { v, gap } of pinned) v.scrollTop = v.scrollHeight - v.clientHeight - gap
 }
 
 export function pinDocument() {
@@ -68,11 +75,11 @@ function animateLift(to: number, duration: number) {
     for (const { v, gap } of pinned) v.scrollTop = v.scrollHeight - v.clientHeight - gap
     if (t < 1) frame = requestAnimationFrame(step)
   }
-  frame = requestAnimationFrame(step)
+  step(start + 16)
 }
 
-/** UIKit's keyboard curve, close enough: a quick start that settles softly. */
-const keyboardCurve = bezier(0.38, 0.7, 0.125, 1)
+/** UIKit's keyboard curve (fast initial acceleration matching the native spring, soft settle). */
+const keyboardCurve = bezier(0.22, 1, 0.36, 1)
 
 function bezier(x1: number, y1: number, x2: number, y2: number) {
   const at = (a: number, b: number, t: number) => 3 * a * t * (1 - t) ** 2 + 3 * b * t ** 2 * (1 - t) + t ** 3
