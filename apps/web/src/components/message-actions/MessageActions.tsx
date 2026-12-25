@@ -96,7 +96,7 @@ export function MessageActions({
   const glyph = phone ? 'block size-4' : 'block size-3.5'
 
   return (
-    <div data-testid="message-actions" className="mt-1.5 flex items-center gap-0.5 text-muted-foreground">
+    <div data-testid="message-actions" className="mt-3.5 -mb-2 flex items-center gap-0.5 text-muted-foreground">
       <Tip label={copied ? 'Copied' : 'Copy message'}>
         <button type="button" className={cn(BUTTON, btnSize)} aria-label={copied ? 'Copied' : 'Copy message'} onClick={copy}>
           <span className="grid">
@@ -129,7 +129,7 @@ export function MessageActions({
               aria-label="Good response"
               onClick={() => choose('up')}
             >
-              <GoodIcon key={upN} className={cn(glyph, 'origin-[50%_82%]', upN > 0 && 'motion-safe:animate-ma-thumb-up')} />
+              <GoodIcon key={upN} className={cn(glyph, 'origin-[50%_82%]', vote === 'up' && '[&_path]:fill-current', upN > 0 && 'motion-safe:animate-ma-thumb-up')} />
             </button>
           </Tip>
 
@@ -142,7 +142,7 @@ export function MessageActions({
               aria-label="Bad response"
               onClick={() => choose('down')}
             >
-              <BadIcon key={downN} className={cn(glyph, 'origin-[50%_18%]', downN > 0 && 'motion-safe:animate-ma-thumb-down')} />
+              <BadIcon key={downN} className={cn(glyph, 'origin-[50%_18%]', vote === 'down' && '[&_path]:fill-current', downN > 0 && 'motion-safe:animate-ma-thumb-down')} />
             </button>
           </Tip>
         </>
