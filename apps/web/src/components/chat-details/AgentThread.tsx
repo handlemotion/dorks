@@ -54,7 +54,7 @@ export function AgentThread({ id, blocks }: { id: string; blocks: readonly Block
     <MessageScrollerProvider autoScroll defaultScrollPosition="end">
       <MessageScroller className={edges.scroller}>
         <MessageScrollerViewport aria-label={`Agent: ${agent.title}`} onScroll={onScroll} className="mask-none! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
-          <MessageScrollerContent className={`w-full gap-6 px-6 ${edges.content} [--card-inset:11px]`} data-testid="agent-thread">
+          <MessageScrollerContent className={`w-full gap-(--thread-gap) px-6 ${edges.content} [--card-inset:11px]`} data-testid="agent-thread">
             <ChatMessages blocks={thread} imageUrl={actions?.imageUrl} agent={agent.title} working={running} onOpenSteps={(keys) => progressStore.show(keys)} />
             {running && (
               <p role="status" className="flex min-w-0 items-center gap-2 text-(length:--text-message) text-muted-foreground select-none">

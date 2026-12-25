@@ -38,7 +38,7 @@ function sections(text: string): Section[] {
 }
 
 const names = (xs: string[]) => (xs.length <= 2 ? xs.join(' and ') : `${xs.slice(0, -1).join(', ')} and ${xs.at(-1)}`)
-const loginOf = (summary: string) => summary.split(' ')[0]
+const loginOf = (summary: string) => summary.split(' ')[0].replace(/^@/, '')
 const unique = (xs: string[]) => [...new Set(xs)]
 
 /** What happened on one PR, most telling first. */
@@ -46,14 +46,20 @@ function phrases({ number, items }: Section): string[] {
   const pr = `#${number}`
   const of = (kind: string) => items.filter((i) => i.kind === kind)
   const out: string[] = []
-  if (of('closed').length) out.push(`${pr} was ${/^merged\b/i.test(of('closed')[0].summary) ? 'merged' : 'closed'}`)
+  if (of('closed').length) out.push(`${pr} was ${/\bmerged\b/i.test(of('closed')[0].summary) ? 'merged' : 'closed'}`)
   if (of('ci_failed').length) out.push(`CI failed on ${pr}`)
   if (of('conflict').length) out.push(`${pr} has merge conflicts`)
   if (of('base_changed').length) out.push(`${pr}'s base branch changed`)
   for (const r of of('review')) {
     const login = loginOf(r.summary)
-    const verb = r.summary.slice(login.length + 1)
-    out.push(verb.startsWith('approved') ? `${login} approved ${pr}` : verb.startsWith('requested changes') ? `${login} requested changes on ${pr}` : `Got a review from ${login} on ${pr}`)
+    // The server writes GitHub's review state: "@octocat reviewed PR #12: changes_requested (url)."
+    out.push(
+      / approved\b/.test(r.summary)
+        ? `${login} approved ${pr}`
+        : / (requested changes|changes_requested)\b/.test(r.summary)
+          ? `${login} requested changes on ${pr}`
+          : `Got a review from ${login} on ${pr}`,
+    )
   }
   const comments = of('comment')
   if (comments.length) out.push(`Got ${comments.length === 1 ? 'a comment' : `${comments.length} comments`} from ${names(unique(comments.map((c) => loginOf(c.summary))))} on ${pr}`)

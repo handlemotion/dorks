@@ -210,7 +210,7 @@ export function HoverActions({
       <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)}>
         {children}
         {delivery && (
-          <span className="mt-1 flex items-center justify-end gap-1 opacity-0 transition-opacity duration-150 ease-out group-hover/msg:opacity-100 motion-reduce:transition-none">
+          <span className="absolute right-full bottom-2 mr-2 flex items-center gap-1 opacity-0 transition-opacity duration-150 ease-out group-hover/msg:opacity-100 motion-reduce:transition-none">
             {time}
             <DeliveryIcon delivery={delivery} />
           </span>

@@ -71,6 +71,11 @@
   }
 }
 
+/* Rows on your side with nothing between them (messages, images, automated events) are one group, 4px apart. */
+[data-own-row] + [data-own-row] {
+  margin-top: calc(4px - var(--thread-gap));
+}
+
 /* The window and the page on it: solid, never glass, and nested. The frame (--app-shell) is the off white --app in light and the dark base in
    dark, and the page is a card on it: the raised solid --surface (white in light), with a hairline (--card-edge) and the card shadow.
    Nothing is see-through, and nothing shows the desktop behind the window. */
@@ -88,6 +93,8 @@
   /* The air between two separate turns of a thread (pt-10 pb-3 against a run's pt-7): a worker's folded report line gets it above and
      below, so it never sits right on a bubble or the composer. Rows inside an opened run of reports set it to 0 and stay compact. */
   --turn-gap: 0.5rem;
+  /* The space between a thread's rows. */
+  --thread-gap: 1.5rem;
   /* How far a dork's bubble sets its text in: a folded report line takes the same inset, so it lines up with the words, not the bubble. */
   --bubble-inset: 0.875rem;
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
@@ -703,11 +710,8 @@
 /* The phone thread's side insets. Its transcripts (the chat, a subagent's, a side chat) keep their text 16px from the screen's edges, in line with the native composer, and their cards sit on that same 16px line, with their text 8px inside (`--card-inset`). Chat details' bars sit 8px in, which puts a tab's icon on that line too, and its panels' text is 16px in. */
 [data-phone-thread] [data-slot='message-scroller-content'] {
   padding-inline: 16px;
-  row-gap: 22px;
+  --thread-gap: 22px;
   --card-inset: 14px;
-}
-[data-phone-thread] [data-own-row-run] {
-  margin-top: -46px;
 }
 [data-phone-thread] [data-details-panel] {
   --details-edge: 8px;
@@ -815,6 +819,10 @@ html[data-phone-thread] {
   bottom: 0;
   height: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));
   --edge-to: to top;
+  background: linear-gradient(to top, #f1f2f1 0%, #f1f2f1 56%, rgb(241 242 241 / 72%) 76%, rgb(241 242 241 / 0%) 100%);
+}
+html.dark[data-phone-thread] [data-phone-edge='bottom'] {
+  background: linear-gradient(to top, #0a0a0a 0%, #0a0a0a 56%, rgb(10 10 10 / 72%) 76%, rgb(10 10 10 / 0%) 100%);
 }
 [data-phone-edge] > div {
   position: absolute;
@@ -858,11 +866,14 @@ html[data-phone-thread] {
   --card-pt: 14px;
   --card-pb: 12px;
   --text-message: 15px;
-  background: linear-gradient(180deg, #f1f2f1 0%, #f1f2f1 50%, #dff4e5 78%, #b9eac9 100%) !important;
+  background: linear-gradient(180deg, #c8f0da 0%, #d8f3e6 18%, #e8f4ef 36%, #f1f2f1 54%, #f1f2f1 100%) !important;
+}
+html[data-phone-thread][data-phone-surface='solid'] {
+  background: #f1f2f1 !important;
 }
 [data-phone-thread] [data-details-panel] {
   --surface: #f1f2f1;
-  background: #f1f2f1;
+  background: transparent;
 }
 [data-phone-thread] [data-own-bubble] {
   border: 0;
@@ -888,18 +899,84 @@ html.dark[data-phone-thread] {
   --chat-card-radius: 24px;
   --card-pt: 14px;
   --card-pb: 12px;
-  background: linear-gradient(180deg, #0a0a0a 0%, #0a0a0a 52%, #0c2015 80%, #103420 100%) !important;
+  background: linear-gradient(180deg, #0e2d24 0%, #0c201c 18%, #0b1412 36%, #0a0a0a 54%, #0a0a0a 100%) !important;
+}
+html.dark[data-phone-thread][data-phone-surface='solid'] {
+  background: #0a0a0a !important;
 }
 html.dark[data-phone-thread] [data-details-panel] {
   --surface: #0a0a0a;
-  background: #0a0a0a;
+  background: transparent;
 }
 html.dark[data-phone-thread] [data-own-bubble] {
   border: 0;
+}
+/* Top atmospheric radial pools mirroring native ChatGradient: pure compositor transforms, paused when inactive or reduced-motion. */
+html[data-phone-thread]:not([data-phone-surface='solid'])::before,
+html[data-phone-thread]:not([data-phone-surface='solid'])::after {
+  content: '';
+  position: fixed;
+  width: 98%;
+  height: min(54%, 480px);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity;
+}
+html[data-phone-thread]:not([data-phone-surface='solid'])::before {
+  left: -23%;
+  top: -18%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(146 232 174 / 72%) 0%, rgb(178 239 198 / 38%) 38%, rgb(205 245 220 / 9%) 70%, transparent 100%);
+  animation: phone-aura-mint 13s ease-in-out infinite alternate;
+}
+html[data-phone-thread]:not([data-phone-surface='solid'])::after {
+  right: -27%;
+  top: -15%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(156 216 248 / 72%) 0%, rgb(184 229 250 / 38%) 38%, rgb(212 238 252 / 9%) 70%, transparent 100%);
+  animation: phone-aura-sky 17s ease-in-out infinite alternate;
+}
+html.dark[data-phone-thread]:not([data-phone-surface='solid'])::before {
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(34 148 92 / 38%) 0%, rgb(22 98 64 / 18%) 38%, rgb(16 56 42 / 4%) 70%, transparent 100%);
+}
+html.dark[data-phone-thread]:not([data-phone-surface='solid'])::after {
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(36 122 168 / 36%) 0%, rgb(24 82 118 / 16%) 38%, rgb(16 46 68 / 4%) 70%, transparent 100%);
+}
+html[data-phone-thread][data-inactive]::before,
+html[data-phone-thread][data-inactive]::after {
+  animation-play-state: paused;
+}
+@keyframes phone-aura-mint {
+  from {
+    opacity: 0.85;
+    transform: translate3d(-10px, -6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(22px, 12px, 0) scale(1.06);
+  }
+}
+@keyframes phone-aura-sky {
+  from {
+    opacity: 0.82;
+    transform: translate3d(12px, 8px, 0) scale(1.05);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-20px, -10px, 0) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-phone-thread]::before,
+  html[data-phone-thread]::after {
+    animation: none;
+  }
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root,
 html[data-phone-thread] main {
   height: 100%;
   background: transparent !important;
+}
+html[data-phone-thread] body {
+  position: relative;
+  z-index: 1;
 }

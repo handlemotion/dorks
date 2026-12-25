@@ -8,10 +8,10 @@ import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
 import { ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
+import { ChatGradient } from "@/components/ChatGradient";
 import { ChatPage, type ChatInsets, type DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
@@ -473,7 +473,7 @@ export default function Home() {
           />
         )}
 
-        {!menu && <TopFade height={insets.top + HEADER + 28} />}
+        {!menu && <TopFade height={insets.top + HEADER + 28} blur={safeTabIndex > 0 || !!creatingWorker} />}
         <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} hidden={menu} onOpenLeft={openLeft} />
       </Animated.View>
 
@@ -521,25 +521,6 @@ function IslandHeader({
         </View>
       </Animated.View>
     </GestureDetector>
-  );
-}
-
-function ChatGradient() {
-  const dark = useIsDark();
-  return (
-    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
-      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
-        <Defs>
-          <LinearGradient id="chat-bg-grad" x1="0" y1="0" x2="0" y2="1">
-            <Stop offset="0" stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
-            <Stop offset={dark ? "0.52" : "0.5"} stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
-            <Stop offset={dark ? "0.8" : "0.78"} stopColor={dark ? "#0c2015" : "#dff4e5"} />
-            <Stop offset="1" stopColor={dark ? "#103420" : "#b9eac9"} />
-          </LinearGradient>
-        </Defs>
-        <Rect x={0} y={0} width={100} height={100} fill="url(#chat-bg-grad)" />
-      </Svg>
-    </View>
   );
 }
 
@@ -611,7 +592,7 @@ function ActiveWorkspace({
       topInset={topInset}
       composer={<ThreadComposer composer={composer} accent={accent} />}
       bottomTabs={tabsBar}
-      bottomFade={safeTabIndex > 0}
+      bottomFade
       floatingLeft={safeTabIndex === 0 && openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={onOpenPrSheet} /> : undefined}
       jump={safeTabIndex === 0 ? composer.jump : undefined}
       onKeyboard={(keyboard) => threadRef.current?.send({ kind: "keyboard", ...keyboard })}
@@ -675,7 +656,6 @@ function TabPager({
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
 }) {
-  const c = useColors();
   const trackStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -pageX.get() }],
   }));
@@ -694,7 +674,7 @@ function TabPager({
                 const idx = i + 1;
                 const active = safeTabIndex === idx;
                 return (
-                  <View key={tab.id} style={[s.pagerPage, { width: screenWidth, backgroundColor: c.island }]}>
+                  <View key={tab.id} style={[s.pagerPage, { width: screenWidth }]}>
                     {tab.id === "prs" ? (
                       <PrsTabPage
                         chat={chat}

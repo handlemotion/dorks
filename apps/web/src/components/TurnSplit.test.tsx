@@ -101,6 +101,31 @@ describe('ChatMessages turn splitting, interrupted toolbars, and shipping card p
     expect(nextUserPos).toBeGreaterThan(toolbarPos)
   })
 
+  it('shows one toolbar for a response whose turn was cut and went on', () => {
+    const html = render([
+      { kind: 'user', id: 'u1', text: 'Clean this up', at: 1_000 },
+      { kind: 'tool', id: 'tool1', name: 'Bash', summary: 'git log', status: 'ok', at: 2_000 },
+      { kind: 'assistant', id: 'a1', text: 'Checking first.', streaming: false, final: true, at: 3_000 },
+      { kind: 'turn', id: 't1', outcome: 'done', finalId: 'a1', durationMs: 2_000, at: 3_000 },
+      { kind: 'assistant', id: 'a2', text: 'Grouping works.', streaming: false, at: 4_000 },
+      { kind: 'user', id: 'u2', text: 'One more thing', at: 5_000 },
+    ])
+    expect(html.match(/data-testid="message-actions"/g)).toHaveLength(1)
+    expect(html.indexOf('data-testid="message-actions"')).toBeGreaterThan(html.indexOf('Grouping works.'))
+  })
+
+  it('draws an event in the middle of a turn as the same bubble', () => {
+    const html = render(
+      [
+        { kind: 'user', id: 'u1', text: 'Fix it', at: 1_000 },
+        { kind: 'tool', id: 'tool1', name: 'Bash', summary: 'pnpm test', status: 'ok', at: 2_000 },
+        { kind: 'notice', id: 'n1', level: 'info', text: 'The agent restarted and went on' },
+      ],
+      { working: true },
+    )
+    expect(html).toMatch(/data-testid="wake-event"[\s\S]*The agent restarted and went on/)
+  })
+
   it('shows the action toolbar on a stopped turn response', () => {
     const blocks: Block[] = [
       { kind: 'user', id: 'u1', text: 'Check logs', at: 1_000 },
