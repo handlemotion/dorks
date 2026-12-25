@@ -228,14 +228,14 @@ function SidebarContent({
           }}
         >
           {LIQUID ? (
-            <GlassSurface interactive style={[s.newBtn, { borderColor: c.border }]}>
-              <Icon icon={Plus} size={18} color={c.text} />
-              <Text style={[s.newBtnText, { color: c.text }]}>New</Text>
+            <GlassSurface interactive tintColor="#1BC859" style={s.newBtn}>
+              <Icon icon={Plus} size={20} color="#ffffff" />
+              <Text style={s.newBtnText}>New</Text>
             </GlassSurface>
           ) : (
-            <View style={[s.newBtn, { backgroundColor: c.headerButtonBg, borderColor: c.border }]}>
-              <Icon icon={Plus} size={18} color={c.text} />
-              <Text style={[s.newBtnText, { color: c.text }]}>New</Text>
+            <View style={[s.newBtn, { backgroundColor: "#1BC859" }]}>
+              <Icon icon={Plus} size={20} color="#ffffff" />
+              <Text style={s.newBtnText}>New</Text>
             </View>
           )}
         </PressableScale>
@@ -387,13 +387,12 @@ const s = StyleSheet.create({
   newBtn: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
+    gap: 5,
     height: HEADER_BUTTON,
-    paddingHorizontal: 18,
+    paddingHorizontal: 14,
     borderRadius: HEADER_BUTTON / 2,
-    borderWidth: 1,
     overflow: "hidden",
   },
-  newBtnText: { fontSize: 16, lineHeight: 20, fontWeight: "500" },
+  newBtnText: { fontSize: 16, lineHeight: 20, fontWeight: "500", color: "#ffffff" },
   avatarBtn: { width: HEADER_BUTTON, height: HEADER_BUTTON, borderRadius: HEADER_BUTTON / 2, alignItems: "center", justifyContent: "center" },
 });
