@@ -663,15 +663,6 @@
   display: none;
 }
 
-/* Phone: a long press on a message opens its focus menu (message-actions/MessageFocus), as in Messages, so a message is not text there (no
-   loupe, no callout) until its menu's Select Text. */
-[data-phone-thread] [data-message-focus]:not([data-selecting]),
-[data-phone-thread] [data-message-focus]:not([data-selecting]) * {
-  -webkit-user-select: none;
-  user-select: none;
-  -webkit-touch-callout: none;
-}
-
 /* Phone pull to refresh (phone/pull.tsx): while the thread refreshes the face bounces gently, up on an ease-out and down on an ease-in.
    Reduced motion: it stays put and breathes instead. */
 @keyframes phone-pull-bounce {
