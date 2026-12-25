@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Button, HStack, Host, Image as SwiftImage, Menu, Spacer, Text as SwiftText, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
+import { Button, HStack, Host, Image as SwiftImage, Menu, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -9,7 +9,6 @@ import {
   contentShape,
   disabled as disabledModifier,
   font,
-  foregroundStyle,
   frame,
   lineLimit,
   menuIndicator,
@@ -24,6 +23,8 @@ import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, Sty
 import { useKeyboardOpen } from "@/components/ChatPage";
 import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
+import { PressableScale } from "@/components/HeaderChrome";
+import { ProviderIcon } from "@/components/ProviderIcon";
 import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
@@ -106,7 +107,7 @@ export function Composer({
   /** Send's colour: a dork's own (its bubbles' colour in the thread); without one, ink. */
   accent?: string;
   /** Optional model/agent chooser pill rendered beside + inside the composer in the same solid pill style. */
-  modelChip?: { symbol?: string; label: string; detail?: string; onPress: () => void };
+  modelChip?: { provider?: string; label: string; detail?: string; onPress: () => void };
 }) {
   const c = useColors();
   const { target, token, user } = useWorkspace();
@@ -345,7 +346,7 @@ function NativeField({
   focusKey?: unknown;
   send: SendProps;
   add: { camera: () => void; photos: () => void };
-  modelChip?: { symbol?: string; label: string; detail?: string; onPress: () => void };
+  modelChip?: { provider?: string; label: string; detail?: string; onPress: () => void };
 }) {
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
@@ -380,58 +381,55 @@ function NativeField({
   );
   // Keep TextField in the same VStack > HStack slot so transitioning into the stacked keyboard-open state never drops focus.
   return (
-    <Host matchContents={{ vertical: true }} style={s.host}>
-      <VStack spacing={0}>
-        <HStack alignment="bottom" spacing={0}>
-          {!expanded && addButton}
-          <TextField
-            ref={field}
-            axis="vertical"
-            text={state}
-            placeholder={placeholder}
-            onTextChange={(t) => {
-              typed.current = t;
-              setText(t);
-            }}
-            modifiers={[
-              lineLimit({ min: 1, max: 6 }),
-              padding(expanded ? { top: 12, bottom: 4, horizontal: 14 } : { vertical: 11, horizontal: 4 }),
-              autocorrectionDisabled(false),
-              textInputAutocapitalization("sentences"),
-              accessibilityLabel("Message"),
-            ]}
-          />
-          {!expanded && sendButton}
-        </HStack>
-        {expanded && (
-          <HStack alignment="center" spacing={0} modifiers={[padding({ horizontal: 4, bottom: 4 })]}>
-            {addButton}
-            {modelChip && (
-              <Button onPress={modelChip.onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(`Model ${modelChip.label}${modelChip.detail ? ` ${modelChip.detail}` : ""}`)]}>
-                <HStack
-                  alignment="center"
-                  spacing={5}
-                  modifiers={[
-                    padding({ horizontal: 12 }),
-                    frame({ height: KNOB }),
-                    background(c.selected, shapes.capsule()),
-                    padding({ horizontal: 4 }),
-                    frame({ height: SLOT }),
-                    contentShape(shapes.rectangle()),
-                  ]}
-                >
-                  <SwiftImage systemName={(modelChip.symbol ?? "sparkles") as "sparkles"} color={c.text} modifiers={[font({ size: 12, weight: "semibold" })]} />
-                  <SwiftText modifiers={[font({ size: 14, weight: "medium" }), foregroundStyle(c.text)]}>{modelChip.label}</SwiftText>
-                  {modelChip.detail && <SwiftText modifiers={[font({ size: 13.5, weight: "regular" }), foregroundStyle(c.muted)]}>{modelChip.detail}</SwiftText>}
-                </HStack>
-              </Button>
-            )}
-            <Spacer />
-            {sendButton}
+    <View style={s.nativeStack}>
+      <Host matchContents={{ vertical: true }} style={s.host}>
+        <VStack spacing={0}>
+          <HStack alignment="bottom" spacing={0}>
+            {!expanded && addButton}
+            <TextField
+              ref={field}
+              axis="vertical"
+              text={state}
+              placeholder={placeholder}
+              onTextChange={(t) => {
+                typed.current = t;
+                setText(t);
+              }}
+              modifiers={[
+                lineLimit({ min: 1, max: 6 }),
+                padding(expanded ? { top: 12, bottom: 10, horizontal: 14 } : { vertical: 11, horizontal: 4 }),
+                autocorrectionDisabled(false),
+                textInputAutocapitalization("sentences"),
+                accessibilityLabel("Message"),
+              ]}
+            />
+            {!expanded && sendButton}
           </HStack>
-        )}
-      </VStack>
-    </Host>
+        </VStack>
+      </Host>
+      {expanded && (
+        <View style={s.footer}>
+          <Host matchContents>{addButton}</Host>
+          {modelChip && (
+            <PressableScale onPress={modelChip.onPress} accessibilityLabel={`Model ${modelChip.label}${modelChip.detail ? ` ${modelChip.detail}` : ""}`} style={s.chipSlot}>
+              <View style={[s.chipPill, { backgroundColor: c.selected }]}>
+                <ProviderIcon provider={modelChip.provider} size={14} />
+                <Text numberOfLines={1} style={[s.chipLabel, { color: c.text }]}>
+                  {modelChip.label}
+                </Text>
+                {modelChip.detail ? (
+                  <Text numberOfLines={1} style={[s.chipDetail, { color: c.muted }]}>
+                    {modelChip.detail}
+                  </Text>
+                ) : null}
+              </View>
+            </PressableScale>
+          )}
+          <View style={s.footerSpacer} />
+          <Host matchContents>{sendButton}</Host>
+        </View>
+      )}
+    </View>
   );
 }
 
@@ -529,5 +527,12 @@ const s = StyleSheet.create({
   remove: { position: "absolute", top: -BADGE_OUT, right: -BADGE_OUT, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   error: { fontSize: size.small, paddingHorizontal: 8 },
   webInput: { outlineStyle: "none" } as object,
+  nativeStack: { width: "100%" },
   host: { width: "100%" },
+  footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
+  footerSpacer: { flex: 1 },
+  chipSlot: { height: SLOT, paddingHorizontal: 4, justifyContent: "center", flexShrink: 1 },
+  chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6 },
+  chipLabel: { fontSize: 14, fontWeight: "500", flexShrink: 1 },
+  chipDetail: { fontSize: 13.5, fontWeight: "400" },
 });
