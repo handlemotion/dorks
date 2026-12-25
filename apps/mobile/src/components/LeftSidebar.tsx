@@ -7,12 +7,13 @@ import { useMemo, useState } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
+import { HEADER, HeaderButton, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { ChevronDown, ChevronRight, Clock, GitCompareArrows, Plus, Puzzle, Search, Settings } from "@/components/icons";
+import { ChevronDown, ChevronRight, Clock, GitCompareArrows, Plus, Puzzle, Search } from "@/components/icons";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
 import { dorkFaceState } from "@/lib/dorkState";
 import { dorkPagesOf, faceSeedOf, isDork } from "@/lib/screenKind";
-import { prColor, type as size, useColors } from "@/lib/theme";
+import { prColor, useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
 
@@ -39,9 +40,11 @@ function repoSections(sessions: Dork[]) {
 }
 
 /**
- * Desktop-matched left sidebar (AppSidebar on phones): org switcher and search at the top,
- * primary nav (New dork, Plugins, Automations), collapsible Dorks list, collapsible repo-grouped
- * Workers list, and Account/Settings footer. Sits on the shell fill (`c.shell`) behind the White Island.
+ * Phone-scaled left sidebar:
+ * - Top row: workspace title + 44pt circular Search button (matching the island header's height & button language).
+ * - Spacious 48pt rows (16pt type, 20pt Central Icons): Dorks, Plugins, Automations, a quiet hairline divider,
+ *   then collapsible repository-grouped Workers with PR badges.
+ * - Floating bottom dock: high-contrast "New worker" pill button on the left and circular Account avatar on the right.
  */
 export function LeftSidebar({
   activeId,
@@ -124,7 +127,6 @@ function SidebarContent({
     const live = (all ?? []).filter((d) => !d.archived);
     const nerdsList = dorkPagesOf(live);
     const nerdIds = new Set(nerdsList.map((d) => d.id));
-    // Standalone workers (matching desktop AppSidebar: a dork's workers live in its right-side Workers panel).
     const standalone = live.filter((d) => !isDork(d) && !(d.parentId && nerdIds.has(d.parentId))).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
     return { nerds: nerdsList, sections: repoSections(standalone) };
   }, [all]);
@@ -161,100 +163,74 @@ function SidebarContent({
     router.push("/account");
   };
 
-  const openRoute = (path: "/customize" | "/automations" | "/account" | "/settings") => {
+  const openRoute = (path: "/customize" | "/automations" | "/account") => {
     onClose();
     router.push(path);
   };
 
+  const bottomPad = Math.max(bottom, 16);
+  const dockHeight = 48 + bottomPad + 24;
+
   return (
     <View style={[s.root, { backgroundColor: c.shell, paddingTop: top }]}>
-      {/* Top bar: Org switcher + Search button */}
+      {/* Top bar aligned with the island header (60pt): workspace title + circular Search button */}
       <View style={s.header}>
         <Pressable
           accessibilityRole="button"
           accessibilityLabel={org ? `Workspace ${workspaceName(org, user)}` : "Workspaces"}
           onPress={pickOrg}
-          style={({ pressed }) => [s.orgButton, pressed && { backgroundColor: c.selected }]}
+          style={({ pressed }) => [s.orgButton, pressed && { opacity: 0.7 }]}
         >
-          <OrgMark org={org} login={login} size={22} />
           <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
-            {org ? workspaceName(org, user) : user.name || user.email}
+            {org ? workspaceName(org, user) : "Dorks"}
           </Text>
-          {(orgs?.length ?? 0) > 1 && <Icon icon={ChevronDown} size={13} color={c.muted} />}
+          {(orgs?.length ?? 0) > 1 && <Icon icon={ChevronDown} size={15} color={c.muted} />}
         </Pressable>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Search"
+        <HeaderButton
+          label="Search"
           onPress={() => {
             onClose();
             onSearch();
           }}
-          hitSlop={6}
-          style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: c.selected }]}
         >
-          <Icon icon={Search} size={17} color={c.muted} />
-        </Pressable>
+          <Icon icon={Search} size={19} color={c.text} />
+        </HeaderButton>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* App navigation (matching desktop AppSidebar: New worker first, then Plugins & Automations) */}
-        <View style={s.navGroup}>
+      <ScrollView style={s.scroll} contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+        {/* Dorks (top-level nerds) */}
+        <View style={s.topBlock}>
+          {nerds.map((dork) => (
+            <ChatRow
+              key={dork.id}
+              chat={dork}
+              dorkRow
+              active={dork.id === activeId}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onSelect(dork.id);
+                onClose();
+              }}
+            />
+          ))}
           <NavRow
-            label="New worker"
-            active={!!creatingWorker}
-            icon={<Icon icon={Plus} size={16} color={c.muted} />}
+            label="New dork"
+            muted
+            icon={<Icon icon={Plus} size={19} color={c.muted} />}
             onPress={() => {
               void Haptics.selectionAsync();
               onClose();
-              onNewWorker();
+              onNewDork();
             }}
           />
-          <NavRow label="Plugins" icon={<Icon icon={Puzzle} size={16} color={c.muted} />} onPress={() => openRoute("/customize")} />
-          {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={16} color={c.muted} />} onPress={() => openRoute("/automations")} />}
+          <NavRow label="Plugins" icon={<Icon icon={Puzzle} size={19} color={c.text} />} onPress={() => openRoute("/customize")} />
+          {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={19} color={c.text} />} onPress={() => openRoute("/automations")} />}
         </View>
 
-        {/* Dorks (Nerds) section */}
-        <SectionHeader
-          label="Dorks"
-          open={!collapsed.has("nerds")}
-          onToggle={() => toggleGroup("nerds")}
-          onAdd={() => {
-            onClose();
-            onNewDork();
-          }}
-          addLabel="New dork"
-        />
-        {!collapsed.has("nerds") && (
-          <View style={s.list}>
-            {nerds.length > 0 ? (
-              nerds.map((dork) => (
-                <ChatRow
-                  key={dork.id}
-                  chat={dork}
-                  dorkRow
-                  active={dork.id === activeId}
-                  onPress={() => {
-                    void Haptics.selectionAsync();
-                    onSelect(dork.id);
-                    onClose();
-                  }}
-                />
-              ))
-            ) : (
-              <NavRow
-                label="New dork"
-                muted
-                icon={<Icon icon={Plus} size={16} color={c.subtle} />}
-                onPress={() => {
-                  onClose();
-                  onNewDork();
-                }}
-              />
-            )}
-          </View>
-        )}
+        {/* Quiet divider separating top nav & dorks from repository workers */}
+        {sections.length > 0 && <View style={[s.divider, { backgroundColor: c.hairline }]} />}
 
-        {/* Standalone workers grouped by repository */}
+        {/* Workers grouped by repository */}
         {sections.map((section) => {
           const isOpen = !collapsed.has(section.key);
           return (
@@ -296,43 +272,36 @@ function SidebarContent({
         })}
       </ScrollView>
 
-      {/* Footer: Account & Settings */}
-      <View style={[s.footer, { borderTopColor: c.hairline, paddingBottom: Math.max(bottom, 12) }]}>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Account and settings"
-          onPress={() => openRoute("/account")}
-          style={({ pressed }) => [s.accountRow, pressed && { backgroundColor: c.selected }]}
+      {/* Bottom dock: prominent "New worker" pill + circular Account avatar */}
+      <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad, backgroundColor: c.shell }]}>
+        <PressableScale
+          accessibilityLabel="New worker"
+          accessibilityState={{ selected: !!creatingWorker }}
+          onPress={() => {
+            void Haptics.selectionAsync();
+            onClose();
+            onNewWorker();
+          }}
+          style={[s.newWorkerPill, { backgroundColor: c.text }]}
         >
-          <OrgMark org={undefined} login={login} size={28} />
-          <View style={s.accountText}>
-            <Text numberOfLines={1} style={[s.accountName, { color: c.text }]}>
-              {user.name || user.email}
-            </Text>
-            {user.name ? (
-              <Text numberOfLines={1} style={[s.accountEmail, { color: c.muted }]}>
-                {user.email}
-              </Text>
-            ) : null}
-          </View>
-          <Icon icon={Settings} size={17} color={c.muted} />
-        </Pressable>
+          <Icon icon={Plus} size={18} color={c.island} />
+          <Text style={[s.newWorkerLabel, { color: c.island }]}>New worker</Text>
+        </PressableScale>
+
+        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+          <OrgMark org={undefined} login={login} size={38} />
+        </PressableScale>
       </View>
     </View>
   );
 }
 
-function NavRow({ label, icon, muted, active, onPress }: { label: string; icon: React.ReactNode; muted?: boolean; active?: boolean; onPress: () => void }) {
+function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.ReactNode; muted?: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => [s.row, active && { backgroundColor: c.selected }, pressed && !active && { backgroundColor: c.selected }]}
-    >
+    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
       <View style={s.rowIcon}>{icon}</View>
-      <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : c.text }, active && s.rowActive]}>
+      <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : c.text }]}>
         {label}
       </Text>
     </Pressable>
@@ -356,10 +325,10 @@ function SectionHeader({ label, open, onToggle, onAdd, addLabel }: { label: stri
           accessibilityRole="button"
           accessibilityLabel={addLabel ?? `Add ${label}`}
           onPress={onAdd}
-          hitSlop={8}
+          hitSlop={10}
           style={({ pressed }) => [s.sectionAdd, pressed && { backgroundColor: c.selected }]}
         >
-          <Icon icon={Plus} size={15} color={c.muted} />
+          <Icon icon={Plus} size={16} color={c.muted} />
         </Pressable>
       )}
     </View>
@@ -382,9 +351,9 @@ function ChatRow({ chat, dorkRow, active, onPress }: { chat: Dork; dorkRow: bool
         {chat.icon ? (
           <Text style={s.emoji}>{chat.icon}</Text>
         ) : dorkRow ? (
-          <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={18} label="" />
+          <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={22} label="" />
         ) : (
-          <DorkFace seed={faceSeedOf(chat)} state={state} size={18} label="" />
+          <DorkFace seed={faceSeedOf(chat)} state={state} size={20} label="" />
         )}
       </View>
       <Text numberOfLines={1} style={[s.rowLabel, { color: c.text }, active && s.rowActive]}>
@@ -406,13 +375,13 @@ function SidebarPrBadge({ chat }: { chat: Dork }) {
   const shipping = prs.some((p) => p.ship?.status === "watching");
   return (
     <View style={s.badge}>
-      {conflict && <Icon icon={GitCompareArrows} size={11} color={c.closed} label="Merge conflicts" />}
+      {conflict && <Icon icon={GitCompareArrows} size={12} color={c.closed} label="Merge conflicts" />}
       {prs.length === 1 && prs[0].number ? (
         <Text style={[s.badgeText, { color }]}>#{prs[0].number}</Text>
       ) : (
         <>
           <Text style={[s.badgeText, { color }]}>{prs.length}</Text>
-          <PrIcon state={lead.state} size={11} />
+          <PrIcon state={lead.state} size={12} />
         </>
       )}
       {shipping && <ActivityIndicator size="small" color={c.muted} style={s.shipping} />}
@@ -422,32 +391,54 @@ function SidebarPrBadge({ chat }: { chat: Dork }) {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  header: { height: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 10, gap: 6 },
-  orgButton: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 8, height: 34, paddingHorizontal: 8, borderRadius: 8 },
-  orgName: { flexShrink: 1, fontSize: 14, fontWeight: "500" },
-  iconBtn: { width: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  header: { height: HEADER, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 20, paddingRight: 14, gap: 10 },
+  orgButton: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", gap: 6, height: 44 },
+  orgName: { flexShrink: 1, fontSize: 21, lineHeight: 26, fontWeight: "500", letterSpacing: -0.3 },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 8, paddingBottom: 16 },
-  navGroup: { gap: 2, marginBottom: 12 },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 30, paddingLeft: 8, paddingRight: 2, marginTop: 4 },
-  sectionTrigger: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5, height: 30 },
-  sectionLabel: { fontSize: 12, fontWeight: "500" },
+  scrollContent: { paddingHorizontal: 10, paddingTop: 4 },
+  topBlock: { gap: 2 },
+  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 12, marginVertical: 14 },
+  repoBlock: { marginBottom: 10 },
+  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 34, paddingLeft: 12, paddingRight: 4 },
+  sectionTrigger: { flex: 1, flexDirection: "row", alignItems: "center", gap: 6, height: 34 },
+  sectionLabel: { fontSize: 13, fontWeight: "500" },
   chevronOpen: { transform: [{ rotate: "90deg" }] },
-  sectionAdd: { width: 28, height: 28, borderRadius: 6, alignItems: "center", justifyContent: "center" },
+  sectionAdd: { width: 32, height: 32, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   list: { gap: 2 },
-  repoBlock: { marginTop: 10 },
-  row: { flexDirection: "row", alignItems: "center", gap: 9, height: 38, paddingHorizontal: 8, borderRadius: 8 },
-  rowIcon: { width: 22, alignItems: "center", justifyContent: "center" },
-  rowLabel: { flex: 1, minWidth: 0, fontSize: size.ui - 1, lineHeight: 20, fontWeight: "400" },
+  row: { flexDirection: "row", alignItems: "center", gap: 14, height: 46, paddingHorizontal: 12, borderRadius: 12, borderCurve: "continuous" },
+  rowIcon: { width: 24, alignItems: "center", justifyContent: "center" },
+  rowLabel: { flex: 1, minWidth: 0, fontSize: 16, lineHeight: 22, fontWeight: "400" },
   rowActive: { fontWeight: "500" },
-  emoji: { fontSize: 15, lineHeight: 18 },
+  emoji: { fontSize: 18, lineHeight: 22 },
   badge: { flexDirection: "row", alignItems: "center", gap: 3 },
-  badgeText: { fontSize: 12, fontVariant: ["tabular-nums"] },
-  shipping: { transform: [{ scale: 0.65 }] },
-  unreadDot: { width: 7, height: 7, borderRadius: 3.5 },
-  footer: { borderTopWidth: StyleSheet.hairlineWidth, paddingHorizontal: 8, paddingTop: 8 },
-  accountRow: { flexDirection: "row", alignItems: "center", gap: 10, paddingHorizontal: 8, paddingVertical: 8, borderRadius: 10 },
-  accountText: { flex: 1, minWidth: 0 },
-  accountName: { fontSize: 14, fontWeight: "500" },
-  accountEmail: { fontSize: 12 },
+  badgeText: { fontSize: 13, fontVariant: ["tabular-nums"] },
+  shipping: { transform: [{ scale: 0.7 }] },
+  unreadDot: { width: 8, height: 8, borderRadius: 4 },
+  dock: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    bottom: 0,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 18,
+    paddingTop: 12,
+  },
+  newWorkerPill: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: 46,
+    paddingHorizontal: 18,
+    borderRadius: 23,
+  },
+  newWorkerLabel: { fontSize: 15, lineHeight: 20, fontWeight: "500" },
+  avatarBtn: {
+    width: 46,
+    height: 46,
+    borderRadius: 23,
+    alignItems: "center",
+    justifyContent: "center",
+  },
 });
