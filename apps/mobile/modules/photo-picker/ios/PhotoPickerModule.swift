@@ -26,7 +26,7 @@ public final class PhotoPickerModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("DorksPhotoPicker")
-    Events("onPick", "onRemove", "onLoad", "onHeight")
+    Events("onPick", "onRemove", "onLoad", "onHeight", "onAction")
 
     Function("close") {
       DispatchQueue.main.async {
@@ -169,13 +169,33 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
     }
     let picker = PHPickerViewController(configuration: config)
     picker.delegate = self
-    // The picker embedded in a sheet of our own, as Apple's embedded picker is set up: half height, a grabber, pulled up for all of it.
+    // Combined attachment dock: compact native Camera action card on top + embedded Photos picker directly underneath.
     let sheet = UIViewController()
+    sheet.view.backgroundColor = .systemBackground
+
+    let cameraBtn = UIButton(type: .system)
+    var btnConfig = UIButton.Configuration.filled()
+    btnConfig.image = UIImage(systemName: "camera.fill")
+    btnConfig.title = "Camera"
+    btnConfig.imagePadding = 8
+    btnConfig.baseBackgroundColor = .secondarySystemBackground
+    btnConfig.baseForegroundColor = .label
+    btnConfig.cornerStyle = .medium
+    btnConfig.contentInsets = NSDirectionalEdgeInsets(top: 10, leading: 16, bottom: 10, trailing: 16)
+    cameraBtn.configuration = btnConfig
+    cameraBtn.translatesAutoresizingMaskIntoConstraints = false
+    cameraBtn.addTarget(self, action: #selector(handleCameraTap), for: .touchUpInside)
+
+    sheet.view.addSubview(cameraBtn)
     sheet.addChild(picker)
     sheet.view.addSubview(picker.view)
     picker.view.translatesAutoresizingMaskIntoConstraints = false
     NSLayoutConstraint.activate([
-      picker.view.topAnchor.constraint(equalTo: sheet.view.topAnchor),
+      cameraBtn.topAnchor.constraint(equalTo: sheet.view.topAnchor, constant: 20),
+      cameraBtn.leadingAnchor.constraint(equalTo: sheet.view.leadingAnchor, constant: 16),
+      cameraBtn.trailingAnchor.constraint(equalTo: sheet.view.trailingAnchor, constant: -16),
+      cameraBtn.heightAnchor.constraint(equalToConstant: 44),
+      picker.view.topAnchor.constraint(equalTo: cameraBtn.bottomAnchor, constant: 8),
       picker.view.bottomAnchor.constraint(equalTo: sheet.view.bottomAnchor),
       picker.view.leadingAnchor.constraint(equalTo: sheet.view.leadingAnchor),
       picker.view.trailingAnchor.constraint(equalTo: sheet.view.trailingAnchor),
@@ -206,6 +226,14 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
     send("onHeight", ["height": visualHeight, "duration": 280])
     presenter.present(sheet, animated: true)
+  }
+
+  @objc private func handleCameraTap() {
+    guard !finished else { return }
+    host?.dismiss(animated: true) { [weak self] in
+      self?.send("onAction", ["action": "camera"])
+    }
+    finish()
   }
 
   func dismiss() {

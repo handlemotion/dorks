@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Button, HStack, Host, Image as SwiftImage, Menu, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
+import { Button, HStack, Host, Image as SwiftImage, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -11,7 +11,6 @@ import {
   font,
   frame,
   lineLimit,
-  menuIndicator,
   onLongPressGesture,
   padding,
   shapes,
@@ -169,6 +168,7 @@ export function Composer({
       await openPhotoSheet({
         limit: PICK_LIMIT,
         selected: images.flatMap((i) => (i.asset && !i.failed ? [i.asset] : [])),
+        camera: () => void takePhoto(),
         pick: (asset, name) => {
           const key = `${Date.now()}-${asset}`;
           keys.set(asset, key);
@@ -367,10 +367,9 @@ function NativeField({
   // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
   const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
   const addButton = (
-    <Menu label={<SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />} modifiers={[menuIndicator("hidden"), buttonStyle("plain"), accessibilityLabel("Add")]}>
-      <Button label="Camera" systemImage="camera" onPress={add.camera} />
-      <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
-    </Menu>
+    <Button onPress={add.photos} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
+      <SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />
+    </Button>
   );
   const sendButton = (
     <Button

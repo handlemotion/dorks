@@ -11,6 +11,7 @@ type Events = {
   onRemove: (e: { session: number; id: string }) => void;
   onLoad: (e: LoadedPhoto & { session: number }) => void;
   onHeight: (e: { session: number; height: number; duration: number }) => void;
+  onAction: (e: { session: number; action: string }) => void;
 };
 
 declare class PhotoPicker extends NativeModule<Events> {
@@ -37,12 +38,14 @@ export function openPhotoSheet({
   pick,
   remove,
   load,
+  camera,
 }: {
   limit: number;
   selected: string[];
   pick: (id: string, name: string) => void;
   remove: (id: string) => void;
   load: (photo: LoadedPhoto) => void;
+  camera?: () => void;
 }): Promise<void> {
   if (!native) return Promise.reject(missing());
   const picker = native;
@@ -69,6 +72,10 @@ export function openPhotoSheet({
       if (from !== session || !pending.delete(photo.id)) return;
       load(photo);
       end();
+    }),
+    picker.addListener("onAction", (e) => {
+      if (e.session !== session) return;
+      if (e.action === "camera") camera?.();
     }),
   ];
   return picker.open({ session, limit, selected }).finally(() => {
