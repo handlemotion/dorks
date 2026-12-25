@@ -1,6 +1,6 @@
 import * as Haptics from "expo-haptics";
 import { Image } from "expo-image";
-import { Button, HStack, Host, Image as SwiftImage, Menu, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
+import { Button, HStack, Host, Image as SwiftImage, Menu, Spacer, TextField, VStack, useNativeState, type TextFieldRef } from "@expo/ui/swift-ui";
 import {
   accessibilityLabel,
   autocorrectionDisabled,
@@ -20,6 +20,7 @@ import {
 import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { useKeyboardOpen } from "@/components/ChatPage";
 import { GLASS_CIRCLE, GlassSurface, Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
@@ -302,6 +303,7 @@ function NativeField({
   add: { camera: () => void; photos: () => void };
 }) {
   const c = useColors();
+  const expanded = useKeyboardOpen();
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
@@ -313,37 +315,57 @@ function NativeField({
   useEffect(() => {
     if (focusKey !== undefined) void field.current?.focus();
   }, [focusKey]);
-  const pill = background(c.composerSurface, shapes.roundedRectangle({ cornerRadius: 22 }));
+  const pill = background(c.composerSurface, shapes.roundedRectangle({ cornerRadius: expanded ? 24 : 22 }));
   const off = send.disabled || send.sending;
   // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
   const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
+  const addButton = (
+    <Menu label={<SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />} modifiers={[menuIndicator("hidden"), buttonStyle("plain"), accessibilityLabel("Add")]}>
+      <Button label="Camera" systemImage="camera" onPress={add.camera} />
+      <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
+    </Menu>
+  );
+  const sendButton = (
+    <Button
+      onPress={send.onPress}
+      modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
+    >
+      <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(off ? c.selected : (send.accent ?? c.text), send.stopping ? 13 : 16)} />
+    </Button>
+  );
+  // Keep TextField in the same VStack > HStack slot so transitioning into the stacked keyboard-open state never drops focus.
   return (
     <Host matchContents={{ vertical: true }} style={s.host}>
-      <HStack alignment="bottom" spacing={0} modifiers={[pill]}>
-        <Menu label={<SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />} modifiers={[menuIndicator("hidden"), buttonStyle("plain"), accessibilityLabel("Add")]}>
-          <Button label="Camera" systemImage="camera" onPress={add.camera} />
-          <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
-        </Menu>
-        <TextField
-          ref={field}
-          axis="vertical"
-          text={state}
-          placeholder={placeholder}
-          onTextChange={(t) => {
-            typed.current = t;
-            setText(t);
-          }}
-          // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls. A message is prose: the
-          // keyboard's autocorrect, spelling underline and a capital at each sentence's start, as in Messages.
-          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 11, horizontal: 4 }), autocorrectionDisabled(false), textInputAutocapitalization("sentences"), accessibilityLabel("Message")]}
-        />
-        <Button
-          onPress={send.onPress}
-          modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
-        >
-          <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(off ? c.selected : (send.accent ?? c.text), send.stopping ? 13 : 16)} />
-        </Button>
-      </HStack>
+      <VStack spacing={0} modifiers={[pill]}>
+        <HStack alignment="bottom" spacing={0}>
+          {!expanded && addButton}
+          <TextField
+            ref={field}
+            axis="vertical"
+            text={state}
+            placeholder={placeholder}
+            onTextChange={(t) => {
+              typed.current = t;
+              setText(t);
+            }}
+            modifiers={[
+              lineLimit({ min: 1, max: 6 }),
+              padding(expanded ? { top: 12, bottom: 4, horizontal: 14 } : { vertical: 11, horizontal: 4 }),
+              autocorrectionDisabled(false),
+              textInputAutocapitalization("sentences"),
+              accessibilityLabel("Message"),
+            ]}
+          />
+          {!expanded && sendButton}
+        </HStack>
+        {expanded && (
+          <HStack alignment="center" spacing={0} modifiers={[padding({ horizontal: 4, bottom: 4 })]}>
+            {addButton}
+            <Spacer />
+            {sendButton}
+          </HStack>
+        )}
+      </VStack>
     </Host>
   );
 }

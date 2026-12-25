@@ -2,33 +2,34 @@ import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useDorks } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { HEADER, HeaderButton } from "@/components/HeaderChrome";
 import { Icon, PrIcon, type AppIcon } from "@/components/Icon";
-import { Activity, ChevronLeft, ChevronRight, CircleCheck, FolderTree, GitPullRequest, Layers, Monitor, Pin, Smartphone } from "@/components/icons";
-import { SessionThread, type ActivePanel } from "@/components/SessionThread";
+import { Activity, ChevronLeft, CircleCheck, FolderTree, GitPullRequest, Layers, Monitor, Pin, Smartphone, Users } from "@/components/icons";
+import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
 import { WorkerRow } from "@/components/WorkerRow";
 import { dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
-import { prColor, type as size, useColors } from "@/lib/theme";
+import { type as size, useColors } from "@/lib/theme";
 
-type PanelItem = {
+type TabDef = {
   key: string;
   label: string;
-  icon: AppIcon;
+  icon?: AppIcon;
+  prState?: SessionPr["state"];
   count?: number;
 };
 
 /**
- * Full-page Right Panel using the same surface (`c.island`) as the main thread:
- * - Hosts all worker details (PRs, Progress, Artifacts, Changes, Files, Computer, iPhone) ON the right panel
- *   so they never take over the main chat.
- * - Uses clean phone-scaled menu buttons instead of horizontal tabs; tapping a panel opens it inside the right
- *   panel with a back button returning to the menu.
- * - For a dork: shows its identity, its active Workers list (tapping opens that worker in the main chat), and Mark done.
+ * Full-page tab-based Right Panel (matching desktop ChatDetails / CrewDetails in our mobile design language):
+ * - Same `c.island` fill as the main chat, 60pt top bar with a 44pt circular `<` back button and horizontal
+ *   scrollable pill tabs with Central Icons.
+ * - For a worker: one tab per PR, plus Progress, Artifacts, Changes, Files, Computer, iPhone — rendered right
+ *   inside one mounted `SessionThread` on the Right Panel (never taking over the main chat).
+ * - For a dork: Workers (with count) and Details tabs.
  */
 export function RightPanel({
   chat,
@@ -67,9 +68,15 @@ export function RightPanel({
     return [];
   }, [chat, dorkThread]);
 
-  const panels = useMemo<PanelItem[]>(() => {
+  const workerTabs = useMemo<TabDef[]>(() => {
     if (!chat || dorkThread) return [];
+    const prTabs: TabDef[] = prs.map((pr, i) => ({
+      key: `pr:${pr.url ?? i}`,
+      label: pr.number ? `#${pr.number}` : "PR",
+      prState: pr.state,
+    }));
     return [
+      ...prTabs,
       { key: "progress", label: "Progress", icon: Activity },
       { key: "artifacts", label: "Artifacts", icon: Layers, count: chat.images?.length || undefined },
       { key: "changes", label: prs.length ? "Working changes" : "Changes", icon: GitPullRequest },
@@ -77,56 +84,98 @@ export function RightPanel({
       { key: "computer", label: "Computer", icon: Monitor },
       { key: "simulator", label: "iPhone", icon: Smartphone },
     ];
-  }, [chat, dorkThread, prs.length]);
+  }, [chat, dorkThread, prs]);
 
-  const openPanel = (key: string, title: string) => {
-    void Haptics.selectionAsync();
-    onSelectPanel({ key, title });
-  };
+  const defaultWorkerTab = workerTabs[0]?.key ?? "progress";
+  const selectedWorkerTab = activePanel.key ?? defaultWorkerTab;
+  const [dorkTab, setDorkTab] = useState<"workers" | "details">("workers");
+
+  // Mount the worker details WebView once the panel is opened for this chat, and switch tabs in-place without reloading.
+  const [mountedFor, setMountedFor] = useState<string | null>(null);
+  const panelThread = useRef<SessionThreadHandle>(null);
+
+  useEffect(() => {
+    if (open && chat && !dorkThread && mountedFor !== chat.id) {
+      setMountedFor(chat.id);
+    }
+  }, [open, chat, dorkThread, mountedFor]);
+
+  useEffect(() => {
+    if (!dorkThread && mountedFor === chat?.id && selectedWorkerTab) {
+      panelThread.current?.send({ kind: "selectPanel", key: selectedWorkerTab });
+    }
+  }, [dorkThread, mountedFor, chat?.id, selectedWorkerTab]);
 
   if (!chat) return <View style={[s.root, { backgroundColor: c.island }]} />;
 
   const isPrimary = primary?.id === chat.id;
   const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
-  const viewingPanel = !dorkThread && activePanel.key !== null;
+  const tabs: TabDef[] = dorkThread
+    ? [
+        { key: "workers", label: "Workers", icon: Users, count: workers.length || undefined },
+        { key: "details", label: "Details", icon: Pin },
+      ]
+    : workerTabs;
+  const activeKey = dorkThread ? dorkTab : selectedWorkerTab;
+
+  const pickTab = (tab: TabDef) => {
+    void Haptics.selectionAsync();
+    if (dorkThread) setDorkTab(tab.key as "workers" | "details");
+    else onSelectPanel({ key: tab.key, title: tab.label });
+  };
 
   return (
     <View style={[s.root, { backgroundColor: c.island, paddingTop: top }]}>
-      {/* Top header aligned with the main chat's 60pt header */}
-      <View style={[s.header, { borderBottomColor: viewingPanel ? c.hairline : "transparent" }]}>
-        <HeaderButton
-          label={viewingPanel ? "Back to panels" : "Back to chat"}
-          onPress={() => {
-            if (viewingPanel) onSelectPanel({ key: null });
-            else onClose();
-          }}
-        >
+      {/* Top bar: 44pt circular Back button + horizontal scrollable desktop-style tab strip */}
+      <View style={[s.header, { borderBottomColor: c.hairline }]}>
+        <HeaderButton label="Back to chat" onPress={onClose}>
           <Icon icon={ChevronLeft} size={20} color={c.text} />
         </HeaderButton>
-        <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
-          {viewingPanel ? activePanel.title || "Details" : dorkThread ? chat.title || "Details" : "Details"}
-        </Text>
-        <View style={s.headerSpacer} />
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabStrip} style={s.tabScroll}>
+          {tabs.map((tab) => {
+            const active = tab.key === activeKey;
+            return (
+              <Pressable
+                key={tab.key}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: active }}
+                onPress={() => pickTab(tab)}
+                style={({ pressed }) => [s.tab, active && { backgroundColor: c.selected }, pressed && !active && { backgroundColor: c.fill }]}
+              >
+                {tab.prState !== undefined ? <PrIcon state={tab.prState} size={15} /> : tab.icon ? <Icon icon={tab.icon} size={15} color={active ? c.text : c.muted} /> : null}
+                <Text numberOfLines={1} style={[s.tabLabel, { color: active ? c.text : c.muted }, active && s.tabActive]}>
+                  {tab.label}
+                </Text>
+                {tab.count !== undefined && <Text style={[s.tabCount, { color: c.subtle }]}>{tab.count}</Text>}
+              </Pressable>
+            );
+          })}
+        </ScrollView>
       </View>
 
-      {viewingPanel && activePanel.key ? (
-        /* Render the chosen desktop panel right inside the full-page Right Panel (never taking over the chat) */
-        <View style={s.panelHost}>
-          <SessionThread
-            key={`${chat.id}:${activePanel.key}`}
-            id={chat.id}
-            initialPanel={activePanel.key}
-            insets={{ top: 0, bottom: Math.max(bottom, 12) }}
-            focused={open}
-            onSelectSession={(id) => {
-              onSelectSession(id);
-              onClose();
-            }}
-          />
-        </View>
-      ) : (
+      {dorkThread ? (
         <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
-          {dorkThread ? (
+          {dorkTab === "workers" ? (
+            <View style={[s.card, { backgroundColor: c.fill }]}>
+              {workers.length > 0 ? (
+                workers.map((worker, i) => (
+                  <View key={worker.id}>
+                    {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
+                    <WorkerRow
+                      worker={worker}
+                      onPress={() => {
+                        void Haptics.selectionAsync();
+                        onSelectSession(worker.id);
+                        onClose();
+                      }}
+                    />
+                  </View>
+                ))
+              ) : (
+                <Text style={[s.emptyWorkers, { color: c.muted }]}>No workers yet.</Text>
+              )}
+            </View>
+          ) : (
             <>
               <View style={[s.card, { backgroundColor: c.fill }]}>
                 <View style={s.identity}>
@@ -144,110 +193,44 @@ export function RightPanel({
                   </View>
                 </View>
               </View>
-
-              <View style={s.sectionTitleRow}>
-                <Text style={[s.sectionLabel, { color: c.muted }]}>Workers</Text>
-                {workers.length > 0 && <Text style={[s.sectionCount, { color: c.subtle }]}>{workers.length}</Text>}
-              </View>
-              <View style={[s.card, { backgroundColor: c.fill }]}>
-                {workers.length > 0 ? (
-                  workers.map((worker, i) => (
-                    <View key={worker.id}>
-                      {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                      <WorkerRow
-                        worker={worker}
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          onSelectSession(worker.id);
-                          onClose();
-                        }}
-                      />
-                    </View>
-                  ))
-                ) : (
-                  <Text style={[s.emptyWorkers, { color: c.muted }]}>No workers yet.</Text>
-                )}
-              </View>
-            </>
-          ) : (
-            <>
-              {prs.length > 0 && (
-                <>
-                  <View style={s.sectionTitleRow}>
-                    <Text style={[s.sectionLabel, { color: c.muted }]}>Pull requests</Text>
-                  </View>
-                  <View style={[s.card, { backgroundColor: c.fill }]}>
-                    {prs.map((pr, i) => {
-                      const url = pr.url ?? "";
-                      const key = `pr:${url}`;
-                      const label = pr.number ? `PR #${pr.number}` : "Pull request";
-                      return (
-                        <View key={url || i}>
-                          {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                          <MenuButton label={label} sublabel={pr.title} lead={<PrIcon state={pr.state} size={17} />} tint={prColor(c, pr.state)} onPress={() => openPanel(key, label)} />
-                        </View>
-                      );
-                    })}
-                  </View>
-                </>
-              )}
-
-              <View style={s.sectionTitleRow}>
-                <Text style={[s.sectionLabel, { color: c.muted }]}>Workspace</Text>
-              </View>
-              <View style={[s.card, { backgroundColor: c.fill }]}>
-                {panels.map((item, i) => (
-                  <View key={item.key}>
-                    {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                    <MenuButton label={item.label} count={item.count} lead={<Icon icon={item.icon} size={19} color={c.text} />} onPress={() => openPanel(item.key, item.label)} />
-                  </View>
-                ))}
-              </View>
-            </>
-          )}
-
-          {!isPrimary && (
-            <View style={[s.card, s.dangerCard, { backgroundColor: c.fill }]}>
-              <Pressable
-                accessibilityRole="button"
-                onPress={() => {
-                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                  onArchive(chat);
-                  onClose();
-                }}
-                style={({ pressed }) => [s.menuRow, pressed && { backgroundColor: c.selected }]}
-              >
-                <View style={s.menuIcon}>
-                  <Icon icon={CircleCheck} size={19} color={c.danger} />
+              {!isPrimary && (
+                <View style={[s.card, { backgroundColor: c.fill }]}>
+                  <Pressable
+                    accessibilityRole="button"
+                    onPress={() => {
+                      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                      onArchive(chat);
+                      onClose();
+                    }}
+                    style={({ pressed }) => [s.actionRow, pressed && { backgroundColor: c.selected }]}
+                  >
+                    <Icon icon={CircleCheck} size={19} color={c.danger} />
+                    <Text style={[s.actionLabel, { color: c.danger }]}>Mark done</Text>
+                  </Pressable>
                 </View>
-                <Text style={[s.menuLabel, { color: c.danger }]}>Mark done</Text>
-              </Pressable>
-            </View>
+              )}
+            </>
           )}
         </ScrollView>
+      ) : (
+        <View style={s.panelHost}>
+          {mountedFor === chat.id && (
+            <SessionThread
+              key={chat.id}
+              ref={panelThread}
+              id={chat.id}
+              initialPanel={selectedWorkerTab}
+              insets={{ top: 0, bottom: Math.max(bottom, 12) }}
+              focused={open}
+              onSelectSession={(id) => {
+                onSelectSession(id);
+                onClose();
+              }}
+            />
+          )}
+        </View>
       )}
     </View>
-  );
-}
-
-function MenuButton({ label, sublabel, count, lead, tint, onPress }: { label: string; sublabel?: string; count?: number; lead: React.ReactNode; tint?: string; onPress: () => void }) {
-  const c = useColors();
-  return (
-    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.menuRow, pressed && { backgroundColor: c.selected }]}>
-      <View style={s.menuIcon}>{lead}</View>
-      <View style={s.menuText}>
-        <Text numberOfLines={1} style={[s.menuLabel, { color: tint ?? c.text }]}>
-          {label}
-        </Text>
-        {sublabel ? (
-          <Text numberOfLines={1} style={[s.menuSublabel, { color: c.muted }]}>
-            {sublabel}
-          </Text>
-        ) : null}
-      </View>
-      {count !== undefined && <Text style={[s.count, { color: c.muted }]}>{count}</Text>}
-      <Icon icon={ChevronRight} size={14} color={c.subtle} />
-    </Pressable>
   );
 }
 
@@ -257,32 +240,34 @@ const s = StyleSheet.create({
     height: HEADER,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    gap: 10,
+    paddingLeft: 14,
+    gap: 8,
     borderBottomWidth: StyleSheet.hairlineWidth,
   },
-  headerTitle: { flex: 1, fontSize: 16, fontWeight: "500", textAlign: "center" },
-  headerSpacer: { width: 44 },
+  tabScroll: { flex: 1 },
+  tabStrip: { alignItems: "center", gap: 4, paddingRight: 14 },
+  tab: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 6,
+    height: 34,
+    paddingHorizontal: 12,
+    borderRadius: 17,
+  },
+  tabLabel: { fontSize: 14, lineHeight: 18, fontWeight: "400" },
+  tabActive: { fontWeight: "500" },
+  tabCount: { fontSize: 13, fontVariant: ["tabular-nums"] },
   panelHost: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  body: { paddingHorizontal: 16, paddingTop: 14, gap: 12 },
   card: { borderRadius: 16, borderCurve: "continuous", overflow: "hidden" },
-  dangerCard: { marginTop: 8 },
   identity: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16 },
   identityText: { flex: 1, minWidth: 0, gap: 4, alignItems: "flex-start" },
   identityName: { fontSize: 17, lineHeight: 22, fontWeight: "500" },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   chipText: { fontSize: 12, fontWeight: "500" },
-  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingTop: 6 },
-  sectionLabel: { fontSize: 13, fontWeight: "500" },
-  sectionCount: { fontSize: 13, fontVariant: ["tabular-nums"] },
   emptyWorkers: { padding: 16, fontSize: size.ui },
   rule: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
-  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
-  menuIcon: { width: 22, alignItems: "center", justifyContent: "center" },
-  menuText: { flex: 1, minWidth: 0, gap: 2 },
-  menuLabel: { fontSize: 16, lineHeight: 22, fontWeight: "400" },
-  menuSublabel: { fontSize: 13, lineHeight: 18 },
-  count: { fontSize: 13, fontVariant: ["tabular-nums"], marginRight: 2 },
+  actionRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 50, paddingHorizontal: 16 },
+  actionLabel: { fontSize: 16, lineHeight: 22 },
 });
