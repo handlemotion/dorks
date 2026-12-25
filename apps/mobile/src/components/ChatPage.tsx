@@ -40,7 +40,7 @@ const GAP = 10;
 const JUMP_GAP = 10;
 
 /** How far the thread's content must keep clear of the floating chrome: the bar at the top, the composer at the bottom. */
-export type ChatInsets = { top: number; bottom: number };
+export type ChatInsets = { top: number; bottom: number; edgeBottom?: number };
 
 /**
  * The keyboard/tray dock as the thread needs it, once per change (not per frame): its height over the screen's bottom edge, how much
@@ -269,9 +269,7 @@ export function ChatPage({
 
   // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
   const menu = useMessageMenu();
-  const content = children({ top, bottom: settledHeight + (floatingLeft ? 46 : 0) });
-
-  const solidBottomHeight = bottomTabs ? Math.max(rest + GAP + 12, Math.min(settledHeight - 32, rest + GAP + TABS_SLOT_HEIGHT + 16)) : rest + GAP + 14;
+  const content = children({ top, bottom: settledHeight + (floatingLeft ? 46 : 0), edgeBottom: settledHeight });
 
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
@@ -283,11 +281,6 @@ export function ChatPage({
         content
       )}
       <Animated.View style={[StyleSheet.absoluteFill, dockLiftStyle]} pointerEvents="box-none">
-        {bottomFade && settledHeight > 0 && (
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fade, { opacity: menu ? 0 : 1 }]}>
-            <BottomFade height={settledHeight + 36} solidHeight={solidBottomHeight} />
-          </Animated.View>
-        )}
         <View style={s.dockColumn} pointerEvents="box-none">
           {(jump || floatingLeft) && (
             <View style={s.aboveComposer} pointerEvents="box-none">
@@ -312,6 +305,7 @@ export function ChatPage({
               style={[s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
               onLayout={(e) => handleComposerLayout(e.nativeEvent.layout.height)}
             >
+              {bottomFade && <BottomFade />}
               {composer}
               <BottomTabsSlot />
             </Animated.View>
@@ -427,7 +421,7 @@ function KeyboardOpenScope({
 const s = StyleSheet.create({
   fill: { flex: 1 },
   dockColumn: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  aboveComposer: { position: "relative", minHeight: JUMP_SIZE, marginBottom: JUMP_GAP, justifyContent: "flex-end", alignItems: "center" },
+  aboveComposer: { position: "relative", zIndex: 1, minHeight: JUMP_SIZE, marginBottom: JUMP_GAP, justifyContent: "flex-end", alignItems: "center" },
   bottomTabsWrap: { overflow: "hidden" },
   bottomTabsInner: { paddingTop: 6 },
   floatingLeft: { position: "absolute", right: 12, bottom: 0 },

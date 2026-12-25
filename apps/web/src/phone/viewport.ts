@@ -16,11 +16,12 @@ let finishTimer: number | undefined
  * thread still fills the screen and scrolls under them; these insets are how far its first and last lines rest clear of them
  * (styles.css, "phone chrome").
  */
-export function setInsets({ top, bottom }: { top: number; bottom: number }) {
+export function setInsets({ top, bottom, edgeBottom }: { top: number; bottom: number; edgeBottom?: number }) {
   const style = document.documentElement.style
   const pinned = pinnedScrollers()
   style.setProperty('--phone-top', `${Math.max(0, top)}px`)
   style.setProperty('--phone-bottom', `${Math.max(0, bottom)}px`)
+  style.setProperty('--phone-edge-bottom', `${Math.max(0, edgeBottom ?? bottom)}px`)
   for (const { v, gap } of pinned) v.scrollTop = Math.max(0, v.scrollHeight - v.clientHeight - gap)
 }
 

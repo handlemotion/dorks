@@ -111,32 +111,37 @@ export function TopFade({ height, blur = false }: { height: number; blur?: boole
   );
 }
 
+/** How far above the composer the bottom veil starts feathering in. */
+const BOTTOM_FADE_ABOVE = 16;
+/** Height of the feathered top ramp before the veil reaches 100% opaque island fill (34pt into the composer). */
+const BOTTOM_FADE_RAMP = 50;
+
 /**
- * Soft bottom blur + fade veil behind the floating composer and bottom tabs.
- * Reaches 100% opaque island fill up to `solidHeight` (covering the tabs and the lower edge of the composer)
- * so scrolled messages never show as blurred smudges behind the tab bar.
+ * Soft bottom fade veil anchored to the composer's top edge inside the dock container.
+ * Uses a multi-stop gradient (never an unmasked BlurView) so single-line and tall composer states
+ * never show a hard horizontal cut line, while reaching 100% opaque island fill behind the lower
+ * composer and bottom tabs. On WebView tabs, PhoneScrollEdges adds the true progressive masked blur beneath it.
  */
-export function BottomFade({ height, solidHeight = 0 }: { height: number; solidHeight?: number }) {
+export function BottomFade() {
   const c = useColors();
-  const dark = useIsDark();
   const tint = (opacity: number) => c.islandClear.replace(/0\)$/, `${opacity})`);
-  const solid = Math.max(0, Math.min(solidHeight, height - 36));
-  const solidPct = Math.round((solid / height) * 100);
-  const span = Math.max(1, 100 - solidPct);
-  const p1 = Math.min(100, solidPct + Math.round(span * 0.34));
-  const p2 = Math.min(100, solidPct + Math.round(span * 0.66));
-  const blurTop = Math.round((height - solid) * 0.3);
   return (
-    <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, right: 0, height }}>
-      <BlurView tint={dark ? "dark" : "light"} intensity={14} style={[StyleSheet.absoluteFill, { top: blurTop, bottom: Math.max(0, solid - 6) }]} />
+    <View pointerEvents="none" style={bottomFadeStyles.root}>
       <View
         style={[
-          StyleSheet.absoluteFill,
+          bottomFadeStyles.ramp,
           {
-            experimental_backgroundImage: `linear-gradient(to top, ${tint(1)} 0%, ${tint(1)} ${solidPct}%, ${tint(0.76)} ${p1}%, ${tint(0.32)} ${p2}%, ${tint(0)} 100%)`,
+            experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0)} 0%, ${tint(0.06)} 20%, ${tint(0.24)} 40%, ${tint(0.58)} 64%, ${tint(0.86)} 84%, ${tint(1)} 100%)`,
           },
         ]}
       />
+      <View style={[bottomFadeStyles.solid, { backgroundColor: c.island }]} />
     </View>
   );
 }
+
+const bottomFadeStyles = StyleSheet.create({
+  root: { position: "absolute", top: -BOTTOM_FADE_ABOVE, left: 0, right: 0, bottom: 0 },
+  ramp: { position: "absolute", top: 0, left: 0, right: 0, height: BOTTOM_FADE_RAMP },
+  solid: { position: "absolute", top: BOTTOM_FADE_RAMP - 1, left: 0, right: 0, bottom: 0 },
+});

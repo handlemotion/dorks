@@ -32,7 +32,7 @@ export type ThreadConfig = {
 export type ThreadPage = { events: ClientEvent[] };
 
 /** Points the thread's content keeps clear of the native chrome at each edge; it still scrolls under it. */
-export type ThreadInsets = { top: number; bottom: number };
+export type ThreadInsets = { top: number; bottom: number; edgeBottom?: number };
 
 /** One image the thread hands to the native viewer: the full image, its smaller copy and its pixel size when known. */
 export type ThreadImage = { src: string; thumb?: string; alt: string; width?: number; height?: number };

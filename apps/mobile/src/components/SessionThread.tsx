@@ -148,9 +148,10 @@ export function SessionThread({
   }, [appearance, emit]);
   const top = insets?.top ?? 0;
   const bottom = insets?.bottom ?? 0;
+  const edgeBottom = insets?.edgeBottom;
   useEffect(() => {
-    if (loaded.current) emit({ kind: "insets", value: { top, bottom } });
-  }, [top, bottom, emit]);
+    if (loaded.current) emit({ kind: "insets", value: edgeBottom !== undefined ? { top, bottom, edgeBottom } : { top, bottom } });
+  }, [top, bottom, edgeBottom, emit]);
   const syncActive = useCallback(() => emit({ kind: "active", value: focused.current && AppState.currentState === "active" }), [emit]);
   useEffect(() => {
     const listener = AppState.addEventListener("change", syncActive);
