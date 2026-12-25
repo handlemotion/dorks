@@ -858,11 +858,14 @@ html[data-phone-thread] {
   --card-pt: 14px;
   --card-pb: 12px;
   --text-message: 15px;
-  background: linear-gradient(180deg, #f1f2f1 0%, #f1f2f1 50%, #dff4e5 78%, #b9eac9 100%) !important;
+  background: linear-gradient(180deg, #c8f0da 0%, #d8f3e6 18%, #e8f4ef 36%, #f1f2f1 54%, #f1f2f1 100%) !important;
+}
+html[data-phone-thread][data-phone-surface='solid'] {
+  background: #f1f2f1 !important;
 }
 [data-phone-thread] [data-details-panel] {
   --surface: #f1f2f1;
-  background: #f1f2f1;
+  background: transparent;
 }
 [data-phone-thread] [data-own-bubble] {
   border: 0;
@@ -888,18 +891,84 @@ html.dark[data-phone-thread] {
   --chat-card-radius: 24px;
   --card-pt: 14px;
   --card-pb: 12px;
-  background: linear-gradient(180deg, #0a0a0a 0%, #0a0a0a 52%, #0c2015 80%, #103420 100%) !important;
+  background: linear-gradient(180deg, #0e2d24 0%, #0c201c 18%, #0b1412 36%, #0a0a0a 54%, #0a0a0a 100%) !important;
+}
+html.dark[data-phone-thread][data-phone-surface='solid'] {
+  background: #0a0a0a !important;
 }
 html.dark[data-phone-thread] [data-details-panel] {
   --surface: #0a0a0a;
-  background: #0a0a0a;
+  background: transparent;
 }
 html.dark[data-phone-thread] [data-own-bubble] {
   border: 0;
+}
+/* Top atmospheric radial pools mirroring native ChatGradient: pure compositor transforms, paused when inactive or reduced-motion. */
+html[data-phone-thread]:not([data-phone-surface='solid'])::before,
+html[data-phone-thread]:not([data-phone-surface='solid'])::after {
+  content: '';
+  position: fixed;
+  width: 98%;
+  height: min(54%, 480px);
+  pointer-events: none;
+  z-index: 0;
+  will-change: transform, opacity;
+}
+html[data-phone-thread]:not([data-phone-surface='solid'])::before {
+  left: -23%;
+  top: -18%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(146 232 174 / 72%) 0%, rgb(178 239 198 / 38%) 38%, rgb(205 245 220 / 9%) 70%, transparent 100%);
+  animation: phone-aura-mint 13s ease-in-out infinite alternate;
+}
+html[data-phone-thread]:not([data-phone-surface='solid'])::after {
+  right: -27%;
+  top: -15%;
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(156 216 248 / 72%) 0%, rgb(184 229 250 / 38%) 38%, rgb(212 238 252 / 9%) 70%, transparent 100%);
+  animation: phone-aura-sky 17s ease-in-out infinite alternate;
+}
+html.dark[data-phone-thread]:not([data-phone-surface='solid'])::before {
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(34 148 92 / 38%) 0%, rgb(22 98 64 / 18%) 38%, rgb(16 56 42 / 4%) 70%, transparent 100%);
+}
+html.dark[data-phone-thread]:not([data-phone-surface='solid'])::after {
+  background: radial-gradient(ellipse 50% 50% at 50% 50%, rgb(36 122 168 / 36%) 0%, rgb(24 82 118 / 16%) 38%, rgb(16 46 68 / 4%) 70%, transparent 100%);
+}
+html[data-phone-thread][data-inactive]::before,
+html[data-phone-thread][data-inactive]::after {
+  animation-play-state: paused;
+}
+@keyframes phone-aura-mint {
+  from {
+    opacity: 0.85;
+    transform: translate3d(-10px, -6px, 0) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(22px, 12px, 0) scale(1.06);
+  }
+}
+@keyframes phone-aura-sky {
+  from {
+    opacity: 0.82;
+    transform: translate3d(12px, 8px, 0) scale(1.05);
+  }
+  to {
+    opacity: 1;
+    transform: translate3d(-20px, -10px, 0) scale(0.96);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  html[data-phone-thread]::before,
+  html[data-phone-thread]::after {
+    animation: none;
+  }
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root,
 html[data-phone-thread] main {
   height: 100%;
   background: transparent !important;
+}
+html[data-phone-thread] body {
+  position: relative;
+  z-index: 1;
 }

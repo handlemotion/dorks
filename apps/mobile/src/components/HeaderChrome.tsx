@@ -90,20 +90,20 @@ export function HeaderButton({ label, background, onPress, children }: { label: 
 }
 
 /**
- * Soft top blur + fade veil: content softens and sinks into the island surface as it scrolls under the header.
+ * Soft top veil over the header: keeps the luminous top gradient shining through while softening
+ * scrolled content behind the floating menu button and title.
  */
-export function TopFade({ height }: { height: number }) {
-  const c = useColors();
+export function TopFade({ height, blur = false }: { height: number; blur?: boolean }) {
   const dark = useIsDark();
-  const tint = (opacity: number) => c.islandClear.replace(/0\)$/, `${opacity})`);
+  const tint = (opacity: number) => (dark ? `rgba(14,45,36,${opacity})` : `rgba(200,240,218,${opacity})`);
   return (
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height }}>
-      <BlurView tint={dark ? "dark" : "light"} intensity={14} style={[StyleSheet.absoluteFill, { bottom: Math.round(height * 0.35) }]} />
+      {blur && <BlurView tint={dark ? "dark" : "light"} intensity={10} style={[StyleSheet.absoluteFill, { bottom: Math.round(height * 0.42) }]} />}
       <View
         style={[
           StyleSheet.absoluteFill,
           {
-            experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.96)} 0%, ${tint(0.9)} 32%, ${tint(0.72)} 54%, ${tint(0.38)} 74%, ${tint(0.11)} 90%, ${tint(0)} 100%)`,
+            experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.56)} 0%, ${tint(0.38)} 34%, ${tint(0.16)} 64%, ${tint(0)} 100%)`,
           },
         ]}
       />

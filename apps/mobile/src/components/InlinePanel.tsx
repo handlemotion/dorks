@@ -66,12 +66,7 @@ export function InlinePanel({
     const isPrimary = primary?.id === chat.id;
     const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
     return (
-      <ScrollView
-        style={[s.scroll, { backgroundColor: c.island }]}
-        keyboardDismissMode="on-drag"
-        contentContainerStyle={[s.body, { paddingTop: topInset + 8, paddingBottom: bottomInset + 16 }]}
-        showsVerticalScrollIndicator={false}
-      >
+      <ScrollView style={s.scroll} keyboardDismissMode="on-drag" contentContainerStyle={[s.body, { paddingTop: topInset + 8, paddingBottom: bottomInset + 16 }]} showsVerticalScrollIndicator={false}>
         {dorkTab === "details" ? (
           <DorkDetailsCard chat={chat} isPrimary={isPrimary} state={state} onArchive={onArchive} />
         ) : (
@@ -99,7 +94,7 @@ export function InlinePanel({
   }
 
   return (
-    <View style={[s.host, { backgroundColor: c.island }]}>
+    <View style={s.host}>
       {mountedFor === chat.id && (
         <SessionThread
           key={chat.id}

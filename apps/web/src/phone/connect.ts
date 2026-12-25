@@ -20,6 +20,8 @@ function seedSession(client: ReturnType<typeof createClient>, id: string, seed: 
 
 export function connectPhone(config: ThreadConfig) {
   document.documentElement.dataset.phoneThread = ''
+  if (config.surface === 'solid') document.documentElement.dataset.phoneSurface = 'solid'
+  else document.documentElement.removeAttribute('data-phone-surface')
   document.documentElement.removeAttribute('data-inactive')
   pinDocument()
   if (config.insets) setInsets(config.insets)
