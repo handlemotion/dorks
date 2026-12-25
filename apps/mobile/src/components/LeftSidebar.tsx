@@ -1,11 +1,13 @@
 import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useDorks, useOptionalDorksClient } from "@dorks/client/react";
+import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { DorkFace } from "@/components/DorkFace";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
@@ -14,7 +16,7 @@ import { Blocks, Box, Clock, GitCompareArrows, Plus, Search, X } from "@/compone
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
 import { dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf, isDork } from "@/lib/screenKind";
-import { prColor, useColors } from "@/lib/theme";
+import { prColor, useColors, useIsDark } from "@/lib/theme";
 
 /** The short name of an `owner/name` repository. */
 const shortRepo = (repo: string) => repo.slice(repo.indexOf("/") + 1);
@@ -102,6 +104,7 @@ function SidebarContent({
   onClose: () => void;
 }) {
   const c = useColors();
+  const dark = useIsDark();
   const router = useRouter();
   const { top, bottom } = useSafeAreaInsets();
   const all = useDorks(false);
@@ -119,36 +122,23 @@ function SidebarContent({
   };
 
   const bottomPad = Math.max(bottom, 16);
-  const dockHeight = 48 + bottomPad + 24;
+  const topFadeHeight = top + HEADER + 28;
+  const dockHeight = 48 + bottomPad + 28;
 
   return (
-    <View style={[s.root, { backgroundColor: c.shell, paddingTop: top }]}>
-      {/* Top bar aligned with the island header (60pt): plain "Dorks" title + joined Search / Close pill */}
-      <View style={s.header}>
-        <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
-          Dorks
-        </Text>
-        <TopActionGroup
-          onSearch={() => {
-            onClose();
-            onSearch();
-          }}
-          onClose={onClose}
-        />
-      </View>
-
+    <View style={[s.root, { backgroundColor: c.shell }]}>
       <ScrollView
         style={s.scroll}
-        contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]}
+        contentContainerStyle={[s.scrollContent, { paddingTop: top + HEADER + 8, paddingBottom: dockHeight }]}
         showsVerticalScrollIndicator={false}
-        alwaysBounceVertical={false}
+        alwaysBounceVertical
         keyboardShouldPersistTaps="handled"
       >
         {/* Desktop-matched pages: Builds, Plugins, Automations */}
         <View style={s.topBlock}>
-          <NavRow label="Builds" icon={<Icon icon={Box} size={19} color={c.text} />} onPress={() => openRoute("/builds")} />
-          <NavRow label="Plugins" icon={<Icon icon={Blocks} size={19} color={c.text} />} onPress={() => openRoute("/customize")} />
-          {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={19} color={c.text} />} onPress={() => openRoute("/automations")} />}
+          <NavRow label="Builds" icon={<Icon icon={Box} size={22} color={c.text} />} onPress={() => openRoute("/builds")} />
+          <NavRow label="Plugins" icon={<Icon icon={Blocks} size={22} color={c.text} />} onPress={() => openRoute("/customize")} />
+          {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={22} color={c.text} />} onPress={() => openRoute("/automations")} />}
         </View>
 
         {/* Workers grouped by repository — section title acts as the divider */}
@@ -176,12 +166,58 @@ function SidebarContent({
         ))}
       </ScrollView>
 
-      {/* Bottom dock: user profile picture (opens Settings & org chooser) + composer pill to start a new worker */}
-      <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad, backgroundColor: c.shell }]}>
-        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
-          <OrgMark org={undefined} login={login} size={38} />
-        </PressableScale>
+      {/* Top blur + gradient fade sits UNDER the Dorks title and top buttons */}
+      <View pointerEvents="none" style={[s.topFade, { height: topFadeHeight }]}>
+        <BlurView tint={dark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"} intensity={24} style={[s.topBlur, { height: top + HEADER }]} />
+        <Svg width="100%" height={topFadeHeight} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <LinearGradient id="sidebarTopFade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor={c.shell} stopOpacity={1} />
+              <Stop offset="62%" stopColor={c.shell} stopOpacity={0.92} />
+              <Stop offset="100%" stopColor={c.shell} stopOpacity={0} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height={topFadeHeight} fill="url(#sidebarTopFade)" />
+        </Svg>
+      </View>
 
+      {/* Top bar aligned with the island header (60pt): plain "Dorks" title + avatar + joined Search / Close pill */}
+      <View pointerEvents="box-none" style={[s.headerWrap, { paddingTop: top }]}>
+        <View style={s.header}>
+          <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
+            Dorks
+          </Text>
+          <View style={s.headerRight}>
+            <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+              <OrgMark org={undefined} login={login} size={36} />
+            </PressableScale>
+            <TopActionGroup
+              onSearch={() => {
+                onClose();
+                onSearch();
+              }}
+              onClose={onClose}
+            />
+          </View>
+        </View>
+      </View>
+
+      {/* Bottom fade sits UNDER the composer pill */}
+      <View pointerEvents="none" style={[s.bottomFade, { height: dockHeight }]}>
+        <Svg width="100%" height={dockHeight} style={StyleSheet.absoluteFill}>
+          <Defs>
+            <LinearGradient id="sidebarBottomFade" x1="0" y1="0" x2="0" y2="1">
+              <Stop offset="0%" stopColor={c.shell} stopOpacity={0} />
+              <Stop offset="45%" stopColor={c.shell} stopOpacity={0.92} />
+              <Stop offset="100%" stopColor={c.shell} stopOpacity={1} />
+            </LinearGradient>
+          </Defs>
+          <Rect width="100%" height={dockHeight} fill="url(#sidebarBottomFade)" />
+        </Svg>
+      </View>
+
+      {/* Bottom dock: composer pill only */}
+      <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad }]}>
         <PressableScale
           accessibilityLabel="New worker"
           accessibilityState={{ selected: !!creatingWorker }}
@@ -198,7 +234,7 @@ function SidebarContent({
                 New worker…
               </Text>
               <View style={[s.composerPlus, { backgroundColor: c.selected }]}>
-                <Icon icon={Plus} size={16} color={c.text} />
+                <Icon icon={Plus} size={17} color={c.text} />
               </View>
             </GlassSurface>
           ) : (
@@ -207,7 +243,7 @@ function SidebarContent({
                 New worker…
               </Text>
               <View style={[s.composerPlus, { backgroundColor: c.selected }]}>
-                <Icon icon={Plus} size={16} color={c.text} />
+                <Icon icon={Plus} size={17} color={c.text} />
               </View>
             </View>
           )}
@@ -268,9 +304,9 @@ function ChatRow({ chat, dorkRow, active, onPress }: { chat: Dork; dorkRow: bool
         {chat.icon ? (
           <Text style={s.emoji}>{chat.icon}</Text>
         ) : dorkRow ? (
-          <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={22} label="" />
+          <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={24} label="" />
         ) : (
-          <DorkFace seed={faceSeedOf(chat)} state={state} size={20} label="" />
+          <DorkFace seed={faceSeedOf(chat)} state={state} size={22} label="" />
         )}
       </View>
       <Text numberOfLines={1} style={[s.rowLabel, { color: c.text }, active && s.rowActive]}>
@@ -308,9 +344,13 @@ function SidebarPrBadge({ chat }: { chat: Dork }) {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  // Exact 18pt left grid alignment across header, rows (10 + 8), section headers (10 + 8), divider (10 + 8), and bottom dock (18).
+  topFade: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 1, overflow: "hidden" },
+  topBlur: { position: "absolute", top: 0, left: 0, right: 0 },
+  headerWrap: { position: "absolute", top: 0, left: 0, right: 0, zIndex: 2 },
+  // Exact 18pt left grid alignment across header, rows (8 + 10), and section headers (8 + 10).
   header: { height: HEADER, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 18, paddingRight: 14, gap: 10 },
-  orgName: { flexShrink: 1, fontSize: 22, lineHeight: 27, fontWeight: "500", letterSpacing: -0.35 },
+  headerRight: { flexDirection: "row", alignItems: "center", gap: 8 },
+  orgName: { flexShrink: 1, fontSize: 23, lineHeight: 28, fontWeight: "500", letterSpacing: -0.35 },
   topGroup: {
     height: HEADER_BUTTON,
     borderRadius: HEADER_BUTTON / 2,
@@ -325,28 +365,29 @@ const s = StyleSheet.create({
   },
   topGroupRule: { width: StyleSheet.hairlineWidth, height: 18 },
   scroll: { flex: 1 },
-  scrollContent: { paddingHorizontal: 10, paddingTop: 2 },
-  topBlock: { gap: 1 },
-  repoBlock: { marginTop: 18 },
-  sectionLabel: { fontSize: 14.5, lineHeight: 20, fontWeight: "500", paddingHorizontal: 10, marginBottom: 6 },
-  list: { gap: 1 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, height: 42, paddingHorizontal: 10, borderRadius: 21, borderCurve: "continuous" },
-  rowIcon: { width: 22, alignItems: "center", justifyContent: "center" },
-  rowLabel: { flex: 1, minWidth: 0, fontSize: 16.5, lineHeight: 21, fontWeight: "400" },
+  scrollContent: { paddingHorizontal: 8 },
+  topBlock: { gap: 2 },
+  repoBlock: { marginTop: 26 },
+  sectionLabel: { fontSize: 16, lineHeight: 21, fontWeight: "400", paddingHorizontal: 10, marginBottom: 12 },
+  list: { gap: 2 },
+  row: { flexDirection: "row", alignItems: "center", gap: 16, height: 48, paddingHorizontal: 10, borderRadius: 24, borderCurve: "continuous" },
+  rowIcon: { width: 26, alignItems: "center", justifyContent: "center" },
+  rowLabel: { flex: 1, minWidth: 0, fontSize: 17.5, lineHeight: 22, fontWeight: "400" },
   rowActive: { fontWeight: "500" },
-  emoji: { fontSize: 17, lineHeight: 21 },
+  emoji: { fontSize: 19, lineHeight: 23 },
   badge: { flexDirection: "row", alignItems: "center", gap: 3 },
-  badgeText: { fontSize: 13, fontVariant: ["tabular-nums"] },
+  badgeText: { fontSize: 13.5, fontVariant: ["tabular-nums"] },
   shipping: { transform: [{ scale: 0.7 }] },
   unreadDot: { width: 7, height: 7, borderRadius: 3.5 },
+  bottomFade: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 1 },
   dock: {
     position: "absolute",
     left: 0,
     right: 0,
     bottom: 0,
+    zIndex: 2,
     flexDirection: "row",
     alignItems: "center",
-    gap: 10,
     paddingHorizontal: 14,
     paddingTop: 10,
   },
@@ -356,13 +397,13 @@ const s = StyleSheet.create({
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    height: 44,
-    paddingLeft: 16,
+    height: 46,
+    paddingLeft: 18,
     paddingRight: 5,
-    borderRadius: 22,
+    borderRadius: 23,
     borderWidth: 1,
   },
-  composerPlaceholder: { fontSize: 15.5, lineHeight: 20, fontWeight: "400" },
-  composerPlus: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
+  composerPlaceholder: { fontSize: 16, lineHeight: 21, fontWeight: "400" },
+  composerPlus: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   avatarBtn: { width: HEADER_BUTTON, height: HEADER_BUTTON, borderRadius: HEADER_BUTTON / 2, alignItems: "center", justifyContent: "center" },
 });
