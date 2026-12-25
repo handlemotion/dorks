@@ -17,8 +17,9 @@ export { SettingsProfileRow } from './kit/profile'
 /**
  * The settings kit, built on @handlemotion/settingskit's approved island-and-row design system.
  *
- * A settings page is a calm centered column (`SettingsPageShell`) over the canvas (`bg-app` in light, `bg-background` in dark),
- * composed of rounded `12px` island cards (`SettingsGroup`) with hairline borders and automatic row dividers. Pages compose these
+ * A settings page is a calm centered column (`SettingsPageShell`) over the normal page island (`--page-fill`: white in light, raised
+ * dark in dark), composed of rounded `12px` island cards (`SettingsGroup`) with hairline borders and automatic row dividers. Pages
+ * compose these
  * semantic rows (`SettingsProfileRow`, `SettingsActionRow`, `SettingsToggleRow`, `SettingsSelectRow`, `SettingsThemeRow`,
  * `SettingsValueRow`, `SettingsButtonRow`, `SettingsAddRow`, `SettingsRowMenu`) and never restyle controls in place.
  */
@@ -26,12 +27,12 @@ export { SettingsProfileRow } from './kit/profile'
 export type SettingsIcon = ComponentType<{ className?: string }>
 
 /**
- * Calm single-column settings canvas (`max-w-[540px]`): solid light-grey canvas in light mode (`bg-app`) and dark base in dark mode
- * (`bg-background`) so rounded `12px` island cards cleanly separate from the page in both themes.
+ * Calm single-column settings canvas (`max-w-[540px]`) sitting directly on the normal page island surface (`--page-fill`), matching
+ * chat pages in both light and dark themes.
  */
 export function SettingsPageShell({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div data-settings-canvas className="app-main flex min-h-0 flex-1 flex-col overflow-y-auto bg-app dark:bg-background">
+    <div className="app-main flex min-h-0 flex-1 flex-col overflow-y-auto">
       <div data-tauri-drag-region className="h-12 shrink-0" />
       <div className="mx-auto flex w-full max-w-[540px] flex-auto flex-col gap-5 px-4 pb-16 has-[>[data-slot=settings-empty]]:pb-6 sm:px-6">
         <h1 className="shrink-0 px-1 text-[20px] leading-7 font-medium tracking-tight text-foreground">{title}</h1>
