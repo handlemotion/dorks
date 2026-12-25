@@ -129,7 +129,7 @@ function SidebarContent({
     <View style={[s.root, { backgroundColor: c.shell }]}>
       <ScrollView
         style={s.scroll}
-        contentContainerStyle={[s.scrollContent, { paddingTop: top + HEADER + 8, paddingBottom: dockHeight }]}
+        contentContainerStyle={[s.scrollContent, { paddingTop: top + HEADER, paddingBottom: dockHeight }]}
         showsVerticalScrollIndicator={false}
         alwaysBounceVertical
         keyboardShouldPersistTaps="handled"
@@ -141,12 +141,14 @@ function SidebarContent({
           {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={22} color={c.text} />} onPress={() => openRoute("/automations")} />}
         </View>
 
-        {/* Workers grouped by repository — section title acts as the divider */}
+        {/* Workers grouped by repository — section title matches link row height (44pt) */}
         {sections.map((section) => (
           <View key={section.key} style={s.repoBlock}>
-            <Text numberOfLines={1} style={[s.sectionLabel, { color: c.muted }]}>
-              {section.label}
-            </Text>
+            <View style={s.sectionRow}>
+              <Text numberOfLines={1} style={[s.sectionLabel, { color: c.muted }]}>
+                {section.label}
+              </Text>
+            </View>
             <View style={s.list}>
               {section.list.map((chat) => (
                 <ChatRow
@@ -356,8 +358,9 @@ const s = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 8 },
   topBlock: { gap: 0 },
-  repoBlock: { marginTop: 24 },
-  sectionLabel: { fontSize: 16, lineHeight: 21, fontWeight: "400", paddingHorizontal: 10, marginBottom: 10 },
+  repoBlock: { marginTop: 8 },
+  sectionRow: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
+  sectionLabel: { fontSize: 16, lineHeight: 21, fontWeight: "400" },
   list: { gap: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 11, height: 44, paddingHorizontal: 10, borderRadius: 22, borderCurve: "continuous" },
   rowIcon: { width: 24, alignItems: "center", justifyContent: "center" },
