@@ -3,12 +3,13 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
-import Animated from "react-native-reanimated";
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useBarInset } from "@/components/FloatingBar";
 import { GlassCircle } from "@/components/Glass";
 import { useMessageMenu } from "@/lib/messageMenu";
+import { closePhotoSheet, subscribePhotoSheetHeight } from "@/lib/photos";
 
 export type DrawerPanGesture = ReturnType<typeof Gesture.Pan>;
 
@@ -74,15 +75,33 @@ export function ChatPage({
   const rest = Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
   const keyboardOpenListeners = useRef(new Set<(open: boolean) => void>());
+  const trayLift = useSharedValue(0);
+  const trayOpen = useRef(false);
   const handler = useRef(onKeyboard);
   useEffect(() => {
     handler.current = onKeyboard;
   });
   const post = useCallback((keyboard: ChatKeyboard) => {
+    if (keyboard.height > 0 && trayOpen.current) closePhotoSheet();
     handler.current?.(keyboard);
-    const open = keyboard.height > 0;
+    const open = keyboard.height > 0 || trayOpen.current;
     for (const notify of keyboardOpenListeners.current) notify(open);
   }, []);
+
+  // Lift the composer and transcript smoothly above the keyboard-style photo tray when it opens.
+  useEffect(() => {
+    return subscribePhotoSheetHeight((trayHeight, duration) => {
+      trayOpen.current = trayHeight > 0;
+      const lift = Math.max(0, trayHeight - rest);
+      trayLift.set(withTiming(lift, { duration, easing: Easing.bezier(0.22, 1, 0.36, 1) }));
+      handler.current?.({ height: trayHeight, lift, duration });
+      for (const notify of keyboardOpenListeners.current) notify(trayHeight > 0);
+    });
+  }, [rest, trayLift]);
+
+  const trayLiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -trayLift.get() }],
+  }));
   // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
   const menu = useMessageMenu();
   useKeyboardHandler(
@@ -106,28 +125,30 @@ export function ChatPage({
         content
       )}
       <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        {jump && (
-          <Animated.View
-            pointerEvents={jump.shown && !menu ? "box-none" : "none"}
-            accessibilityElementsHidden={!jump.shown || menu}
-            importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
-            style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
-          >
-            {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
-            <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
-          </Animated.View>
-        )}
-        <KeyboardOpenScope listeners={keyboardOpenListeners}>
-          <Animated.View
-            pointerEvents={menu ? "none" : "auto"}
-            accessibilityElementsHidden={menu}
-            importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
-            style={[s.composer, s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
-            onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
-          >
-            {composer}
-          </Animated.View>
-        </KeyboardOpenScope>
+        <Animated.View style={[StyleSheet.absoluteFill, trayLiftStyle]} pointerEvents="box-none">
+          {jump && (
+            <Animated.View
+              pointerEvents={jump.shown && !menu ? "box-none" : "none"}
+              accessibilityElementsHidden={!jump.shown || menu}
+              importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
+              style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
+            >
+              {/* SwiftUI's glass button on iOS (GlassCircle → NativeCircleButton), the same as the + beside the composer. */}
+              <GlassCircle symbol="arrow.down" icon={ArrowDown} label="Scroll to latest" onPress={jump.onPress} />
+            </Animated.View>
+          )}
+          <KeyboardOpenScope listeners={keyboardOpenListeners}>
+            <Animated.View
+              pointerEvents={menu ? "none" : "auto"}
+              accessibilityElementsHidden={menu}
+              importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
+              style={[s.composer, s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
+              onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
+            >
+              {composer}
+            </Animated.View>
+          </KeyboardOpenScope>
+        </Animated.View>
       </KeyboardStickyView>
       {bar}
     </View>
