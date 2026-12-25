@@ -38,6 +38,40 @@ export function CloudPage() {
   return place.cloud.user ? <SignedIn /> : <SignIn />
 }
 
+/** Account profile island for General: signed-in identity (with Edit name + Sign out), or a compact Sign in card when signed out. */
+export function AccountProfile() {
+  const place = useCloudPlace()
+  const [opened, setOpened] = useState(false)
+  const { run, pending } = usePending()
+  if (!place?.cloud?.cloudUrl) return null
+  if (place.cloud.user) return <ProfileHeader user={place.cloud.user} />
+  return (
+    <SettingsGroup label="account">
+      <SettingsActionRow
+        icon={UsersIcon}
+        label="Dorks Cloud"
+        description={opened ? 'Finish signing in in your browser.' : 'Sign in for your organizations, phone, and other Macs.'}
+        actionLabel={opened ? 'Open again' : 'Sign in'}
+        actionVariant="primary"
+        actionDisabled={pending}
+        onAction={() => void run(async () => (await startCloudSignIn(place.home), setOpened(true)))}
+      />
+    </SettingsGroup>
+  )
+}
+
+/** Invitations and signed-in devices for General, shown when signed in to Dorks Cloud. */
+export function AccountExtras() {
+  const place = useCloudPlace()
+  if (!place?.cloud?.cloudUrl || !place.cloud.user) return null
+  return (
+    <>
+      <Invitations />
+      <Sessions />
+    </>
+  )
+}
+
 function SignIn() {
   const place = useCloudPlace()!
   const [opened, setOpened] = useState(false)
@@ -64,44 +98,81 @@ function SignedIn() {
   )
 }
 
-/** Top untitled identity island: large 48px clickable profile picture on the left, name + email, and Sign out on the right. */
+/** Top untitled identity island: large 48px clickable profile picture on the left, name + email, and Edit + Sign out on the right. */
 function ProfileHeader({ user }: { user: CloudUser }) {
   const place = useCloudPlace()!
   const actions = place.home.actions
+  const [editingName, setEditingName] = useState(false)
+  const [draftName, setDraftName] = useState(user.name)
   const { run, pending } = usePending()
+  const trimmed = draftName.trim()
   return (
-    <SettingsGroup label="profile">
-      <SettingsProfileRow
-        name={user.name || user.email}
-        subtitle={user.name ? user.email : undefined}
-        image={user.image}
-        shape="round"
-        fallback={initials(user.name || user.email)}
-        uploadLabel="profile picture"
-        onUpload={async (p) => {
-          await actions.cloudSetAvatar(p)
-          toast.success('Photo updated')
-        }}
-        onRemove={async () => {
-          await actions.cloudRemoveAvatar()
-          toast.success('Photo removed')
-        }}
-        control={
-          <SettingsButton
-            variant="danger"
-            disabled={pending}
-            onClick={() =>
-              void run(async () => {
-                place.chooseOrg(null)
-                await actions.cloudSignOut()
-              })
-            }
-          >
-            Sign out
-          </SettingsButton>
+    <>
+      <SettingsGroup label="profile">
+        <SettingsProfileRow
+          name={user.name || user.email}
+          subtitle={user.name ? user.email : undefined}
+          image={user.image}
+          shape="round"
+          fallback={initials(user.name || user.email)}
+          uploadLabel="profile picture"
+          onUpload={async (p) => {
+            await actions.cloudSetAvatar(p)
+            toast.success('Photo updated')
+          }}
+          onRemove={async () => {
+            await actions.cloudRemoveAvatar()
+            toast.success('Photo removed')
+          }}
+          control={
+            <>
+              <SettingsButton
+                disabled={pending}
+                onClick={() => {
+                  setDraftName(user.name)
+                  setEditingName(true)
+                }}
+              >
+                Edit
+              </SettingsButton>
+              <SettingsButton
+                variant="danger"
+                disabled={pending}
+                onClick={() =>
+                  void run(async () => {
+                    place.chooseOrg(null)
+                    await actions.cloudSignOut()
+                  })
+                }
+              >
+                Sign out
+              </SettingsButton>
+            </>
+          }
+        />
+      </SettingsGroup>
+      <SettingsDialog
+        open={editingName}
+        onOpenChange={setEditingName}
+        title="Edit name"
+        description="Shown on your messages, in presence, and in the workspace switcher."
+        submitLabel={pending ? 'Saving…' : 'Save'}
+        disabled={!trimmed || trimmed === user.name}
+        pending={pending}
+        onSubmit={() =>
+          void run(async () => {
+            await actions.cloudRename(trimmed)
+            setEditingName(false)
+            toast.success('Name updated')
+          })
         }
-      />
-    </SettingsGroup>
+      >
+        <Field>
+          <FieldLabel htmlFor="account-name">Name</FieldLabel>
+          <Input id="account-name" aria-label="your name" value={draftName} maxLength={80} autoComplete="name" autoFocus onChange={(e) => setDraftName(e.target.value)} />
+        </Field>
+      </SettingsDialog>
+    </>
   )
 }
 

@@ -1,16 +1,13 @@
 import type { ReactNode } from 'react'
-import { BrainCircuitIcon, CircleUserIcon, CopyIcon, CreditCardIcon, LaptopIcon, MessagesSquareIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from '@dorks/ui/icons'
+import { BrainCircuitIcon, CopyIcon, CreditCardIcon, PlugIcon, ServerIcon, SlidersHorizontalIcon, UsersIcon, VaultIcon } from '@dorks/ui/icons'
 import type { Settings } from '@dorks/client'
 import { useCloudPlace } from '../CloudPlace'
 import type { SettingsPageId } from './pageIds'
 import { GeneralPage } from './GeneralPage'
-import { ComputerPage } from './ComputerPage'
-import { CloudPage } from './CloudPage'
 import { VerificationPage } from './VerificationPage'
 import { TeamPage } from './TeamPage'
 import { BillingPage } from './BillingPage'
 import { ConnectionsPage } from './ConnectionsPage'
-import { SessionsPage } from './OrganizationPages'
 import { MachinePage } from './MachinePage'
 import { VaultPage } from './VaultPage'
 import { ModelsPage } from './ModelsPage'
@@ -43,20 +40,16 @@ export interface SettingsPageDef {
 
 export const PAGES: SettingsPageDef[] = [
   { id: 'general', title: 'General', icon: <SlidersHorizontalIcon />, group: 'personal', body: (s) => <GeneralPage settings={s} /> },
-  { id: 'account', title: 'Account', icon: <CircleUserIcon />, group: 'personal', body: () => <CloudPage /> },
   // Your model roster (docs/roster.md): which models your dorks run on and pick for their workers. Yours, read on Dorks Cloud's Worker.
   { id: 'models', title: 'Models', icon: <BrainCircuitIcon />, group: 'personal', body: () => <ModelsPage />, where: ['cloud', 'web'] },
   { id: 'organization', title: 'Organization', icon: <UsersIcon />, group: 'workspace', body: () => <TeamPage /> },
   // The plan of the org you work in now, and its subscription: Dorks Cloud's, so the same wherever the app is.
   { id: 'billing', title: 'Billing', icon: <CreditCardIcon />, group: 'workspace', body: () => <BillingPage /> },
   { id: 'connections', title: 'Connections', icon: <PlugIcon />, group: 'workspace', body: (s) => <ConnectionsPage settings={s} /> },
+  // How workers behave and what their machine holds: sleep, Code Mode, sandbox provider, shared variables, and base snapshot.
+  { id: 'workers', title: 'Workers', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
   // The team's and your own logins, keys and cards (docs/vault.md): on Dorks Cloud's Worker, like the sessions that use them.
   { id: 'vault', title: 'Vault', icon: <VaultIcon />, group: 'workspace', body: () => <VaultPage />, where: ['cloud', 'web'] },
-  { id: 'sessions', title: 'Workers', icon: <MessagesSquareIcon />, group: 'workspace', body: (s) => <SessionsPage settings={s} /> },
-  // What the machine every session runs on holds: shared variables and the base snapshot.
-  { id: 'machine', title: 'Machine', icon: <ServerIcon />, group: 'workspace', body: (s) => <MachinePage settings={s} /> },
-  // Local access is this computer's: the companion the app runs with answers it, whatever org the app shows. Hidden in browser-only mode.
-  { id: 'computer', title: 'This computer', icon: <LaptopIcon />, group: 'workspace', body: () => <ComputerPage />, where: ['home', 'cloud'] },
   // The Verification runs on Dorks Cloud's Worker, for a team it runs.
   { id: 'verification', title: 'Verification', icon: <CopyIcon />, group: 'workspace', body: () => <VerificationPage />, where: ['cloud', 'web'] },
 ]

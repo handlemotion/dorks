@@ -5,26 +5,33 @@ import type { Settings } from '@dorks/client'
 import { errorMessage, useDorksClient, useMemberSettings } from '@dorks/client/react'
 import { toast } from 'sonner'
 import { STEPS, stepDone, type StepId } from '../../lib/onboarding'
+import { AccountExtras, AccountProfile } from './CloudPage'
+import { LocalAccessSection } from './ComputerPage'
 import { SettingsActionRow, SettingsGroup, SettingsSection, SettingsSections, SettingsSelectRow, SettingsThemeRow, type ThemeChoice } from './kit'
-import type { SettingsPageId } from './pages'
+import { useSettingsWhere, type SettingsPageId } from './pages'
 
-// Settings › General: setup checklist while any step remains, plus everyday preferences (idle worker resolution and theme).
+// Settings › General: account profile, setup checklist while any step remains, preferences, this computer's local access (on desktop),
+// invitations, and signed-in devices.
 
 const THEMES: readonly ThemeChoice[] = ['system', 'light', 'dark']
 
 /** Where each setup step is set: its page and section. GitHub is the Dorks Agents app, on the Organization page. */
 const WHERE: Record<StepId, { page: SettingsPageId; hash?: string }> = {
-  boat: { page: 'machine' },
+  boat: { page: 'workers' },
   agents: { page: 'connections' },
   github: { page: 'organization', hash: 'github-installations' },
-  snapshot: { page: 'machine', hash: 'base-snapshot' },
+  snapshot: { page: 'workers', hash: 'base-snapshot' },
 }
 
 export function GeneralPage({ settings }: { settings: Settings }) {
+  const where = useSettingsWhere()
   return (
     <SettingsSections>
+      <AccountProfile />
       <Setup settings={settings} />
       <Preferences />
+      {where !== 'web' && <LocalAccessSection />}
+      <AccountExtras />
     </SettingsSections>
   )
 }
