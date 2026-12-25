@@ -24,6 +24,9 @@ export function useKeyboardOpen(): boolean {
   return useContext(KeyboardOpenContext);
 }
 
+/** Matches UIKit's native iOS keyboard animation curve. */
+const IOS_KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
+
 /** The composer's clearance over the home indicator: the bottom inset less what the indicator itself leaves free. */
 const INDICATOR_SLACK = 16;
 /** The gap under the composer, over the indicator or the keyboard (+4px extra breathing room above keyboard). */
@@ -88,9 +91,8 @@ export function ChatPage({
   const { bottom } = useSafeAreaInsets();
   const rest = Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
-  const [restHeight, setRestHeight] = useState(0);
   const keyboardOpenListeners = useRef(new Set<(open: boolean) => void>());
-  const keyboardOpenRef = useRef(false);
+  const lastSentLift = useRef(0);
   const keyboardProgress = useSharedValue(0);
   const trayLift = useSharedValue(0);
   const trayOpen = useRef(false);
@@ -98,23 +100,25 @@ export function ChatPage({
   useEffect(() => {
     handler.current = onKeyboard;
   });
-  const post = useCallback((keyboard: ChatKeyboard) => {
+  const post = useCallback((keyboard: ChatKeyboard, reconcileOnly = false) => {
     if (keyboard.height > 0 && trayOpen.current) closePhotoSheet();
-    handler.current?.(keyboard);
     const open = keyboard.height > 0 || trayOpen.current;
-    keyboardOpenRef.current = open;
     for (const notify of keyboardOpenListeners.current) notify(open);
+    if (reconcileOnly && Math.abs(keyboard.lift - lastSentLift.current) <= 1) return;
+    lastSentLift.current = keyboard.lift;
+    handler.current?.(keyboard);
   }, []);
 
   // Lift the composer and transcript smoothly above the keyboard-style photo tray when it opens.
   useEffect(() => {
     return subscribePhotoSheetHeight((trayHeight, duration) => {
       trayOpen.current = trayHeight > 0;
-      keyboardOpenRef.current = trayHeight > 0;
       const lift = Math.max(0, trayHeight - rest);
-      trayLift.set(withTiming(lift, { duration, easing: Easing.bezier(0.22, 1, 0.36, 1) }));
-      keyboardProgress.set(withTiming(trayHeight > 0 ? 1 : 0, { duration: Math.min(200, duration || 200) }));
-      handler.current?.({ height: trayHeight, lift, duration });
+      const ms = duration || 250;
+      trayLift.set(withTiming(lift, { duration: ms, easing: IOS_KEYBOARD_EASING }));
+      keyboardProgress.set(withTiming(trayHeight > 0 ? 1 : 0, { duration: ms, easing: IOS_KEYBOARD_EASING }));
+      lastSentLift.current = lift;
+      handler.current?.({ height: trayHeight, lift, duration: ms });
       for (const notify of keyboardOpenListeners.current) notify(trayHeight > 0);
     });
   }, [rest, trayLift, keyboardProgress]);
@@ -135,26 +139,25 @@ export function ChatPage({
       // At keyboardWillShow / WillHide (and a height change, such as the emoji keyboard): the destination height, once.
       onStart: (e) => {
         "worklet";
-        keyboardProgress.set(withTiming(e.height > 0 ? 1 : 0, { duration: Math.min(180, e.duration || 180) }));
-        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: e.duration });
+        const ms = e.duration || 250;
+        keyboardProgress.set(withTiming(e.height > 0 ? 1 : 0, { duration: ms, easing: IOS_KEYBOARD_EASING }));
+        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: ms }, false);
       },
       // Track interactive keyboard drag frame-by-frame on the UI thread so tabs collapse in lockstep.
       onMove: (e) => {
         "worklet";
         keyboardProgress.set(e.progress);
       },
-      // Reconcile on animation end (e.g. cancelled interactive dismiss rebounding open).
+      // Reconcile on animation end only if the final lift differs (e.g. cancelled interactive dismiss rebounding open).
       onEnd: (e) => {
         "worklet";
         keyboardProgress.set(e.height > 0 ? 1 : 0);
-        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: 0 });
+        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: 0 }, true);
       },
     },
     [rest, post, keyboardProgress],
   );
-  // Keep the thread's resting bottom inset stable while the keyboard moves so the WebView glides purely via `--phone-lift` without layout snaps.
-  const threadBottom = (restHeight || height) + (floatingLeft ? 46 : 0);
-  const content = children({ top, bottom: threadBottom });
+  const content = children({ top, bottom: height + (floatingLeft ? 46 : 0) });
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
       {gesture ? (
@@ -184,11 +187,7 @@ export function ChatPage({
               accessibilityElementsHidden={menu}
               importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
               style={[s.composer, s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
-              onLayout={(e) => {
-                const next = Math.round(e.nativeEvent.layout.height);
-                setHeight(next);
-                if (!keyboardOpenRef.current) setRestHeight(next);
-              }}
+              onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
             >
               {composer}
               <BottomTabsSlot />
@@ -254,7 +253,7 @@ function BottomTabsSlot() {
   if (!tabs) return null;
   return (
     <Animated.View pointerEvents={open ? "none" : "auto"} accessibilityElementsHidden={open} style={[s.bottomTabsWrap, animStyle]}>
-      {tabs}
+      <View style={s.bottomTabsInner}>{tabs}</View>
     </Animated.View>
   );
 }
@@ -318,7 +317,8 @@ function KeyboardOpenScope({
 const s = StyleSheet.create({
   fill: { flex: 1 },
   composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  bottomTabsWrap: { paddingTop: 6, overflow: "hidden" },
+  bottomTabsWrap: { overflow: "hidden" },
+  bottomTabsInner: { paddingTop: 6 },
   floatingLeft: { position: "absolute", right: 12 },
   jump: { position: "absolute", alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.

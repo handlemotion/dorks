@@ -4,7 +4,8 @@
  * reveal it. The root is fixed to the web view (styles.css), and any scroll WebKit applies to the document is undone.
  */
 
-const KEYBOARD_EASING = 'cubic-bezier(0.22, 1, 0.36, 1)'
+/** Matches UIKit's native iOS keyboard animation curve (`UIView.AnimationOptions.curveKeyboard`). */
+const KEYBOARD_EASING = 'cubic-bezier(0.38, 0.7, 0.125, 1)'
 
 let lift = 0
 let running: Animation[] = []
@@ -17,10 +18,10 @@ let finishTimer: number | undefined
  */
 export function setInsets({ top, bottom }: { top: number; bottom: number }) {
   const style = document.documentElement.style
-  const pinned = lift > 0 ? pinnedScrollers() : []
+  const pinned = pinnedScrollers()
   style.setProperty('--phone-top', `${Math.max(0, top)}px`)
   style.setProperty('--phone-bottom', `${Math.max(0, bottom)}px`)
-  for (const { v, gap } of pinned) v.scrollTop = v.scrollHeight - v.clientHeight - gap
+  for (const { v, gap } of pinned) v.scrollTop = Math.max(0, v.scrollHeight - v.clientHeight - gap)
 }
 
 export function pinDocument() {
@@ -68,9 +69,9 @@ function stopRunning() {
 }
 
 function animateLift(to: number, duration: number) {
+  if (to === lift) return
   stopRunning()
   const from = lift
-  if (from === to) return
   lift = to
   const root = document.documentElement.style
   const pinned = pinnedScrollers()
