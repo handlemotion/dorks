@@ -129,7 +129,7 @@ export function ChatPage({
     },
     [rest, post],
   );
-  const content = children({ top, bottom: height });
+  const content = children({ top, bottom: height + (floatingLeft ? 46 : 0) });
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
       {gesture ? (
@@ -237,7 +237,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
   bottomTabsWrap: { paddingTop: 6 },
-  floatingLeft: { position: "absolute", left: 12 },
+  floatingLeft: { position: "absolute", right: 12 },
   jump: { position: "absolute", alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.
   fade: { transitionProperty: "opacity", transitionDuration: 180, transitionTimingFunction: "ease-out" } as object,
