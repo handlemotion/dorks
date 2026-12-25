@@ -1,15 +1,14 @@
 import type { BuildView, CreateDorkInput } from "@dorks/client";
 type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import * as Haptics from "expo-haptics";
-import { useEffect } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
 import { Box, Check, FolderTree, Monitor, X } from "@/components/icons";
 import { repoName } from "@/lib/format";
+import { useNativeSheet } from "@/lib/sheetStore";
 import { useColors } from "@/lib/theme";
 
 type EnvChoice = { id: DorkLocation; label: string; subtitle: string };
@@ -18,21 +17,7 @@ type EnvChoice = { id: DorkLocation; label: string; subtitle: string };
  * Rounded iOS bottom sheet for picking a new worker's Environment (Ubuntu / Mac / Local),
  * saved Builds, or a single Repository — inspired by card-based settings sheets in our Dorks design system.
  */
-export function WorkspaceSheet({
-  visible,
-  location,
-  macAvailable,
-  localAvailable,
-  builds,
-  selectedBuildId,
-  repos,
-  selectedRepo,
-  onSelectLocation,
-  onSelectBuild,
-  onSelectRepo,
-  onClose,
-}: {
-  visible: boolean;
+export type WorkspaceSheetContentProps = {
   location: DorkLocation;
   macAvailable: boolean;
   localAvailable: boolean;
@@ -44,25 +29,31 @@ export function WorkspaceSheet({
   onSelectBuild: (build: BuildView) => void;
   onSelectRepo: (repo: string | null) => void;
   onClose: () => void;
-}) {
+};
+
+/**
+ * Native iOS `formSheet` drawer for picking a new worker's Environment, saved Builds, or a single Repository.
+ */
+export function WorkspaceSheet({ visible, ...rest }: WorkspaceSheetContentProps & { visible: boolean }) {
+  useNativeSheet("workspace", "/sheet/workspace", visible, rest);
+  return null;
+}
+
+export function WorkspaceSheetContent({
+  location,
+  macAvailable,
+  localAvailable,
+  builds,
+  selectedBuildId,
+  repos,
+  selectedRepo,
+  onSelectLocation,
+  onSelectBuild,
+  onSelectRepo,
+  onClose,
+}: WorkspaceSheetContentProps) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
-  const sheetY = useSharedValue(440);
-  const backdropOpacity = useSharedValue(0);
-
-  useEffect(() => {
-    if (visible) {
-      sheetY.set(440);
-      backdropOpacity.set(0);
-      backdropOpacity.set(withTiming(1, { duration: 180 }));
-      sheetY.set(withSpring(0, { duration: 280, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
-    }
-  }, [visible, sheetY, backdropOpacity]);
-
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.get() }));
-  const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: sheetY.get() }],
-  }));
 
   const envs: EnvChoice[] = [
     { id: "cloud", label: "Ubuntu", subtitle: "Cloud sandbox" },
@@ -73,128 +64,120 @@ export function WorkspaceSheet({
   const readyBuilds = builds.filter((b) => !!b.image);
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <View style={s.modalRoot}>
-        <Animated.View style={[s.backdrop, backdropStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss workspace picker" onPress={onClose} style={StyleSheet.absoluteFill} />
-        </Animated.View>
-        <Animated.View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }, sheetStyle]}>
-          <View style={[s.grabber, { backgroundColor: c.hairline }]} />
-          <View style={s.header}>
-            <View style={s.headerSpacer} />
-            <Text style={[s.title, { color: c.text }]}>Workspace</Text>
-            <CloseButton onPress={onClose} />
-          </View>
+    <View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }]}>
+      <View style={s.header}>
+        <View style={s.headerSpacer} />
+        <Text style={[s.title, { color: c.text }]}>Workspace</Text>
+        <CloseButton onPress={onClose} />
+      </View>
 
-          <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-            <View style={s.section}>
-              <Text style={[s.sectionTitle, { color: c.muted }]}>Environment</Text>
-              <View style={s.envRow}>
-                {envs.map((env) => {
-                  const active = env.id === location;
-                  return (
-                    <PressableScale
-                      key={env.id}
-                      accessibilityLabel={`${env.label}, ${env.subtitle}`}
-                      accessibilityState={{ selected: active }}
-                      onPress={() => {
-                        void Haptics.selectionAsync();
-                        onSelectLocation(env.id);
-                      }}
-                      containerStyle={s.envCardWrap}
-                      style={[
-                        s.envCard,
-                        {
-                          backgroundColor: active ? c.selected : c.card,
-                          borderColor: active ? c.open : c.border,
-                        },
-                      ]}
-                    >
-                      <Icon icon={Monitor} size={18} color={active ? c.open : c.muted} />
-                      <Text numberOfLines={1} style={[s.envLabel, { color: c.text }]}>
-                        {env.label}
-                      </Text>
-                      <Text numberOfLines={1} style={[s.envSub, { color: c.muted }]}>
-                        {env.subtitle}
-                      </Text>
-                    </PressableScale>
-                  );
-                })}
-              </View>
-            </View>
-
-            {readyBuilds.length > 0 && (
-              <View style={s.section}>
-                <Text style={[s.sectionTitle, { color: c.muted }]}>Builds</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.buildsRow}>
-                  {readyBuilds.map((b) => {
-                    const active = selectedBuildId === b.id;
-                    const sub = b.repos?.length ? `${b.repos.length} ${b.repos.length === 1 ? "repo" : "repos"}` : "Custom image";
-                    return (
-                      <PressableScale
-                        key={b.id}
-                        accessibilityLabel={b.name}
-                        accessibilityState={{ selected: active }}
-                        onPress={() => {
-                          void Haptics.selectionAsync();
-                          onSelectBuild(b);
-                          onClose();
-                        }}
-                        style={[
-                          s.buildCard,
-                          {
-                            backgroundColor: active ? c.selected : c.card,
-                            borderColor: active ? c.open : c.border,
-                          },
-                        ]}
-                      >
-                        <Icon icon={Box} size={17} color={active ? c.open : c.muted} />
-                        <Text numberOfLines={1} style={[s.envLabel, { color: c.text }]}>
-                          {b.name}
-                        </Text>
-                        <Text numberOfLines={1} style={[s.envSub, { color: c.muted }]}>
-                          {sub}
-                        </Text>
-                      </PressableScale>
-                    );
-                  })}
-                </ScrollView>
-              </View>
-            )}
-
-            <View style={s.section}>
-              <Text style={[s.sectionTitle, { color: c.muted }]}>Repositories</Text>
-              <View style={[s.listCard, { backgroundColor: c.card }]}>
-                <RepoRow
-                  label="No repository"
-                  selected={selectedRepo === null}
+      <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+        <View style={s.section}>
+          <Text style={[s.sectionTitle, { color: c.muted }]}>Environment</Text>
+          <View style={s.envRow}>
+            {envs.map((env) => {
+              const active = env.id === location;
+              return (
+                <PressableScale
+                  key={env.id}
+                  accessibilityLabel={`${env.label}, ${env.subtitle}`}
+                  accessibilityState={{ selected: active }}
                   onPress={() => {
                     void Haptics.selectionAsync();
-                    onSelectRepo(null);
+                    onSelectLocation(env.id);
+                  }}
+                  containerStyle={s.envCardWrap}
+                  style={[
+                    s.envCard,
+                    {
+                      backgroundColor: active ? c.selected : c.card,
+                      borderColor: active ? c.open : c.border,
+                    },
+                  ]}
+                >
+                  <Icon icon={Monitor} size={18} color={active ? c.open : c.muted} />
+                  <Text numberOfLines={1} style={[s.envLabel, { color: c.text }]}>
+                    {env.label}
+                  </Text>
+                  <Text numberOfLines={1} style={[s.envSub, { color: c.muted }]}>
+                    {env.subtitle}
+                  </Text>
+                </PressableScale>
+              );
+            })}
+          </View>
+        </View>
+
+        {readyBuilds.length > 0 && (
+          <View style={s.section}>
+            <Text style={[s.sectionTitle, { color: c.muted }]}>Builds</Text>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.buildsRow}>
+              {readyBuilds.map((b) => {
+                const active = selectedBuildId === b.id;
+                const sub = b.repos?.length ? `${b.repos.length} ${b.repos.length === 1 ? "repo" : "repos"}` : "Custom image";
+                return (
+                  <PressableScale
+                    key={b.id}
+                    accessibilityLabel={b.name}
+                    accessibilityState={{ selected: active }}
+                    onPress={() => {
+                      void Haptics.selectionAsync();
+                      onSelectBuild(b);
+                      onClose();
+                    }}
+                    style={[
+                      s.buildCard,
+                      {
+                        backgroundColor: active ? c.selected : c.card,
+                        borderColor: active ? c.open : c.border,
+                      },
+                    ]}
+                  >
+                    <Icon icon={Box} size={17} color={active ? c.open : c.muted} />
+                    <Text numberOfLines={1} style={[s.envLabel, { color: c.text }]}>
+                      {b.name}
+                    </Text>
+                    <Text numberOfLines={1} style={[s.envSub, { color: c.muted }]}>
+                      {sub}
+                    </Text>
+                  </PressableScale>
+                );
+              })}
+            </ScrollView>
+          </View>
+        )}
+
+        <View style={s.section}>
+          <Text style={[s.sectionTitle, { color: c.muted }]}>Repositories</Text>
+          <View style={[s.listCard, { backgroundColor: c.card }]}>
+            <RepoRow
+              label="No repository"
+              selected={selectedRepo === null}
+              onPress={() => {
+                void Haptics.selectionAsync();
+                onSelectRepo(null);
+                onClose();
+              }}
+            />
+            {repos.slice(0, 20).map((r) => (
+              <View key={r}>
+                <View style={[s.divider, { backgroundColor: c.hairline }]} />
+                <RepoRow
+                  label={repoName(r)}
+                  detail={r}
+                  selected={selectedRepo === r}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    onSelectRepo(r);
                     onClose();
                   }}
                 />
-                {repos.slice(0, 20).map((r) => (
-                  <View key={r}>
-                    <View style={[s.divider, { backgroundColor: c.hairline }]} />
-                    <RepoRow
-                      label={repoName(r)}
-                      detail={r}
-                      selected={selectedRepo === r}
-                      onPress={() => {
-                        void Haptics.selectionAsync();
-                        onSelectRepo(r);
-                        onClose();
-                      }}
-                    />
-                  </View>
-                ))}
               </View>
-            </View>
-          </ScrollView>
-        </Animated.View>
-      </View>
-    </Modal>
+            ))}
+          </View>
+        </View>
+      </ScrollView>
+    </View>
   );
 }
 
@@ -236,16 +219,10 @@ function RepoRow({ label, detail, selected, onPress }: { label: string; detail?:
 }
 
 const s = StyleSheet.create({
-  modalRoot: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.42)" },
   sheet: {
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderCurve: "continuous",
-    maxHeight: "82%",
-    paddingTop: 10,
+    flex: 1,
+    paddingTop: 20,
   },
-  grabber: { alignSelf: "center", width: 38, height: 4, borderRadius: 2, marginBottom: 8 },
   header: {
     flexDirection: "row",
     alignItems: "center",
