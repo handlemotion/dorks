@@ -270,6 +270,11 @@ function SlideToMerge({
   const [trackWidth, setTrackWidth] = useState(0);
   const maxX = Math.max(0, trackWidth - KNOB - TRACK_PAD * 2);
   const tx = useSharedValue(0);
+  const armed = useSharedValue(false);
+
+  const tickArmed = () => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  };
 
   useEffect(() => {
     if (!merging) tx.set(withSpring(0, { damping: 22, stiffness: 260 }));
@@ -280,11 +285,20 @@ function SlideToMerge({
     .activeOffsetX(4)
     .onBegin(() => {
       "worklet";
+      armed.set(false);
       scheduleOnRN(onSlidingChange, true);
     })
     .onUpdate((e) => {
       "worklet";
-      tx.set(Math.max(0, Math.min(maxX, e.translationX)));
+      const next = Math.max(0, Math.min(maxX, e.translationX));
+      tx.set(next);
+      const crossed = next >= maxX * 0.8;
+      if (crossed && !armed.get()) {
+        armed.set(true);
+        scheduleOnRN(tickArmed);
+      } else if (!crossed && armed.get()) {
+        armed.set(false);
+      }
     })
     .onEnd(() => {
       "worklet";

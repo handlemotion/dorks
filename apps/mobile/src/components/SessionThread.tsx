@@ -226,7 +226,10 @@ export function SessionThread({
         void KeyboardController.dismiss();
         break;
       case "haptic":
-        void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        if (message.style === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+        else if (message.style === "selection") void Haptics.selectionAsync();
+        else if (message.style === "medium") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+        else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
         break;
       case "session":
         openSession(message.id);

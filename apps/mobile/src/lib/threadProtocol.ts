@@ -58,8 +58,8 @@ export type ThreadRequest =
   | { kind: "focusComposer" }
   /** The transcript was dragged down: the keyboard goes, as a native list's interactive dismissal does. */
   | { kind: "dismissKeyboard" }
-  /** The thread's pull to refresh reached the point where letting go refreshes: a light tap, as UIKit's refresh control gives. */
-  | { kind: "haptic" }
+  /** A Taptic Engine tap from the web thread (pull-to-refresh, copy, like/dislike, reply). */
+  | { kind: "haptic"; style?: "light" | "medium" | "selection" | "success" }
   /** The chat's transcript is more than about a screen from its end (`away`), or back near it: the app's scroll-to-end button shows or hides. */
   | { kind: "scroll"; session: string; away: boolean }
   /**
