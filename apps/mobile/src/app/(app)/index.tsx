@@ -3,7 +3,7 @@ import { useDorks, useDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Alert, AppState, Keyboard, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -88,7 +88,10 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
       if (prev !== next && withHaptic) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       return next;
     });
-    if (next !== "closed") void KeyboardController.dismiss();
+    if (next !== "closed") {
+      Keyboard.dismiss();
+      void KeyboardController.dismiss();
+    }
   }, []);
 
   const snapTo = useCallback(
@@ -231,6 +234,7 @@ export default function Home() {
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
+    Keyboard.dismiss();
     void KeyboardController.dismiss();
     setSearching(true);
   }, []);

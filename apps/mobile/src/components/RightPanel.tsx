@@ -308,7 +308,12 @@ function NewTabChooser({ catalog, openKeys, topInset, bottom, onPick }: { catalo
   const prItems = catalog.filter((t) => t.key.startsWith("pr:"));
   const toolItems = catalog.filter((t) => !t.key.startsWith("pr:"));
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingTop: topInset + 12, paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={s.scroll}
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={[s.body, { paddingTop: topInset + 12, paddingBottom: Math.max(bottom, 20) + 16 }]}
+      showsVerticalScrollIndicator={false}
+    >
       <Text style={[s.chooserTitle, { color: c.text }]}>Open a tab</Text>
       {prItems.length > 0 && (
         <View style={[s.card, { backgroundColor: c.fill }]}>
@@ -376,7 +381,12 @@ function DorkPanelBody({
 }) {
   const c = useColors();
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingTop: topInset + 12, paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={s.scroll}
+      keyboardDismissMode="on-drag"
+      contentContainerStyle={[s.body, { paddingTop: topInset + 12, paddingBottom: Math.max(bottom, 20) + 16 }]}
+      showsVerticalScrollIndicator={false}
+    >
       {tab === "workers" ? (
         <View style={[s.card, { backgroundColor: c.fill }]}>
           {workers.length > 0 ? (
