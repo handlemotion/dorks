@@ -3,7 +3,7 @@ type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import * as Haptics from "expo-haptics";
 import { useEffect } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
@@ -47,15 +47,19 @@ export function WorkspaceSheet({
 }) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
-  const sheetY = useSharedValue(180);
+  const sheetY = useSharedValue(440);
+  const backdropOpacity = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
-      sheetY.set(180);
-      sheetY.set(withSpring(0, { duration: 220, dampingRatio: 0.94, reduceMotion: ReduceMotion.System }));
+      sheetY.set(440);
+      backdropOpacity.set(0);
+      backdropOpacity.set(withTiming(1, { duration: 180 }));
+      sheetY.set(withSpring(0, { duration: 280, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
     }
-  }, [visible, sheetY]);
+  }, [visible, sheetY, backdropOpacity]);
 
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.get() }));
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: sheetY.get() }],
   }));
@@ -69,9 +73,11 @@ export function WorkspaceSheet({
   const readyBuilds = builds.filter((b) => !!b.image);
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
       <View style={s.modalRoot}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss workspace picker" onPress={onClose} style={s.backdrop} />
+        <Animated.View style={[s.backdrop, backdropStyle]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss workspace picker" onPress={onClose} style={StyleSheet.absoluteFill} />
+        </Animated.View>
         <Animated.View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }, sheetStyle]}>
           <View style={[s.grabber, { backgroundColor: c.hairline }]} />
           <View style={s.header}>

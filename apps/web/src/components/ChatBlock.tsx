@@ -1321,7 +1321,7 @@ const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-m
 const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run ? OWN_ROW_RUN : OWN_ROW)[look]
 const OWN_BUBBLE = {
   messages: 'rounded-[12px]! px-3.5! bg-sent-bubble! text-sent-bubble-foreground!',
-  transcript: 'rounded-(--user-bubble-radius,10px)! px-3! bg-user-bubble! text-user-bubble-foreground!',
+  transcript: 'rounded-(--user-bubble-radius,10px)! px-(--user-bubble-px,12px)! bg-user-bubble! text-user-bubble-foreground!',
 }
 /** Your bubbles' fill in a dork's own thread: its colour. A worker's thread (no ball) and the transcript keep the theme's. */
 const ownTint = (look: keyof typeof OWN_ROW, avatar?: ThreadAvatarOf): CSSProperties | undefined =>
