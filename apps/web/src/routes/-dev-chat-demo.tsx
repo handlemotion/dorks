@@ -242,8 +242,16 @@ const demoBlocks: Block[] = [
   },
   // A message sent while the agent worked: it closes the group above it, and the turn goes on under it.
   { kind: 'user', id: 'u3', text: 'Also check the dispatch order after a reconnect.', at: Date.now() - 10 * 60_000 },
-  { kind: 'assistant', id: 'a2a', text: 'Got it: I’ll check the dispatch order after a reconnect too, once the tests are running.', streaming: false, at: Date.now() - 9.5 * 60_000 },
-  // What a merged PR set off (docs/shipping.md): a card on the message column, like every card in the thread (CARD_FRAME).
+  {
+    kind: 'assistant',
+    id: 'a2a',
+    final: true,
+    text: 'Got it: checked the dispatch order after reconnect and opened #926 with the regression test.',
+    streaming: false,
+    at: Date.now() - 9.5 * 60_000,
+  },
+  { kind: 'turn', id: 'tn-a2a', outcome: 'done', finalId: 'a2a', durationMs: 28_000, at: Date.now() - 9.5 * 60_000 },
+  // What a merged PR set off (docs/shipping.md): arrives after the merge and carries into the wake-up turn so it sits after that turn's toolbar.
   {
     kind: 'ship',
     id: 'ship-926',
@@ -264,6 +272,30 @@ const demoBlocks: Block[] = [
       ],
     },
   },
+  // Automated wake-up: right-aligned hollow bubble splitting the follow-up turn cleanly from the previous final answer.
+  {
+    kind: 'notice',
+    id: 'wake-926',
+    level: 'info',
+    text: '## acme/demo#926: Wait for the bridge handshake before flushing the queue\n- closed: Merged into main',
+    hook: {
+      type: 'notify',
+      kinds: ['closed'],
+      prs: [{ repo: 'acme/demo', number: 926 }],
+      text: '## acme/demo#926: Wait for the bridge handshake before flushing the queue\n- closed: Merged into main',
+    },
+    at: Date.now() - 9 * 60_000,
+  },
+  { kind: 'tool', id: 't-ship-1', name: 'Bash', summary: 'gh run list --branch main --limit 3', status: 'ok', at: Date.now() - 8.9 * 60_000 },
+  {
+    kind: 'assistant',
+    id: 'a2b',
+    final: true,
+    text: '#926 merged and kicked off the production deploy; CI passed and the deployment is running now.',
+    streaming: false,
+    at: Date.now() - 8.8 * 60_000,
+  },
+  { kind: 'turn', id: 'tn-a2b', outcome: 'done', finalId: 'a2b', durationMs: 12_000, at: Date.now() - 8.8 * 60_000 },
   // Another thread's note (docs/crew.md): a message from it on the left, like a teammate's.
   {
     kind: 'crew',

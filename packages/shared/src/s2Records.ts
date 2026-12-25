@@ -16,6 +16,7 @@
 // none: then nothing is written for it). "cmd" bodies are the command as the Worker appended it; "ret" bodies are
 // {id, ok, result} or {id, ok: false, error}. Records written by s2 itself (fence, trim) are command records; readers skip them.
 
+import { notifyKind, type NotifyKind, type PrRef } from "./autonomy.ts";
 import { questionResponse } from "./questions.ts";
 import type { ClientEvent, ForwardedFrom } from "./events.ts";
 
@@ -176,6 +177,66 @@ function messageEcho(frame: CommandBody, seq: number, dorkId: string, ts: number
   return [{ type: "user_message", text: frame.text, ...(by ? { by } : {}), ...(from ? { from } : {}), ...(cid ? { cid } : {}), seq, dorkId, ts }];
 }
 
+const NOTIFY_KINDS = new Set<string>(notifyKind.options);
+const ENVELOPE_OPEN = /^<dorks-event\b[^>]*>\s*/i;
+const ENVELOPE_CLOSE = /\s*<\/dorks-event>\s*$/i;
+const GITHUB_FOOTER = /\n\nText quoted from GitHub above[\s\S]*$/;
+
+function stripNotifyEnvelope(text: string): string {
+  return text.replace(ENVELOPE_OPEN, "").replace(ENVELOPE_CLOSE, "").trim();
+}
+
+function previewDigest(text: string): string {
+  const inner = stripNotifyEnvelope(text);
+  const quotes: string[] = [];
+  let current: string[] = [];
+  for (const line of inner.split("\n")) {
+    const m = /^\s*>\s?(.*)$/.exec(line);
+    if (m) current.push(m[1]!);
+    else if (current.length) {
+      quotes.push(current.join("\n").trim());
+      current = [];
+    }
+  }
+  if (current.length) quotes.push(current.join("\n").trim());
+  return quotes.length ? quotes.join("\n\n") : inner;
+}
+
+function parsePrRefs(raw: unknown): PrRef[] {
+  if (!Array.isArray(raw)) return [];
+  const out: PrRef[] = [];
+  for (const entry of raw) {
+    if (entry && typeof entry === "object" && typeof (entry as { repo?: unknown }).repo === "string" && typeof (entry as { number?: unknown }).number === "number") {
+      out.push({ repo: (entry as { repo: string }).repo, number: (entry as { number: number }).number });
+    }
+  }
+  return out;
+}
+
+/**
+ * A `notify` command the agent consumed: GitHub PR/ship updates, merge or approval card decisions, and preview comments.
+ * Crew reports, standing jobs and questions emit their own cards, so only these wake-ups project here.
+ */
+function notifyEcho(frame: { t?: unknown; text?: unknown; kinds?: unknown; prs?: unknown } | null, by: string | undefined, seq: number, dorkId: string, ts: number): ClientEvent[] {
+  if (frame?.t !== "notify" || typeof frame.text !== "string") return [];
+  if (by === "github") {
+    const kinds = Array.isArray(frame.kinds) ? frame.kinds.filter((k): k is NotifyKind => typeof k === "string" && NOTIFY_KINDS.has(k)) : [];
+    const prs = parsePrRefs(frame.prs);
+    const text = stripNotifyEnvelope(frame.text).replace(GITHUB_FOOTER, "").trim();
+    return [{ type: "notify", kinds, prs, text, seq, dorkId, ts }];
+  }
+  if (by === "merge") {
+    return [{ type: "notify", kinds: [], prs: parsePrRefs(frame.prs), text: stripNotifyEnvelope(frame.text), source: "merge", seq, dorkId, ts }];
+  }
+  if (by === "comments") {
+    return [{ type: "notify", kinds: [], prs: [], text: previewDigest(frame.text), source: "preview", seq, dorkId, ts }];
+  }
+  if (by === "approval") {
+    return [{ type: "notify", kinds: [], prs: [], text: stripNotifyEnvelope(frame.text), source: "approval", seq, dorkId, ts }];
+  }
+  return [];
+}
+
 /** Project a stream item into the same transcript rows for paged and live reads. */
 export function transcriptEvents(dorkId: string, item: SessionItem): ClientEvent[] {
   if (item.kind === "ret" || (item.kind === "command" && item.by === "worker")) return [];
@@ -188,11 +249,12 @@ export function transcriptEvents(dorkId: string, item: SessionItem): ClientEvent
   const seq = item.seq * SEQ_PER_RECORD;
   const ts = item.timestamp;
   if (item.kind === "command") {
-    const frame = value as { t?: unknown; text?: unknown; response?: unknown; by?: { id?: unknown; name?: unknown }; from?: { id?: unknown; title?: unknown } } | null;
+    const frame = value as { t?: unknown; text?: unknown; kinds?: unknown; prs?: unknown; response?: unknown; by?: { id?: unknown; name?: unknown }; from?: { id?: unknown; title?: unknown } } | null;
     if (frame?.t === "notify" && item.by === "question") {
       const response = questionResponse.safeParse(frame.response);
       return response.success ? [{ ...response.data, type: "question_responded", seq, dorkId, ts }] : [];
     }
+    if (frame?.t === "notify") return notifyEcho(frame, item.by, seq, dorkId, ts);
     // A person's message is the command echo. Other commands do not produce transcript rows.
     return messageEcho(frame, seq, dorkId, ts);
   }

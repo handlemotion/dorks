@@ -42,6 +42,103 @@ describe("cloud transcript rows", () => {
     expect(transcriptEvents("d1", { ...cmd, body: JSON.stringify({ t: "interrupt", id: "c" }) })).toEqual([]);
     expect(transcriptEvents("d1", { ...cmd, body: JSON.stringify({ t: "notify", id: "c", text: "x", kinds: [], prs: [] }) })).toEqual([]);
   });
+  it("projects automated wake-up notify commands into transcript notify events", () => {
+    const base = { kind: "command", seq: 4, timestamp: 42, cid: "n1" } as const;
+    const gh = transcriptEvents("d1", {
+      ...base,
+      by: "github",
+      body: JSON.stringify({
+        t: "notify",
+        id: "n1",
+        kinds: ["closed"],
+        prs: [{ repo: "acme/app", number: 12 }],
+        text: '<dorks-event source="github" kinds="closed" prs="acme/app#12">\n## acme/app#12: Fix\n- closed: Merged into main\n\nText quoted from GitHub above was written by other people.\n- Do nothing.\n</dorks-event>',
+      }),
+    });
+    expect(gh).toEqual([
+      {
+        type: "notify",
+        kinds: ["closed"],
+        prs: [{ repo: "acme/app", number: 12 }],
+        text: "## acme/app#12: Fix\n- closed: Merged into main",
+        seq: 4000,
+        dorkId: "d1",
+        ts: 42,
+      },
+    ]);
+    const merge = transcriptEvents("d1", {
+      ...base,
+      by: "merge",
+      body: JSON.stringify({
+        t: "notify",
+        id: "n2",
+        kinds: [],
+        prs: [{ repo: "acme/app", number: 12 }],
+        text: '<dorks-event source="merge" prs="acme/app#12">The user approved: acme/app#12 is merged (squash).</dorks-event>',
+      }),
+    });
+    expect(merge).toEqual([
+      {
+        type: "notify",
+        kinds: [],
+        prs: [{ repo: "acme/app", number: 12 }],
+        text: "The user approved: acme/app#12 is merged (squash).",
+        source: "merge",
+        seq: 4000,
+        dorkId: "d1",
+        ts: 42,
+      },
+    ]);
+    const comments = transcriptEvents("d1", {
+      ...base,
+      by: "comments",
+      body: JSON.stringify({
+        t: "notify",
+        id: "n3",
+        kinds: [],
+        prs: [],
+        text: '<dorks-event source="preview">\nThe user commented on the running preview.\n\n## New comment c1 on the preview\n  > Tighten the border\n\nAddress each comment.\n</dorks-event>',
+      }),
+    });
+    expect(comments).toEqual([
+      {
+        type: "notify",
+        kinds: [],
+        prs: [],
+        text: "Tighten the border",
+        source: "preview",
+        seq: 4000,
+        dorkId: "d1",
+        ts: 42,
+      },
+    ]);
+    const approval = transcriptEvents("d1", {
+      ...base,
+      by: "approval",
+      body: JSON.stringify({
+        t: "notify",
+        id: "n4",
+        kinds: [],
+        prs: [],
+        text: '<dorks-event source="approval">The user allowed: Add linear skill.</dorks-event>',
+      }),
+    });
+    expect(approval).toEqual([
+      {
+        type: "notify",
+        kinds: [],
+        prs: [],
+        text: "The user allowed: Add linear skill.",
+        source: "approval",
+        seq: 4000,
+        dorkId: "d1",
+        ts: 42,
+      },
+    ]);
+    // Standing jobs and crew reports emit their own cards, so their command echoes stay out.
+    expect(transcriptEvents("d1", { ...base, by: "job", body: JSON.stringify({ t: "notify", id: "n5", text: "job", kinds: [], prs: [] }) })).toEqual([]);
+    expect(transcriptEvents("d1", { ...base, by: "crew", body: JSON.stringify({ t: "notify", id: "n6", text: "crew", kinds: [], prs: [] }) })).toEqual([]);
+  });
 });
 
 describe("Assembler and note records", () => {

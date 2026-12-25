@@ -14,7 +14,7 @@ import type { ApprovalKind, ApprovalStatus } from "../approvals.ts";
  * event digest handed to the agent, the agent's PR opened or merged, or a PR subscription that changed.
  */
 export type NoticeHook =
-  | { type: "notify"; kinds: NotifyKind[]; prs: PrRef[]; text: string; /** "preview": the owner's comments on a running preview. */ source?: "preview" }
+  | { type: "notify"; kinds: NotifyKind[]; prs: PrRef[]; text: string; /** "preview": preview comments; "merge" / "approval": card decision wake-ups. */ source?: "preview" | "merge" | "approval" }
   | { type: "pr_opened" | "pr_merged"; url: string; number: number }
   | { type: "subscription"; repo: string; number: number; status: "active" | "stalled" | "ended"; reason?: string };
 
