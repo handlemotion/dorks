@@ -390,9 +390,9 @@ export function ThreadEnd({ end, avatar, ...status }: ComponentProps<typeof Agen
 
 type ThreadLook = ScreenChrome['look']
 /** A transcript's text lines up with the composer's text (20px out, plus 1px border and 12px field inset); a dork's bubbles reach the composer's own edges, past the left rail that holds the dork's ball (`--thread-rail`; ChatBlock and the composer both leave it). */
-const CONTENT_GAP: Record<ThreadLook, string> = { messages: 'gap-3 px-5', transcript: 'gap-6 px-[33px]' }
+const CONTENT_GAP: Record<ThreadLook, string> = { messages: '[--thread-gap:0.75rem] px-5', transcript: 'px-[33px]' }
 /** A worker in a dork's narrow panel (or the phone): the panel already sits in from the window, so its transcript runs close to the panel's edges. */
-const COMPACT_GAP = 'gap-6 px-3'
+const COMPACT_GAP = 'px-3'
 const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look === 'transcript' ? COMPACT_GAP : CONTENT_GAP[look])
 
 /**
@@ -682,7 +682,7 @@ export function SessionChat({
             className={`mask-none! [scrollbar-gutter:auto]! [scrollbar-width:none]! ${edges.anchor} data-preserving-history:[overflow-anchor:none] [&::-webkit-scrollbar]:hidden`}
           >
             {/* Match the composer: 20px outer padding, 1px border, and 12px text inset. */}
-            <MessageScrollerContent className={`mx-auto w-full max-w-(--chat-width) ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
+            <MessageScrollerContent className={`mx-auto w-full max-w-(--chat-width) gap-(--thread-gap) ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
                 {transcript.hasOlder && (
                   <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} phone={phone} onLoad={transcript.showOlder} avatar={avatar} />

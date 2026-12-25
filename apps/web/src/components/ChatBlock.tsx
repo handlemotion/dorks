@@ -16,7 +16,7 @@ import {
   type HTMLAttributes,
   type ReactNode,
 } from 'react'
-import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleCheckIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
+import { ChevronLeftIcon, ChevronRightIcon, ImageOffIcon, MessageSquareIcon, UsersIcon, CircleAlertIcon, CircleStopIcon, FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
 import { Link } from '@tanstack/react-router'
 import { Button } from '@dorks/ui/button'
 import {
@@ -599,8 +599,7 @@ function AgentText({ block, showToolbar }: { block: Extract<AgentBlock, { kind: 
   const pauseFollow = useContext(PauseAnswerFollow)
   const [ownFull, setFull] = useState(false)
   const full = group ? group.full : ownFull
-  const toolbar = Boolean(block.final || showToolbar)
-  const streaming = block.streaming && !toolbar
+  const streaming = block.streaming && !showToolbar
   const condensed = !streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
   const { body, images } = useMemo(() => splitAgentResponse(text, streaming), [text, streaming])
@@ -638,7 +637,7 @@ function AgentText({ block, showToolbar }: { block: Extract<AgentBlock, { kind: 
       <HoverActions
         text={text}
         sentAt={block.at ? new Date(block.at) : undefined}
-        rate={toolbar}
+        rate={showToolbar}
         onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}
         length={
           condensed && !group
@@ -769,7 +768,8 @@ function renderAgentBlock(block: Exclude<AgentBlock, { kind: 'tool' }>, showTool
         </Trace>
       )
     case 'notice':
-      return block.hook ? null : <Notice key={block.id} block={block} className="my-1.5" />
+      if (block.hook) return null
+      return block.level === 'error' ? <Notice key={block.id} block={block} className="my-1.5" /> : <EventBubble key={block.id} block={block} />
     default:
       return OWNER_CARD_KINDS.has(block.kind) ? (
         <Waiting key={block.id} id={block.id}>
@@ -782,12 +782,11 @@ function renderAgentBlock(block: Exclude<AgentBlock, { kind: 'tool' }>, showTool
 export function agentContent(
   blocks: AgentBlock[],
   onOpenSteps?: (keys: string[]) => void,
-  { previews = true, omitTrailingTools = false, answer = false }: { previews?: boolean; omitTrailingTools?: boolean; answer?: boolean } = {},
+  { previews = true, omitTrailingTools = false, toolbarOn }: { previews?: boolean; omitTrailingTools?: boolean; toolbarOn?: string } = {},
 ): ReactNode[] {
   const content: ReactNode[] = []
   const cards = new Set(blocks.map((b) => b.kind))
   const hasCard = (t: ToolBlock) => t.status === 'ok' && CARD_TOOLS[t.name] !== undefined && cards.has(CARD_TOOLS[t.name])
-  const lastAssistantIndex = answer ? blocks.findLastIndex((b) => b.kind === 'assistant') : -1
   for (let i = 0; i < blocks.length; i++) {
     const block = blocks[i]
     if (block.kind === 'tool') {
@@ -795,7 +794,7 @@ export function agentContent(
       i += run.length - 1
       content.push(...toolRunContent(run, hasCard, onOpenSteps, previews, omitTrailingTools && i === blocks.length - 1))
     } else {
-      const node = renderAgentBlock(block, Boolean((block.kind === 'assistant' && block.final) || (answer && i === lastAssistantIndex)))
+      const node = renderAgentBlock(block, block.id === toolbarOn)
       if (node) content.push(node)
     }
   }
@@ -811,15 +810,13 @@ function Waiting({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
-/** A notice in the thread (errors, rate limits, scheduled job prompts). */
+/** An error in the thread (the agent stopped, a rate limit). Every other event is an EventBubble. */
 function Notice({ block, className }: { block: Extract<Block, { kind: 'notice' }>; className?: string }) {
-  const error = block.level === 'error'
-  const Icon = error ? CircleAlertIcon : CircleCheckIcon
   return (
-    <Trace role={error ? 'alert' : 'status'} className={className}>
-      <TraceLine status={error ? 'error' : undefined}>
+    <Trace role="alert" className={className}>
+      <TraceLine status="error">
         <TraceIcon>
-          <Icon />
+          <CircleAlertIcon />
         </TraceIcon>
         <TraceTitle>{block.text}</TraceTitle>
       </TraceLine>
@@ -921,12 +918,14 @@ function WorkGroup({
   durationMs,
   usage,
   extraCards = [],
+  toolbarOn,
   onOpenSteps,
 }: {
   parts: WorkPart[]
   durationMs: number
   usage?: TurnUsage | null
   extraCards?: AgentBlock[]
+  toolbarOn?: string
   onOpenSteps?: (keys: string[]) => void
 }) {
   const pauseFollow = useContext(PauseAnswerFollow)
@@ -937,11 +936,11 @@ function WorkGroup({
   const answerLengthLabel = full ? 'Show short answer' : 'Show full answer'
   // The cards go to the deck under the answers, open or folded; a preview's tool line stays in the work.
   const cards = [...parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined), ...extraCards]
-  const show = (blocks: AgentBlock[], answer = false) =>
+  const show = (blocks: AgentBlock[]) =>
     agentContent(
       blocks.filter((b) => b.kind === 'tool' || resultCard(b) === undefined),
       onOpenSteps,
-      { previews: false, answer },
+      { previews: false, toolbarOn },
     )
   const earlier = parts.slice(0, -1)
   const last = parts.at(-1)!
@@ -989,7 +988,7 @@ function WorkGroup({
               <Fragment key={i}>
                 {show(p.work)}
                 {p.answer.length > 0 && <AnswerRule />}
-                {show(p.answer, true)}
+                {show(p.answer)}
               </Fragment>
             ))}
             {show(last.work)}
@@ -1003,12 +1002,12 @@ function WorkGroup({
             p.answer.length > 0 && (
               <Fragment key={i}>
                 <AnswerRule />
-                {show(p.answer, true)}
+                {show(p.answer)}
               </Fragment>
             ),
         )}
       {last.answer.length > 0 && (open || !hasEarlierAnswers) && <AnswerRule />}
-      {show(last.answer, true)}
+      {show(last.answer)}
       {cards.length > 0 && <CardDeck cards={cards} onOpenSteps={onOpenSteps} />}
     </GroupAnswerLength.Provider>
   )
@@ -1266,11 +1265,6 @@ function TimeDivider({ at, first }: { at: number; first: boolean }) {
   )
 }
 
-/** Whether a user message follows another from the same sender with nothing between: they read as one run of bubbles. */
-function isRun(before: ThreadEntry | undefined, block: UserBlock): boolean {
-  return before?.kind === 'user' && !before.block.from && !block.from && before.block.by?.id === block.by?.id
-}
-
 /** The same handler on every render (so memoized messages keep theirs), calling the latest one given; `undefined` stays `undefined`. */
 function useStableHandler<A extends unknown[], R>(handler: ((...args: A) => R) | undefined): ((...args: A) => R) | undefined {
   const latest = useRef(handler)
@@ -1312,27 +1306,25 @@ function MentionedText({ text }: { text: string }) {
   )
 }
 
-/** Your message's row and bubble: in a dork's message thread closer to the others and rounder, like a messages app. */
-const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-8 pb-0' }
-/** A message sent right after another of yours: 4px from it in both dork and transcript threads. */
-const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-mt-14 pt-7 pb-0' }
+/** The looks a thread has. Rows on your side (`data-own-row`) sit together as one group: the spacing is one rule in styles.css. */
+type OwnLook = 'messages' | 'transcript'
+const OWN_ROW = { messages: 'pl-(--thread-rail)', transcript: '' }
 /** In a dork's thread yours are filled with a deep shade of the dork's colour (`sentBubble`), with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
-const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run ? OWN_ROW_RUN : OWN_ROW)[look]
 const OWN_BUBBLE = {
   messages: 'rounded-[12px]! px-3.5! bg-sent-bubble! text-sent-bubble-foreground!',
   transcript: 'rounded-(--user-bubble-radius,10px)! px-(--user-bubble-px,12px)! bg-user-bubble! text-user-bubble-foreground!',
 }
 /** Your bubbles' fill in a dork's own thread: its colour. A worker's thread (no ball) and the transcript keep the theme's. */
-const ownTint = (look: keyof typeof OWN_ROW, avatar?: ThreadAvatarOf): CSSProperties | undefined =>
+const ownTint = (look: OwnLook, avatar?: ThreadAvatarOf): CSSProperties | undefined =>
   look === 'messages' && avatar && !avatar.worker ? ({ '--sent-bubble': sentBubble(avatar.seed) } as CSSProperties) : undefined
-const useOwnLook = (): keyof typeof OWN_ROW => (useContext(MessagesLook) ? 'messages' : 'transcript')
+const useOwnLook = (): OwnLook => (useContext(MessagesLook) ? 'messages' : 'transcript')
 
 /**
  * One user message: its bubble, the images it carries and the reply it quotes. Redrawn only when its block changes. Yours sit on the
  * right on the composer's fill; a teammate's (docs/cloud.md) sits on the left, outlined, under their name; a coordinator's (docs/crew.md)
  * reads as that dork's own messages do, in its grey bubbles beside its face (SessionMessage).
  */
-const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string; run?: boolean }) {
+const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<Block, { kind: 'user' }>; imageUrl?: (id: string) => string }) {
   const { team, identityKnown, isSelf } = useTeamView()
   const look = useOwnLook()
   const tint = ownTint(look, useContext(ThreadAvatarContext))
@@ -1351,11 +1343,9 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
     )
   }
   return (
-    // A user message gets 12px more air on each side than the transcript's 24px gap, so turns read apart from the agent's work.
-    // `pt-10 -mt-7` is that 12px on top plus 28px of paint room for the hover toolbar above the bubble, which the item would
-    // otherwise clip. Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread
-    // should stay at the bottom with the latest content instead.
-    <MessageScrollerItem messageId={block.id} data-own-row-run={run ? '' : undefined} className={ownRow(look, run)}>
+    // Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread should stay at the bottom
+    // with the latest content instead.
+    <MessageScrollerItem messageId={block.id} data-own-row className={OWN_ROW[look]}>
       <Message align="end" className={sendLook(block.send)}>
         <MessageContent className="items-end">
           <ForwardedBy forwarded={block.forwarded} />
@@ -1433,6 +1423,26 @@ const WAKE_BUBBLE = {
   transcript: 'rounded-(--user-bubble-radius,10px) px-(--user-bubble-px,12px) py-2',
 }
 
+/** An automated event's bubble, the same wherever it happens: between turns (WakeEntry) or inside one. */
+function EventBubble({ block }: { block: NoticeBlock }) {
+  const look = useOwnLook()
+  const { title, icon: Icon } = wakeLine(block)
+  return (
+    <div
+      role="status"
+      data-testid="wake-event"
+      data-wake-bubble
+      data-transcript-anchor={block.id}
+      data-selectable
+      title={block.at ? dayStamp(block.at) : undefined}
+      className={`flex w-fit max-w-[80%] items-start gap-2 self-end border border-foreground/15 bg-transparent text-muted-foreground dark:border-foreground/20 ${WAKE_BUBBLE[look]}`}
+    >
+      <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0 opacity-80" />
+      <span className="min-w-0 text-[13.5px] leading-snug text-pretty">{title}</span>
+    </div>
+  )
+}
+
 /**
  * An automated event that woke a new turn (PR merge, CI failure, review, deploy, preview comment, standing job):
  * sits right-aligned like a user prompt to mark the turn boundary, but hollow (border-only, no fill) and muted so it
@@ -1440,23 +1450,11 @@ const WAKE_BUBBLE = {
  */
 const WakeEntry = memo(function WakeEntry({ block }: { block: NoticeBlock }) {
   const look = useOwnLook()
-  const { title, icon: Icon } = wakeLine(block)
   return (
-    <MessageScrollerItem messageId={block.id} className={ownRow(look)}>
+    <MessageScrollerItem messageId={block.id} data-own-row className={OWN_ROW[look]}>
       <Message align="end">
         <MessageContent className="items-end">
-          <div
-            role="status"
-            data-testid="wake-event"
-            data-wake-bubble
-            data-transcript-anchor={block.id}
-            data-selectable
-            title={block.at ? dayStamp(block.at) : undefined}
-            className={`flex w-fit max-w-[80%] items-start gap-2 border border-foreground/15 bg-transparent text-muted-foreground dark:border-foreground/20 ${WAKE_BUBBLE[look]}`}
-          >
-            <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0 opacity-80" />
-            <span className="min-w-0 text-[13.5px] leading-snug text-pretty">{title}</span>
-          </div>
+          <EventBubble block={block} />
         </MessageContent>
       </Message>
     </MessageScrollerItem>
@@ -1722,8 +1720,11 @@ const AgentEntry = memo(
   }) {
     const { parts, durationMs, live, usage } = groupWork(blocks, startAt, nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
+    // One Copy and Rate bar per response, under its last answer, however many times the turn was cut and went on.
+    const lastText = [...parts.flatMap((part) => part.answer), ...live].findLast((b) => b.kind === 'assistant' && b.text.trim())
+    const toolbarOn = lastText?.kind === 'assistant' && (lastText.final || !live.includes(lastText)) ? lastText.id : undefined
     const liveRest = live.filter((b) => resultCard(b) === undefined)
-    const liveContent = agentContent(liveRest, onOpenSteps, { omitTrailingTools: working })
+    const liveContent = agentContent(liveRest, onOpenSteps, { omitTrailingTools: working, toolbarOn })
     const liveCards = live.filter((b) => resultCard(b) !== undefined)
     const hasFinishedTurn = parts.length > 0
     const liveRunning = Boolean(working || liveContent.length > 0)
@@ -1741,7 +1742,7 @@ const AgentEntry = memo(
             <CardNextMessage.Provider value={ownerText(nextMessage)}>
               <MessageContent className="gap-3">
                 {hasWork ? (
-                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} extraCards={extraCards} onOpenSteps={onOpenSteps} />
+                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} extraCards={extraCards} toolbarOn={toolbarOn} onOpenSteps={onOpenSteps} />
                 ) : (
                   <>
                     {parts.map((part, i) => (
@@ -1749,7 +1750,7 @@ const AgentEntry = memo(
                         {agentContent(
                           part.answer.filter((b) => b.kind === 'tool' || resultCard(b) === undefined),
                           onOpenSteps,
-                          { previews: false, answer: true },
+                          { previews: false, toolbarOn },
                         )}
                       </Fragment>
                     ))}
@@ -1852,7 +1853,7 @@ export function ChatMessages({
         const divider = at !== undefined && (i === 0 || (before !== undefined && at - before > QUIET_MS)) ? <TimeDivider key={`${keyOf[i]}:at`} at={at} first={i === 0} /> : null
         const row =
           entry.kind === 'user' ? (
-            <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} run={!divider && isRun(list[i - 1], entry.block)} />
+            <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
           ) : entry.kind === 'peer' ? (
             <PeerEntry key={keyOf[i]} block={entry.block} />
           ) : entry.kind === 'wake' ? (
@@ -1873,7 +1874,7 @@ export function ChatMessages({
       })
     return list.map((entry, i) =>
       entry.kind === 'user' ? (
-        <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} run={isRun(list[i - 1], entry.block)} />
+        <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} />
       ) : entry.kind === 'peer' ? (
         <PeerEntry key={keyOf[i]} block={entry.block} />
       ) : entry.kind === 'wake' ? (
