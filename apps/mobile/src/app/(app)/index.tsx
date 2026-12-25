@@ -24,7 +24,7 @@ import { NewWorkerPage } from "@/components/NewWorkerPage";
 import { openPrsOf, PrSheet, sortPrs, type PrItem } from "@/components/PrSheet";
 import { PrsTabPage } from "@/components/PrsTabPage";
 import { SearchOverlay } from "@/components/SearchOverlay";
-import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
+import { SessionThread, type SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
 import { useCurrentDork } from "@/lib/lastDork";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
@@ -267,18 +267,6 @@ function useChatTabs(current: Dork | undefined) {
     [chatTabs.length],
   );
 
-  const handleChatPanelRequest = useCallback((panel: ActivePanel) => {
-    if (!panel.key) return;
-    if (panel.key.startsWith("pr:")) {
-      setSelectedPrKey(panel.key);
-      setTabIndex(1);
-    } else if (panel.key === "artifacts") {
-      setTabIndex(2);
-    } else if (panel.key === "changes") {
-      setTabIndex(3);
-    }
-  }, []);
-
   const openPrTab = useCallback((pr: PrItem) => {
     setSelectedPrKey(`pr:${pr.url ?? 0}`);
     setTabIndex(1);
@@ -286,7 +274,7 @@ function useChatTabs(current: Dork | undefined) {
 
   const clearSelectedPrKey = useCallback(() => setSelectedPrKey(undefined), []);
 
-  return { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab };
+  return { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, openPrTab };
 }
 
 /**
@@ -325,7 +313,7 @@ export default function Home() {
   const current = useMemo<Dork | undefined>(() => (currentId ? live.find((d) => d.id === currentId) : undefined) ?? primary ?? live[0], [currentId, live, primary]);
   usePushOnReply(live, token);
 
-  const { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab } = useChatTabs(current);
+  const { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, openPrTab } = useChatTabs(current);
   const { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle } = useDrawerShell(
     drawerWidth,
     safeTabIndex,
@@ -473,7 +461,6 @@ export default function Home() {
             onNewDork={newDork}
             onSelectSession={selectChat}
             onArchive={archiveChat}
-            onPanelChange={handleChatPanelRequest}
           />
         )}
 
@@ -549,7 +536,6 @@ function ActiveWorkspace({
   onNewDork,
   onSelectSession,
   onArchive,
-  onPanelChange,
 }: {
   screenWidth: number;
   topInset: number;
@@ -571,7 +557,6 @@ function ActiveWorkspace({
   onNewDork: () => void;
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
-  onPanelChange: (panel: ActivePanel) => void;
 }) {
   const c = useColors();
   const focused = useIsFocused();
@@ -621,7 +606,6 @@ function ActiveWorkspace({
           composerLink={composer.link}
           onSelectSession={onSelectSession}
           onArchive={onArchive}
-          onPanelChange={onPanelChange}
         />
       )}
     </ChatPage>
@@ -645,7 +629,6 @@ function TabPager({
   composerLink,
   onSelectSession,
   onArchive,
-  onPanelChange,
 }: {
   screenWidth: number;
   pageX: SharedValue<number>;
@@ -663,7 +646,6 @@ function TabPager({
   composerLink: ReturnType<typeof useThreadComposer>["link"];
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
-  onPanelChange: (panel: ActivePanel) => void;
 }) {
   const c = useColors();
   const trackStyle = useAnimatedStyle(() => ({
@@ -674,15 +656,7 @@ function TabPager({
       <Animated.View style={[s.pagerTrack, { width: Math.max(1, chatTabs.length) * screenWidth }, trackStyle]}>
         <GestureDetector gesture={centerPan}>
           <View style={[s.pagerPage, { width: screenWidth }]}>
-            <SessionThread
-              ref={threadRef}
-              id={chat.id}
-              composer={composerLink}
-              insets={chatInsets}
-              focused={focused && safeTabIndex === 0}
-              onSelectSession={onSelectSession}
-              onPanelChange={onPanelChange}
-            />
+            <SessionThread ref={threadRef} id={chat.id} composer={composerLink} insets={chatInsets} focused={focused && safeTabIndex === 0} onSelectSession={onSelectSession} />
           </View>
         </GestureDetector>
         {chatTabs.length > 1 && (

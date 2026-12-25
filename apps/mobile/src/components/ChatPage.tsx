@@ -129,6 +129,11 @@ export function ChatPage({
         "worklet";
         scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: e.duration });
       },
+      // Also reconcile on animation end (e.g. cancelled interactive dismiss rebounding open).
+      onEnd: (e) => {
+        "worklet";
+        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: 0 });
+      },
     },
     [rest, post],
   );
@@ -213,12 +218,16 @@ function KeyboardOpenScope({
   bottomTabs?: ReactNode;
   children: ReactNode;
 }) {
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     const set = listeners.current;
     set.add(setOpen);
+    const show = Keyboard.addListener("keyboardDidShow", () => setOpen(true));
+    const hide = Keyboard.addListener("keyboardDidHide", () => setOpen(false));
     return () => {
       set.delete(setOpen);
+      show.remove();
+      hide.remove();
     };
   }, [listeners]);
   const dragDown = useMemo(
