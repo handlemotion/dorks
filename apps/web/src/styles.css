@@ -851,8 +851,12 @@ html[data-phone-thread] {
   --page-fill: #ffffff;
 }
 html.dark[data-phone-thread] {
-  --background: #1c1c1c;
-  --page-fill: #1c1c1c;
+  --background: #0a0a0a;
+  --page-fill: #0a0a0a;
+  --surface: #0a0a0a;
+  --app: #000000;
+  --card: #111111;
+  --muted: #141414;
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root {
