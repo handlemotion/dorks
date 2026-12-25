@@ -1,5 +1,6 @@
 import type { ThreadPage } from "./threadProtocol";
 import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "./launchCache";
+import { clearPendingMessages } from "./pendingMessages";
 
 /**
  * Each chat's newest page as the thread last read it, kept with the account's launch cache (so signing out clears it): a chat opens
@@ -18,7 +19,10 @@ export function readThreadPage(userId: string, session: string): ThreadPage | un
 
 /** The body of the thread's first-page read (`GET /dorks/:id/events?limit=…`), as the server sent it. */
 export function writeThreadPage(userId: string, session: string, body: string) {
-  if (body.length > MAX_BYTES) return dropThreadPage(userId, session);
+  if (body.length > MAX_BYTES) {
+    clearPendingMessages(userId, session);
+    return dropThreadPage(userId, session);
+  }
   let page: Partial<ThreadPage>;
   try {
     page = JSON.parse(body);
@@ -26,6 +30,7 @@ export function writeThreadPage(userId: string, session: string, body: string) {
     return;
   }
   if (!Array.isArray(page?.events)) return;
+  if (page.events.some((e) => e.type === "user_message")) clearPendingMessages(userId, session);
   writeLaunchCache(userId, nameOf(session), { events: page.events });
   const index = readLaunchCache(userId, INDEX);
   const recent = [session, ...(Array.isArray(index) ? index.filter((id): id is string => typeof id === "string" && id !== session) : [])];

@@ -108,4 +108,24 @@ describe("a followed transcript", () => {
     expect(feed.getSnapshot().view.blocks.find((b) => b.kind === "user")).toMatchObject({ send: "failed" });
     stop();
   });
+
+  it("shows a newly created chat's initial message immediately while its sandbox starts, then replaces it without duplicating", async () => {
+    const { feed, reads, stop, texts } = followed();
+    feed.show("Fix the iOS model picker");
+    expect(feed.getSnapshot().loading).toBe(false);
+    expect(texts()).toEqual(["Fix the iOS model picker"]);
+    // Server returns empty events while the cloud box is still starting up: the optimistic message stays visible.
+    reads.shift()!.resolve({ events: [], hasMore: false });
+    await tick();
+    expect(texts()).toEqual(["Fix the iOS model picker"]);
+    const pendingKey = feed.getSnapshot().view.blocks[0]!.id;
+    // Once the bridge echoes the first message, it replaces the pending row cleanly and keeps its key.
+    feed.ingest([user(1000, "Fix the iOS model picker")]);
+    expect(texts()).toEqual(["Fix the iOS model picker"]);
+    expect(feed.getSnapshot().view.blocks[0]).toMatchObject({ id: "u1000", key: pendingKey });
+    // Calling show() again after the real event arrived does not duplicate it.
+    feed.show("Fix the iOS model picker");
+    expect(texts()).toEqual(["Fix the iOS model picker"]);
+    stop();
+  });
 });

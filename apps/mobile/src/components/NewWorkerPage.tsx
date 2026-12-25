@@ -1,6 +1,7 @@
 import type { BuildView, CreateDorkInput } from "@dorks/client";
 type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings } from "@dorks/client/react";
+import { claudeModelChoices } from "@dorks/shared";
 import { BlurView } from "expo-blur";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Keyboard, ScrollView, StyleSheet, Text, View } from "react-native";
@@ -13,8 +14,11 @@ import { X } from "@/components/icons";
 import { ModelSheet, splitModelLabel } from "@/components/ModelSheet";
 import { WorkspaceSheet } from "@/components/WorkspaceSheet";
 import { repoName } from "@/lib/format";
+import { isRememberableProvider, readLastModel, writeLastModel, type LastModel } from "@/lib/lastModel";
+import { recordPendingMessage } from "@/lib/pendingMessages";
 import { useColors, useIsDark } from "@/lib/theme";
 import type { ThreadModel } from "@/lib/threadProtocol";
+import { useWorkspace } from "@/lib/workspaces";
 
 type Provider = NonNullable<CreateDorkInput["provider"]>;
 
@@ -53,35 +57,54 @@ function availableProvidersOf(settings: ReturnType<typeof useSettings>): Provide
 }
 
 function providerChoicesOf(provider: Provider, settings: ReturnType<typeof useSettings>) {
-  if (provider === "claude") return settings?.claudeModels ?? [];
+  if (provider === "claude") return claudeModelChoices(settings?.claudeModels);
   if (provider === "antigravity") return settings?.antigravityModels ?? [];
   if (provider === "codex") return settings?.codexModels ?? [];
   return [];
 }
 
-function useNewWorkerModel(settings: ReturnType<typeof useSettings>) {
+function resolveModelChoice(providerChoices: ReturnType<typeof providerChoicesOf>, saved: LastModel | undefined) {
+  const matched = saved?.model ? providerChoices.find((x) => x.model === saved.model) : undefined;
+  // Drop a stale model id once this provider's real list has loaded; keep it while the list is still loading.
+  const pickedModel = matched ? matched.model : providerChoices.length === 0 ? saved?.model : undefined;
+  const activeChoice = matched ?? providerChoices[0];
+  const pickedEffort = saved?.effort && (!activeChoice?.efforts?.length || activeChoice.efforts.some((e) => e === saved.effort)) ? saved.effort : undefined;
+  return { pickedModel, pickedEffort, activeChoice };
+}
+
+function useNewWorkerModel(userId: string, settings: ReturnType<typeof useSettings>) {
   const availableProviders = useMemo(() => availableProvidersOf(settings), [settings]);
-  const [pickedProvider, setPickedProvider] = useState<Provider | undefined>(undefined);
-  const [pickedModel, setPickedModel] = useState<string | undefined>(undefined);
-  const [pickedEffort, setPickedEffort] = useState<string | undefined>(undefined);
-  const provider: Provider = pickedProvider && availableProviders.includes(pickedProvider) ? pickedProvider : availableProviders[0];
+  const [selection, setSelection] = useState<LastModel | undefined>(() => readLastModel(userId));
+  useEffect(() => {
+    setSelection(readLastModel(userId));
+  }, [userId]);
+
+  // Keep the saved provider while settings are still loading so the chip does not flash back to Claude.
+  const provider: Provider = selection?.provider && (!settings || availableProviders.includes(selection.provider)) ? selection.provider : availableProviders[0];
   const providerChoices = useMemo(() => providerChoicesOf(provider, settings), [provider, settings]);
+  const { pickedModel, pickedEffort, activeChoice } = resolveModelChoice(providerChoices, selection?.provider === provider ? selection : undefined);
+
   const threadModel = useMemo<ThreadModel | undefined>(() => {
     if (!providerChoices.length) return undefined;
     return { provider, model: pickedModel, effort: pickedEffort, choices: providerChoices };
   }, [provider, pickedModel, pickedEffort, providerChoices]);
-  const activeChoice = providerChoices.find((x) => x.model === pickedModel) ?? providerChoices[0];
   const chipParts = activeChoice ? splitModelLabel(activeChoice.name, pickedEffort) : { label: PROVIDER_LABELS[provider] ?? provider, detail: undefined };
 
   const selectProvider = (next: string) => {
-    setPickedProvider(next as Provider);
-    setPickedModel(undefined);
-    setPickedEffort(undefined);
+    if (!isRememberableProvider(next)) return;
+    const saved: LastModel = { provider: next };
+    setSelection(saved);
+    writeLastModel(userId, saved);
   };
 
   const selectModel = (m: string, e?: string) => {
-    setPickedModel(m || undefined);
-    setPickedEffort(e);
+    const saved: LastModel = {
+      provider: isRememberableProvider(provider) ? provider : "claude",
+      model: m || undefined,
+      effort: e,
+    };
+    setSelection(saved);
+    writeLastModel(userId, saved);
   };
 
   return { availableProviders, provider, pickedModel, pickedEffort, threadModel, chipParts, selectProvider, selectModel };
@@ -115,6 +138,7 @@ export function NewWorkerPage({
     const timer = setTimeout(() => setFocusKey(Date.now()), 80);
     return () => clearTimeout(timer);
   }, [overlay]);
+  const { user } = useWorkspace();
   const { actions } = useDorksClient();
   const dorks = useDorks(false);
   const builds = useBuilds();
@@ -139,7 +163,7 @@ export function NewWorkerPage({
   const activeBuild = useMemo(() => (builds ?? []).find((b) => b.id === buildId), [builds, buildId]);
   const targetLabel = activeBuild?.name ?? (repo ? repoName(repo) : "a workspace");
 
-  const { availableProviders, provider, pickedModel, pickedEffort, threadModel, chipParts, selectProvider, selectModel } = useNewWorkerModel(settings);
+  const { availableProviders, provider, pickedModel, pickedEffort, threadModel, chipParts, selectProvider, selectModel } = useNewWorkerModel(user.id, settings);
   const [modelSheetOpen, setModelSheetOpen] = useState(false);
   const [error, setError] = useState<string>();
 
@@ -177,6 +201,10 @@ export function NewWorkerPage({
         message,
         title: taskTitle(parts.text),
       });
+      if (isRememberableProvider(provider)) {
+        writeLastModel(user.id, { provider, model: pickedModel || undefined, effort: pickedEffort || undefined });
+      }
+      recordPendingMessage(user.id, id, message);
       onCreated(id);
       return true;
     } catch (e) {
@@ -266,7 +294,7 @@ export function NewWorkerPage({
     return (
       <View style={s.scroll}>
         {body}
-        {topHeader}
+        {onClose && topHeader}
         {sheet}
       </View>
     );

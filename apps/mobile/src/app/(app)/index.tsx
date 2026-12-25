@@ -25,6 +25,7 @@ import { SearchOverlay } from "@/components/SearchOverlay";
 import { SessionThread, type SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
 import { useCurrentDork } from "@/lib/lastDork";
+import { recordPendingMessage } from "@/lib/pendingMessages";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
 import type { AppPageId } from "@/lib/search";
@@ -363,11 +364,14 @@ export default function Home() {
       askName((title) => {
         const faceSeed = Math.random().toString(36).slice(2, 10);
         actions.createDork({ mode: "nerd", title, message: FIRST_MESSAGE, faceSeed }).then(
-          ({ id }) => setWanted(id),
+          ({ id }) => {
+            recordPendingMessage(user.id, id, FIRST_MESSAGE);
+            setWanted(id);
+          },
           (error: unknown) => Alert.alert("Could not start the dork", error instanceof Error ? error.message : String(error)),
         );
       }),
-    [actions],
+    [actions, user.id],
   );
 
   const archiveChat = useCallback(
