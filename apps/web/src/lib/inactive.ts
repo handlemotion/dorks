@@ -5,13 +5,19 @@
  */
 export function installInactiveFlag() {
   const root = document.documentElement
-  const update = () => root.toggleAttribute('data-inactive', document.visibilityState === 'hidden' || !document.hasFocus())
+  const isPhone = () => root.hasAttribute('data-phone-thread')
+  // In the iOS app's WKWebView, focus lives in the native SwiftUI composer outside the document, so document.hasFocus() is false
+  // while the user is actively looking at the thread; phone/connect.ts drives data-inactive from native AppState instead.
+  const update = () => {
+    if (isPhone()) return
+    root.toggleAttribute('data-inactive', document.visibilityState === 'hidden' || !document.hasFocus())
+  }
   // While focus is in an embedded frame (a preview, the Computer view), switching apps blurs that frame, not this window, and no
   // event reaches this page; coming back into the frame does not either. So while this window does not hold focus itself, ask
   // hasFocus once a second.
   let timer: number | undefined
   const watch = (on: boolean) => {
-    if (on) timer ??= window.setInterval(update, FRAME_FOCUS_POLL_MS)
+    if (on && !isPhone()) timer ??= window.setInterval(update, FRAME_FOCUS_POLL_MS)
     else if (timer !== undefined) {
       window.clearInterval(timer)
       timer = undefined
