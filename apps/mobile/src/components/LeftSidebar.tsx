@@ -1,11 +1,13 @@
 import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useDorks, useOptionalDorksClient } from "@dorks/client/react";
+import { Button as SwiftButton, ContextMenu, Divider, Group, Host, RNHostView } from "@expo/ui/swift-ui";
+import { contentShape, shapes } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
 import { useMemo } from "react";
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { DorkFace } from "@/components/DorkFace";
@@ -52,6 +54,9 @@ export function LeftSidebar({
   creatingWorker,
   onSelect,
   onNewWorker,
+  onArchive,
+  onRename,
+  onDelete,
   onSearch,
   onClose,
 }: {
@@ -60,6 +65,9 @@ export function LeftSidebar({
   onSelect: (id: string) => void;
   onNewWorker: (repo?: string) => void;
   onNewDork?: () => void;
+  onArchive?: (chat: Dork) => void;
+  onRename?: (chat: Dork, title: string) => void;
+  onDelete?: (chat: Dork) => void;
   onSearch: () => void;
   onClose: () => void;
 }) {
@@ -74,13 +82,28 @@ export function LeftSidebar({
           creatingWorker={creatingWorker}
           onSelect={onSelect}
           onNewWorker={onNewWorker}
+          onArchive={onArchive}
+          onRename={onRename}
+          onDelete={onDelete}
           onSearch={onSearch}
           onClose={onClose}
         />
       )}
     </WorkspaceExtras>
   ) : (
-    <SidebarContent login={null} automations={false} activeId={activeId} creatingWorker={creatingWorker} onSelect={onSelect} onNewWorker={onNewWorker} onSearch={onSearch} onClose={onClose} />
+    <SidebarContent
+      login={null}
+      automations={false}
+      activeId={activeId}
+      creatingWorker={creatingWorker}
+      onSelect={onSelect}
+      onNewWorker={onNewWorker}
+      onArchive={onArchive}
+      onRename={onRename}
+      onDelete={onDelete}
+      onSearch={onSearch}
+      onClose={onClose}
+    />
   );
 }
 
@@ -91,6 +114,9 @@ function SidebarContent({
   creatingWorker,
   onSelect,
   onNewWorker,
+  onArchive,
+  onRename,
+  onDelete,
   onSearch,
   onClose,
 }: {
@@ -100,6 +126,9 @@ function SidebarContent({
   creatingWorker?: boolean;
   onSelect: (id: string) => void;
   onNewWorker: (repo?: string) => void;
+  onArchive?: (chat: Dork) => void;
+  onRename?: (chat: Dork, title: string) => void;
+  onDelete?: (chat: Dork) => void;
   onSearch: () => void;
   onClose: () => void;
 }) {
@@ -107,6 +136,7 @@ function SidebarContent({
   const dark = useIsDark();
   const router = useRouter();
   const { top, bottom } = useSafeAreaInsets();
+  const client = useOptionalDorksClient();
   const all = useDorks(false);
 
   const sections = useMemo(() => {
@@ -161,6 +191,58 @@ function SidebarContent({
                     onSelect(chat.id);
                     onClose();
                   }}
+                  onMarkDone={
+                    onArchive
+                      ? () => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                          onArchive(chat);
+                        }
+                      : undefined
+                  }
+                  onRename={
+                    onRename
+                      ? () =>
+                          promptRename(chat.title ?? "", (next) => {
+                            if (next !== chat.title) onRename(chat, next);
+                          })
+                      : undefined
+                  }
+                  onMarkRead={
+                    chat.unread && client
+                      ? () => {
+                          void Haptics.selectionAsync();
+                          void client.actions.markRead(chat.id).catch((e: unknown) => {
+                            Alert.alert("Could not mark as read", e instanceof Error ? e.message : String(e));
+                          });
+                        }
+                      : undefined
+                  }
+                  onStop={
+                    chat.state === "working" && client
+                      ? () => {
+                          void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+                          void client.actions.interrupt(chat.id).catch((e: unknown) => {
+                            Alert.alert("Could not stop worker", e instanceof Error ? e.message : String(e));
+                          });
+                        }
+                      : undefined
+                  }
+                  onDelete={
+                    onDelete
+                      ? () =>
+                          Alert.alert("Delete chat?", `Delete "${chat.title || "New worker"}" permanently?`, [
+                            { text: "Cancel", style: "cancel" },
+                            {
+                              text: "Delete",
+                              style: "destructive",
+                              onPress: () => {
+                                void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Warning);
+                                onDelete(chat);
+                              },
+                            },
+                          ])
+                      : undefined
+                  }
                 />
               ))}
             </View>
@@ -279,11 +361,89 @@ function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.Re
   );
 }
 
-function ChatRow({ chat, dorkRow, active, onPress }: { chat: Dork; dorkRow: boolean; active: boolean; onPress: () => void }) {
+function promptRename(current: string, then: (title: string) => void) {
+  if (Platform.OS === "ios") {
+    Alert.prompt(
+      "Rename",
+      undefined,
+      [
+        { text: "Cancel", style: "cancel" },
+        { text: "Save", isPreferred: true, onPress: (v?: string) => v?.trim() && then(v.trim()) },
+      ],
+      "plain-text",
+      current,
+    );
+    return;
+  }
+  const next = globalThis.prompt?.("Rename", current)?.trim();
+  if (next) then(next);
+}
+
+function leadPrUrlOf(chat: Dork): string | undefined {
+  const prs: Partial<SessionPr>[] = chat.prs?.length ? chat.prs : chat.prUrl ? [{ url: chat.prUrl, state: chat.prState }] : [];
+  const withUrl = prs.filter((p): p is Partial<SessionPr> & { url: string } => !!p.url);
+  return (withUrl.filter((p) => p.state === "open").pop() ?? withUrl[withUrl.length - 1])?.url;
+}
+
+type ChatRowActions = {
+  onMarkDone?: () => void;
+  onRename?: () => void;
+  onMarkRead?: () => void;
+  onStop?: () => void;
+  leadPrUrl?: string;
+  onDelete?: () => void;
+};
+
+function ChatRowMenu({ actions, children }: { actions: ChatRowActions; children: React.ReactElement }) {
+  const { onMarkDone, onRename, onMarkRead, onStop, leadPrUrl, onDelete } = actions;
+  return (
+    <Host style={s.rowHost}>
+      <ContextMenu>
+        <ContextMenu.Trigger>
+          <Group modifiers={[contentShape(shapes.roundedRectangle({ cornerRadius: 22 }), "contextMenuPreview")]}>
+            <RNHostView>{children}</RNHostView>
+          </Group>
+        </ContextMenu.Trigger>
+        <ContextMenu.Items>
+          {onMarkDone && <SwiftButton label="Mark done" systemImage="checkmark.circle" onPress={onMarkDone} />}
+          {onRename && <SwiftButton label="Rename" systemImage="pencil" onPress={onRename} />}
+          {onMarkRead && <SwiftButton label="Mark as read" systemImage="envelope.open" onPress={onMarkRead} />}
+          {onStop && <SwiftButton label="Stop worker" systemImage="stop.circle" onPress={onStop} />}
+          {leadPrUrl && <SwiftButton label="Open pull request" systemImage="arrow.up.right.square" onPress={() => void Linking.openURL(leadPrUrl)} />}
+          {onDelete && <Divider />}
+          {onDelete && <SwiftButton label="Delete" systemImage="trash" role="destructive" onPress={onDelete} />}
+        </ContextMenu.Items>
+      </ContextMenu>
+    </Host>
+  );
+}
+
+function ChatRow({
+  chat,
+  dorkRow,
+  active,
+  onPress,
+  onMarkDone,
+  onRename,
+  onMarkRead,
+  onStop,
+  onDelete,
+}: {
+  chat: Dork;
+  dorkRow: boolean;
+  active: boolean;
+  onPress: () => void;
+  onMarkDone?: () => void;
+  onRename?: () => void;
+  onMarkRead?: () => void;
+  onStop?: () => void;
+  onDelete?: () => void;
+}) {
   const c = useColors();
   const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
   const title = chat.title || (dorkRow ? "New dork" : "New worker");
-  return (
+  const leadPrUrl = leadPrUrlOf(chat);
+  const row = (
     <Pressable
       accessibilityRole="button"
       accessibilityLabel={title}
@@ -307,6 +467,10 @@ function ChatRow({ chat, dorkRow, active, onPress }: { chat: Dork; dorkRow: bool
       {chat.unread && !active && <View style={[s.unreadDot, { backgroundColor: c.brand }]} />}
     </Pressable>
   );
+
+  const actions: ChatRowActions = { onMarkDone, onRename, onMarkRead, onStop, leadPrUrl, onDelete };
+  if (Platform.OS !== "ios" || !Object.values(actions).some(Boolean)) return row;
+  return <ChatRowMenu actions={actions}>{row}</ChatRowMenu>;
 }
 
 function SidebarPrBadge({ chat }: { chat: Dork }) {
@@ -362,7 +526,8 @@ const s = StyleSheet.create({
   sectionRow: { height: 44, justifyContent: "center", paddingHorizontal: 10 },
   sectionLabel: { fontSize: 16, lineHeight: 21, fontWeight: "400" },
   list: { gap: 1 },
-  row: { flexDirection: "row", alignItems: "center", gap: 11, height: 44, paddingHorizontal: 10, borderRadius: 22, borderCurve: "continuous" },
+  rowHost: { width: "100%", height: 44 },
+  row: { flex: 1, flexDirection: "row", alignItems: "center", gap: 11, height: 44, paddingHorizontal: 10, borderRadius: 22, borderCurve: "continuous" },
   rowIcon: { width: 24, alignItems: "center", justifyContent: "center" },
   rowLabel: { flex: 1, minWidth: 0, fontSize: 17.5, lineHeight: 22, fontWeight: "400" },
   rowActive: { fontWeight: "500" },

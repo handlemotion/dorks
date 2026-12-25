@@ -39,7 +39,7 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-web-browser",
       [
         "expo-splash-screen",
-        { image: "./assets/splash.png", imageWidth: 96, resizeMode: "contain", backgroundColor: "#ffffff", dark: { image: "./assets/splash-dark.png", backgroundColor: "#0a0a0a" } },
+        { image: "./assets/splash.png", imageWidth: 112, resizeMode: "contain", backgroundColor: "#1bc859", dark: { image: "./assets/splash-dark.png", backgroundColor: "#1bc859" } },
       ],
       "expo-updates",
       // Push notifications from your dorks (docs/mobile.md, "Notifications"): the APNs entitlement, "development" here; Xcode writes
