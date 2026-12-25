@@ -4,8 +4,10 @@ import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
 import { ModelSheet, splitModelLabel } from "@/components/ModelSheet";
 import { imageDataUrl } from "@/lib/images";
+import { isRememberableProvider, writeLastModel } from "@/lib/lastModel";
 import type { SessionThreadHandle } from "@/components/SessionThread";
 import type { ThreadAttachment, ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import { useWorkspace } from "@/lib/workspaces";
 
 export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" | "scroll" }>;
 
@@ -114,6 +116,7 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
 
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
 export function ThreadComposer({ composer, accent }: { composer: ReturnType<typeof useThreadComposer>; accent?: string }) {
+  const { user } = useWorkspace();
   const { state, text, setText, focusKey, send, emit } = composer;
   const [modelOpen, setModelOpen] = useState(false);
   const hidden = !!state && !state.visible;
@@ -155,7 +158,17 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
         accent={accent}
         modelChip={modelChip}
       />
-      <ModelSheet visible={modelOpen} model={state?.model} onPick={(model, effort) => emit({ kind: "model", model, effort })} onClose={() => setModelOpen(false)} />
+      <ModelSheet
+        visible={modelOpen}
+        model={state?.model}
+        onPick={(model, effort) => {
+          emit({ kind: "model", model, effort });
+          if (state?.model && isRememberableProvider(state.model.provider)) {
+            writeLastModel(user.id, { provider: state.model.provider, model: model || undefined, effort });
+          }
+        }}
+        onClose={() => setModelOpen(false)}
+      />
     </View>
   );
 }

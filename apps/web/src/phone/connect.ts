@@ -9,7 +9,14 @@ import { receiveNewTab } from './newTab'
 import { receiveSelectPanel } from './panel'
 import { receiveScrollToEnd } from './jump'
 import { pinDocument, setInsets, setKeyboard } from './viewport'
-import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src/lib/threadProtocol'
+import type { Dork } from '@dorks/client'
+import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig, type ThreadPage } from '../../../mobile/src/lib/threadProtocol'
+
+function seedSession(client: ReturnType<typeof createClient>, id: string, seed: { dork?: Dork; page?: ThreadPage; pending?: string[] }) {
+  if (seed.dork?.id === id) client.dork(id).seed(seed.dork)
+  if (seed.page) client.events(id).seed(seed.page.events)
+  if (seed.pending?.length) for (const text of seed.pending) client.events(id).show(text)
+}
 
 export function connectPhone(config: ThreadConfig) {
   document.documentElement.dataset.phoneThread = ''
@@ -52,9 +59,11 @@ export function connectPhone(config: ThreadConfig) {
       case 'session':
         if (message.id !== session || router.state.location.pathname !== '/dorks') {
           session = message.id
-          if (message.page) client.events(session).seed(message.page.events)
+          seedSession(client, session, message)
           client.prefetchDork(session)
           void router.navigate({ to: '/dorks', search: { dork: session }, replace: true })
+        } else {
+          seedSession(client, session, { pending: message.pending })
         }
         break
       case 'appearance':
@@ -92,10 +101,8 @@ export function connectPhone(config: ThreadConfig) {
         transport.receive(message)
     }
   }
-  // The host's row of the session draws it until the thread's own read lands.
-  if (config.dork?.id === session) client.dork(session).seed(config.dork)
-  // The chat's newest page as the app kept it: the transcript draws before any read, and the first read replaces it.
-  if (config.page) client.events(session).seed(config.page.events)
+  // Seed the host's row, cached page, and optimistic initial messages so the thread draws immediately before any read lands.
+  seedSession(client, session, config)
   client.prefetchDork(session)
   transport.post({ kind: 'ready' })
   const place: CloudPlace | null = config.org

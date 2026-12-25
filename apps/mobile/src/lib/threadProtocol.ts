@@ -14,6 +14,8 @@ export type ThreadConfig = {
   dork?: Dork;
   /** The session's newest page as the app last read it (threadPages): shown at once, then replaced by the thread's own read. */
   page?: ThreadPage;
+  /** Optimistic initial user messages created natively before the sandbox echoes them into the events stream. */
+  pending?: string[];
   baseUrl: string;
   realtimeUrl?: string;
   presence?: boolean;
@@ -75,8 +77,8 @@ export type ThreadResponse =
   | { kind: "chunk"; id: number; text: string; binary?: boolean }
   | { kind: "end"; id: number }
   | { kind: "error"; id: number }
-  /** Show this chat; `page`: its newest events as the app last read them. */
-  | { kind: "session"; id: string; page?: ThreadPage }
+  /** Show this chat; `dork`: its row from the list; `page`: its newest events; `pending`: optimistic initial messages. */
+  | { kind: "session"; id: string; dork?: Dork; page?: ThreadPage; pending?: string[] }
   | { kind: "appearance"; value: ThreadConfig["appearance"] }
   /** The floating chrome changed size (the composer grew). */
   | { kind: "insets"; value: ThreadInsets }

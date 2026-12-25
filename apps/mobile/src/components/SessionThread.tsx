@@ -14,6 +14,7 @@ import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/Thr
 import { setMessageMenu } from "@/lib/messageMenu";
 import { threadBridge } from "@/lib/threadBridge";
 import { threadNetwork } from "@/lib/threadNetwork";
+import { readPendingMessages } from "@/lib/pendingMessages";
 import { readThreadPage, writeThreadPage } from "@/lib/threadPages";
 import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
@@ -95,6 +96,8 @@ export function SessionThread({
     dork: client.dorks(false).data?.find((d) => d.id === id),
     // The chat's newest page as the last visit read it: the transcript draws at once, and the thread's own read replaces it.
     page: readThreadPage(user.id, id),
+    // Initial user messages sent natively while the cloud box starts up, so a new chat never opens blank.
+    pending: readPendingMessages(user.id, id),
     baseUrl: target!.baseUrl,
     realtimeUrl: target!.cloud.realtimeUrl,
     presence: target!.cloud.presence,
@@ -122,8 +125,16 @@ export function SessionThread({
   useEffect(load, []);
 
   useEffect(() => {
-    if (loaded.current) emit({ kind: "session", id, page: readThreadPage(user.id, id) });
-  }, [id, emit, user.id]);
+    if (loaded.current) {
+      emit({
+        kind: "session",
+        id,
+        dork: client.dorks(false).data?.find((d) => d.id === id),
+        page: readThreadPage(user.id, id),
+        pending: readPendingMessages(user.id, id),
+      });
+    }
+  }, [id, client, emit, user.id]);
   useEffect(() => {
     if (loaded.current) emit({ kind: "appearance", value: appearance });
   }, [appearance, emit]);
@@ -178,7 +189,14 @@ export function SessionThread({
     composer?.reset();
     setMessageMenu(false);
     loaded.current = true;
-    emit({ kind: "session", id: latest.current.id });
+    const currentId = latest.current.id;
+    emit({
+      kind: "session",
+      id: currentId,
+      dork: client.dorks(false).data?.find((d) => d.id === currentId),
+      page: readThreadPage(user.id, currentId),
+      pending: readPendingMessages(user.id, currentId),
+    });
     emit({ kind: "appearance", value: latest.current.appearance });
     if (latest.current.insets) emit({ kind: "insets", value: latest.current.insets });
     if (keyboard.current) emit({ ...keyboard.current, duration: 0 });

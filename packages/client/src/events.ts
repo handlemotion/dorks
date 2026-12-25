@@ -253,7 +253,12 @@ export class EventsFeed implements Store<EventsState> {
    * message, while its box starts). The transcript's own row replaces it.
    */
   show(text: string) {
-    if (this.pending.some((p) => p.text === text)) return;
+    const trimmed = text.trim();
+    if (!trimmed) return;
+    if (this.pending.some((p) => p.text.trim() === trimmed)) return;
+    for (const e of this.bySeq.values()) {
+      if (e.type === "user_message" && e.text.trim() === trimmed) return;
+    }
     this.pending.push({ id: `pending-${this.pendingCounter++}`, text, at: Date.now(), state: "sent" });
     this.publish();
   }
@@ -476,7 +481,7 @@ export class EventsFeed implements Store<EventsState> {
     if (this.pending.length) blocks = [...blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, key: p.id, text: p.text, at: p.at, send: p.state }))];
     const view: DorkView = blocks === this.folded.blocks ? this.folded : { ...this.folded, blocks };
     const awaitingReply = this.awaitingUntil > Date.now() && !this.pending.some((p) => p.state === "failed");
-    this.state = { view, awaitingReply, loading: !this.started && !this.seeded && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
+    this.state = { view, awaitingReply, loading: !this.started && !this.seeded && !this.pending.length && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
     for (const l of [...this.listeners]) l();
   }
 }

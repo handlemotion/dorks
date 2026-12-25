@@ -35,8 +35,16 @@ export function dropLaunchCache(userId: string, name: string) {
   }
 }
 
+const clearListeners = new Set<() => void>();
+
+export function onLaunchCacheClear(fn: () => void) {
+  clearListeners.add(fn);
+  return () => clearListeners.delete(fn);
+}
+
 /** Signed out: nothing of the account stays on the device. */
 export function clearLaunchCache() {
+  for (const fn of clearListeners) fn();
   try {
     const dir = root();
     if (dir.exists) dir.delete();
