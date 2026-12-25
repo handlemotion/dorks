@@ -1,6 +1,5 @@
 import type { Dork } from "@dorks/client";
 import { useDorks, useDorksClient } from "@dorks/client/react";
-import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -184,7 +183,7 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
 
   const islandStyle = useAnimatedStyle(() => {
     const tx = translateX.get();
-    const radius = interpolate(tx, [0, 24], [0, 38], Extrapolation.CLAMP);
+    const radius = interpolate(tx, [0, 20], [0, 48], Extrapolation.CLAMP);
     const borderWidth = interpolate(tx, [0, 8], [0, 1], Extrapolation.CLAMP);
     return {
       borderTopLeftRadius: radius,
@@ -197,16 +196,15 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
   const leftLayerStyle = useAnimatedStyle(() => {
     const tx = translateX.get();
     return {
-      opacity: interpolate(tx, [0, drawerWidth], [0.55, 1], Extrapolation.CLAMP),
       transform: [{ scale: interpolate(tx, [0, drawerWidth], [0.95, 1], Extrapolation.CLAMP) }],
     };
   });
 
-  const leftBlurStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(translateX.get(), [0, drawerWidth * 0.9], [0.6, 0], Extrapolation.CLAMP),
+  const leftScrimStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.get(), [0, drawerWidth], [0.18, 0], Extrapolation.CLAMP),
   }));
 
-  return { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle };
+  return { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftScrimStyle };
 }
 
 function prsOf(chat: Dork | undefined): PrItem[] {
@@ -314,7 +312,7 @@ export default function Home() {
   usePushOnReply(live, token);
 
   const { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, openPrTab } = useChatTabs(current);
-  const { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle } = useDrawerShell(
+  const { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftScrimStyle } = useDrawerShell(
     drawerWidth,
     safeTabIndex,
     chatTabs.length,
@@ -423,11 +421,11 @@ export default function Home() {
       <GestureDetector gesture={leftPan}>
         <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
           <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
-          <LeftBlurVeil style={leftBlurStyle} />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, leftScrimStyle]} />
         </DrawerLayer>
       </GestureDetector>
 
-      <Animated.View style={[s.island, { backgroundColor: c.island, borderColor: c.border }, islandStyle]}>
+      <Animated.View style={[s.island, { backgroundColor: c.island, borderColor: c.hairline }, islandStyle]}>
         <ChatGradient />
         {creatingWorker ? (
           <NewWorkerPage
@@ -504,9 +502,9 @@ function ChatGradient() {
         <Defs>
           <LinearGradient id="chat-bg-grad" x1="0" y1="0" x2="0" y2="1">
             <Stop offset="0" stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
-            <Stop offset={dark ? "0.56" : "0.52"} stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
-            <Stop offset={dark ? "0.84" : "0.78"} stopColor={dark ? "#0b1c12" : "#e0f4e6"} />
-            <Stop offset="1" stopColor={dark ? "#0d2918" : "#c2eccf"} />
+            <Stop offset={dark ? "0.52" : "0.5"} stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
+            <Stop offset={dark ? "0.8" : "0.78"} stopColor={dark ? "#0c2015" : "#dff4e5"} />
+            <Stop offset="1" stopColor={dark ? "#103420" : "#b9eac9"} />
           </LinearGradient>
         </Defs>
         <Rect x={0} y={0} width={100} height={100} fill="url(#chat-bg-grad)" />
@@ -723,15 +721,6 @@ function OpenPrPill({ prs, onPress }: { prs: PrItem[]; onPress: () => void }) {
         <View style={[s.openPrPill, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{inner}</View>
       )}
     </PressableScale>
-  );
-}
-
-function LeftBlurVeil({ style }: { style: object }) {
-  const dark = useIsDark();
-  return (
-    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
-      <BlurView tint={dark ? "dark" : "light"} intensity={16} style={StyleSheet.absoluteFill} />
-    </Animated.View>
   );
 }
 
