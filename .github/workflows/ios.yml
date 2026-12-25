@@ -30,10 +30,6 @@ defaults:
   run:
     shell: bash
 
-concurrency:
-  group: ios-production
-  cancel-in-progress: false
-
 jobs:
   plan:
     name: Choose EAS Update or TestFlight
@@ -74,6 +70,9 @@ jobs:
     name: Publish to the production channel
     needs: plan
     if: needs.plan.outputs.target == 'update'
+    concurrency:
+      group: ios-production-update
+      cancel-in-progress: true
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -105,6 +104,9 @@ jobs:
     name: Build and submit to TestFlight
     needs: plan
     if: needs.plan.outputs.target == 'testflight'
+    concurrency:
+      group: ios-production-testflight
+      cancel-in-progress: false
     # The binary builds here with `eas build --local`, on GitHub's macOS runner, not on EAS's build servers (and their monthly quota).
     runs-on: macos-26
     timeout-minutes: 90

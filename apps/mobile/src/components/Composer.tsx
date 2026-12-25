@@ -21,7 +21,7 @@ import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useKeyboardOpen } from "@/components/ChatPage";
-import { GlassSurface, Glyph } from "@/components/Glass";
+import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
@@ -267,10 +267,10 @@ export function Composer({
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
       <View style={s.row}>
         {Platform.OS === "ios" ? (
-          <View style={[s.nativeCard, { backgroundColor: c.composerSurface }]}>
+          <ComposerCard>
             <Attachments images={images} onRemove={detach} />
             <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} add={{ camera: () => void takePhoto(), photos: () => void pickPhotos() }} />
-          </View>
+          </ComposerCard>
         ) : (
           <>
             <GlassMenu symbol="plus" icon={Plus} label="Add">
@@ -301,6 +301,12 @@ export function Composer({
       </View>
     </View>
   );
+}
+
+function ComposerCard({ children }: { children: React.ReactNode }) {
+  const c = useColors();
+  if (LIQUID) return <GlassSurface style={[s.nativeCard, { borderColor: c.border }]}>{children}</GlassSurface>;
+  return <View style={[s.nativeCard, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{children}</View>;
 }
 
 type SendProps = { accent?: string; disabled: boolean; sending: boolean; stopping: boolean; onPress: () => void; onLongPress?: () => void };
@@ -474,7 +480,7 @@ function writeDraftImages(userId: string, draftKey: string | undefined, images: 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  nativeCard: { flex: 1, minWidth: 0, borderRadius: 24, borderCurve: "continuous" },
+  nativeCard: { flex: 1, minWidth: 0, borderRadius: 24, borderCurve: "continuous", borderWidth: 1 },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },

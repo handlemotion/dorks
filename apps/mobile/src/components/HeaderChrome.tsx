@@ -2,6 +2,7 @@ import { useState, type ReactNode } from "react";
 import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
+import { GlassSurface, LIQUID } from "@/components/Glass";
 import { useColors } from "@/lib/theme";
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
@@ -66,23 +67,27 @@ export function PressableScale({
   );
 }
 
-/** Eevee's 44pt circular header button: solid surface over the top fade so messages never bleed through. */
+/** 44pt circular header button with native iOS Liquid Glass shader (falling back to solid surface on older OS/web). */
 export function HeaderButton({ label, background, onPress, children }: { label: string; background?: string; onPress: () => void; children: ReactNode }) {
   const c = useColors();
+  const circle = {
+    width: HEADER_BUTTON,
+    height: HEADER_BUTTON,
+    alignItems: "center" as const,
+    justifyContent: "center" as const,
+    borderRadius: HEADER_BUTTON / 2,
+  };
+  if (LIQUID && !background) {
+    return (
+      <PressableScale onPress={onPress} hitSlop={8} accessibilityLabel={label} style={circle}>
+        <GlassSurface interactive style={circle}>
+          {children}
+        </GlassSurface>
+      </PressableScale>
+    );
+  }
   return (
-    <PressableScale
-      onPress={onPress}
-      hitSlop={8}
-      accessibilityLabel={label}
-      style={{
-        width: HEADER_BUTTON,
-        height: HEADER_BUTTON,
-        alignItems: "center",
-        justifyContent: "center",
-        borderRadius: HEADER_BUTTON / 2,
-        backgroundColor: background ?? c.headerButtonBg,
-      }}
-    >
+    <PressableScale onPress={onPress} hitSlop={8} accessibilityLabel={label} style={[circle, { backgroundColor: background ?? c.headerButtonBg }]}>
       {children}
     </PressableScale>
   );
