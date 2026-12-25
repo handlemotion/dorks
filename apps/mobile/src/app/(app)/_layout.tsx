@@ -40,6 +40,7 @@ function AppStack() {
           name="dork/[id]"
           options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.background } }}
         />
+        <Stack.Screen name="builds" options={{ ...page, title: "Builds" }} />
         <Stack.Screen name="customize" options={{ ...page, title: "Plugins" }} />
         <Stack.Screen name="automations" options={{ ...page, title: "Automations" }} />
         <Stack.Screen name="github" options={{ ...page, title: "GitHub" }} />
