@@ -18,7 +18,7 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { ActionSheetIOS, ActivityIndicator, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useKeyboardOpen } from "@/components/ChatPage";
@@ -322,8 +322,15 @@ export function Composer({
 
 function ComposerCard({ children }: { children: React.ReactNode }) {
   const c = useColors();
-  if (LIQUID) return <GlassSurface style={[s.nativeCard, { borderColor: c.border }]}>{children}</GlassSurface>;
-  return <View style={[s.nativeCard, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{children}</View>;
+  return (
+    <Animated.View layout={COMPOSER_LAYOUT} style={s.nativeCardWrap}>
+      {LIQUID ? (
+        <GlassSurface style={[s.nativeCard, { borderColor: c.border }]}>{children}</GlassSurface>
+      ) : (
+        <View style={[s.nativeCard, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{children}</View>
+      )}
+    </Animated.View>
+  );
 }
 
 type SendProps = { accent?: string; disabled: boolean; sending: boolean; stopping: boolean; onPress: () => void; onLongPress?: () => void };
@@ -335,24 +342,18 @@ type SendProps = { accent?: string; disabled: boolean; sending: boolean; stoppin
  * last line. The pill is Liquid Glass on iOS 26 (the regular material before it). The draft is the owner's: typing goes out through
  * `setText`, and what the owner writes in (a sent message cleared, a refused one put back) goes in through the field's ref.
  */
-function useExpandedLayout(expanded: boolean) {
-  const prev = useRef(expanded);
-  useEffect(() => {
-    if (prev.current === expanded) return;
-    prev.current = expanded;
-    LayoutAnimation.configureNext({
-      duration: 240,
-      update: { type: LayoutAnimation.Types.spring, springDamping: 0.92 },
-      create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
-      delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
-    });
-  }, [expanded]);
+function addButtonElement(expanded: boolean, color: string, onPress: () => void) {
+  return (
+    <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
+      <SwiftImage systemName="plus" color={color} modifiers={expanded ? bareKnob(18) : compactBareKnob(18, 38)} />
+    </Button>
+  );
 }
 
 function inlineMicElement(listening: boolean, danger: string, muted: string, onPress: () => void) {
   return (
     <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
-      <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : muted} modifiers={listening ? knob(danger, 12) : bareKnob(17)} />
+      <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : muted} modifiers={listening ? knob(danger, 12) : compactBareKnob(17, 34)} />
     </Button>
   );
 }
@@ -377,7 +378,6 @@ function NativeField({
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
   const expanded = keyboardOpen || text.trim().length > 0;
-  useExpandedLayout(expanded);
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
@@ -393,11 +393,7 @@ function NativeField({
   const dictation = useMobileDictation({ text, onChangeText: setText });
   const sendFill = off ? c.selected : send.stopping ? c.text : (send.accent ?? BRAND_GREEN);
   const sendInk = off ? c.muted : send.stopping ? c.surface : "#ffffff";
-  const addButton = (
-    <Button onPress={add.photos} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
-      <SwiftImage systemName="plus" color={c.text} modifiers={bareKnob(18)} />
-    </Button>
-  );
+  const addButton = addButtonElement(expanded, c.text, add.photos);
   const inlineMicButton = inlineMicElement(dictation.listening, c.danger, c.muted, dictation.toggle);
   const sendButton = (
     <Button
@@ -409,11 +405,11 @@ function NativeField({
   );
   // Keep TextField in the same VStack > HStack slot so transitioning between single-line and stacked never drops focus.
   return (
-    <Animated.View layout={COMPOSER_LAYOUT} style={s.nativeStack}>
+    <View style={[s.nativeStack, !expanded && s.collapsedStack]}>
       <View style={s.fieldWrap}>
         <Host matchContents={{ vertical: true }} style={s.host}>
           <VStack spacing={0}>
-            <HStack alignment="bottom" spacing={0}>
+            <HStack alignment="center" spacing={0}>
               {!expanded && addButton}
               <TextField
                 ref={field}
@@ -426,7 +422,7 @@ function NativeField({
                 }}
                 modifiers={[
                   lineLimit({ min: 1, max: 6 }),
-                  padding(expanded ? { top: 12, bottom: 10, horizontal: 14 } : { vertical: 11, horizontal: 4 }),
+                  padding(expanded ? { top: 13, bottom: 10, horizontal: 15 } : { vertical: 14, horizontal: 4 }),
                   autocorrectionDisabled(false),
                   textInputAutocapitalization("sentences"),
                   accessibilityLabel("Message"),
@@ -440,7 +436,7 @@ function NativeField({
         {expanded && <ComposerTopFade />}
       </View>
       {expanded && (
-        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.footer}>
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} style={s.footer}>
           <Host matchContents>{addButton}</Host>
           {modelChip && <ModelChipButton chip={modelChip} />}
           <View style={s.footerSpacer} />
@@ -448,7 +444,7 @@ function NativeField({
           <Host matchContents>{sendButton}</Host>
         </Animated.View>
       )}
-    </Animated.View>
+    </View>
   );
 }
 
@@ -510,6 +506,11 @@ function MicButton({ listening, connecting, onPress }: { listening: boolean; con
 /** A bare glyph centred in its 44pt tap slot with no background fill. */
 function bareKnob(glyph: number) {
   return [font({ size: glyph, weight: "regular" }), frame({ width: SLOT, height: SLOT }), contentShape(shapes.rectangle())];
+}
+
+/** Tighter horizontal tap slot used in the single-line collapsed pill so placeholder text gets maximum breathing room. */
+function compactBareKnob(glyph: number, width: number) {
+  return [font({ size: glyph, weight: "regular" }), frame({ width, height: SLOT }), contentShape(shapes.rectangle())];
 }
 
 /** A control's glyph in its 36pt circle, centred in the 44pt slot that takes the tap. */
@@ -592,7 +593,8 @@ function writeDraftImages(userId: string, draftKey: string | undefined, images: 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  nativeCard: { flex: 1, minWidth: 0, borderRadius: 24, borderCurve: "continuous", borderWidth: 1, overflow: "hidden" },
+  nativeCardWrap: { flex: 1, minWidth: 0 },
+  nativeCard: { width: "100%", borderRadius: 26, borderCurve: "continuous", borderWidth: 1, overflow: "hidden" },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
@@ -607,6 +609,7 @@ const s = StyleSheet.create({
   error: { fontSize: size.small, paddingHorizontal: 8 },
   webInput: { outlineStyle: "none" } as object,
   nativeStack: { width: "100%" },
+  collapsedStack: { paddingHorizontal: 4 },
   fieldWrap: { position: "relative", width: "100%" },
   topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },

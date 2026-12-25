@@ -847,7 +847,7 @@ html[data-phone-thread] {
   overflow: hidden;
   --background: transparent;
   --page-fill: transparent;
-  --surface: transparent;
+  --surface: #ffffff;
   --user-bubble: #ffffff;
   --user-bubble-radius: 24px;
   --chat-image-radius: 24px;
@@ -867,7 +867,7 @@ html[data-phone-thread] {
 html.dark[data-phone-thread] {
   --background: transparent;
   --page-fill: transparent;
-  --surface: transparent;
+  --surface: #111111;
   --app: #000000;
   --card: #111111;
   --muted: #141414;
