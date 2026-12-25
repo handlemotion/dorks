@@ -3,6 +3,8 @@ name: "iPhone: native compile"
 # Compiles the iOS app (expo prebuild, then xcodebuild for the simulator, unsigned) when a pull request changes its native side: the app's
 # local Expo modules, its config or its dependencies. Native code that does not compile would otherwise first fail in the TestFlight build
 # after it merged. Runs on GitHub's macOS runner, not EAS (whose monthly build quota the Free plan shares).
+# The app it builds has its JavaScript inside and is kept as the `ios-simulator-app` artifact, which a Linux worker installs on its Dorks
+# simulator (simulator_install). `pnpm ios:simulator-app` starts this for a branch with no native change and downloads the result.
 on:
   pull_request:
     paths:
@@ -42,6 +44,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Bundle the thread
+        run: pnpm --filter @dorks/mobile prepare:thread
+
       - name: Prebuild
         working-directory: apps/mobile
         run: npx expo prebuild --platform ios --clean
@@ -62,11 +67,25 @@ jobs:
           set -o pipefail
           workspace="$(ls -d *.xcworkspace | head -1)"
           scheme="${workspace%.xcworkspace}"
-          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Debug -sdk iphonesimulator \
-            -destination 'generic/platform=iOS Simulator' CODE_SIGNING_ALLOWED=NO build 2>&1 \
+          xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
+            -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived" \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build 2>&1 \
             | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '(error|fatal error):|BUILD (SUCCEEDED|FAILED)|DorksPhotoPicker' || true
           tail -5 "$RUNNER_TEMP/xcodebuild.log"
           grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/xcodebuild.log"
+
+      - name: Pack the app
+        run: |
+          products="$RUNNER_TEMP/derived/Build/Products/Release-iphonesimulator"
+          test -s "$products/Dorks.app/main.jsbundle"
+          tar -czf "$RUNNER_TEMP/Dorks-simulator.tar.gz" -C "$products" Dorks.app
+
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ios-simulator-app
+          path: ${{ runner.temp }}/Dorks-simulator.tar.gz
+          if-no-files-found: error
+          retention-days: 14
 
       - name: Show the errors in context
         if: failure()

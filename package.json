@@ -9,6 +9,7 @@
     "mock": "MOCK_SEED=1 node apps/web/scripts/dev-mock.mjs",
     "dev:desktop": "pnpm --filter @dorks/desktop dev",
     "dev:sentry": "sentry local serve",
+    "ios:simulator-app": "bash scripts/ios-simulator-app.sh",
     "shots": "node scripts/shots/index.mjs",
     "typecheck": "pnpm -r typecheck",
     "test": "pnpm -r --if-present test",

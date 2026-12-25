@@ -469,8 +469,9 @@ const TOOLS: Tool[] = [
       "Lease a hosted iOS simulator (Run Cloud) to run and test an iOS app from this Linux box: install a simulator build (simulator_install), then look and act " +
       "(simulator_screenshot, simulator_use). One per worker; asking again returns the one you hold. It is billed per active minute to the team's Run Cloud account, so lease " +
       "it when you are ready to test and release it (simulator_release) as soon as you are done; it is also released when you go to sleep, after 10 idle minutes, " +
-      "and at its time cap. Build the app for the simulator first (an Expo app: `eas build --platform ios --profile <a profile with ios.simulator: true>`, " +
-      "or `npx expo run:ios` output; a native app: an iphonesimulator .app).",
+      "and at its time cap. Have the app built for the simulator first. This box has no Xcode, so get the .app from macOS: the repository's own script or CI job that builds one " +
+      "(look for it first; an Expo or React Native app needs a Release build, with its JavaScript inside). Use `eas build` only when the repository has no other way: it " +
+      "spends the Expo account's limited cloud builds. Do not use Expo's hosted simulators (`eas simulator:*`): this one replaces them.",
     inputSchema: {
       type: "object",
       properties: { model: { type: "string", enum: ["iphone", "ipad"], description: "Default iphone." } },
@@ -494,7 +495,7 @@ const TOOLS: Tool[] = [
     title: "Install an app on the simulator",
     description:
       "Upload a simulator build from this box and install and open it on your leased simulator. `path`: an .app folder built for the iOS simulator, or a .zip, " +
-      ".tar.gz or .ipa of one (EAS simulator builds download as .tar.gz).",
+      ".tar.gz or .ipa of one (a CI artifact, for example).",
     inputSchema: {
       type: "object",
       properties: { path: { type: "string", description: "Absolute path of the .app folder or archive." } },

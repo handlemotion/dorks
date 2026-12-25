@@ -47,24 +47,18 @@ to exercise live cloud workers.
 
 Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-doctor`.
 
-### Preview from Linux
+### Try it from a Linux worker
 
-[Expo Simulators](https://docs.expo.dev/eas/simulators/how-to/work-without-a-mac/) runs the native iOS app on an Expo-hosted Mac.
-The Expo account needs simulator access. From `apps/mobile`, sign in to Expo CLI or provide an authorized `EXPO_TOKEN`, then run:
-
-```sh
-pnpm ios:preview 8082
-```
-
-The command finds the finished `simulator` build for the current native fingerprint, starts Metro with an Expo tunnel and the thread
-watcher, then prints a private browser preview and worker ID. JavaScript edits use Fast Refresh. When there is no compatible build,
-run `pnpm build:simulator` once, wait for the build to finish, then rerun the preview. Stop the preview command when done.
-
-Capture a screenshot while the worker is running:
+Push the branch, then from the repository root:
 
 ```sh
-npx --yes eas-cli@27.11.0 simulator:control screenshot.capture --output /tmp/dorks-ios.png --id <session-id>
+pnpm ios:simulator-app   # prints the path of Dorks-simulator.tar.gz
 ```
+
+GitHub's macOS runner compiles the pushed commit ("iPhone: native compile"), or the script reuses that commit's run. It can take over
+half an hour, so run it in the background. Then `simulator_lease`, `simulator_install` with the printed path, and
+`simulator_screenshot` / `simulator_use`; `simulator_release` when done. The JavaScript is inside the app, so a later edit needs a new
+build. This uses no EAS build and no Expo Simulators.
 
 ## Builds, TestFlight and updates
 

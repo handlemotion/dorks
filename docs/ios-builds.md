@@ -24,10 +24,12 @@ workspace package it bundles, and by hand (Actions → **iPhone: ship** → Run 
    - The run tags the commit `ios-runtime-<version>-<fingerprint>`, so later JS-only pushes go out as updates.
 
 A pull request that changes the native side also runs [`.github/workflows/ios-native.yml`](../.github/workflows/ios-native.yml)
-("iPhone: native compile"): `expo prebuild` and an unsigned `xcodebuild` for the simulator, plus a check that every local module in
+("iPhone: native compile"): `expo prebuild` and an ad-hoc signed Release `xcodebuild` for the simulator, plus a check that every local module in
 `apps/mobile/modules` is linked. Native code that does not compile is caught before it merges, not in the TestFlight build
 after it. It takes about 35 minutes. It runs when a PR changes `apps/mobile/modules/**`, `app.config.ts`, the app's
-`package.json` or `patches/**`.
+`package.json` or `patches/**`. The app is kept for 14 days as the `ios-simulator-app` artifact. `pnpm ios:simulator-app` downloads it,
+starting the run first when the branch has none, for a Linux worker to install on its Dorks simulator
+([mobile README](../apps/mobile/README.md#try-it-from-a-linux-worker)).
 
 ## Secrets
 
@@ -81,10 +83,8 @@ R2 has no egress fees, so serving updates costs next to nothing. The work is abo
 
 ## EAS cloud builds
 
-Only the hand-run scripts use EAS's cloud build servers: `pnpm build:simulator` (for `pnpm ios:preview`), `build:dev` and
-`build:preview`. The Free plan gives 15 iOS cloud builds a month, and they were all used by 11 December 2026. CI never uses them. From
-Linux, use the "iPhone: native compile" check to see native code compile. On a Mac, use `pnpm ios` or `eas build --local`.
-Expo Simulators (`pnpm ios:preview`) needs a paid plan and is not available to this account.
+Only the hand-run scripts use EAS's cloud build servers: `build:dev` and `build:preview`. The Free plan gives 15 iOS cloud builds a
+month, and they were all used by 11 December 2026. CI never uses them. From Linux, use `pnpm ios:simulator-app` for an app to run on a Dorks simulator. On a Mac, use `pnpm ios` or `eas build --local`.
 
 ## Trying Run Cloud for the TestFlight build (not switched)
 
