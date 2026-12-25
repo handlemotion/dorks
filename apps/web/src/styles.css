@@ -726,6 +726,8 @@
 }
 [data-phone-thread] [data-slot='message-scroller-viewport'] {
   scroll-padding-top: var(--phone-top, 0px);
+  overscroll-behavior-y: auto;
+  -webkit-overflow-scrolling: touch;
 }
 /* Worker chat transcripts scroll behind the floating header via message-scroller-content; all other details panels (PR, Progress,
    Artifacts, Changes, Files, Computer, iPhone) start cleanly below the floating top bar. */

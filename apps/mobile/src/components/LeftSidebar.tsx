@@ -3,13 +3,13 @@ import type { SessionPr } from "@dorks/shared";
 import { useDorks, useOptionalDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { HEADER, HeaderButton, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { Blocks, Box, ChevronDown, ChevronRight, Clock, GitCompareArrows, Plus, Search, Settings } from "@/components/icons";
+import { Blocks, Box, ChevronDown, Clock, GitCompareArrows, Plus, Search, Settings } from "@/components/icons";
 import { WorkspaceExtras } from "@/components/OrgSwitcher";
 import { dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf, isDork } from "@/lib/screenKind";
@@ -96,7 +96,6 @@ function SidebarContent({
   const { top, bottom } = useSafeAreaInsets();
   const { org, orgs, user, select: selectOrg } = useWorkspace();
   const all = useDorks(false);
-  const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
   const sections = useMemo(() => {
     const live = (all ?? []).filter((d) => !d.archived);
@@ -104,16 +103,6 @@ function SidebarContent({
     const standalone = live.filter((d) => !isDork(d) && !(d.parentId && nerdIds.has(d.parentId))).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
     return repoSections(standalone);
   }, [all]);
-
-  const toggleGroup = (key: string) => {
-    void Haptics.selectionAsync();
-    setCollapsed((prev) => {
-      const next = new Set(prev);
-      if (next.has(key)) next.delete(key);
-      else next.add(key);
-      return next;
-    });
-  };
 
   const pickOrg = () => {
     const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
@@ -171,7 +160,13 @@ function SidebarContent({
         </HeaderButton>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]}
+        showsVerticalScrollIndicator={false}
+        alwaysBounceVertical={false}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Desktop-matched pages: Builds, Plugins, Automations */}
         <View style={s.topBlock}>
           <NavRow label="Builds" icon={<Icon icon={Box} size={19} color={c.text} />} onPress={() => openRoute("/builds")} />
@@ -179,49 +174,29 @@ function SidebarContent({
           {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={19} color={c.text} />} onPress={() => openRoute("/automations")} />}
         </View>
 
-        {/* Quiet divider separating top nav & dorks from repository workers */}
-        {sections.length > 0 && <View style={[s.divider, { backgroundColor: c.hairline }]} />}
-
-        {/* Workers grouped by repository */}
-        {sections.map((section) => {
-          const isOpen = !collapsed.has(section.key);
-          return (
-            <View key={section.key} style={s.repoBlock}>
-              <SectionHeader
-                label={section.label}
-                open={isOpen}
-                onToggle={() => toggleGroup(section.key)}
-                onAdd={
-                  section.repo
-                    ? () => {
-                        void Haptics.selectionAsync();
-                        onClose();
-                        onNewWorker(section.repo);
-                      }
-                    : undefined
-                }
-                addLabel={section.repo ? `New worker in ${section.repo}` : undefined}
-              />
-              {isOpen && (
-                <View style={s.list}>
-                  {section.list.map((chat) => (
-                    <ChatRow
-                      key={chat.id}
-                      chat={chat}
-                      dorkRow={false}
-                      active={chat.id === activeId}
-                      onPress={() => {
-                        void Haptics.selectionAsync();
-                        onSelect(chat.id);
-                        onClose();
-                      }}
-                    />
-                  ))}
-                </View>
-              )}
+        {/* Workers grouped by repository — section title acts as the divider */}
+        {sections.map((section) => (
+          <View key={section.key} style={s.repoBlock}>
+            <Text numberOfLines={1} style={[s.sectionLabel, { color: c.muted }]}>
+              {section.label}
+            </Text>
+            <View style={s.list}>
+              {section.list.map((chat) => (
+                <ChatRow
+                  key={chat.id}
+                  chat={chat}
+                  dorkRow={false}
+                  active={chat.id === activeId}
+                  onPress={() => {
+                    void Haptics.selectionAsync();
+                    onSelect(chat.id);
+                    onClose();
+                  }}
+                />
+              ))}
             </View>
-          );
-        })}
+          </View>
+        ))}
       </ScrollView>
 
       {/* Bottom dock: circular Settings button on the left + discrete "New worker" pill on the right */}
@@ -257,33 +232,6 @@ function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.Re
         {label}
       </Text>
     </Pressable>
-  );
-}
-
-function SectionHeader({ label, open, onToggle, onAdd, addLabel }: { label: string; open: boolean; onToggle: () => void; onAdd?: () => void; addLabel?: string }) {
-  const c = useColors();
-  return (
-    <View style={s.sectionHeader}>
-      <Pressable accessibilityRole="button" onPress={onToggle} style={s.sectionTrigger}>
-        <Text numberOfLines={1} style={[s.sectionLabel, { color: c.muted }]}>
-          {label}
-        </Text>
-        <View style={open ? s.chevronOpen : undefined}>
-          <Icon icon={ChevronRight} size={12} color={c.subtle} />
-        </View>
-      </Pressable>
-      {onAdd && (
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel={addLabel ?? `Add ${label}`}
-          onPress={onAdd}
-          hitSlop={10}
-          style={({ pressed }) => [s.sectionAdd, pressed && { backgroundColor: c.selected }]}
-        >
-          <Icon icon={Plus} size={16} color={c.muted} />
-        </Pressable>
-      )}
-    </View>
   );
 }
 
@@ -350,13 +298,8 @@ const s = StyleSheet.create({
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 10, paddingTop: 2 },
   topBlock: { gap: 1 },
-  divider: { height: StyleSheet.hairlineWidth, marginHorizontal: 8, marginVertical: 12 },
-  repoBlock: { marginBottom: 8 },
-  sectionHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", height: 30, paddingLeft: 8, paddingRight: 2 },
-  sectionTrigger: { flex: 1, flexDirection: "row", alignItems: "center", gap: 5, height: 30 },
-  sectionLabel: { fontSize: 13, fontWeight: "500" },
-  chevronOpen: { transform: [{ rotate: "90deg" }] },
-  sectionAdd: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  repoBlock: { marginTop: 18 },
+  sectionLabel: { fontSize: 14.5, lineHeight: 20, fontWeight: "500", paddingHorizontal: 10, marginBottom: 6 },
   list: { gap: 1 },
   row: { flexDirection: "row", alignItems: "center", gap: 12, height: 42, paddingHorizontal: 10, borderRadius: 21, borderCurve: "continuous" },
   rowIcon: { width: 22, alignItems: "center", justifyContent: "center" },
