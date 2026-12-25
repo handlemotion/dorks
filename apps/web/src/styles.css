@@ -727,7 +727,12 @@
 [data-phone-thread] [data-slot='message-scroller-viewport'] {
   scroll-padding-top: var(--phone-top, 0px);
 }
+/* Worker chat transcripts scroll behind the floating header via message-scroller-content; all other details panels (PR, Progress,
+   Artifacts, Changes, Files, Computer, iPhone) start cleanly below the floating top bar. */
 [data-phone-thread] [data-details-panel] {
+  padding-top: var(--phone-top, 0px);
+}
+[data-phone-thread] [data-details-panel]:has([data-slot='message-scroller-content']) {
   padding-top: 0;
 }
 [data-phone-thread] [data-details-panel] [data-slot='message-scroller-content'] {

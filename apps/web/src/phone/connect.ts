@@ -13,6 +13,7 @@ import { INITIAL_THREAD_PAGE_SIZE, type ThreadConfig } from '../../../mobile/src
 
 export function connectPhone(config: ThreadConfig) {
   document.documentElement.dataset.phoneThread = ''
+  document.documentElement.removeAttribute('data-inactive')
   pinDocument()
   if (config.insets) setInsets(config.insets)
   const transport = phoneTransport(config)
@@ -39,6 +40,7 @@ export function connectPhone(config: ThreadConfig) {
     transport.post({ kind: 'session', id: id ?? null })
   })
   const setActive = (next: boolean) => {
+    document.documentElement.toggleAttribute('data-inactive', !next)
     if (!active && next) {
       client.reconnect()
       if (session) client.prefetchDork(session)
