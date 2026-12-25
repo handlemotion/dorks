@@ -6,6 +6,7 @@ import { useState } from "react";
 import { Platform, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { Button } from "@/components/Button";
+import { ChatGradient } from "@/components/ChatGradient";
 import { AppleLogo, GithubLogo, Icon } from "@/components/Icon";
 import { authClient } from "@/lib/auth";
 import { signInWithApple, signInWithGithub, signInWithGoogle, useAction, useSignInMethods } from "@/lib/signIn";
@@ -14,7 +15,7 @@ import { fonts, useColors, useIsDark } from "@/lib/theme";
 
 type Social = "google" | "github" | "apple";
 
-const mark = { light: require("../../assets/splash.png"), dark: require("../../assets/splash-dark.png") };
+const mark = { light: require("../../assets/icon.png"), dark: require("../../assets/icon-dark.png") };
 const google = require("../../assets/sign-in/google.png");
 
 /** Sign-in: Apple first (filled black, Apple's logo at the leading edge like the others), then Google, GitHub and email; email pushes the email and code pages. */
@@ -38,53 +39,58 @@ export default function SignIn() {
   const pending = finishing ? activeSocial : null;
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
-      <View style={styles.hero}>
-        <Image source={dark ? mark.dark : mark.light} style={styles.mark} contentFit="contain" accessible={false} />
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
-          Sign in to Dorks
-        </Text>
-      </View>
-      <View style={styles.footer}>
-        {social.error ? (
-          <Text maxFontSizeMultiplier={1.4} style={[styles.error, { color: c.danger }]}>
-            {social.error.message}
+    <View style={[styles.root, { backgroundColor: c.island }]}>
+      <ChatGradient />
+      <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
+        <View style={styles.hero}>
+          <View style={styles.markWrap}>
+            <Image source={dark ? mark.dark : mark.light} style={styles.mark} contentFit="cover" accessible={false} />
+          </View>
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
+            Sign in to Dorks
           </Text>
-        ) : null}
-        <View style={styles.actions}>
-          <AppleButton pending={pending === "apple"} disabled={finishing || methods?.apple === false} onPress={() => social.run("apple")} />
-          <Button
-            intent="outline"
-            size="lg"
-            icon={({ size }) => <Image source={google} style={{ width: size, height: size }} accessible={false} />}
-            label="Continue with Google"
-            isPending={pending === "google"}
-            disabled={finishing || methods?.google === false}
-            onPress={() => social.run("google")}
-          />
-          <Button
-            intent="outline"
-            size="lg"
-            icon={({ size, color }) => <GithubLogo size={size} color={color} />}
-            label="Continue with GitHub"
-            isPending={pending === "github"}
-            disabled={finishing || methods?.github !== true}
-            onPress={() => social.run("github")}
-          />
-          <Button
-            intent="outline"
-            size="lg"
-            icon={({ size, color }) => <Icon icon={Mail} size={size} color={color} />}
-            label="Continue with email"
-            disabled={finishing || methods?.email === false}
-            onPress={() => router.push("/sign-in-email")}
-          />
         </View>
-        <Text maxFontSizeMultiplier={1.4} style={[styles.legal, { color: c.subtle }]}>
-          {"By continuing, you agree to our\nTerms of Service and Privacy Policy."}
-        </Text>
-      </View>
-    </SafeAreaView>
+        <View style={styles.footer}>
+          {social.error ? (
+            <Text maxFontSizeMultiplier={1.4} style={[styles.error, { color: c.danger }]}>
+              {social.error.message}
+            </Text>
+          ) : null}
+          <View style={styles.actions}>
+            <AppleButton pending={pending === "apple"} disabled={finishing || methods?.apple === false} onPress={() => social.run("apple")} />
+            <Button
+              intent="outline"
+              size="lg"
+              icon={({ size }) => <Image source={google} style={{ width: size, height: size }} accessible={false} />}
+              label="Continue with Google"
+              isPending={pending === "google"}
+              disabled={finishing || methods?.google === false}
+              onPress={() => social.run("google")}
+            />
+            <Button
+              intent="outline"
+              size="lg"
+              icon={({ size, color }) => <GithubLogo size={size} color={color} />}
+              label="Continue with GitHub"
+              isPending={pending === "github"}
+              disabled={finishing || methods?.github !== true}
+              onPress={() => social.run("github")}
+            />
+            <Button
+              intent="outline"
+              size="lg"
+              icon={({ size, color }) => <Icon icon={Mail} size={size} color={color} />}
+              label="Continue with email"
+              disabled={finishing || methods?.email === false}
+              onPress={() => router.push("/sign-in-email")}
+            />
+          </View>
+          <Text maxFontSizeMultiplier={1.4} style={[styles.legal, { color: c.subtle }]}>
+            {"By continuing, you agree to our\nTerms of Service and Privacy Policy."}
+          </Text>
+        </View>
+      </SafeAreaView>
+    </View>
   );
 }
 
@@ -109,12 +115,14 @@ function AppleButton({ pending, disabled, onPress }: { pending: boolean; disable
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   apple: { height: 48, alignSelf: "stretch" },
   dimmed: { opacity: 0.5 },
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   // The mark and title sit on the screen's optical centre, a little above the middle.
   hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20, paddingBottom: 32 },
-  mark: { width: 44, height: 44 },
+  markWrap: { width: 60, height: 60, borderRadius: 15, borderCurve: "continuous", overflow: "hidden" },
+  mark: { width: "100%", height: "100%" },
   title: { fontFamily: fonts.medium, fontSize: 24, lineHeight: 30, letterSpacing: -0.4, textAlign: "center" },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, textAlign: "center" },
   footer: { gap: 18 },
