@@ -296,6 +296,22 @@ const demoBlocks: Block[] = [
     at: Date.now() - 8.8 * 60_000,
   },
   { kind: 'turn', id: 'tn-a2b', outcome: 'done', finalId: 'a2b', durationMs: 12_000, at: Date.now() - 8.8 * 60_000 },
+  // Two messages and an automated wake-up with nothing between them: one group on the right.
+  { kind: 'user', id: 'ug1', text: 'Watch the deploy', at: Date.now() - 8.7 * 60_000 },
+  { kind: 'user', id: 'ug2', text: 'Merge the small retry PR too, the new one builds on it', at: Date.now() - 8.7 * 60_000 },
+  {
+    kind: 'notice',
+    id: 'wake-71',
+    level: 'info',
+    text: '## acme/demo#71: Retry the bridge\n- closed: PR #71 was merged.',
+    hook: { type: 'notify', kinds: ['closed'], prs: [{ repo: 'acme/demo', number: 71 }], text: '## acme/demo#71: Retry the bridge\n- closed: PR #71 was merged.' },
+    at: Date.now() - 8.7 * 60_000,
+  },
+  { kind: 'tool', id: 'ag-t', name: 'Bash', summary: 'gh pr view 71', status: 'ok', at: Date.now() - 8.7 * 60_000 },
+  { kind: 'assistant', id: 'ag-0', final: true, text: 'Both are in. Checking the deploy next.', streaming: false, at: Date.now() - 8.65 * 60_000 },
+  { kind: 'turn', id: 'tn-ag0', outcome: 'done', finalId: 'ag-0', durationMs: 3_000, at: Date.now() - 8.65 * 60_000 },
+  { kind: 'assistant', id: 'ag-a', final: true, text: 'The deploy is live and #71 is merged.', streaming: false, at: Date.now() - 8.6 * 60_000 },
+  { kind: 'turn', id: 'tn-ag', outcome: 'done', finalId: 'ag-a', durationMs: 6_000, at: Date.now() - 8.6 * 60_000 },
   // Another thread's note (docs/crew.md): a message from it on the left, like a teammate's.
   {
     kind: 'crew',
@@ -1278,7 +1294,7 @@ export function Demo() {
                     <MessageScroller className={`@container/thread ${edges.scroller}`}>
                       <MessageScrollerViewport aria-label="Worker transcript" className="[scrollbar-gutter:auto]! [scrollbar-width:none]! [&::-webkit-scrollbar]:hidden">
                         <MessageScrollerContent
-                          className={`mx-auto w-full max-w-(--chat-width) [--card-inset:11px] ${messages ? 'gap-3 px-5' : 'gap-6 px-[33px]'} ${edges.content}`}
+                          className={`mx-auto w-full max-w-(--chat-width) gap-(--thread-gap) [--card-inset:11px] ${messages ? '[--thread-gap:0.75rem] px-5' : 'px-[33px]'} ${edges.content}`}
                           data-testid="transcript"
                         >
                           <ShownPreviews.Provider value={demoPreviews}>

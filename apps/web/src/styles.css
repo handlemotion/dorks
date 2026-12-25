@@ -71,6 +71,11 @@
   }
 }
 
+/* Rows on your side with nothing between them (messages, images, automated events) are one group, 4px apart. */
+[data-own-row] + [data-own-row] {
+  margin-top: calc(4px - var(--thread-gap));
+}
+
 /* The window and the page on it: solid, never glass, and nested. The frame (--app-shell) is the off white --app in light and the dark base in
    dark, and the page is a card on it: the raised solid --surface (white in light), with a hairline (--card-edge) and the card shadow.
    Nothing is see-through, and nothing shows the desktop behind the window. */
@@ -88,6 +93,8 @@
   /* The air between two separate turns of a thread (pt-10 pb-3 against a run's pt-7): a worker's folded report line gets it above and
      below, so it never sits right on a bubble or the composer. Rows inside an opened run of reports set it to 0 and stay compact. */
   --turn-gap: 0.5rem;
+  /* The space between a thread's rows. */
+  --thread-gap: 1.5rem;
   /* How far a dork's bubble sets its text in: a folded report line takes the same inset, so it lines up with the words, not the bubble. */
   --bubble-inset: 0.875rem;
   --card-edge: color-mix(in oklab, var(--foreground) 8%, transparent);
@@ -703,11 +710,8 @@
 /* The phone thread's side insets. Its transcripts (the chat, a subagent's, a side chat) keep their text 16px from the screen's edges, in line with the native composer, and their cards sit on that same 16px line, with their text 8px inside (`--card-inset`). Chat details' bars sit 8px in, which puts a tab's icon on that line too, and its panels' text is 16px in. */
 [data-phone-thread] [data-slot='message-scroller-content'] {
   padding-inline: 16px;
-  row-gap: 22px;
+  --thread-gap: 22px;
   --card-inset: 14px;
-}
-[data-phone-thread] [data-own-row-run] {
-  margin-top: -46px;
 }
 [data-phone-thread] [data-details-panel] {
   --details-edge: 8px;
