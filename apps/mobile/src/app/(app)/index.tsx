@@ -54,14 +54,17 @@ function askName(then: (name: string) => void) {
   if (name) then(name);
 }
 
-/** Asks for push permission once a dork finishes a reply while the app is active. */
+/** Whether a session sends push notifications when a turn finishes (top-level dork or standalone worker). */
+const pushesOnTurn = (d: Dork) => isDork(d) || (d.mode === "code" && !d.parentId);
+
+/** Asks for push permission once a dork or standalone worker finishes a reply while the app is active. */
 function usePushOnReply(live: readonly Dork[], token: string) {
   const states = useRef(new Map<string, string>());
   const asked = useRef(false);
   useEffect(() => {
     let replied = false;
     for (const d of live) {
-      if (isDork(d) && states.current.get(d.id) === "working" && d.state === "idle") replied = true;
+      if (pushesOnTurn(d) && states.current.get(d.id) === "working" && d.state === "idle") replied = true;
       states.current.set(d.id, d.state);
     }
     if (!replied || asked.current || AppState.currentState !== "active") return;
@@ -299,7 +302,7 @@ export default function Home() {
     [openRight],
   );
 
-  const viewingId = drawer === "closed" && !searching && !creatingWorker && current && isDork(current) ? current.id : undefined;
+  const viewingId = drawer === "closed" && !searching && !creatingWorker && current && pushesOnTurn(current) ? current.id : undefined;
   useViewingDork(viewingId, actions.viewing);
   const activeChat = creatingWorker ? undefined : current;
   const leftOpen = drawer === "left";

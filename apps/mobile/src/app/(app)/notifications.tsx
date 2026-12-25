@@ -67,7 +67,7 @@ export default function NotificationsScreen() {
         </Group>
       )}
       {settings && (
-        <Group footer="Your dorks' replies, questions and cards to answer, on every device you're signed in on. Never your workers' activity, and not while you have that dork open.">
+        <Group footer="Replies, questions, cards to answer, and finished worker tasks on every device you're signed in on. Never while you already have that chat open.">
           <Row label="Notifications" right={<Switch value={enabled} onValueChange={(on) => change({ enabled: on }, { ...settings, enabled: on })} accessibilityLabel="Notifications" />} />
         </Group>
       )}

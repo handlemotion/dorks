@@ -2,9 +2,9 @@
 // question, a card such as Ready to merge), the owner's phones get one notification for that turn, through Expo's push service
 // (https://docs.expo.dev/push-notifications/sending-notifications/), which holds the app's APNs key.
 //
-// Who gets one: only the owner (created_by) of a dork, meaning a coordinator (mode `nerd`) with no parent. A worker's turns, its
-// reports to its dork and tool activity never push. Nothing goes out while the owner has notifications off or the dork muted
-// (push_prefs, push_mutes), or while any of their clients shows that dork's chat (push_viewing, a heartbeat from the apps).
+// Who gets one: the owner (created_by) of a top-level dork (mode `nerd`) or standalone worker (mode `code`) with no parent.
+// Sub-workers spawned under a dork report back to their dork and never push on their own. Nothing goes out while the owner has
+// notifications off or the chat muted (push_prefs, push_mutes), or while any of their clients shows that chat (push_viewing).
 // One push per turn: push_seq keeps the turn_complete it went out for, so a retried turn_idle sends nothing again.
 import { waitUntil } from "cloudflare:workers";
 import { ATTACHED, CARD_TOOL, parseCard, QUESTION_TOOL, SILENT_REPLY, type ClientEvent } from "@dorks/shared";
@@ -48,9 +48,9 @@ export type PushResult = { sent: number; message?: Omit<PushMessage, "to"> } | {
 
 type DorkRow = { id: string; org_id: string; title: string; name_from: string | null; mode: string; parent_id: string | null; archived: number; deleting: number; created_by: string | null };
 
-/** Who a session's turns are pushed to: its owner when it is a dork (a coordinator with no parent), else nobody. */
+/** Who a session's turns are pushed to: its owner when it is a top-level dork or standalone worker (no parent), else nobody. */
 export const pushRecipient = (s: Pick<DorkRow, "mode" | "parent_id" | "archived" | "deleting" | "created_by">) =>
-  s.mode === "nerd" && !s.parent_id && !s.archived && !s.deleting ? s.created_by : null;
+  (s.mode === "nerd" || s.mode === "code") && !s.parent_id && !s.archived && !s.deleting ? s.created_by : null;
 
 const clip = (text: string, max: number) => {
   if (text.length <= max) return text;
@@ -160,8 +160,11 @@ export async function settledMerges(env: RuntimeEnv, sessionId: string, events: 
   return out;
 }
 
-/** The dork's name for the title: its title, unless that is still its first message standing in for a name (name_from). */
-const dorkName = (s: DorkRow) => (s.name_from ? "Your dork" : s.title.trim() || "Your dork");
+/** The chat's name for the title: its title, unless that is still its first message standing in for a name (name_from). */
+const dorkName = (s: DorkRow) => {
+  const fallback = s.mode === "code" ? "Your worker" : "Your dork";
+  return s.name_from ? fallback : s.title.trim() || fallback;
+};
 
 async function readEvents(env: RuntimeEnv, orgId: string, dorkId: string) {
   return (await listEvents(env, orgId, dorkId, { limit: TURN_EVENTS })).events;
