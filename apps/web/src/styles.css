@@ -737,16 +737,14 @@
   overscroll-behavior-y: auto;
   -webkit-overflow-scrolling: touch;
 }
-/* Worker chat transcripts scroll behind the floating header via message-scroller-content; all other details panels (PR, Progress,
-   Artifacts, Changes, Files, Computer, iPhone) start cleanly below the floating top bar. */
+/* Details panels (PR, Progress, Artifacts, Changes, Files, Computer, iPhone) clear the floating top header and persistent bottom composer. */
 [data-phone-thread] [data-details-panel] {
   padding-top: var(--phone-top, 0px);
-}
-[data-phone-thread] [data-details-panel]:has([data-slot='message-scroller-content']) {
-  padding-top: 0;
+  padding-bottom: var(--phone-bottom, 0px);
 }
 [data-phone-thread] [data-details-panel] [data-slot='message-scroller-content'] {
-  padding-top: calc(var(--phone-top, 0px) + 12px);
+  padding-top: 12px;
+  padding-bottom: 24px;
 }
 [data-phone-thread] [data-phone-composer]:not(:empty) {
   margin-bottom: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));
