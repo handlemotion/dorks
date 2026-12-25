@@ -5,7 +5,7 @@ import { useMemo, useState } from "react";
 import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
-import { Glyph } from "@/components/Glass";
+import { Icon } from "@/components/Icon";
 import { ChevronDown, Cpu, FolderTree } from "@/components/icons";
 import { repoName } from "@/lib/format";
 import { type as size, useColors } from "@/lib/theme";
@@ -144,11 +144,11 @@ export function NewWorkerPage({ initialRepo, gesture, onCreated }: { initialRepo
                 onPress={chooseRepo}
                 style={({ pressed }) => [s.pill, { backgroundColor: c.fill, borderColor: c.hairline }, pressed && { backgroundColor: c.selected }]}
               >
-                <Glyph symbol="folder" icon={FolderTree} size={14} color={c.muted} />
+                <Icon icon={FolderTree} size={15} color={c.muted} />
                 <Text numberOfLines={1} style={[s.pillText, { color: c.text }]}>
                   {repo ? repoName(repo) : "No repository"}
                 </Text>
-                <Glyph symbol="chevron.down" icon={ChevronDown} size={10} color={c.muted} />
+                <Icon icon={ChevronDown} size={12} color={c.muted} />
               </Pressable>
 
               <Pressable
@@ -158,11 +158,11 @@ export function NewWorkerPage({ initialRepo, gesture, onCreated }: { initialRepo
                 disabled={availableProviders.length <= 1}
                 style={({ pressed }) => [s.pill, { backgroundColor: c.fill, borderColor: c.hairline }, pressed && { backgroundColor: c.selected }]}
               >
-                <Glyph symbol="cpu" icon={Cpu} size={14} color={c.muted} />
+                <Icon icon={Cpu} size={15} color={c.muted} />
                 <Text numberOfLines={1} style={[s.pillText, { color: c.text }]}>
                   {PROVIDER_LABELS[provider] ?? provider}
                 </Text>
-                {availableProviders.length > 1 && <Glyph symbol="chevron.down" icon={ChevronDown} size={10} color={c.muted} />}
+                {availableProviders.length > 1 && <Icon icon={ChevronDown} size={12} color={c.muted} />}
               </Pressable>
             </View>
           </View>

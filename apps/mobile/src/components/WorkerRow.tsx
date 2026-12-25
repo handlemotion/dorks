@@ -3,7 +3,6 @@ import type { SessionPr } from "@dorks/shared";
 import { ChevronRight, GitCompareArrows } from "@/components/icons";
 import { ActivityIndicator, Pressable, StyleSheet, Text, View } from "react-native";
 import { DorkFace } from "@/components/DorkFace";
-import { Glyph } from "@/components/Glass";
 import { Icon, PrIcon } from "@/components/Icon";
 import { dorkFaceState } from "@/lib/dorkState";
 import { repoName } from "@/lib/format";
@@ -29,7 +28,7 @@ export function WorkerRow({ worker, onPress }: { worker: Dork; onPress: () => vo
         ) : null}
       </View>
       <PrBadge chat={worker} />
-      <Glyph symbol="chevron.right" icon={ChevronRight} size={12} color={c.subtle} weight="semibold" />
+      <Icon icon={ChevronRight} size={13} color={c.subtle} />
     </Pressable>
   );
 }

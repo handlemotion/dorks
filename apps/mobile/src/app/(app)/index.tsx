@@ -12,7 +12,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
 import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
-import { Glyph } from "@/components/Glass";
+import { HEADER, HeaderButton, TopFade } from "@/components/HeaderChrome";
+import { Icon } from "@/components/Icon";
 import { ChevronLeft, SidebarLeft, SidebarRight } from "@/components/icons";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
@@ -33,7 +34,8 @@ const FIRST_MESSAGE = "Introduce yourself in one short line, then ask me what yo
 
 type DrawerState = "closed" | "left" | "right";
 
-const SPRING = { damping: 28, stiffness: 300, mass: 0.85, overshootClamping: true, reduceMotion: ReduceMotion.System } as const;
+/** Critically-damped spring matching handlemotion/eevee's drawer settle: smooth, never snaps abruptly. */
+const SETTLE = { duration: 380, dampingRatio: 1, reduceMotion: ReduceMotion.System } as const;
 
 /** Asks for the new dork's name: the system's text alert on iOS. */
 function askName(then: (name: string) => void) {
@@ -86,7 +88,7 @@ function useDrawerShell(drawerWidth: number, hasRight: boolean, dark: boolean) {
   const snapTo = useCallback(
     (next: DrawerState, velocity = 0) => {
       const target = next === "left" ? drawerWidth : next === "right" ? -drawerWidth : 0;
-      translateX.set(withSpring(target, { ...SPRING, velocity }));
+      translateX.set(withSpring(target, { ...SETTLE, velocity }));
       commitDrawer(next, true);
     },
     [drawerWidth, translateX, commitDrawer],
@@ -98,7 +100,11 @@ function useDrawerShell(drawerWidth: number, hasRight: boolean, dark: boolean) {
   }, [hasRight, snapTo]);
   const closeDrawer = useCallback(() => snapTo("closed"), [snapTo]);
 
+  // Only resync translateX if the screen width itself changes while a drawer is already open (never cancel an active spring on `drawer` change!).
+  const prevWidth = useRef(drawerWidth);
   useEffect(() => {
+    if (prevWidth.current === drawerWidth) return;
+    prevWidth.current = drawerWidth;
     if (drawer === "left") translateX.set(drawerWidth);
     else if (drawer === "right") translateX.set(-drawerWidth);
   }, [drawerWidth, drawer, translateX]);
@@ -122,12 +128,13 @@ function useDrawerShell(drawerWidth: number, hasRight: boolean, dark: boolean) {
           "worklet";
           const pos = translateX.get();
           const vx = e.velocityX;
-          const threshold = drawerWidth * 0.28;
+          // Project position slightly forward with velocity (matching eevee's natural flick feel).
+          const projected = pos + vx * 0.16;
           let target: DrawerState = "closed";
-          if (pos > 0 && (vx > 320 || (vx > -220 && pos > threshold))) target = "left";
-          else if (pos < 0 && hasRight && (vx < -320 || (vx < 220 && pos < -threshold))) target = "right";
+          if (pos > 0 && projected > drawerWidth * 0.4) target = "left";
+          else if (pos < 0 && hasRight && projected < -drawerWidth * 0.4) target = "right";
           const dest = target === "left" ? drawerWidth : target === "right" ? -drawerWidth : 0;
-          translateX.set(withSpring(dest, { ...SPRING, velocity: vx }));
+          translateX.set(withSpring(dest, { ...SETTLE, velocity: vx }));
           scheduleOnRN(commitDrawer, target, true);
         }),
     [drawerWidth, hasRight, startX, translateX, commitDrawer],
@@ -310,22 +317,9 @@ export default function Home() {
           islandStyle,
         ]}
       >
-        <GestureDetector gesture={pan}>
-          <View>
-            <IslandHeader
-              topInset={insets.top}
-              chat={activeChat}
-              creatingWorker={!!creatingWorker}
-              activePanel={activePanel}
-              onOpenLeft={openLeft}
-              onOpenRight={openRight}
-              onBackToChat={() => selectPanel(null)}
-            />
-          </View>
-        </GestureDetector>
-
         <View style={s.islandBody}>
           <IslandContent
+            topInset={insets.top + HEADER}
             creatingWorker={creatingWorker}
             dorksLoaded={dorks !== undefined}
             current={current}
@@ -341,6 +335,14 @@ export default function Home() {
             onPanelChange={setActivePanel}
           />
         </View>
+
+        {/* Eevee top blur/fade + floating 44pt circular Central-Icon buttons over the scrolling thread */}
+        <TopFade height={insets.top + HEADER + 28} />
+        <GestureDetector gesture={pan}>
+          <View pointerEvents="box-none" style={[s.floatingHeader, { top: insets.top }]}>
+            <IslandHeader chat={activeChat} creatingWorker={!!creatingWorker} activePanel={activePanel} onOpenLeft={openLeft} onOpenRight={openRight} onBackToChat={() => selectPanel(null)} />
+          </View>
+        </GestureDetector>
 
         {drawerOpen && (
           <GestureDetector gesture={pan}>
@@ -370,6 +372,7 @@ function DrawerSlot({ side, open, width, animatedStyle, children }: { side: "lef
 }
 
 function IslandContent({
+  topInset,
   creatingWorker,
   dorksLoaded,
   current,
@@ -381,6 +384,7 @@ function IslandContent({
   onSelectSession,
   onPanelChange,
 }: {
+  topInset: number;
   creatingWorker: { repo?: string } | null;
   dorksLoaded: boolean;
   current?: Dork;
@@ -412,7 +416,7 @@ function IslandContent({
   return (
     <ThreadPage
       id={current.id}
-      topInset={0}
+      topInset={topInset}
       gesture={pan}
       background={c.island}
       accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
@@ -431,7 +435,6 @@ function HeaderFace({ chat }: { chat: Dork }) {
 }
 
 function IslandHeader({
-  topInset,
   chat,
   creatingWorker,
   activePanel,
@@ -439,7 +442,6 @@ function IslandHeader({
   onOpenRight,
   onBackToChat,
 }: {
-  topInset: number;
   chat?: Dork;
   creatingWorker: boolean;
   activePanel: ActivePanel;
@@ -453,45 +455,36 @@ function IslandHeader({
   const title = creatingWorker ? "New worker" : showingPanel ? activePanel.title || "Details" : chat?.title || fallbackTitle;
 
   return (
-    <View style={[s.headerWrap, { paddingTop: topInset, borderBottomColor: c.hairline, backgroundColor: c.island }]}>
-      <View style={s.header}>
-        <View style={s.headerSide}>
-          {showingPanel ? (
-            <Pressable accessibilityRole="button" accessibilityLabel="Back to chat" onPress={onBackToChat} hitSlop={6} style={({ pressed }) => [s.backBtn, pressed && { backgroundColor: c.selected }]}>
-              <Glyph symbol="chevron.left" icon={ChevronLeft} size={14} color={c.text} weight="semibold" />
-              <Text style={[s.backLabel, { color: c.text }]}>Chat</Text>
-            </Pressable>
-          ) : (
-            <Pressable accessibilityRole="button" accessibilityLabel="Open sidebar" onPress={onOpenLeft} hitSlop={6} style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}>
-              <Glyph symbol="sidebar.left" icon={SidebarLeft} size={17} color={c.muted} />
-            </Pressable>
-          )}
-        </View>
+    <View pointerEvents="box-none" style={s.header}>
+      <View pointerEvents="box-none" style={s.headerSide}>
+        {showingPanel ? (
+          <HeaderButton label="Back to chat" onPress={onBackToChat}>
+            <Icon icon={ChevronLeft} size={20} color={c.text} />
+          </HeaderButton>
+        ) : (
+          <HeaderButton label="Open sidebar" onPress={onOpenLeft}>
+            <Icon icon={SidebarLeft} size={19} color={c.text} />
+          </HeaderButton>
+        )}
+      </View>
 
-        <View style={s.headerCenter} pointerEvents="none">
-          {!showingPanel && !creatingWorker && chat && (
-            <View style={s.headerFace}>
-              <HeaderFace chat={chat} />
-            </View>
-          )}
-          <Text numberOfLines={1} style={[s.headerTitle, { color: creatingWorker ? c.muted : c.text }]}>
-            {title}
-          </Text>
-        </View>
+      <View style={s.headerCenter} pointerEvents="none">
+        {!showingPanel && !creatingWorker && chat && (
+          <View style={s.headerFace}>
+            <HeaderFace chat={chat} />
+          </View>
+        )}
+        <Text numberOfLines={1} style={[s.headerTitle, { color: creatingWorker ? c.muted : c.text }]}>
+          {title}
+        </Text>
+      </View>
 
-        <View style={[s.headerSide, s.headerRight]}>
-          {chat && !creatingWorker && (
-            <Pressable
-              accessibilityRole="button"
-              accessibilityLabel="Open details panel"
-              onPress={onOpenRight}
-              hitSlop={6}
-              style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}
-            >
-              <Glyph symbol="sidebar.right" icon={SidebarRight} size={17} color={showingPanel ? c.brand : c.muted} />
-            </Pressable>
-          )}
-        </View>
+      <View pointerEvents="box-none" style={[s.headerSide, s.headerRight]}>
+        {chat && !creatingWorker && (
+          <HeaderButton label="Open details panel" onPress={onOpenRight}>
+            <Icon icon={SidebarRight} size={19} color={showingPanel ? c.brand : c.text} />
+          </HeaderButton>
+        )}
       </View>
     </View>
   );
@@ -512,18 +505,15 @@ const s = StyleSheet.create({
   },
   islandBody: { flex: 1, minHeight: 0 },
   scrim: { backgroundColor: "#000000" },
-  headerWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
+  floatingHeader: { position: "absolute", left: 0, right: 0 },
   header: {
-    height: 48,
+    height: HEADER,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 8,
+    paddingHorizontal: 14,
   },
-  headerSide: { width: 68, flexDirection: "row", alignItems: "center" },
+  headerSide: { width: 52, flexDirection: "row", alignItems: "center" },
   headerRight: { justifyContent: "flex-end" },
-  headerBtn: { width: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center" },
-  backBtn: { flexDirection: "row", alignItems: "center", gap: 3, height: 34, paddingHorizontal: 8, borderRadius: 8 },
-  backLabel: { fontSize: 14, fontWeight: "500" },
   headerCenter: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 4 },
   headerFace: { flexShrink: 0 },
   headerEmoji: { fontSize: 16, lineHeight: 20 },
