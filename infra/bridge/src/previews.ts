@@ -4,6 +4,7 @@ import { callBackend } from "./prs";
 import type { PreviewProxies } from "./preview-proxy";
 import { errTag, type Log } from "./redact";
 import { RpcError, type RpcMethods } from "./rpc";
+import { SIMULATOR_ACTIONS, SIMULATOR_WAIT_MS } from "./simulator";
 import type { Transport } from "./transport";
 import type { EndedRun } from "./verify";
 
@@ -99,8 +100,8 @@ export function previewMethods(
     // `simulator`: the simulator_* MCP tools (docs/mac-workers.md). The Worker holds the Run Cloud key, checks the worker may lease and meters it.
     simulator: async (params) => {
       const p = (params ?? {}) as Record<string, unknown>;
-      if (!["status", "lease", "release", "upload"].includes(p.action as string)) throw new RpcError("invalid", "action must be status, lease, release or upload");
-      return callBackend(t, log, () => t.simulator(p), true);
+      if (!SIMULATOR_ACTIONS.includes(p.action as string)) throw new RpcError("invalid", `action must be one of ${SIMULATOR_ACTIONS.join(", ")}`);
+      return callBackend(t, log, () => t.simulator(p), true, SIMULATOR_WAIT_MS);
     },
     // `feedback`: the feedback_send MCP tool (docs/feedback.md). The server validates, scrubs and files the issue; this only forwards.
     feedback: async (params) => callBackend(t, log, () => t.feedback((params ?? {}) as Record<string, unknown>), true),

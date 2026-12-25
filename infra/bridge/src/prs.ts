@@ -24,9 +24,9 @@ function refParams(params: unknown): PrRef {
  * One backend call for an RPC method: `unavailable` when it does not answer in time or cannot be reached, `failed` when it refuses.
  * `explain` adds the backend's message to a refusal (AppError messages are safe to show) so the agent can act on it.
  */
-export async function callBackend<T>(t: Transport, log: Log, call: () => Promise<T>, explain = false): Promise<T> {
+export async function callBackend<T>(t: Transport, log: Log, call: () => Promise<T>, explain = false, waitMs = BACKEND_WAIT_MS): Promise<T> {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  const timeout = new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new RpcError("unavailable", "the backend did not answer in time")), BACKEND_WAIT_MS)));
+  const timeout = new Promise<never>((_, rej) => (timer = setTimeout(() => rej(new RpcError("unavailable", "the backend did not answer in time")), waitMs)));
   try {
     return await Promise.race([call(), timeout]);
   } catch (e) {
