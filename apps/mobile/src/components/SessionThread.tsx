@@ -12,6 +12,7 @@ import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
 import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/ThreadComposer";
 import { setMessageMenu } from "@/lib/messageMenu";
+import { closePhotoSheet } from "@/lib/photos";
 import { threadBridge } from "@/lib/threadBridge";
 import { threadNetwork } from "@/lib/threadNetwork";
 import { readPendingMessages } from "@/lib/pendingMessages";
@@ -242,6 +243,7 @@ export function SessionThread({
       case "dismissKeyboard":
         // The focused field's keyboard, whichever it is: Keyboard.dismiss only blurs React Native's own TextInput, not SwiftUI's field.
         void KeyboardController.dismiss();
+        closePhotoSheet();
         break;
       case "haptic":
         if (message.style === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);

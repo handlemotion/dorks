@@ -6,11 +6,18 @@ export type Photo = { uri: string; mime: string; name: string; width: number; he
 /** A photo ticked in the sheet, its file ready, or why it could not be read. */
 export type LoadedPhoto = (Photo & { id: string }) | { id: string; error: string };
 
+export type PhotoSheetHeightEvent = {
+  height: number;
+  duration: number;
+  interactive: boolean;
+  fullHeight: number;
+};
+
 type Events = {
   onPick: (e: { session: number; id: string; name: string }) => void;
   onRemove: (e: { session: number; id: string }) => void;
   onLoad: (e: LoadedPhoto & { session: number }) => void;
-  onHeight: (e: { session: number; height: number; duration: number }) => void;
+  onHeight: (e: { session: number; height: number; duration: number; interactive?: boolean; fullHeight?: number }) => void;
   onAction: (e: { session: number; action: string }) => void;
 };
 
@@ -89,10 +96,25 @@ export function closePhotoSheet() {
   native?.close?.();
 }
 
+let activePhotoSheet = false;
+
+/** Whether the photo attachment tray is currently open. */
+export function isPhotoSheetOpen(): boolean {
+  return activePhotoSheet;
+}
+
 /** Subscribes to the photo tray's height changes so the composer lifts smoothly above it like a keyboard. */
-export function subscribePhotoSheetHeight(cb: (height: number, duration: number) => void): () => void {
+export function subscribePhotoSheetHeight(cb: (event: PhotoSheetHeightEvent) => void): () => void {
   if (!native) return () => {};
-  const sub = native.addListener("onHeight", (e) => cb(e.height, e.duration));
+  const sub = native.addListener("onHeight", (e) => {
+    activePhotoSheet = e.height > 0;
+    cb({
+      height: e.height,
+      duration: e.duration,
+      interactive: e.interactive === true,
+      fullHeight: e.fullHeight && e.fullHeight > 0 ? e.fullHeight : e.height,
+    });
+  });
   return () => sub.remove();
 }
 

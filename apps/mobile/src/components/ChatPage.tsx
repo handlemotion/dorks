@@ -2,8 +2,8 @@ import { ArrowDown } from "@/components/icons";
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { KeyboardController, KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
-import Animated, { Easing, Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
+import { KeyboardController, useKeyboardHandler, useReanimatedKeyboardAnimation } from "react-native-keyboard-controller";
+import Animated, { Easing, Extrapolation, interpolate, useAnimatedStyle, useDerivedValue, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { BOTTOM_TABS_HEIGHT } from "@/components/ChatBottomTabs";
@@ -11,24 +11,30 @@ import { useBarInset } from "@/components/FloatingBar";
 import { BottomFade, PressableScale } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
 import { useMessageMenu } from "@/lib/messageMenu";
-import { closePhotoSheet, subscribePhotoSheetHeight } from "@/lib/photos";
+import { closePhotoSheet, subscribePhotoSheetHeight, type PhotoSheetHeightEvent } from "@/lib/photos";
 import { useColors, useIsDark } from "@/lib/theme";
 
 export type DrawerPanGesture = ReturnType<typeof Gesture.Pan>;
 
 const KeyboardOpenContext = createContext(false);
+const DockProgressContext = createContext<SharedValue<number> | null>(null);
 
-/** Whether the software keyboard is currently open over the active ChatPage. */
+/** Whether either the software keyboard or the docked photo tray is currently open over the active ChatPage. */
 export function useKeyboardOpen(): boolean {
   return useContext(KeyboardOpenContext);
 }
 
+/** UI-thread 0..1 progress of the active bottom dock (software keyboard or photo tray), shared by composer and bottom tabs. */
+export function useDockProgress(): SharedValue<number> | null {
+  return useContext(DockProgressContext);
+}
+
 /** Matches UIKit's native iOS keyboard animation curve. */
-const IOS_KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
+export const IOS_KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
 
 /** The composer's clearance over the home indicator: the bottom inset less what the indicator itself leaves free. */
 const INDICATOR_SLACK = 16;
-/** The gap under the composer, over the indicator or the keyboard (+4px extra breathing room above keyboard). */
+/** The gap under the composer, over the indicator, keyboard, or photo tray. */
 const GAP = 10;
 /** The scroll-to-end button's gap over the composer. */
 const JUMP_GAP = 10;
@@ -37,21 +43,16 @@ const JUMP_GAP = 10;
 export type ChatInsets = { top: number; bottom: number };
 
 /**
- * The keyboard as the thread needs it, once per change (not per frame): its height over the screen's bottom edge, how much higher
- * the composer rides with it (the keyboard less the room the composer keeps under it for the home indicator), and how long it moves.
+ * The keyboard/tray dock as the thread needs it, once per change (not per frame): its height over the screen's bottom edge, how much
+ * higher the composer rides with it (the dock less the room the composer keeps under it for the home indicator), and how long it moves.
  */
 export type ChatKeyboard = { height: number; lift: number; duration: number };
 
 /**
  * A chat, edge to edge: the thread fills the screen and scrolls under the floating bar and the floating composer. The thread softens
  * itself under both with iOS's soft scroll edge (apps/web/src/phone/edges.tsx), so nothing is painted here. The thread is never
- * resized. The composer rides the keyboard by a transform on the UI thread (KeyboardStickyView: the keyboard's own curve, frame by
- * frame, with no layout pass and no React state), and the thread is told the keyboard's height once
- * as it starts to move (`onKeyboard`), so it eases its own bottom room over the same duration. The thread is told the insets so its
- * first and last messages rest clear of the chrome. (iPhone only: the app does not support iPad, whose windowed keyboard heights
- * keyboard-controller 1.22.7 misreads, issue 1680.)
- *
- * `jump` is the thread's scroll-to-end button: a native glass circle floating over the composer, riding with it.
+ * resized. The composer rides the keyboard and photo tray from a single unified UI-thread transform (`max(kbHeight, trayHeight)`),
+ * so keyboard ↔ photo tray handoffs never double-lift, never dip, and never flash the bottom tabs.
  */
 export function ChatPage({
   background,
@@ -73,11 +74,11 @@ export function ChatPage({
   /** Optional drawer swipe gesture applied only to the thread viewport, never over the composer. */
   gesture?: DrawerPanGesture;
   composer: ReactNode;
-  /** Optional 4-tab bar rendered directly under the composer, hidden when the keyboard is open. */
+  /** Optional 4-tab bar rendered directly under the composer, hidden when the keyboard or photo tray is open. */
   bottomTabs?: ReactNode;
   /** Renders a soft native blur+fade veil behind the composer and bottom tabs (used on non-chat tabs). */
   bottomFade?: boolean;
-  /** Optional pill floating above the composer on the left (e.g. open PRs indicator), riding with the keyboard. */
+  /** Optional pill floating above the composer on the right (e.g. open PRs indicator), riding with the dock. */
   floatingLeft?: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
   onKeyboard?: (keyboard: ChatKeyboard) => void;
@@ -86,77 +87,190 @@ export function ChatPage({
   const c = useColors();
   const defaultTop = useBarInset();
   const top = topInset ?? defaultTop;
-  // The one source of the bottom safe area: the composer keeps `rest` under it with the keyboard down and gives it back as it rises.
+  // The one source of the bottom safe area: the composer keeps `rest` under it with the dock down and gives it back as it rises.
   const { bottom } = useSafeAreaInsets();
   const rest = Math.max(bottom - INDICATOR_SLACK, 0);
-  const [height, setHeight] = useState(0);
-  const keyboardOpenListeners = useRef(new Set<(open: boolean) => void>());
-  const lastSentLift = useRef(0);
-  const keyboardProgress = useSharedValue(0);
-  const trayLift = useSharedValue(0);
-  const trayOpen = useRef(false);
+
+  // Settled height of the composer+tabs area, used for WebView bottom inset and BottomFade without per-frame React re-renders.
+  const [settledHeight, setSettledHeight] = useState(0);
+  const settledHeightRef = useRef(0);
+  const heightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
+  const handleComposerLayout = useCallback((nextRaw: number) => {
+    const next = Math.round(nextRaw);
+    if (next <= 0 || next === settledHeightRef.current) return;
+    if (settledHeightRef.current === 0) {
+      settledHeightRef.current = next;
+      setSettledHeight(next);
+      return;
+    }
+    if (heightTimer.current) clearTimeout(heightTimer.current);
+    heightTimer.current = setTimeout(() => {
+      heightTimer.current = null;
+      if (next !== settledHeightRef.current) {
+        settledHeightRef.current = next;
+        setSettledHeight(next);
+      }
+    }, 160);
+  }, []);
+  useEffect(() => {
+    return () => {
+      if (heightTimer.current) clearTimeout(heightTimer.current);
+    };
+  }, []);
+
+  // Unified UI-thread dock values: native keyboard (from KeyboardProvider) + native photo tray (from PhotoPickerModule).
+  const { height: kbNegHeight, progress: kbProgress } = useReanimatedKeyboardAnimation();
+  const trayHeight = useSharedValue(0);
+  const trayProgress = useSharedValue(0);
+  // Holds dockProgress at 1 during the brief photo-tray → keyboard handoff so bottom tabs never peek mid-transition.
+  const handoffHold = useSharedValue(0);
+
+  const dockProgress = useDerivedValue(() => Math.max(kbProgress.get(), trayProgress.get(), handoffHold.get()));
+  const dockLiftStyle = useAnimatedStyle(() => {
+    const kbH = Math.max(0, -kbNegHeight.get());
+    const tH = Math.max(0, trayHeight.get());
+    const h = Math.max(kbH, tH);
+    const p = dockProgress.get();
+    const offset = interpolate(p, [0, 1], [0, rest], Extrapolation.CLAMP);
+    return {
+      transform: [{ translateY: -(h - offset) }],
+    };
+  }, [rest]);
+
+  // Independent JS state refs for keyboard and photo tray so one closing never clobbers the other.
+  const kbOpenRef = useRef(Keyboard.isVisible());
+  const kbTargetHeightRef = useRef(0);
+  const trayOpenRef = useRef(false);
+  const trayTargetHeightRef = useRef(0);
+  const handoffToKeyboardRef = useRef(false);
+  const lastSentLiftRef = useRef(0);
+  const dockOpenListeners = useRef(new Set<(open: boolean) => void>());
   const handler = useRef(onKeyboard);
   useEffect(() => {
     handler.current = onKeyboard;
   });
-  const post = useCallback((keyboard: ChatKeyboard, reconcileOnly = false) => {
-    if (keyboard.height > 0 && trayOpen.current) closePhotoSheet();
-    const open = keyboard.height > 0 || trayOpen.current;
-    for (const notify of keyboardOpenListeners.current) notify(open);
-    if (reconcileOnly && Math.abs(keyboard.lift - lastSentLift.current) <= 1) return;
-    lastSentLift.current = keyboard.lift;
-    handler.current?.(keyboard);
-  }, []);
 
-  // Lift the composer and transcript smoothly above the keyboard-style photo tray when it opens.
+  const emitDockState = useCallback(
+    (duration: number, reconcileOnly = false) => {
+      const open = kbOpenRef.current || trayOpenRef.current;
+      for (const notify of dockOpenListeners.current) notify(open);
+      const effectiveHeight = Math.max(kbTargetHeightRef.current, trayTargetHeightRef.current);
+      const effectiveLift = Math.max(0, effectiveHeight - rest);
+      if (reconcileOnly && Math.abs(effectiveLift - lastSentLiftRef.current) <= 1) return;
+      lastSentLiftRef.current = effectiveLift;
+      handler.current?.({ height: effectiveHeight, lift: effectiveLift, duration });
+    },
+    [rest],
+  );
+
+  const onKeyboardStart = useCallback(
+    (nextHeight: number, duration: number) => {
+      const opening = nextHeight > 0;
+      kbOpenRef.current = opening;
+      kbTargetHeightRef.current = nextHeight;
+      if (opening && trayOpenRef.current) {
+        handoffToKeyboardRef.current = true;
+        closePhotoSheet();
+      }
+      emitDockState(duration, false);
+    },
+    [emitDockState],
+  );
+
+  const onKeyboardEnd = useCallback(
+    (finalHeight: number) => {
+      const open = finalHeight > 0;
+      kbOpenRef.current = open;
+      kbTargetHeightRef.current = finalHeight;
+      if (handoffToKeyboardRef.current) {
+        handoffToKeyboardRef.current = false;
+        trayOpenRef.current = false;
+        trayTargetHeightRef.current = 0;
+      }
+      emitDockState(0, true);
+    },
+    [emitDockState],
+  );
+
+  useKeyboardHandler(
+    {
+      onStart: (e) => {
+        "worklet";
+        const ms = e.duration || 250;
+        if (e.height > 0 && trayProgress.get() > 0) {
+          // Photo tray → keyboard handoff: keep dockProgress pinned at 1 and glide trayHeight smoothly to keyboard height.
+          handoffHold.set(1);
+          trayHeight.set(withTiming(e.height, { duration: ms, easing: IOS_KEYBOARD_EASING }));
+        }
+        scheduleOnRN(onKeyboardStart, e.height, ms);
+      },
+      onEnd: (e) => {
+        "worklet";
+        handoffHold.set(0);
+        if (e.height > 0 && trayProgress.get() > 0) {
+          // Handoff complete: keyboard now owns the lift, so clear tray values invisibly.
+          trayHeight.set(0);
+          trayProgress.set(0);
+        }
+        scheduleOnRN(onKeyboardEnd, e.height);
+      },
+    },
+    [onKeyboardStart, onKeyboardEnd, trayHeight, trayProgress, handoffHold],
+  );
+
+  // Track native photo tray height changes (presentation, interactive swipe-down drag, cancel, and dismiss).
   useEffect(() => {
-    return subscribePhotoSheetHeight((trayHeight, duration) => {
-      trayOpen.current = trayHeight > 0;
-      const lift = Math.max(0, trayHeight - rest);
-      const ms = duration || 250;
-      trayLift.set(withTiming(lift, { duration: ms, easing: IOS_KEYBOARD_EASING }));
-      keyboardProgress.set(withTiming(trayHeight > 0 ? 1 : 0, { duration: ms, easing: IOS_KEYBOARD_EASING }));
-      lastSentLift.current = lift;
-      handler.current?.({ height: trayHeight, lift, duration: ms });
-      for (const notify of keyboardOpenListeners.current) notify(trayHeight > 0);
+    return subscribePhotoSheetHeight((event: PhotoSheetHeightEvent) => {
+      const { height: nextH, duration, interactive, fullHeight } = event;
+      const nextProgress = fullHeight > 0 ? Math.min(1, Math.max(0, nextH / fullHeight)) : nextH > 0 ? 1 : 0;
+
+      if (interactive) {
+        // Frame-by-frame interactive swipe-down: update UI-thread shared values directly with zero React state updates.
+        trayHeight.set(nextH);
+        trayProgress.set(nextProgress);
+        return;
+      }
+
+      if (nextH === 0 && handoffToKeyboardRef.current) {
+        // Dismiss was triggered by keyboard opening; keyboard handoff owns the glide to kbHeight.
+        trayOpenRef.current = false;
+        trayTargetHeightRef.current = 0;
+        return;
+      }
+
+      const wasOpen = trayOpenRef.current;
+      trayOpenRef.current = nextH > 0;
+      trayTargetHeightRef.current = nextH;
+
+      if (nextH > 0 && kbOpenRef.current && !wasOpen) {
+        // Keyboard → photo tray handoff: seed trayHeight from the current keyboard height and keep trayProgress at 1
+        // so the composer glides directly from keyboard height to tray height with zero dip or tab flicker.
+        const startH = Math.max(trayHeight.get(), kbTargetHeightRef.current);
+        trayHeight.set(startH);
+        trayProgress.set(1);
+        trayHeight.set(duration > 0 ? withTiming(nextH, { duration, easing: IOS_KEYBOARD_EASING }) : nextH);
+      } else if (duration > 0) {
+        trayHeight.set(withTiming(nextH, { duration, easing: IOS_KEYBOARD_EASING }));
+        trayProgress.set(withTiming(nextProgress, { duration, easing: IOS_KEYBOARD_EASING }));
+      } else {
+        trayHeight.set(nextH);
+        trayProgress.set(nextProgress);
+      }
+
+      emitDockState(duration, false);
     });
-  }, [rest, trayLift, keyboardProgress]);
+  }, [trayHeight, trayProgress, emitDockState]);
 
   const dismiss = useCallback(() => {
     Keyboard.dismiss();
     void KeyboardController.dismiss();
-    if (trayOpen.current) closePhotoSheet();
+    if (trayOpenRef.current) closePhotoSheet();
   }, []);
-  const trayLiftStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: -trayLift.get() }],
-  }));
 
   // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
   const menu = useMessageMenu();
-  useKeyboardHandler(
-    {
-      // At keyboardWillShow / WillHide (and a height change, such as the emoji keyboard): the destination height, once.
-      onStart: (e) => {
-        "worklet";
-        const ms = e.duration || 250;
-        keyboardProgress.set(withTiming(e.height > 0 ? 1 : 0, { duration: ms, easing: IOS_KEYBOARD_EASING }));
-        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: ms }, false);
-      },
-      // Track interactive keyboard drag frame-by-frame on the UI thread so tabs collapse in lockstep.
-      onMove: (e) => {
-        "worklet";
-        keyboardProgress.set(e.progress);
-      },
-      // Reconcile on animation end only if the final lift differs (e.g. cancelled interactive dismiss rebounding open).
-      onEnd: (e) => {
-        "worklet";
-        keyboardProgress.set(e.height > 0 ? 1 : 0);
-        scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: 0 }, true);
-      },
-    },
-    [rest, post, keyboardProgress],
-  );
-  const content = children({ top, bottom: height + (floatingLeft ? 46 : 0) });
+  const content = children({ top, bottom: settledHeight + (floatingLeft ? 46 : 0) });
+
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
       {gesture ? (
@@ -166,34 +280,38 @@ export function ChatPage({
       ) : (
         content
       )}
-      <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
-        <Animated.View style={[StyleSheet.absoluteFill, trayLiftStyle]} pointerEvents="box-none">
-          {bottomFade && height > 0 && <BottomFade height={height + 36} />}
-          {floatingLeft && (
-            <Animated.View
-              pointerEvents={!menu ? "box-none" : "none"}
-              accessibilityElementsHidden={menu}
-              importantForAccessibility={!menu ? "auto" : "no-hide-descendants"}
-              style={[s.floatingLeft, s.fade, { bottom: height + JUMP_GAP, opacity: menu ? 0 : 1 }]}
-            >
-              {floatingLeft}
-            </Animated.View>
+      <Animated.View style={[StyleSheet.absoluteFill, dockLiftStyle]} pointerEvents="box-none">
+        {bottomFade && settledHeight > 0 && <BottomFade height={settledHeight + 36} />}
+        <View style={s.dockColumn} pointerEvents="box-none">
+          {(jump || floatingLeft) && (
+            <View style={s.aboveComposer} pointerEvents="box-none">
+              <JumpOverlay jump={jump} menu={menu} color={c.text} />
+              {floatingLeft && (
+                <Animated.View
+                  pointerEvents={!menu ? "box-none" : "none"}
+                  accessibilityElementsHidden={menu}
+                  importantForAccessibility={!menu ? "auto" : "no-hide-descendants"}
+                  style={[s.floatingLeft, s.fade, { opacity: menu ? 0 : 1 }]}
+                >
+                  {floatingLeft}
+                </Animated.View>
+              )}
+            </View>
           )}
-          <JumpOverlay jump={jump} menu={menu} bottom={height + JUMP_GAP} color={c.text} />
-          <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs} keyboardProgress={keyboardProgress}>
+          <KeyboardOpenScope listeners={dockOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs} dockProgress={dockProgress}>
             <Animated.View
               pointerEvents={menu ? "none" : "auto"}
               accessibilityElementsHidden={menu}
               importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
-              style={[s.composer, s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
-              onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
+              style={[s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
+              onLayout={(e) => handleComposerLayout(e.nativeEvent.layout.height)}
             >
               {composer}
               <BottomTabsSlot />
             </Animated.View>
           </KeyboardOpenScope>
-        </Animated.View>
-      </KeyboardStickyView>
+        </View>
+      </Animated.View>
       {bar}
     </View>
   );
@@ -201,7 +319,7 @@ export function ChatPage({
 
 const JUMP_SIZE = 36;
 
-function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; onPress: () => void }; menu: boolean; bottom: number; color: string }) {
+function JumpOverlay({ jump, menu, color }: { jump?: { shown: boolean; onPress: () => void }; menu: boolean; color: string }) {
   const dark = useIsDark();
   if (!jump) return null;
   const visible = jump.shown && !menu;
@@ -220,7 +338,7 @@ function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; o
       pointerEvents={visible ? "box-none" : "none"}
       accessibilityElementsHidden={!visible}
       importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
-      style={[s.jump, s.fade, { bottom, opacity: visible ? 1 : 0 }]}
+      style={[s.jump, s.fade, { opacity: visible ? 1 : 0 }]}
     >
       <PressableScale accessibilityLabel="Scroll to latest" hitSlop={8} onPress={jump.onPress} style={circle}>
         <Icon icon={ArrowDown} size={16} color={color} />
@@ -230,18 +348,17 @@ function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; o
 }
 
 const BottomTabsContext = createContext<ReactNode>(null);
-const KeyboardProgressContext = createContext<SharedValue<number> | null>(null);
 const TABS_SLOT_HEIGHT = BOTTOM_TABS_HEIGHT + 6;
 
 function BottomTabsSlot() {
   const open = useContext(KeyboardOpenContext);
   const tabs = useContext(BottomTabsContext);
-  const progress = useContext(KeyboardProgressContext);
+  const progress = useContext(DockProgressContext);
   const animStyle = useAnimatedStyle(() => {
     const p = progress ? progress.get() : 0;
     return {
       height: interpolate(p, [0, 1], [TABS_SLOT_HEIGHT, 0], Extrapolation.CLAMP),
-      opacity: interpolate(p, [0, 0.3], [1, 0], Extrapolation.CLAMP),
+      opacity: interpolate(p, [0, 0.35], [1, 0], Extrapolation.CLAMP),
     };
   });
   if (!tabs) return null;
@@ -252,38 +369,31 @@ function BottomTabsSlot() {
   );
 }
 
-/** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. Also lets a downward drag from the composer footer dismiss the keyboard or photo tray. */
+/**
+ * Isolates dock-open React state so opening the keyboard or photo tray only re-renders the composer, never the thread behind it.
+ * Also lets a downward drag from the composer footer dismiss the keyboard or photo tray.
+ */
 function KeyboardOpenScope({
   listeners,
   onDismiss,
   bottomTabs,
-  keyboardProgress,
+  dockProgress,
   children,
 }: {
   listeners: React.RefObject<Set<(open: boolean) => void>>;
   onDismiss: () => void;
   bottomTabs?: ReactNode;
-  keyboardProgress: SharedValue<number>;
+  dockProgress: SharedValue<number>;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     const set = listeners.current;
     set.add(setOpen);
-    const show = Keyboard.addListener("keyboardDidShow", () => {
-      keyboardProgress.set(1);
-      setOpen(true);
-    });
-    const hide = Keyboard.addListener("keyboardDidHide", () => {
-      keyboardProgress.set(0);
-      setOpen(false);
-    });
     return () => {
       set.delete(setOpen);
-      show.remove();
-      hide.remove();
     };
-  }, [listeners, keyboardProgress]);
+  }, [listeners]);
   const dragDown = useMemo(
     () =>
       Gesture.Pan()
@@ -299,22 +409,23 @@ function KeyboardOpenScope({
   );
   return (
     <KeyboardOpenContext value={open}>
-      <KeyboardProgressContext value={keyboardProgress}>
+      <DockProgressContext value={dockProgress}>
         <BottomTabsContext value={bottomTabs}>
           <GestureDetector gesture={dragDown}>{children}</GestureDetector>
         </BottomTabsContext>
-      </KeyboardProgressContext>
+      </DockProgressContext>
     </KeyboardOpenContext>
   );
 }
 
 const s = StyleSheet.create({
   fill: { flex: 1 },
-  composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  dockColumn: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  aboveComposer: { position: "relative", minHeight: JUMP_SIZE, marginBottom: JUMP_GAP, justifyContent: "flex-end", alignItems: "center" },
   bottomTabsWrap: { overflow: "hidden" },
   bottomTabsInner: { paddingTop: 6 },
-  floatingLeft: { position: "absolute", right: 12 },
-  jump: { position: "absolute", alignSelf: "center" },
+  floatingLeft: { position: "absolute", right: 12, bottom: 0 },
+  jump: { alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.
   fade: { transitionProperty: "opacity", transitionDuration: 180, transitionTimingFunction: "ease-out" } as object,
 });
