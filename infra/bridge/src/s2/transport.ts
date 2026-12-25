@@ -17,6 +17,7 @@ import type { Command } from "@dorks/shared/s2Records";
 import { BridgeWriter, FencedError } from "@dorks/shared/s2Writer";
 import type { CallHandler, CommandEntry, PushResult, Transport } from "../transport";
 import { errTag, type Log } from "../redact";
+import { SIMULATOR_WAIT_MS } from "../simulator";
 import { SessionNormalizer, type FinalAnswer, type StateFrame } from "./normalize";
 
 // The bridge's backend for a cloud org (Teams, Cloud): no server dials this box. The bridge appends the session's transcript to s2
@@ -456,7 +457,7 @@ export class S2Transport implements Transport {
   self = (args: Record<string, unknown>) => this.rpc<unknown>("self", args);
   comment = (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
   feedback = (args: Record<string, unknown>) => this.rpc<unknown>("feedback", args);
-  simulator = (args: Record<string, unknown>) => this.rpc<unknown>("simulator", args);
+  simulator = (args: Record<string, unknown>) => this.rpc<unknown>("simulator", args, SIMULATOR_WAIT_MS);
   ship = (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
   resize = (req: ResizeRequest) => this.rpc<ResizeReply>("resize", req);

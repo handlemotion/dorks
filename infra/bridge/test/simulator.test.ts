@@ -4,7 +4,8 @@ import { join } from "node:path";
 import { afterEach, describe, expect, it } from "vite-plus/test";
 import { McpServer } from "../src/mcp";
 import type { Lease } from "../src/simulator";
-import { closeBridges, fakeBridge } from "./helpers";
+import { previewMethods } from "../src/previews";
+import { closeBridges, fakeBridge, FakeTransport } from "./helpers";
 
 afterEach(closeBridges);
 
@@ -94,6 +95,15 @@ describe("simulator tools", () => {
     expect(sent[1]).toMatchObject({ byteSize: 3, md5: "900150983cd24fb0d6963f7d28e17f72", name: "App.tar.gz" });
     expect(puts).toEqual([{ url: "https://up.test/a1", headers: { "content-type": "application/octet-stream", "x-amz": "1" }, len: 3 }]);
     expect(sent[3]).toMatchObject({ assetId: "a1" });
+  });
+
+  it("passes every action the tools use through the real bridge to the Worker", async () => {
+    const t = new FakeTransport();
+    const simulator = previewMethods(t, () => {}).simulator!;
+    const actions = ["status", "lease", "upload", "finalize", "install", "screenshot", "use", "logs", "release"];
+    for (const action of actions) await simulator({ action });
+    expect(t.simulatorCalls.map((c) => c.action)).toEqual(actions);
+    await expect(simulator({ action: "erase" })).rejects.toThrow("action must be one of");
   });
 
   it("says to lease first when none is held", async () => {

@@ -36,7 +36,7 @@ import { captureWithCdp, PageError, type CdpShot, type ShotStep, warmChrome } fr
 import { describeTelemetry, verificationBuild } from "./verification";
 import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
-import { fingerprint, packApp, removeTemp, uploadApp, type Lease } from "./simulator";
+import { fingerprint, packApp, removeTemp, SIMULATOR_WAIT_MS, uploadApp, type Lease } from "./simulator";
 
 const candidateVerification = new CandidateVerification();
 
@@ -480,7 +480,7 @@ const TOOLS: Tool[] = [
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
     runtimes: ["linux"],
     async run(args, sock) {
-      const r = await rpcCall<{ lease: Lease; reused: boolean }>(sock, "simulator", { action: "lease", ...(args.model === "ipad" ? { model: "ipad" } : {}) });
+      const r = await rpcCall<{ lease: Lease; reused: boolean }>(sock, "simulator", { action: "lease", ...(args.model === "ipad" ? { model: "ipad" } : {}) }, SIMULATOR_WAIT_MS);
       heldLease = r.lease;
       const until = new Date(r.lease.expiresAt).toISOString().slice(11, 16);
       return (
@@ -522,9 +522,9 @@ const TOOLS: Tool[] = [
         });
         if (prep.upload) {
           await uploadApp(prep.upload, packed.file);
-          await rpcCall(sock, "simulator", { action: "finalize", assetId: prep.assetId, md5: fp.md5, finalizeUrl: prep.upload.finalizeUrl });
+          await rpcCall(sock, "simulator", { action: "finalize", assetId: prep.assetId, md5: fp.md5, finalizeUrl: prep.upload.finalizeUrl }, SIMULATOR_WAIT_MS);
         }
-        await rpcCall(sock, "simulator", { action: "install", assetId: prep.assetId });
+        await rpcCall(sock, "simulator", { action: "install", assetId: prep.assetId }, SIMULATOR_WAIT_MS);
         return `Installed ${packed.name} on the simulator. Look at it with simulator_screenshot.`;
       } catch (e) {
         throw new ToolError(`Could not install the app: ${e instanceof Error ? e.message : String(e)}`);
@@ -595,7 +595,7 @@ const TOOLS: Tool[] = [
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
     runtimes: ["linux"],
     async run(_args, sock) {
-      const r = await rpcCall<{ released: boolean }>(sock, "simulator", { action: "release" });
+      const r = await rpcCall<{ released: boolean }>(sock, "simulator", { action: "release" }, SIMULATOR_WAIT_MS);
       heldLease = null;
       return r.released ? "Released the simulator." : "You held no simulator.";
     },
@@ -2431,7 +2431,7 @@ async function currentLease(sock: string): Promise<Lease> {
 /** One call to the Worker's `simulator` op for the held lease; a lease it no longer has (released, timed out) is forgotten so the next call asks again. */
 async function simulatorCall<T>(sock: string, args: Record<string, unknown>): Promise<T> {
   try {
-    return await rpcCall<T>(sock, "simulator", args);
+    return await rpcCall<T>(sock, "simulator", args, SIMULATOR_WAIT_MS);
   } catch (e) {
     heldLease = null;
     throw e;

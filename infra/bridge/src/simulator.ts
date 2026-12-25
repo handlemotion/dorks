@@ -9,6 +9,11 @@ import { readFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { basename, dirname, join } from "node:path";
 
+/** What the Worker's `simulator` op takes (dorks-cloud simulators.ts, simulatorOp). */
+export const SIMULATOR_ACTIONS = ["status", "lease", "release", "upload", "finalize", "install", "screenshot", "use", "logs"];
+/** Starting a simulator and installing a build take minutes at Run Cloud (the Worker allows an install 240 s), so the box waits longer than that. */
+export const SIMULATOR_WAIT_MS = 270_000;
+
 export type Lease = { instanceId: string; model: string; streamUrl: string | null; expiresAt: number };
 
 const run = (cmd: string, args: string[], opts: { cwd?: string; timeout?: number } = {}) =>
