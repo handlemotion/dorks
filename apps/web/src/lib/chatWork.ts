@@ -1,8 +1,141 @@
-import { mergeWaits, sumUsage, type Block, type TurnUsage } from '@dorks/shared'
+import { mergeWaits, SILENT_REPLY, sumUsage, type Block, type TurnUsage } from '@dorks/shared'
 
 export type AgentBlock = Exclude<Block, { kind: 'user' }>
+export type UserBlock = Extract<Block, { kind: 'user' }>
+export type CrewBlock = Extract<Block, { kind: 'crew' }>
+export type NoticeBlock = Extract<Block, { kind: 'notice' }>
+export type ShipBlock = Extract<Block, { kind: 'ship' }>
 type TurnEnd = Extract<AgentBlock, { kind: 'turn' }>
 export type WorkPart = { work: AgentBlock[]; answer: AgentBlock[] }
+
+export type ThreadEntry = { kind: 'user'; block: UserBlock } | { kind: 'peer'; block: CrewBlock } | { kind: 'wake'; block: NoticeBlock } | { kind: 'agent'; id: string; blocks: AgentBlock[] }
+
+/** A note another dork left this chat (docs/crew.md): a message in the thread, like a teammate's. */
+export const isPeerNote = (block: Block): block is CrewBlock => block.kind === 'crew' && block.note && block.direction === 'in'
+
+/** An automated event (PR/CI/ship/merge/approval/preview notify, or standing job wake) that can start a new turn. */
+export const isWakeNotice = (block: Block): block is NoticeBlock =>
+  block.kind === 'notice' && (block.hook?.type === 'notify' || (!block.hook && block.level === 'info' && block.text.startsWith('Woken by the job ')))
+
+/** Whether an agent entry has open work after its last completed turn (still mid-turn). */
+function isMidTurn(blocks: readonly AgentBlock[]): boolean {
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]!
+    if (b.kind === 'turn') return false
+    if (b.kind === 'tool' || b.kind === 'assistant') return true
+  }
+  return false
+}
+
+/** Whether an agent entry contains real turn activity (not just carried-over ship cards, passive notices, or silent replies). */
+function hasAgentActivity(blocks: readonly AgentBlock[]): boolean {
+  return blocks.some((b) => {
+    if (b.kind === 'assistant') return Boolean(b.text.trim()) && !SILENT_REPLY.test(b.text)
+    if (b.kind === 'tool') return true
+    if (b.kind === 'notice') return !b.hook
+    if (b.kind === 'turn') return b.outcome === 'stopped'
+    if (b.kind === 'ship') return false
+    return true
+  })
+}
+
+/** Pulls ship blocks that arrived after the entry's last completed turn so they attach to the follow-up wake turn instead of the earlier one. */
+function takePostTurnShips(blocks: AgentBlock[]): ShipBlock[] {
+  let lastTurn = -1
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    if (blocks[i]!.kind === 'turn') {
+      lastTurn = i
+      break
+    }
+  }
+  const from = lastTurn >= 0 ? lastTurn + 1 : !hasAgentActivity(blocks) ? 0 : -1
+  if (from < 0) return []
+  const ships: ShipBlock[] = []
+  const kept = blocks.slice(0, from)
+  for (let i = from; i < blocks.length; i++) {
+    const b = blocks[i]!
+    if (b.kind === 'ship') ships.push(b)
+    else kept.push(b)
+  }
+  if (ships.length) blocks.splice(0, blocks.length, ...kept)
+  return ships
+}
+
+type RawEntry = ThreadEntry & { carried?: ShipBlock[] }
+
+/** Keeps only wake triggers that actually start a turn (or sit at the live tail while working); returns carried ships when dropped. */
+function pruneInactiveWakes(raw: readonly RawEntry[], working?: boolean): ThreadEntry[] {
+  const out: ThreadEntry[] = []
+  for (let i = 0; i < raw.length; i++) {
+    const entry = raw[i]!
+    if (entry.kind !== 'wake') {
+      out.push(entry)
+      continue
+    }
+    const next = raw[i + 1]
+    const nextIsAgent = next?.kind === 'agent'
+    const active = nextIsAgent && hasAgentActivity(next.blocks)
+    const atTailWorking = Boolean(working) && (i === raw.length - 1 || (nextIsAgent && i + 1 === raw.length - 1))
+    if (active || atTailWorking) {
+      out.push({ kind: 'wake', block: entry.block })
+      continue
+    }
+    const tailShips = nextIsAgent ? next.blocks.filter((b): b is ShipBlock => b.kind === 'ship') : (entry.carried ?? [])
+    if (nextIsAgent) i++
+    if (!tailShips.length) continue
+    const prev = out.at(-1)
+    if (prev?.kind === 'agent') prev.blocks.push(...tailShips)
+    else out.push({ kind: 'agent', id: tailShips[0]!.id, blocks: [...tailShips] })
+  }
+  return out
+}
+
+/**
+ * Splits transcript blocks into user messages, peer notes, automated wake-up triggers and the agent's work between them.
+ * - Automated wake-ups only appear when they actually start a turn (or sit at the end while the agent is actively working).
+ * - Ship cards that arrive right after a completed turn and immediately before a wake-up carry into that wake-up turn so they
+ *   render after the follow-up turn's final response toolbar rather than splitting the thread above live work.
+ */
+export function splitEntries(blocks: readonly Block[], { workerNote, working }: { workerNote?: (peerId: string) => boolean; working?: boolean } = {}): ThreadEntry[] {
+  const raw: RawEntry[] = []
+  let pendingWake: NoticeBlock | undefined
+
+  const pushAgent = (block: AgentBlock) => {
+    const last = raw.at(-1)
+    if (last?.kind === 'agent') last.blocks.push(block)
+    else raw.push({ kind: 'agent', id: block.id, blocks: [block] })
+  }
+
+  const emitWake = (block: NoticeBlock) => {
+    const last = raw.at(-1)
+    const carried = last?.kind === 'agent' ? takePostTurnShips(last.blocks) : []
+    raw.push({ kind: 'wake', block, ...(carried.length ? { carried } : {}) })
+    if (carried.length) raw.push({ kind: 'agent', id: carried[0]!.id, blocks: [...carried] })
+  }
+
+  for (const block of blocks) {
+    if (block.kind === 'user') {
+      pendingWake = undefined
+      raw.push({ kind: 'user', block })
+    } else if (isPeerNote(block) && !workerNote?.(block.peer.id)) {
+      pendingWake = undefined
+      raw.push({ kind: 'peer', block })
+    } else if (isWakeNotice(block)) {
+      const last = raw.at(-1)
+      if (last?.kind === 'agent' && isMidTurn(last.blocks)) pendingWake = block
+      else emitWake(block)
+    } else {
+      pushAgent(block)
+      if (block.kind === 'turn' && pendingWake) {
+        const wake = pendingWake
+        pendingWake = undefined
+        emitWake(wake)
+      }
+    }
+  }
+
+  return pruneInactiveWakes(raw, working)
+}
 
 export function waitsOnOwner(block: Block): boolean {
   // A merge card waits only while it still asks: not once its pull request merged or closed somewhere else, or a newer card replaced it.

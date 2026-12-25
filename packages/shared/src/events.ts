@@ -121,9 +121,10 @@ export const clientEvent = z.discriminatedUnion("type", [
     text: z.string(),
   }),
   // `source`: "preview" for the owner's preview comments (docs/architecture.md, "Preview comments"); "job" for a standing job's notice
-  // to the owner (docs/automations.md, "Standing jobs": a job made, changed or deleted, or one that woke the dork); absent for GitHub.
+  // to the owner (docs/automations.md, "Standing jobs": a job made, changed or deleted, or one that woke the dork); "merge" / "approval"
+  // for the owner's decision on a merge or setup card waking the next turn; absent for GitHub.
   questionResponse.extend({ ...base, type: z.literal("question_responded") }),
-  z.object({ ...base, type: z.literal("notify"), kinds: z.array(notifyKind), prs: z.array(prRef), text: z.string(), source: z.enum(["preview", "job"]).optional() }),
+  z.object({ ...base, type: z.literal("notify"), kinds: z.array(notifyKind), prs: z.array(prRef), text: z.string(), source: z.enum(["preview", "job", "merge", "approval"]).optional() }),
   // Routines (docs/automations.md): the dork suggested one with job_create, a card with Add and Dismiss until the owner decides; then
   // how it ended: `added` (it runs from now), `dismissed` (deleted), or `withdrawn` (the dork deleted or replaced it first).
   z.object({ ...base, type: z.literal("routine_suggested"), routineId: z.string(), name: z.string(), when: z.string(), instructions: z.string() }),

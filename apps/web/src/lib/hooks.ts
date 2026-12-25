@@ -1,9 +1,10 @@
-import type { NoticeHook } from '@dorks/shared'
+import type { Block, NoticeHook } from '@dorks/shared'
 import {
   MessageSquareIcon,
   CircleAlertIcon,
   CircleCheckIcon,
   CircleXIcon,
+  ClockIcon,
   EyeIcon,
   EyeOffIcon,
   GitBranchIcon,
@@ -45,7 +46,7 @@ function phrases({ number, items }: Section): string[] {
   const pr = `#${number}`
   const of = (kind: string) => items.filter((i) => i.kind === kind)
   const out: string[] = []
-  if (of('closed').length) out.push(`${pr} was ${of('closed')[0].summary.startsWith('Merged') ? 'merged' : 'closed'}`)
+  if (of('closed').length) out.push(`${pr} was ${/^merged\b/i.test(of('closed')[0].summary) ? 'merged' : 'closed'}`)
   if (of('ci_failed').length) out.push(`CI failed on ${pr}`)
   if (of('conflict').length) out.push(`${pr} has merge conflicts`)
   if (of('base_changed').length) out.push(`${pr}'s base branch changed`)
@@ -79,6 +80,26 @@ const NOTIFY_ICONS: [string, AppIcon][] = [
   ['ci_passed', CircleCheckIcon],
 ]
 
+function mergeNotifyLine(hook: Extract<NoticeHook, { type: 'notify' }>): HookLine {
+  const pr = hook.prs[0] ? `#${hook.prs[0].number}` : 'pull request'
+  if (/chose not to merge/i.test(hook.text)) return { title: `Declined merge for ${pr}`, icon: CircleXIcon }
+  if (/did not merge/i.test(hook.text)) return { title: `Merge failed for ${pr}`, icon: CircleXIcon }
+  if (/handed to GitHub to merge/i.test(hook.text)) return { title: `Queued ${pr} to merge`, icon: GitMergeIcon }
+  if (/is merged/i.test(hook.text)) return { title: `Merged ${pr}`, icon: GitMergeIcon }
+  return { title: `Merge update on ${pr}`, icon: GitMergeIcon }
+}
+
+function approvalNotifyLine(hook: Extract<NoticeHook, { type: 'notify' }>): HookLine {
+  const denied = /^The user denied your request:\s*([^.]+)/i.exec(hook.text)
+  if (denied) return { title: `Denied: ${denied[1]!.trim()}`, icon: CircleXIcon }
+  const failed = /^The user allowed "([^"]+)",\s*but it failed/i.exec(hook.text)
+  if (failed) return { title: `Setup change failed: ${failed[1]!.trim()}`, icon: CircleXIcon }
+  const allowed = /^The user allowed:\s*([^.]+)/i.exec(hook.text)
+  if (allowed) return { title: `Allowed: ${allowed[1]!.trim()}`, icon: CircleCheckIcon }
+  const first = hook.text.split('\n')[0]?.trim() ?? 'Approval update'
+  return { title: first.length > 80 ? `${first.slice(0, 80)}…` : first, icon: CircleCheckIcon }
+}
+
 function notifyLine(hook: Extract<NoticeHook, { type: 'notify' }>): HookLine {
   if (hook.source === 'preview') {
     // The owner's own comments on the preview: the digest is their words, one comment per paragraph.
@@ -87,11 +108,21 @@ function notifyLine(hook: Extract<NoticeHook, { type: 'notify' }>): HookLine {
     const title = comments.length > 1 ? `${comments.length} comments on the preview` : `Comment on the preview: “${first.length > 80 ? `${first.slice(0, 80)}…` : first}”`
     return { title, icon: MessageSquareIcon }
   }
+  if (hook.source === 'merge') return mergeNotifyLine(hook)
+  if (hook.source === 'approval') return approvalNotifyLine(hook)
   const said = sections(hook.text).flatMap(phrases)
   const prs = hook.prs.map((p) => `#${p.number}`)
   const title = said.length ? said.join('; ') : `Update on ${names(prs) || 'your pull request'}`
   const icon = NOTIFY_ICONS.find(([kind]) => hook.kinds.includes(kind as never))?.[1] ?? GitPullRequestIcon
   return { title, icon }
+}
+
+/** Label and icon for any automated wake-up notice shown as a turn boundary in the thread. */
+export function wakeLine(block: Extract<Block, { kind: 'notice' }>): HookLine {
+  if (block.hook) return hookLine(block.hook)
+  const job = /^Woken by the job "([^"]+)"(?::\s*(.*))?$/.exec(block.text)
+  if (job) return { title: job[2] ? `${job[1]} · ${job[2]}` : job[1]!, icon: ClockIcon }
+  return { title: block.text, icon: ClockIcon }
 }
 
 function subscriptionLine(hook: Extract<NoticeHook, { type: 'subscription' }>): HookLine {

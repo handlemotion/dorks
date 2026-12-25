@@ -74,7 +74,8 @@ import { ShipCard } from './ShipCard'
 import { isPreviewShow, PreviewCard, ShownPreviews } from './PreviewCard'
 import { workedFor } from '../lib/duration'
 import { dayStamp } from '../lib/time'
-import { groupWork, waitsOnOwner, type AgentBlock, type WorkPart } from '../lib/chatWork'
+import { groupWork, isPeerNote, splitEntries, waitsOnOwner, type AgentBlock, type CrewBlock, type NoticeBlock, type ThreadEntry, type UserBlock, type WorkPart } from '../lib/chatWork'
+import { wakeLine } from '../lib/hooks'
 import { separateSharedLinks, splitAgentResponse } from '../lib/agentResponse'
 import { threadSaid } from '../lib/dorkThread'
 import { reportRuns, runSummary } from '../lib/reportRuns'
@@ -85,11 +86,8 @@ import { Tip } from './Tip'
 import { Trace, TraceCollapsible, TraceCollapsibleContent, TraceCollapsibleTrigger, TraceDescription, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 
 type ToolBlock = Extract<Block, { kind: 'tool' }>
-type UserBlock = Extract<Block, { kind: 'user' }>
-type CrewBlock = Extract<Block, { kind: 'crew' }>
-/** A message in the chat's thread that is not the agent's work: yours, a teammate's or a coordinator's, or another dork's note. */
-type MessageBlock = UserBlock | CrewBlock
-type Entry = { kind: 'user'; block: UserBlock } | { kind: 'peer'; block: CrewBlock } | { kind: 'agent'; id: string; blocks: AgentBlock[] }
+/** A boundary in the chat's thread that is not the agent's work: yours, a teammate's or coordinator's, another dork's note, or an automated wake-up. */
+type MessageBlock = UserBlock | CrewBlock | NoticeBlock
 
 /** Markdown images (`![alt](src)`), the way agents and users put images in a message. */
 const IMAGE = /!\[([^\]]*)\]\(\s*([^)\s]+)(?:\s+"[^"]*")?\s*\)/g
@@ -303,40 +301,18 @@ export function AgentMarkdown({ children, className, streaming, fileLinks }: { c
   )
 }
 
-/** A note another dork left this chat (docs/crew.md): a message in the thread, like a teammate's. */
-const isPeerNote = (block: Block): block is CrewBlock => block.kind === 'crew' && block.note && block.direction === 'in'
-
-/**
- * User messages, other dorks' notes and the shown part of the agent's work between them. `workerNote` (a dork's thread): a note from
- * one of its workers is for the dork, a folded line like its report, so it stays in the turn and can join a run of reports (ReportRun).
- */
-function entries(blocks: Block[], workerNote?: (peerId: string) => boolean): Entry[] {
-  const result: Entry[] = []
-  for (const block of blocks) {
-    if (block.kind === 'user') {
-      result.push({ kind: 'user', block })
-    } else if (isPeerNote(block) && !workerNote?.(block.peer.id)) {
-      result.push({ kind: 'peer', block })
-    } else {
-      const last = result.at(-1)
-      if (last?.kind === 'agent') last.blocks.push(block)
-      else result.push({ kind: 'agent', id: block.id, blocks: [block] })
-    }
-  }
-  return result
-}
-
 /**
  * A React key per agent entry that holds while the entry grows at either end: drawing more of the transcript or loading older pages
  * moves where a long turn starts (and so its `id`), and a new key would mount the whole turn afresh. WebKit (the desktop app) draws
  * a freshly mounted `content-visibility: auto` item at its placeholder size for a frame, so the transcript shrinks under the reader
  * and the view is thrown to the top. `known` maps each block drawn so far to its entry's key, for this transcript.
  */
-function entryKeys(list: Entry[], known: Map<string, string>): string[] {
+function entryKeys(list: ThreadEntry[], known: Map<string, string>): string[] {
   const used = new Set<string>()
   return list.map((entry) => {
     // A message sent from here keeps its optimistic row's key once the transcript's own replaces it: the bubble is not drawn again.
-    if (entry.kind !== 'agent') return entry.block.kind === 'user' ? (entry.block.key ?? entry.block.id) : entry.block.id
+    if (entry.kind === 'user') return entry.block.key ?? entry.block.id
+    if (entry.kind !== 'agent') return entry.block.id
     const kept = entry.blocks.map((b) => known.get(b.id)).find((k) => k !== undefined && !used.has(k))
     const key = kept ?? entry.id
     used.add(key)
@@ -617,20 +593,22 @@ class AnsweredMorph extends Component<AnsweredMorphProps> {
  * first, with a button in its toolbar that swaps in the agent's full text and back (in a work group, the "Worked for" line holds it).
  * Screenshots are lifted out of the prose into a clean attachments shelf at the bottom, so text never wraps beside an image.
  */
-function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }> }) {
+function AgentText({ block, showToolbar }: { block: Extract<AgentBlock, { kind: 'assistant' }>; showToolbar?: boolean }) {
   const { onReply } = useReply()
   const group = useContext(GroupAnswerLength)
   const pauseFollow = useContext(PauseAnswerFollow)
   const [ownFull, setFull] = useState(false)
   const full = group ? group.full : ownFull
-  const condensed = !block.streaming && block.condensed ? block.condensed : undefined
+  const toolbar = Boolean(block.final || showToolbar)
+  const streaming = block.streaming && !toolbar
+  const condensed = !streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
-  const { body, images } = useMemo(() => splitAgentResponse(text, block.streaming), [text, block.streaming])
+  const { body, images } = useMemo(() => splitAgentResponse(text, streaming), [text, streaming])
   // The conversation reads at 14px (`text-message`): the agent's replies, the user's bubbles, the tool lines and the status line under them.
   const content = (
     <div className="min-w-0">
       {body && (
-        <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
+        <AgentMarkdown className="text-message" streaming={streaming} fileLinks>
           {body}
         </AgentMarkdown>
       )}
@@ -649,7 +627,7 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
       )}
     </div>
   )
-  if (block.streaming)
+  if (streaming)
     return (
       <AnswerRewrite id={block.id} rewritten={false}>
         {content}
@@ -660,7 +638,7 @@ function AgentText({ block }: { block: Extract<AgentBlock, { kind: 'assistant' }
       <HoverActions
         text={text}
         sentAt={block.at ? new Date(block.at) : undefined}
-        rate={block.final}
+        rate={toolbar}
         onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}
         length={
           condensed && !group
@@ -706,8 +684,8 @@ const isCardTool = (b: AgentBlock): b is ToolBlock => b.kind === 'tool' && b.nam
 /** A document or table a pi dork's brain saved (`artifact_save`): its card, drawn from the event the brain writes. */
 const isArtifactTool = (b: AgentBlock): b is ToolBlock => b.kind === 'tool' && b.name === ARTIFACT_TOOL
 
-/** The owner's next message, for a card in this turn to read the action taken from (a crew note is not the owner's). */
-const ownerText = (next: MessageBlock | undefined) => (next && !('peer' in next) && !next.from ? next.text : undefined)
+/** The owner's next message, for a card in this turn to read the action taken from (a crew note or wake-up is not the owner's). */
+const ownerText = (next: MessageBlock | undefined) => (next?.kind === 'user' && !next.from ? next.text : undefined)
 
 /** Machine calls whose card says it (`BuildDraftCard`): hidden from the tool line once they worked and the card is there. */
 const CARD_TOOLS: Record<string, AgentBlock['kind']> = { mcp__dorks__machine_submit: 'build', mcp__dorks__ask_user: 'question' }
@@ -760,52 +738,27 @@ function ownerCard(block: AgentBlock): ReactNode {
   }
 }
 
-export function agentContent(
-  blocks: AgentBlock[],
-  onOpenSteps?: (keys: string[]) => void,
-  { previews = true, omitTrailingTools = false }: { previews?: boolean; omitTrailingTools?: boolean } = {},
-): ReactNode[] {
-  const content: ReactNode[] = []
-  const cards = new Set(blocks.map((b) => b.kind))
-  const hasCard = (t: ToolBlock) => t.status === 'ok' && CARD_TOOLS[t.name] !== undefined && cards.has(CARD_TOOLS[t.name])
-  for (let i = 0; i < blocks.length; i++) {
-    const block = blocks[i]
-    if (block.kind === 'tool') {
-      const run = toolRun(blocks, i)
-      i += run.length - 1
-      content.push(...toolRunContent(run, hasCard, onOpenSteps, previews, omitTrailingTools && i === blocks.length - 1))
-    } else if (block.kind === 'assistant') {
-      // Assistant text is unbubbled markdown, as in the AI Elements chat pattern. No streaming caret: the markdown is a block, so it
-      // fell on a line of its own, and the status line below already says the agent is working.
-      content.push(<AgentText key={block.id} block={block} />)
-    } else if (block.kind === 'build') {
-      // A machine change the agent submitted, with a short diff; then each build run of the session as a card of its steps.
-      content.push(
+function renderAgentBlock(block: Exclude<AgentBlock, { kind: 'tool' }>, showToolbar: boolean): ReactNode | null {
+  switch (block.kind) {
+    case 'assistant':
+      return <AgentText key={block.id} block={block} showToolbar={showToolbar} />
+    case 'build':
+      return (
         <Waiting key={block.id} id={block.id}>
           <BuildDraftCard block={block} />
-        </Waiting>,
+        </Waiting>
       )
-    } else if (block.kind === 'buildRun') {
-      // An image build the agent started itself (a rebuild of the approved machine); a trial is only its tool row, "Used machine run".
-      if (block.run.kind === 'image') content.push(<BuildRunCard key={block.id} block={block} />)
-    } else if (block.kind === 'verificationRun') {
-      // A candidate verification: its steps live, then the verdict and the check.
-      content.push(<VerificationCard key={block.id} block={block} />)
-    } else if (OWNER_CARD_KINDS.has(block.kind)) {
-      // What the agent asks the owner for (docs/local-access.md, docs/automations.md, docs/autonomy.md, docs/secure-inputs.md,
-      // docs/vault.md, questions): a card while it waits, then one line of how it ended.
-      content.push(
-        <Waiting key={block.id} id={block.id}>
-          {ownerCard(block)}
-        </Waiting>,
-      )
-    } else if (block.kind === 'ship') {
-      // What a merged PR set off (docs/shipping.md): CI on the base, migrations, deploys, as the server follows them.
-      content.push(<ShipCard key={block.id} block={block} shot={(s) => <ChatImage src={s.image} alt={shipShotAlt(s)} />} />)
-    } else if (block.kind === 'crew') {
-      content.push(<CrewCard key={block.id} block={block} />)
-    } else if (block.kind === 'turn' && block.outcome === 'stopped') {
-      content.push(
+    case 'buildRun':
+      return block.run.kind === 'image' ? <BuildRunCard key={block.id} block={block} /> : null
+    case 'verificationRun':
+      return <VerificationCard key={block.id} block={block} />
+    case 'ship':
+      return <ShipCard key={block.id} block={block} shot={(s) => <ChatImage src={s.image} alt={shipShotAlt(s)} />} />
+    case 'crew':
+      return <CrewCard key={block.id} block={block} />
+    case 'turn':
+      if (block.outcome !== 'stopped') return null
+      return (
         <Trace key={block.id} role="status" data-testid="turn-stopped" className="my-1.5">
           <TraceLine>
             <TraceIcon>
@@ -813,11 +766,37 @@ export function agentContent(
             </TraceIcon>
             <TraceTitle>Stopped after {workedFor(block.durationMs)}</TraceTitle>
           </TraceLine>
-        </Trace>,
+        </Trace>
       )
-    } else if (block.kind === 'notice') {
-      // Autonomy hook events (PR opened/merged, CI, reviews, subscriptions) still reach the agent and wake it, so keep them out of the thread.
-      if (!block.hook) content.push(<Notice key={block.id} block={block} className="my-1.5" />)
+    case 'notice':
+      return block.hook ? null : <Notice key={block.id} block={block} className="my-1.5" />
+    default:
+      return OWNER_CARD_KINDS.has(block.kind) ? (
+        <Waiting key={block.id} id={block.id}>
+          {ownerCard(block)}
+        </Waiting>
+      ) : null
+  }
+}
+
+export function agentContent(
+  blocks: AgentBlock[],
+  onOpenSteps?: (keys: string[]) => void,
+  { previews = true, omitTrailingTools = false, answer = false }: { previews?: boolean; omitTrailingTools?: boolean; answer?: boolean } = {},
+): ReactNode[] {
+  const content: ReactNode[] = []
+  const cards = new Set(blocks.map((b) => b.kind))
+  const hasCard = (t: ToolBlock) => t.status === 'ok' && CARD_TOOLS[t.name] !== undefined && cards.has(CARD_TOOLS[t.name])
+  const lastAssistantIndex = answer ? blocks.findLastIndex((b) => b.kind === 'assistant') : -1
+  for (let i = 0; i < blocks.length; i++) {
+    const block = blocks[i]
+    if (block.kind === 'tool') {
+      const run = toolRun(blocks, i)
+      i += run.length - 1
+      content.push(...toolRunContent(run, hasCard, onOpenSteps, previews, omitTrailingTools && i === blocks.length - 1))
+    } else {
+      const node = renderAgentBlock(block, Boolean((block.kind === 'assistant' && block.final) || (answer && i === lastAssistantIndex)))
+      if (node) content.push(node)
     }
   }
   return content
@@ -958,17 +937,17 @@ function WorkGroup({
   const answerLengthLabel = full ? 'Show short answer' : 'Show full answer'
   // The cards go to the deck under the answers, open or folded; a preview's tool line stays in the work.
   const cards = [...parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined), ...extraCards]
-  const show = (blocks: AgentBlock[]) =>
+  const show = (blocks: AgentBlock[], answer = false) =>
     agentContent(
       blocks.filter((b) => b.kind === 'tool' || resultCard(b) === undefined),
       onOpenSteps,
-      { previews: false },
+      { previews: false, answer },
     )
   const earlier = parts.slice(0, -1)
   const last = parts.at(-1)!
   // A dork card stays out too: its buttons are the owner's to tap, folded or not.
   const visibleCards = parts.flatMap((p) => p.work).filter((block) => waitsOnOwner(block) || (block.kind === 'question' && block.response) || isCardTool(block))
-  const earlierAnswers = earlier.flatMap((p) => p.answer)
+  const hasEarlierAnswers = earlier.some((p) => p.answer.length > 0)
   return (
     <GroupAnswerLength.Provider value={length}>
       <Trace data-testid="turn-worked" className="mt-1.5">
@@ -1010,7 +989,7 @@ function WorkGroup({
               <Fragment key={i}>
                 {show(p.work)}
                 {p.answer.length > 0 && <AnswerRule />}
-                {show(p.answer)}
+                {show(p.answer, true)}
               </Fragment>
             ))}
             {show(last.work)}
@@ -1018,14 +997,18 @@ function WorkGroup({
         </TraceCollapsible>
       </Trace>
       {!open && visibleCards.length > 0 && agentContent(visibleCards, onOpenSteps)}
-      {!open && earlierAnswers.length > 0 && (
-        <>
-          <AnswerRule />
-          {show(earlierAnswers)}
-        </>
-      )}
-      {last.answer.length > 0 && (open || earlierAnswers.length === 0) && <AnswerRule />}
-      {show(last.answer)}
+      {!open &&
+        earlier.map(
+          (p, i) =>
+            p.answer.length > 0 && (
+              <Fragment key={i}>
+                <AnswerRule />
+                {show(p.answer, true)}
+              </Fragment>
+            ),
+        )}
+      {last.answer.length > 0 && (open || !hasEarlierAnswers) && <AnswerRule />}
+      {show(last.answer, true)}
       {cards.length > 0 && <CardDeck cards={cards} onOpenSteps={onOpenSteps} />}
     </GroupAnswerLength.Provider>
   )
@@ -1109,13 +1092,15 @@ const DORK_BUBBLE = 'w-fit max-w-full min-w-0 rounded-[12px] bg-(--dork-bubble) 
  * One thing a dork said, as bubbles on the left: its paragraphs one bubble each when they are short. The last bubble carries the hover
  * toolbar (copy, reply, rate a final answer, and the full text of a condensed one).
  */
-function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assistant' }>; ball?: boolean }) {
+function DorkSays({ block, ball, showToolbar }: { block: Extract<AgentBlock, { kind: 'assistant' }>; ball?: boolean; showToolbar?: boolean }) {
   const { onReply } = useReply()
   const avatar = useContext(ThreadAvatarContext)
   const [full, setFull] = useState(false)
-  const condensed = !block.streaming && block.condensed ? block.condensed : undefined
+  const toolbar = Boolean(block.final || showToolbar)
+  const streaming = block.streaming && !toolbar
+  const condensed = !streaming && block.condensed ? block.condensed : undefined
   const text = condensed && !full ? condensed : block.text
-  const rows = groupImages(splitMessage(text).flatMap((part) => messageRows(part, block.streaming)))
+  const rows = groupImages(splitMessage(text).flatMap((part) => messageRows(part, streaming)))
   if (!rows.length) return null
   // An album sizes its lines to the column, so it needs the column's whole width to measure; bubbles keep a messages app's 80%.
   const album = rows.some((row) => row.kind === 'images')
@@ -1127,7 +1112,7 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
         // Each bubble is a place the thread keeps still when older messages arrive above it (SessionChat's useKeepPlace).
         const anchor = { 'data-transcript-anchor': `${block.id}/${i}` }
         const markdown = (
-          <AgentMarkdown className="text-message" streaming={block.streaming} fileLinks>
+          <AgentMarkdown className="text-message" streaming={streaming} fileLinks>
             {row.text}
           </AgentMarkdown>
         )
@@ -1147,14 +1132,14 @@ function DorkSays({ block, ball }: { block: Extract<AgentBlock, { kind: 'assista
               {markdown}
             </div>
           )
-        if (block.streaming || i < rows.length - 1) return <Fragment key={i}>{bubble}</Fragment>
+        if (streaming || i < rows.length - 1) return <Fragment key={i}>{bubble}</Fragment>
         return (
           <HoverActions
             key={i}
             className="flex w-fit max-w-full flex-col items-start"
             text={text}
             sentAt={block.at ? new Date(block.at) : undefined}
-            rate={block.final}
+            rate={toolbar}
             onReply={onReply && (() => onReply({ kind: 'text', text: quoteText(text.replace(IMAGE, '')) }))}
             length={condensed ? { full, onToggle: () => setFull(!full) } : undefined}
           >
@@ -1178,8 +1163,8 @@ function ThreadNote({ id, error, children }: { id: string; error?: boolean; chil
 }
 
 /** One block of a dork's turn as it reads in the message thread; `undefined` for its work, which is never shown there. */
-function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | undefined, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
-  if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} ball={block.id === ballOn} /> : undefined
+function dorkTurnItem(block: AgentBlock, said: Set<string>, ballOn: string | undefined, toolbarOn: string | undefined, onOpenSteps?: (keys: string[]) => void): ReactNode | undefined {
+  if (block.kind === 'assistant') return said.has(block.id) ? <DorkSays key={block.id} block={block} ball={block.id === ballOn} showToolbar={block.id === toolbarOn} /> : undefined
   if (IN_LINE.has(block.kind)) return agentContent([block], onOpenSteps)
   // A worker's report is one quiet folded line, never a card, and a run of them is one line too (ReportRun, drawn by DorkTurn). The
   // work the dork handed out draws nothing: the dork names the worker in its own words, as an inline reference that opens it.
@@ -1232,11 +1217,13 @@ const DorkTurn = memo(
     const said = threadSaid(blocks, !!running && !nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
     // One ball per run: beside the last thing the dork said in this turn.
-    const ballOn = faceless ? undefined : blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
+    const lastSaid = blocks.findLast((block) => block.kind === 'assistant' && said.has(block.id) && splitMessage(block.text).length > 0)?.id
+    const ballOn = faceless ? undefined : lastSaid
+    const toolbarOn = !running || nextMessage ? lastSaid : undefined
     const items = reportRuns(
       blocks,
       (block) => (block.kind === 'crew' && block.direction === 'in' ? block : undefined),
-      (block) => dorkTurnItem(block, said, ballOn, onOpenSteps),
+      (block) => dorkTurnItem(block, said, ballOn, toolbarOn, onOpenSteps),
     ).map((part) => (part.kind === 'run' ? <ReportRun key={part.id} reports={part.reports} /> : part.item))
     if (!items.length) return null
     return (
@@ -1263,7 +1250,7 @@ const DorkTurn = memo(
 )
 
 /** When an entry happened: its message's time, or the first of its blocks that has one. */
-function entryAt(entry: Entry): number | undefined {
+function entryAt(entry: ThreadEntry): number | undefined {
   if (entry.kind !== 'agent') return entry.block.at
   for (const block of entry.blocks) if ('at' in block && typeof block.at === 'number') return block.at
   return undefined
@@ -1280,7 +1267,7 @@ function TimeDivider({ at, first }: { at: number; first: boolean }) {
 }
 
 /** Whether a user message follows another from the same sender with nothing between: they read as one run of bubbles. */
-function isRun(before: Entry | undefined, block: UserBlock): boolean {
+function isRun(before: ThreadEntry | undefined, block: UserBlock): boolean {
   return before?.kind === 'user' && !before.block.from && !block.from && before.block.by?.id === block.by?.id
 }
 
@@ -1439,6 +1426,41 @@ function NotSent({ id }: { id: string }) {
 /** Another dork's note to this chat (docs/crew.md), as a message from it. */
 const PeerEntry = memo(function PeerEntry({ block }: { block: CrewBlock }) {
   return <OtherMessage id={block.id} at={block.at} text={block.text.trim()} from={block.peer} />
+})
+
+const WAKE_BUBBLE = {
+  messages: 'rounded-[12px] px-3.5 py-2',
+  transcript: 'rounded-(--user-bubble-radius,10px) px-(--user-bubble-px,12px) py-2',
+}
+
+/**
+ * An automated event that woke a new turn (PR merge, CI failure, review, deploy, preview comment, standing job):
+ * sits right-aligned like a user prompt to mark the turn boundary, but hollow (border-only, no fill) and muted so it
+ * stays distinct from messages the user wrote.
+ */
+const WakeEntry = memo(function WakeEntry({ block }: { block: NoticeBlock }) {
+  const look = useOwnLook()
+  const { title, icon: Icon } = wakeLine(block)
+  return (
+    <MessageScrollerItem messageId={block.id} className={ownRow(look)}>
+      <Message align="end">
+        <MessageContent className="items-end">
+          <div
+            role="status"
+            data-testid="wake-event"
+            data-wake-bubble
+            data-transcript-anchor={block.id}
+            data-selectable
+            title={block.at ? dayStamp(block.at) : undefined}
+            className={`flex w-fit max-w-[80%] items-start gap-2 border border-foreground/15 bg-transparent text-muted-foreground dark:border-foreground/20 ${WAKE_BUBBLE[look]}`}
+          >
+            <Icon aria-hidden className="mt-[3px] size-3.5 shrink-0 opacity-80" />
+            <span className="min-w-0 text-[13.5px] leading-snug text-pretty">{title}</span>
+          </div>
+        </MessageContent>
+      </Message>
+    </MessageScrollerItem>
+  )
 })
 
 /**
@@ -1700,11 +1722,17 @@ const AgentEntry = memo(
   }) {
     const { parts, durationMs, live, usage } = groupWork(blocks, startAt, nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
-    const liveCards = live.filter((b) => resultCard(b) !== undefined)
     const liveRest = live.filter((b) => resultCard(b) === undefined)
     const liveContent = agentContent(liveRest, onOpenSteps, { omitTrailingTools: working })
-    if (!parts.length && !liveContent.length && !liveCards.length) return null
+    const liveCards = live.filter((b) => resultCard(b) !== undefined)
+    const hasFinishedTurn = parts.length > 0
+    const liveRunning = Boolean(working || liveContent.length > 0)
+    // Shipping cards only appear at the end of a finished response (strictly after its Copy/Rate toolbar), never above live work.
+    const extraCards = liveCards.filter((b) => (b.kind === 'ship' ? hasFinishedTurn && !liveRunning : hasFinishedTurn))
+    const standaloneLiveCards = hasFinishedTurn ? [] : liveCards.filter((b) => b.kind !== 'ship')
+    if (!parts.length && !liveContent.length && !standaloneLiveCards.length) return null
     const hasWork = parts.some((part) => part.work.length > 0)
+    const plainCards = hasWork ? [] : [...parts.flatMap((part) => [...part.work, ...part.answer]).filter((b) => resultCard(b) !== undefined), ...extraCards]
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, without moving the layout.
       <MessageScrollerItem messageId={id} className="-mt-7 pt-7">
@@ -1713,17 +1741,23 @@ const AgentEntry = memo(
             <CardNextMessage.Provider value={ownerText(nextMessage)}>
               <MessageContent className="gap-3">
                 {hasWork ? (
-                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} extraCards={liveCards} onOpenSteps={onOpenSteps} />
+                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} extraCards={extraCards} onOpenSteps={onOpenSteps} />
                 ) : (
                   <>
-                    {agentContent(
-                      parts.flatMap((part) => part.answer),
-                      onOpenSteps,
-                    )}
-                    {liveCards.length > 0 && <CardDeck cards={liveCards} onOpenSteps={onOpenSteps} />}
+                    {parts.map((part, i) => (
+                      <Fragment key={i}>
+                        {agentContent(
+                          part.answer.filter((b) => b.kind === 'tool' || resultCard(b) === undefined),
+                          onOpenSteps,
+                          { previews: false, answer: true },
+                        )}
+                      </Fragment>
+                    ))}
+                    {plainCards.length > 0 && <CardDeck cards={plainCards} onOpenSteps={onOpenSteps} />}
                   </>
                 )}
                 {liveContent}
+                {standaloneLiveCards.length > 0 && <CardDeck cards={standaloneLiveCards} onOpenSteps={onOpenSteps} />}
               </MessageContent>
             </CardNextMessage.Provider>
           </Message>
@@ -1803,7 +1837,7 @@ export function ChatMessages({
   const keys = useRef(new Map<string, string>())
   const workerNote = useWorkerNotes(blocks)
   const messages = useMemo(() => {
-    const list = entries(blocks, look === 'messages' ? workerNote : undefined)
+    const list = splitEntries(blocks, { workerNote: look === 'messages' ? workerNote : undefined, working: Boolean(working || typing) })
     const keyOf = entryKeys(list, keys.current)
     // When the user messages around an agent entry were sent: a work group's time runs from the one before, and the one after, sent
     // while the agent worked, ends the group there.
@@ -1821,6 +1855,8 @@ export function ChatMessages({
             <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} run={!divider && isRun(list[i - 1], entry.block)} />
           ) : entry.kind === 'peer' ? (
             <PeerEntry key={keyOf[i]} block={entry.block} />
+          ) : entry.kind === 'wake' ? (
+            <WakeEntry key={keyOf[i]} block={entry.block} />
           ) : (
             <DorkTurn
               key={keyOf[i]}
@@ -1840,6 +1876,8 @@ export function ChatMessages({
         <UserEntry key={keyOf[i]} block={entry.block} imageUrl={imageUrl} run={isRun(list[i - 1], entry.block)} />
       ) : entry.kind === 'peer' ? (
         <PeerEntry key={keyOf[i]} block={entry.block} />
+      ) : entry.kind === 'wake' ? (
+        <WakeEntry key={keyOf[i]} block={entry.block} />
       ) : (
         <AgentEntry key={keyOf[i]} id={entry.id} blocks={entry.blocks} startAt={userAt(i - 1)?.at} nextMessage={userAt(i + 1)} onOpenSteps={onOpenSteps} working={working && i === list.length - 1} />
       ),
