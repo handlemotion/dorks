@@ -6,13 +6,13 @@ import { useColorScheme } from "react-native";
 
 const light = {
   /** The desktop's app shell behind the sidebar and the White Island (--app). */
-  shell: "#f2f2f2",
-  /** The main thread White Island (--surface). */
-  island: "#ffffff",
+  shell: "#f1f2f1",
+  /** The main thread island: pale grey top melting into the soft green bottom glow. */
+  island: "#f1f2f1",
   /** Transparent island colour for Eevee-style TopFade gradient stops. */
-  islandClear: "rgba(255,255,255,0)",
+  islandClear: "rgba(241,242,241,0)",
   /** Solid circular header button fill over the chat, mixed with the island so messages do not show through. */
-  headerButtonBg: "#ededef",
+  headerButtonBg: "#e6e7e6",
   /** The hairline border around the White Island (--surface-line). */
   islandBorder: "#e2e2e2",
   /** The solid composer surface inside the island. */
@@ -38,7 +38,7 @@ const light = {
   /** Opaque raised controls, including the composer and sign-in fields. */
   surface: "#ffffff",
   /** The bundled conversation's page inside the island. */
-  thread: "#ffffff",
+  thread: "#f1f2f1",
   border: "#e2e2e2",
   subtle: "#a6a6a6",
   primary: "#1d72e8",
