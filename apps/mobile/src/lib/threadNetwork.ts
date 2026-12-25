@@ -1,4 +1,5 @@
 import { fromByteArray, toByteArray } from "base64-js";
+import { AppState } from "react-native";
 import { INITIAL_THREAD_PAGE_SIZE, type ThreadRequest, type ThreadResponse } from "./threadProtocol";
 
 type FetchRequest = Extract<ThreadRequest, { kind: "fetch" }>;
@@ -158,13 +159,34 @@ function canRetry(req: FetchRequest, url: URL): boolean {
   return false;
 }
 
+async function waitUntilActive(signal?: AbortSignal): Promise<void> {
+  if (AppState.currentState === "active") return;
+  await new Promise<void>((resolve) => {
+    const done = () => {
+      sub.remove();
+      signal?.removeEventListener("abort", done);
+      resolve();
+    };
+    const sub = AppState.addEventListener("change", (next) => {
+      if (next === "active") done();
+    });
+    signal?.addEventListener("abort", done, { once: true });
+  });
+}
+
 async function fetchWithRetry(fetchFn: typeof globalThis.fetch, url: string, init: RequestInit, retryable: boolean): Promise<Response> {
-  try {
-    return await fetchFn(url, init);
-  } catch (err) {
-    if (!retryable || init.signal?.aborted) throw err;
-    await new Promise((r) => setTimeout(r, 150));
-    if (init.signal?.aborted) throw err;
-    return await fetchFn(url, init);
+  const delays = retryable ? [200, 800] : [];
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return await fetchFn(url, init);
+    } catch (err) {
+      if (attempt >= delays.length || init.signal?.aborted) throw err;
+      if (AppState.currentState !== "active") {
+        await waitUntilActive(init.signal ?? undefined);
+      } else {
+        await new Promise((r) => setTimeout(r, delays[attempt]));
+      }
+      if (init.signal?.aborted) throw err;
+    }
   }
 }

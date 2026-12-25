@@ -38,6 +38,13 @@ export function connectPhone(config: ThreadConfig) {
     session = id ?? ''
     transport.post({ kind: 'session', id: id ?? null })
   })
+  const setActive = (next: boolean) => {
+    if (!active && next) {
+      client.reconnect()
+      if (session) client.prefetchDork(session)
+    }
+    active = next
+  }
   window.receiveDorksPhoneMessage = (message) => {
     switch (message.kind) {
       case 'session':
@@ -52,8 +59,7 @@ export function connectPhone(config: ThreadConfig) {
         window.dispatchEvent(new CustomEvent('phone-appearance', { detail: message.value }))
         break
       case 'active':
-        if (!active && message.value) client.reconnect()
-        active = message.value
+        setActive(message.value)
         break
       case 'draft':
       case 'send':
