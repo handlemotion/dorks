@@ -417,7 +417,7 @@ function NativeField({
           <Host matchContents>{addButton}</Host>
           {modelChip && <ModelChipButton chip={modelChip} />}
           <View style={s.footerSpacer} />
-          <MicButton listening={dictation.listening} onPress={dictation.toggle} />
+          <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
           <Host matchContents>{sendButton}</Host>
         </View>
       )}
@@ -462,8 +462,15 @@ function ModelChipButton({ chip }: { chip: { label: string; detail?: string; onP
   );
 }
 
-function MicButton({ listening, onPress }: { listening: boolean; onPress: () => void }) {
+function MicButton({ listening, connecting, onPress }: { listening: boolean; connecting: boolean; onPress: () => void }) {
   const c = useColors();
+  if (connecting) {
+    return (
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Connecting dictation" style={s.micConnecting}>
+        <ActivityIndicator size="small" color={c.muted} />
+      </Pressable>
+    );
+  }
   return (
     <Host matchContents>
       <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
@@ -578,6 +585,7 @@ const s = StyleSheet.create({
   host: { width: "100%" },
   footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
   footerSpacer: { flex: 1 },
+  micConnecting: { width: SLOT, height: SLOT, alignItems: "center", justifyContent: "center" },
   chipSlot: { height: SLOT, paddingHorizontal: 2, justifyContent: "center", flexShrink: 1 },
   chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 },
   chipLabel: { fontSize: 14, fontWeight: "500", flexShrink: 1 },

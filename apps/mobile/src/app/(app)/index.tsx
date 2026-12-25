@@ -2,7 +2,7 @@ import type { Dork } from "@dorks/client";
 import { useDorks, useDorksClient } from "@dorks/client/react";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { useLocalSearchParams, useRouter } from "expo-router";
+import { useIsFocused, useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
@@ -12,8 +12,8 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
-import { BOTTOM_TABS_HEIGHT, ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
-import type { DrawerPanGesture } from "@/components/ChatPage";
+import { ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
+import { ChatPage, type ChatInsets, type DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
@@ -22,9 +22,10 @@ import { InlinePanel } from "@/components/InlinePanel";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
 import { openPrsOf, PrSheet, sortPrs, type PrItem } from "@/components/PrSheet";
+import { PrsTabPage } from "@/components/PrsTabPage";
 import { SearchOverlay } from "@/components/SearchOverlay";
-import type { ActivePanel, SessionThreadHandle } from "@/components/SessionThread";
-import { ThreadPage } from "@/components/ThreadPage";
+import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
+import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
 import { useCurrentDork } from "@/lib/lastDork";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
@@ -283,7 +284,9 @@ function useChatTabs(current: Dork | undefined) {
     setTabIndex(1);
   }, []);
 
-  return { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab };
+  const clearSelectedPrKey = useCallback(() => setSelectedPrKey(undefined), []);
+
+  return { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab };
 }
 
 /**
@@ -322,7 +325,7 @@ export default function Home() {
   const current = useMemo<Dork | undefined>(() => (currentId ? live.find((d) => d.id === currentId) : undefined) ?? primary ?? live[0], [currentId, live, primary]);
   usePushOnReply(live, token);
 
-  const { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab } = useChatTabs(current);
+  const { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab } = useChatTabs(current);
   const { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle } = useDrawerShell(
     drawerWidth,
     safeTabIndex,
@@ -346,9 +349,13 @@ export default function Home() {
     [setCurrentId, drawer, closeDrawer],
   );
 
-  const startNewWorker = useCallback((repo?: string) => {
-    setCreatingWorker({ repo });
-  }, []);
+  const startNewWorker = useCallback(
+    (repo?: string) => {
+      setCreatingWorker({ repo });
+      if (drawer !== "closed") closeDrawer();
+    },
+    [drawer, closeDrawer],
+  );
 
   const openFound = useCallback(
     (id: string) => {
@@ -409,7 +416,6 @@ export default function Home() {
   useViewingDork(viewingId, actions.viewing);
   const activeChat = creatingWorker ? undefined : current;
   const leftOpen = drawer === "left";
-  const panelRest = Math.max(insets.bottom - 16, 0) + 10;
 
   const tabsBar =
     chatTabs.length > 1 && activeTab ? (
@@ -435,60 +441,55 @@ export default function Home() {
 
       <Animated.View style={[s.island, { backgroundColor: c.island, borderColor: c.border }, islandStyle]}>
         <ChatGradient />
-        <TabPager
-          screenWidth={screenWidth}
-          pageX={pageX}
-          chatTabs={chatTabs}
-          safeTabIndex={safeTabIndex}
-          activeChat={activeChat}
-          panelPan={panelPan}
-          topInset={insets.top + HEADER}
-          panelRest={panelRest}
-          tabsBar={tabsBar}
-          onSelectSession={selectChat}
-          onArchive={archiveChat}
-          chatSlot={
-            <IslandContent
-              topInset={insets.top + HEADER}
-              dorksLoaded={dorks !== undefined}
-              current={current}
-              pan={centerPan}
-              bottomTabs={tabsBar}
-              floatingLeft={openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={openPrSheet} /> : undefined}
-              threadRef={threadRef}
-              onStartNewWorker={startNewWorker}
-              onNewDork={newDork}
-              onSelectSession={selectChat}
-              onPanelChange={handleChatPanelRequest}
-            />
-          }
-        />
+        {creatingWorker ? (
+          <NewWorkerPage
+            key={creatingWorker.repo ?? "__new__"}
+            initialRepo={creatingWorker.repo}
+            gesture={centerPan}
+            onCreated={(id) => {
+              setCreatingWorker(null);
+              setWanted(id);
+            }}
+          />
+        ) : (
+          <ActiveWorkspace
+            screenWidth={screenWidth}
+            topInset={insets.top + HEADER}
+            pageX={pageX}
+            dorksLoaded={dorks !== undefined}
+            current={current}
+            allPrs={allPrs}
+            openPrs={openPrs}
+            selectedPrKey={selectedPrKey}
+            onClearSelectedPrKey={clearSelectedPrKey}
+            chatTabs={chatTabs}
+            safeTabIndex={safeTabIndex}
+            centerPan={centerPan}
+            panelPan={panelPan}
+            tabsBar={tabsBar}
+            threadRef={threadRef}
+            onOpenPrSheet={openPrSheet}
+            onStartNewWorker={startNewWorker}
+            onNewDork={newDork}
+            onSelectSession={selectChat}
+            onArchive={archiveChat}
+            onPanelChange={handleChatPanelRequest}
+          />
+        )}
 
         <TopFade height={insets.top + HEADER + 28} />
-        <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} onOpenLeft={openLeft} />
+        <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} onOpenLeft={openLeft} />
       </Animated.View>
 
-      {creatingWorker && (
-        <NewWorkerPage
-          key={creatingWorker.repo ?? "__new__"}
-          initialRepo={creatingWorker.repo}
-          overlay
-          onClose={() => setCreatingWorker(null)}
-          onCreated={(id) => {
-            setCreatingWorker(null);
-            setWanted(id);
-            if (drawer !== "closed") closeDrawer();
-          }}
-        />
-      )}
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
       <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={openPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
   );
 }
 
-function IslandHeader({ top, pan, activeChat, onOpenLeft }: { top: number; pan: DrawerPanGesture; activeChat?: Dork; onOpenLeft: () => void }) {
+function IslandHeader({ top, pan, activeChat, creatingWorker, onOpenLeft }: { top: number; pan: DrawerPanGesture; activeChat?: Dork; creatingWorker?: boolean; onOpenLeft: () => void }) {
   const c = useColors();
+  const title = creatingWorker ? "New worker" : activeChat ? activeChat.title || (isDork(activeChat) ? "Dork" : "Worker") : undefined;
   return (
     <GestureDetector gesture={pan}>
       <View pointerEvents="box-none" style={[s.floatingHeader, { top }]}>
@@ -496,9 +497,9 @@ function IslandHeader({ top, pan, activeChat, onOpenLeft }: { top: number; pan: 
           <HeaderButton label="Open sidebar" onPress={onOpenLeft}>
             <MenuTwoLines size={20} color={c.text} />
           </HeaderButton>
-          {activeChat && (
+          {title && (
             <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
-              {activeChat.title || (isDork(activeChat) ? "Dork" : "Worker")}
+              {title}
             </Text>
           )}
           <View style={s.headerSpacer} />
@@ -527,45 +528,164 @@ function ChatGradient() {
   );
 }
 
+function ActiveWorkspace({
+  screenWidth,
+  topInset,
+  pageX,
+  dorksLoaded,
+  current,
+  allPrs,
+  openPrs,
+  selectedPrKey,
+  onClearSelectedPrKey,
+  chatTabs,
+  safeTabIndex,
+  centerPan,
+  panelPan,
+  tabsBar,
+  threadRef,
+  onOpenPrSheet,
+  onStartNewWorker,
+  onNewDork,
+  onSelectSession,
+  onArchive,
+  onPanelChange,
+}: {
+  screenWidth: number;
+  topInset: number;
+  pageX: SharedValue<number>;
+  dorksLoaded: boolean;
+  current?: Dork;
+  allPrs: PrItem[];
+  openPrs: PrItem[];
+  selectedPrKey?: string;
+  onClearSelectedPrKey: () => void;
+  chatTabs: ChatTabItem[];
+  safeTabIndex: number;
+  centerPan: DrawerPanGesture;
+  panelPan: DrawerPanGesture;
+  tabsBar?: React.ReactNode;
+  threadRef: React.RefObject<SessionThreadHandle | null>;
+  onOpenPrSheet: () => void;
+  onStartNewWorker: (repo?: string) => void;
+  onNewDork: () => void;
+  onSelectSession: (id: string) => void;
+  onArchive: (dork: Dork) => void;
+  onPanelChange: (panel: ActivePanel) => void;
+}) {
+  const c = useColors();
+  const focused = useIsFocused();
+  const composer = useThreadComposer(current?.id ?? "", threadRef);
+
+  if (dorksLoaded && !current) {
+    return (
+      <View style={s.empty}>
+        <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
+        <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
+        <View style={s.emptyActions}>
+          <ActionButton size="sm" intent="outline" label="New worker" systemImage="plus" onPress={() => onStartNewWorker()} />
+          <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={onNewDork} />
+        </View>
+      </View>
+    );
+  }
+  if (!current) return null;
+
+  const accent = isDork(current) ? sentBubble(faceSeedOf(current)) : undefined;
+  return (
+    <ChatPage
+      background="transparent"
+      topInset={topInset}
+      composer={<ThreadComposer composer={composer} accent={accent} />}
+      bottomTabs={tabsBar}
+      bottomFade={safeTabIndex > 0}
+      floatingLeft={safeTabIndex === 0 && openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={onOpenPrSheet} /> : undefined}
+      jump={safeTabIndex === 0 ? composer.jump : undefined}
+      onKeyboard={(keyboard) => threadRef.current?.send({ kind: "keyboard", ...keyboard })}
+    >
+      {(chatInsets) => (
+        <TabPager
+          screenWidth={screenWidth}
+          pageX={pageX}
+          chat={current}
+          allPrs={allPrs}
+          selectedPrKey={selectedPrKey}
+          onClearSelectedPrKey={onClearSelectedPrKey}
+          chatTabs={chatTabs}
+          safeTabIndex={safeTabIndex}
+          centerPan={centerPan}
+          panelPan={panelPan}
+          chatInsets={chatInsets}
+          focused={focused}
+          threadRef={threadRef}
+          composerLink={composer.link}
+          onSelectSession={onSelectSession}
+          onArchive={onArchive}
+          onPanelChange={onPanelChange}
+        />
+      )}
+    </ChatPage>
+  );
+}
+
 function TabPager({
   screenWidth,
   pageX,
+  chat,
+  allPrs,
+  selectedPrKey,
+  onClearSelectedPrKey,
   chatTabs,
   safeTabIndex,
-  activeChat,
+  centerPan,
   panelPan,
-  topInset,
-  panelRest,
-  tabsBar,
-  chatSlot,
+  chatInsets,
+  focused,
+  threadRef,
+  composerLink,
   onSelectSession,
   onArchive,
+  onPanelChange,
 }: {
   screenWidth: number;
   pageX: SharedValue<number>;
+  chat: Dork;
+  allPrs: PrItem[];
+  selectedPrKey?: string;
+  onClearSelectedPrKey: () => void;
   chatTabs: ChatTabItem[];
   safeTabIndex: number;
-  activeChat?: Dork;
+  centerPan: DrawerPanGesture;
   panelPan: DrawerPanGesture;
-  topInset: number;
-  panelRest: number;
-  tabsBar?: React.ReactNode;
-  chatSlot: React.ReactNode;
+  chatInsets: ChatInsets;
+  focused: boolean;
+  threadRef: React.RefObject<SessionThreadHandle | null>;
+  composerLink: ReturnType<typeof useThreadComposer>["link"];
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
+  onPanelChange: (panel: ActivePanel) => void;
 }) {
   const c = useColors();
   const trackStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: -pageX.get() }],
   }));
-  const panelDockStyle = useAnimatedStyle(() => ({
-    opacity: interpolate(pageX.get(), [0, screenWidth * 0.35], [0, 1], Extrapolation.CLAMP),
-  }));
   return (
     <View style={s.islandBody}>
       <Animated.View style={[s.pagerTrack, { width: Math.max(1, chatTabs.length) * screenWidth }, trackStyle]}>
-        <View style={[s.pagerPage, { width: screenWidth }]}>{chatSlot}</View>
-        {activeChat && chatTabs.length > 1 && (
+        <GestureDetector gesture={centerPan}>
+          <View style={[s.pagerPage, { width: screenWidth }]}>
+            <SessionThread
+              ref={threadRef}
+              id={chat.id}
+              composer={composerLink}
+              insets={chatInsets}
+              focused={focused && safeTabIndex === 0}
+              onSelectSession={onSelectSession}
+              onPanelChange={onPanelChange}
+            />
+          </View>
+        </GestureDetector>
+        {chatTabs.length > 1 && (
           <GestureDetector gesture={panelPan}>
             <View style={s.pagerTrack}>
               {chatTabs.slice(1).map((tab, i) => {
@@ -573,16 +693,28 @@ function TabPager({
                 const active = safeTabIndex === idx;
                 return (
                   <View key={tab.id} style={[s.pagerPage, { width: screenWidth, backgroundColor: c.island }]}>
-                    <InlinePanel
-                      chat={activeChat}
-                      active={active}
-                      panelKey={tab.panelKey}
-                      dorkTab={tab.id === "details" ? "details" : "workers"}
-                      topInset={topInset}
-                      bottomInset={BOTTOM_TABS_HEIGHT + panelRest + 8}
-                      onSelectSession={onSelectSession}
-                      onArchive={onArchive}
-                    />
+                    {tab.id === "prs" ? (
+                      <PrsTabPage
+                        chat={chat}
+                        prs={allPrs}
+                        topInset={chatInsets.top}
+                        bottomInset={chatInsets.bottom}
+                        externalOpenKey={selectedPrKey}
+                        onClearExternalOpen={onClearSelectedPrKey}
+                        onSelectSession={onSelectSession}
+                      />
+                    ) : (
+                      <InlinePanel
+                        chat={chat}
+                        active={active}
+                        panelKey={tab.panelKey}
+                        dorkTab={tab.id === "details" ? "details" : "workers"}
+                        topInset={chatInsets.top}
+                        bottomInset={chatInsets.bottom}
+                        onSelectSession={onSelectSession}
+                        onArchive={onArchive}
+                      />
+                    )}
                   </View>
                 );
               })}
@@ -590,11 +722,6 @@ function TabPager({
           </GestureDetector>
         )}
       </Animated.View>
-      {tabsBar && (
-        <Animated.View pointerEvents={safeTabIndex > 0 ? "auto" : "none"} style={[s.panelTabsDock, { backgroundColor: c.island, paddingBottom: panelRest }, panelDockStyle]}>
-          {tabsBar}
-        </Animated.View>
-      )}
     </View>
   );
 }
@@ -639,61 +766,6 @@ function DrawerLayer({ open, style, children }: { open: boolean; style: object; 
     <Animated.View pointerEvents={open ? "auto" : "none"} accessibilityElementsHidden={!open} importantForAccessibility={open ? "auto" : "no-hide-descendants"} style={style}>
       {children}
     </Animated.View>
-  );
-}
-
-function IslandContent({
-  topInset,
-  dorksLoaded,
-  current,
-  pan,
-  bottomTabs,
-  floatingLeft,
-  threadRef,
-  onStartNewWorker,
-  onNewDork,
-  onSelectSession,
-  onPanelChange,
-}: {
-  topInset: number;
-  dorksLoaded: boolean;
-  current?: Dork;
-  pan: DrawerPanGesture;
-  bottomTabs?: React.ReactNode;
-  floatingLeft?: React.ReactNode;
-  threadRef: React.RefObject<SessionThreadHandle | null>;
-  onStartNewWorker: (repo?: string) => void;
-  onNewDork: () => void;
-  onSelectSession: (id: string) => void;
-  onPanelChange: (panel: ActivePanel) => void;
-}) {
-  const c = useColors();
-  if (dorksLoaded && !current) {
-    return (
-      <View style={s.empty}>
-        <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
-        <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
-        <View style={s.emptyActions}>
-          <ActionButton size="sm" intent="outline" label="New worker" systemImage="plus" onPress={() => onStartNewWorker()} />
-          <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={onNewDork} />
-        </View>
-      </View>
-    );
-  }
-  if (!current) return null;
-  return (
-    <ThreadPage
-      id={current.id}
-      topInset={topInset}
-      gesture={pan}
-      bottomTabs={bottomTabs}
-      floatingLeft={floatingLeft}
-      background="transparent"
-      accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
-      threadRef={threadRef}
-      onSelectSession={onSelectSession}
-      onPanelChange={onPanelChange}
-    />
   );
 }
 

@@ -99,9 +99,17 @@ export function InlinePanel({
   }
 
   return (
-    <View style={[s.host, { backgroundColor: c.island, paddingTop: topInset }]}>
+    <View style={[s.host, { backgroundColor: c.island }]}>
       {mountedFor === chat.id && (
-        <SessionThread key={chat.id} ref={panelThread} id={chat.id} initialPanel={panelKey ?? "progress"} insets={{ top: 0, bottom: bottomInset }} focused={active} onSelectSession={onSelectSession} />
+        <SessionThread
+          key={chat.id}
+          ref={panelThread}
+          id={chat.id}
+          initialPanel={panelKey ?? "progress"}
+          insets={{ top: topInset, bottom: bottomInset }}
+          focused={active}
+          onSelectSession={onSelectSession}
+        />
       )}
     </View>
   );

@@ -7,7 +7,7 @@ import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { useBarInset } from "@/components/FloatingBar";
-import { HeaderButton } from "@/components/HeaderChrome";
+import { BottomFade, HeaderButton } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
 import { useMessageMenu } from "@/lib/messageMenu";
 import { closePhotoSheet, subscribePhotoSheetHeight } from "@/lib/photos";
@@ -56,6 +56,7 @@ export function ChatPage({
   gesture,
   composer,
   bottomTabs,
+  bottomFade,
   floatingLeft,
   jump,
   onKeyboard,
@@ -70,6 +71,8 @@ export function ChatPage({
   composer: ReactNode;
   /** Optional 4-tab bar rendered directly under the composer, hidden when the keyboard is open. */
   bottomTabs?: ReactNode;
+  /** Renders a soft native blur+fade veil behind the composer and bottom tabs (used on non-chat tabs). */
+  bottomFade?: boolean;
   /** Optional pill floating above the composer on the left (e.g. open PRs indicator), riding with the keyboard. */
   floatingLeft?: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
@@ -141,6 +144,7 @@ export function ChatPage({
       )}
       <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <Animated.View style={[StyleSheet.absoluteFill, trayLiftStyle]} pointerEvents="box-none">
+          {bottomFade && height > 0 && <BottomFade height={height + 36} />}
           {floatingLeft && (
             <Animated.View
               pointerEvents={!menu ? "box-none" : "none"}
@@ -151,18 +155,7 @@ export function ChatPage({
               {floatingLeft}
             </Animated.View>
           )}
-          {jump && (
-            <Animated.View
-              pointerEvents={jump.shown && !menu ? "box-none" : "none"}
-              accessibilityElementsHidden={!jump.shown || menu}
-              importantForAccessibility={jump.shown && !menu ? "auto" : "no-hide-descendants"}
-              style={[s.jump, s.fade, { bottom: height + JUMP_GAP, opacity: jump.shown && !menu ? 1 : 0 }]}
-            >
-              <HeaderButton label="Scroll to latest" onPress={jump.onPress}>
-                <Icon icon={ArrowDown} size={18} color={c.text} />
-              </HeaderButton>
-            </Animated.View>
-          )}
+          <JumpOverlay jump={jump} menu={menu} bottom={height + JUMP_GAP} color={c.text} />
           <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs}>
             <Animated.View
               pointerEvents={menu ? "none" : "auto"}
@@ -179,6 +172,23 @@ export function ChatPage({
       </KeyboardStickyView>
       {bar}
     </View>
+  );
+}
+
+function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; onPress: () => void }; menu: boolean; bottom: number; color: string }) {
+  if (!jump) return null;
+  const visible = jump.shown && !menu;
+  return (
+    <Animated.View
+      pointerEvents={visible ? "box-none" : "none"}
+      accessibilityElementsHidden={!visible}
+      importantForAccessibility={visible ? "auto" : "no-hide-descendants"}
+      style={[s.jump, s.fade, { bottom, opacity: visible ? 1 : 0 }]}
+    >
+      <HeaderButton label="Scroll to latest" onPress={jump.onPress}>
+        <Icon icon={ArrowDown} size={18} color={color} />
+      </HeaderButton>
+    </Animated.View>
   );
 }
 
