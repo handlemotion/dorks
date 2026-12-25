@@ -2601,6 +2601,23 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     return fail(res, "not_found", "No such route.");
   };
 
+  const mergeRefusal = (pr: ReturnType<typeof prOf>) => {
+    if (!pr) return undefined;
+    if (pr.state !== "open") return `This pull request is ${pr.state === "merged" ? "already merged" : "closed"}.`;
+    if (pr.mergeableState === "dirty") return "Pull Request is not mergeable";
+    return undefined;
+  };
+
+  const applyMockMerge = (d: MockDork, pr: NonNullable<ReturnType<typeof prOf>>) => {
+    Object.assign(pr, { state: "merged", mergedAt: Date.now(), mergedBy: { login: "You" }, mergeableState: "unknown" });
+    if (pr.url === d.prUrl) d.prState = "merged";
+    syncPrs(d.id);
+    append(d.id, { type: "pr_merged", url: pr.url, number: pr.number });
+    broadcast({ t: "subscriptions", dorkId: d.id });
+    broadcast({ t: "dork", dorkId: d.id });
+    broadcast({ t: "dorks" });
+  };
+
   /** `POST /api/dorks/:id/merge-requests/:requestId`: Merge or Not now. The mock always merges cleanly. */
   const decideMerge = ({ body, res }: Ctx, d: MockDork, requestId: string) => {
     if (typeof body.merge !== "boolean") return fail(res, "invalid", "merge must be true or false");
@@ -2615,21 +2632,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     mergeWaiting.delete(requestId);
     // The session's own PR merges as GitHub would have it: its record changes, so the panel, the row and every card for it follow.
     const pr = waiting.url ? prOf(d.id, waiting.url) : undefined;
-    const refused =
-      pr && pr.state !== "open" ? `This pull request is ${pr.state === "merged" ? "already merged" : "closed"}.` : pr?.mergeableState === "dirty" ? "Pull Request is not mergeable" : undefined;
+    const refused = mergeRefusal(pr);
     if (refused && pr?.state !== "merged") {
       append(d.id, { type: "merge_decision", requestId, status: "failed", method: "squash", reason: refused });
       return json(res, 200, { status: "failed", reason: refused });
     }
-    if (pr?.state === "open") {
-      Object.assign(pr, { state: "merged", mergedAt: Date.now(), mergedBy: { login: "You" }, mergeableState: "unknown" });
-      if (pr.url === d.prUrl) d.prState = "merged";
-      syncPrs(d.id);
-      append(d.id, { type: "pr_merged", url: pr.url, number: pr.number });
-      broadcast({ t: "subscriptions", dorkId: d.id });
-      broadcast({ t: "dork", dorkId: d.id });
-      broadcast({ t: "dorks" });
-    }
+    if (pr?.state === "open") applyMockMerge(d, pr);
     append(d.id, { type: "merge_decision", requestId, status: "merged", method: "squash" });
     // The wake-up the Worker sends the agent, which the thread shows as its own bubble.
     if (pr) append(d.id, { type: "notify", kinds: [], prs: [{ repo: pr.repo, number: pr.number }], text: `The user approved: ${pr.repo}#${pr.number} is merged (squash).`, source: "merge" });
