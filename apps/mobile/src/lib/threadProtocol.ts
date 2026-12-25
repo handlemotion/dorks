@@ -24,6 +24,8 @@ export type ThreadConfig = {
   insets?: ThreadInsets;
   /** When mounted inside the Right Panel, open straight to this details panel (never showing the chat transcript). */
   initialPanel?: string;
+  /** Background surface for the thread document: "gradient" (default full-screen tab) or "solid" (modal sheet). */
+  surface?: "gradient" | "solid";
 };
 
 /** A chat's newest events, kept on the phone from an earlier visit. */

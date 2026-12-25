@@ -74,7 +74,7 @@ export function PrsTabPage({
   const cardBg = dark ? "#1c1c1e" : "#ffffff";
 
   return (
-    <View style={[s.root, { backgroundColor: c.island }]}>
+    <View style={s.root}>
       <ScrollView style={s.scroll} contentContainerStyle={[s.list, { paddingTop: topInset + 10, paddingBottom: bottomInset + 20 }]} keyboardDismissMode="on-drag" showsVerticalScrollIndicator={false}>
         {prs.length === 0 ? (
           <View style={s.empty}>
@@ -152,6 +152,7 @@ export function PrDetailSheetContent({ chat, panelKey, pr, onSelectSession, onCl
           key={`${chat.id}:${panelKey}`}
           id={chat.id}
           initialPanel={panelKey}
+          surface="solid"
           insets={{ top: 0, bottom: Math.max(insets.bottom, 16) }}
           focused
           onSelectSession={(id) => {

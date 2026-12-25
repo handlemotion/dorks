@@ -51,6 +51,7 @@ export function SessionThread({
   composer,
   insets,
   initialPanel,
+  surface = "gradient",
   focused: isFocused,
   onSelectSession,
   onPanelChange,
@@ -61,6 +62,8 @@ export function SessionThread({
   insets?: ThreadInsets;
   /** When mounted inside the Right Panel, opens directly to this details panel. */
   initialPanel?: string;
+  /** Background style of the thread document ("solid" for modal sheets below a native header). */
+  surface?: "gradient" | "solid";
   focused: boolean;
   onSelectSession?: (id: string) => void;
   onPanelChange?: (panel: ActivePanel) => void;
@@ -108,6 +111,7 @@ export function SessionThread({
     appearance,
     insets,
     initialPanel,
+    surface,
     org,
     user: { id: user.id, name: user.name, email: user.email },
   }));
@@ -308,11 +312,12 @@ export function SessionThread({
         ref={view}
         source={{ uri }}
         style={s.webView}
+        containerStyle={s.webViewContainer}
         originWhitelist={["*"]}
         allowsLinkPreview={false}
         autoManageStatusBarEnabled={false}
         startInLoadingState
-        // Transparent until loaded so the native pale-grey-to-green chat gradient shows immediately.
+        // Transparent until loaded so the native top atmospheric chat gradient shows immediately.
         renderLoading={() => <View style={StyleSheet.absoluteFill} />}
         renderError={() => (
           <View style={s.center}>
@@ -400,4 +405,9 @@ function openExternal(url: string) {
   if (/^(https?:\/\/|mailto:)/i.test(url)) void Linking.openURL(url).catch(() => {});
 }
 
-const s = StyleSheet.create({ center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }, fill: { flex: 1 }, webView: { flex: 1, backgroundColor: "transparent" } });
+const s = StyleSheet.create({
+  center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 },
+  fill: { flex: 1 },
+  webView: { flex: 1, backgroundColor: "transparent" },
+  webViewContainer: { backgroundColor: "transparent" },
+});

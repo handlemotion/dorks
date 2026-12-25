@@ -7,7 +7,7 @@ import { useColorScheme } from "react-native";
 const light = {
   /** The desktop's app shell behind the sidebar and the White Island (--app). */
   shell: "#f1f2f1",
-  /** The main thread island: pale grey top melting into the soft green bottom glow. */
+  /** The main thread island: clean off-white canvas under the top atmospheric gradient. */
   island: "#f1f2f1",
   /** Transparent island colour for Eevee-style TopFade gradient stops. */
   islandClear: "rgba(241,242,241,0)",
