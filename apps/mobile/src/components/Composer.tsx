@@ -318,41 +318,33 @@ function NativeField({
   // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
   const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
   return (
-    <View style={[s.nativeBox, { borderColor: c.islandBorder, backgroundColor: c.composerSurface }]}>
-      <Host matchContents={{ vertical: true }} style={s.host}>
-        <HStack alignment="bottom" spacing={0} modifiers={[pill]}>
-          <Menu label={<SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />} modifiers={[menuIndicator("hidden"), buttonStyle("plain"), accessibilityLabel("Add")]}>
-            <Button label="Camera" systemImage="camera" onPress={add.camera} />
-            <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
-          </Menu>
-          <TextField
-            ref={field}
-            axis="vertical"
-            text={state}
-            placeholder={placeholder}
-            onTextChange={(t) => {
-              typed.current = t;
-              setText(t);
-            }}
-            // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls. A message is prose: the
-            // keyboard's autocorrect, spelling underline and a capital at each sentence's start, as in Messages.
-            modifiers={[
-              lineLimit({ min: 1, max: 6 }),
-              padding({ vertical: 11, horizontal: 4 }),
-              autocorrectionDisabled(false),
-              textInputAutocapitalization("sentences"),
-              accessibilityLabel("Message"),
-            ]}
-          />
-          <Button
-            onPress={send.onPress}
-            modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
-          >
-            <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(off ? c.selected : (send.accent ?? c.text), send.stopping ? 13 : 16)} />
-          </Button>
-        </HStack>
-      </Host>
-    </View>
+    <Host matchContents={{ vertical: true }} style={s.host}>
+      <HStack alignment="bottom" spacing={0} modifiers={[pill]}>
+        <Menu label={<SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />} modifiers={[menuIndicator("hidden"), buttonStyle("plain"), accessibilityLabel("Add")]}>
+          <Button label="Camera" systemImage="camera" onPress={add.camera} />
+          <Button label="Photos" systemImage="photo.on.rectangle" onPress={add.photos} />
+        </Menu>
+        <TextField
+          ref={field}
+          axis="vertical"
+          text={state}
+          placeholder={placeholder}
+          onTextChange={(t) => {
+            typed.current = t;
+            setText(t);
+          }}
+          // One line is 22pt; 11pt above and below makes it the slot's 44pt, so it centres with the controls. A message is prose: the
+          // keyboard's autocorrect, spelling underline and a capital at each sentence's start, as in Messages.
+          modifiers={[lineLimit({ min: 1, max: 6 }), padding({ vertical: 11, horizontal: 4 }), autocorrectionDisabled(false), textInputAutocapitalization("sentences"), accessibilityLabel("Message")]}
+        />
+        <Button
+          onPress={send.onPress}
+          modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
+        >
+          <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(off ? c.selected : (send.accent ?? c.text), send.stopping ? 13 : 16)} />
+        </Button>
+      </HStack>
+    </Host>
   );
 }
 
@@ -436,7 +428,6 @@ const s = StyleSheet.create({
   remove: { position: "absolute", top: -BADGE_OUT, right: -BADGE_OUT, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   error: { fontSize: size.small, paddingHorizontal: 8 },
   native: { flex: 1, minWidth: 0, gap: 6 },
-  nativeBox: { borderRadius: 22, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   webInput: { outlineStyle: "none" } as object,
   host: { width: "100%" },
 });

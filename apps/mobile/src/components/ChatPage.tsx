@@ -1,6 +1,9 @@
 import { ArrowDown } from "@/components/icons";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 import { StyleSheet, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+
+export type DrawerPanGesture = ReturnType<typeof Gesture.Pan>;
 import { KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
 import Animated from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -40,6 +43,7 @@ export function ChatPage({
   background,
   bar,
   topInset,
+  gesture,
   composer,
   jump,
   onKeyboard,
@@ -47,8 +51,10 @@ export function ChatPage({
 }: {
   background: string;
   bar?: ReactNode;
-  /** Override top inset when a solid header sits above ChatPage (e.g. inside the White Island). */
+  /** Override top inset when a solid header sits above ChatPage (e.g. inside the full-height island). */
   topInset?: number;
+  /** Optional drawer swipe gesture applied only to the thread viewport, never over the composer. */
+  gesture?: DrawerPanGesture;
   composer: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
   onKeyboard?: (keyboard: ChatKeyboard) => void;
@@ -58,7 +64,7 @@ export function ChatPage({
   const top = topInset ?? defaultTop;
   // The one source of the bottom safe area: the composer keeps `rest` under it with the keyboard down and gives it back as it rises.
   const { bottom } = useSafeAreaInsets();
-  const rest = topInset !== undefined ? 4 : Math.max(bottom - INDICATOR_SLACK, 0);
+  const rest = Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
   const handler = useRef(onKeyboard);
   useEffect(() => {
@@ -77,9 +83,16 @@ export function ChatPage({
     },
     [rest, post],
   );
+  const content = children({ top, bottom: height });
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
-      {children({ top, bottom: height })}
+      {gesture ? (
+        <GestureDetector gesture={gesture}>
+          <View style={s.fill}>{content}</View>
+        </GestureDetector>
+      ) : (
+        content
+      )}
       <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
         {jump && (
           <Animated.View

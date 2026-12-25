@@ -46,13 +46,17 @@ function repoSections(sessions: Dork[]) {
  */
 export function LeftSidebar({
   activeId,
+  creatingWorker,
   onSelect,
+  onNewWorker,
   onNewDork,
   onSearch,
   onClose,
 }: {
   activeId?: string;
+  creatingWorker?: boolean;
   onSelect: (id: string) => void;
+  onNewWorker: (repo?: string) => void;
   onNewDork: () => void;
   onSearch: () => void;
   onClose: () => void;
@@ -60,10 +64,32 @@ export function LeftSidebar({
   const client = useOptionalDorksClient();
   return client ? (
     <WorkspaceExtras>
-      {(login, automations) => <SidebarContent login={login} automations={automations} activeId={activeId} onSelect={onSelect} onNewDork={onNewDork} onSearch={onSearch} onClose={onClose} />}
+      {(login, automations) => (
+        <SidebarContent
+          login={login}
+          automations={automations}
+          activeId={activeId}
+          creatingWorker={creatingWorker}
+          onSelect={onSelect}
+          onNewWorker={onNewWorker}
+          onNewDork={onNewDork}
+          onSearch={onSearch}
+          onClose={onClose}
+        />
+      )}
     </WorkspaceExtras>
   ) : (
-    <SidebarContent login={null} automations={false} activeId={activeId} onSelect={onSelect} onNewDork={onNewDork} onSearch={onSearch} onClose={onClose} />
+    <SidebarContent
+      login={null}
+      automations={false}
+      activeId={activeId}
+      creatingWorker={creatingWorker}
+      onSelect={onSelect}
+      onNewWorker={onNewWorker}
+      onNewDork={onNewDork}
+      onSearch={onSearch}
+      onClose={onClose}
+    />
   );
 }
 
@@ -71,7 +97,9 @@ function SidebarContent({
   login,
   automations,
   activeId,
+  creatingWorker,
   onSelect,
+  onNewWorker,
   onNewDork,
   onSearch,
   onClose,
@@ -79,7 +107,9 @@ function SidebarContent({
   login: string | null;
   automations: boolean;
   activeId?: string;
+  creatingWorker?: boolean;
   onSelect: (id: string) => void;
+  onNewWorker: (repo?: string) => void;
   onNewDork: () => void;
   onSearch: () => void;
   onClose: () => void;
@@ -168,14 +198,16 @@ function SidebarContent({
       </View>
 
       <ScrollView style={s.scroll} contentContainerStyle={s.scrollContent} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* App navigation */}
+        {/* App navigation (matching desktop AppSidebar: New worker first, then Plugins & Automations) */}
         <View style={s.navGroup}>
           <NavRow
-            label="New dork"
+            label="New worker"
+            active={!!creatingWorker}
             icon={<Glyph symbol="plus" icon={Plus} size={15} color={c.muted} />}
             onPress={() => {
+              void Haptics.selectionAsync();
               onClose();
-              onNewDork();
+              onNewWorker();
             }}
           />
           <NavRow label="Plugins" icon={<Glyph symbol="puzzlepiece.extension" icon={Puzzle} size={15} color={c.muted} />} onPress={() => openRoute("/customize")} />
@@ -228,7 +260,21 @@ function SidebarContent({
           const isOpen = !collapsed.has(section.key);
           return (
             <View key={section.key} style={s.repoBlock}>
-              <SectionHeader label={section.label} open={isOpen} onToggle={() => toggleGroup(section.key)} />
+              <SectionHeader
+                label={section.label}
+                open={isOpen}
+                onToggle={() => toggleGroup(section.key)}
+                onAdd={
+                  section.repo
+                    ? () => {
+                        void Haptics.selectionAsync();
+                        onClose();
+                        onNewWorker(section.repo);
+                      }
+                    : undefined
+                }
+                addLabel={section.repo ? `New worker in ${section.repo}` : undefined}
+              />
               {isOpen && (
                 <View style={s.list}>
                   {section.list.map((chat) => (
@@ -277,12 +323,17 @@ function SidebarContent({
   );
 }
 
-function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.ReactNode; muted?: boolean; onPress: () => void }) {
+function NavRow({ label, icon, muted, active, onPress }: { label: string; icon: React.ReactNode; muted?: boolean; active?: boolean; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, active && { backgroundColor: c.selected }, pressed && !active && { backgroundColor: c.selected }]}
+    >
       <View style={s.rowIcon}>{icon}</View>
-      <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : c.text }]}>
+      <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : c.text }, active && s.rowActive]}>
         {label}
       </Text>
     </Pressable>
@@ -329,12 +380,12 @@ function ChatRow({ chat, dorkRow, active, onPress }: { chat: Dork; dorkRow: bool
       style={({ pressed }) => [s.row, active && { backgroundColor: c.selected }, pressed && !active && { backgroundColor: c.fill }]}
     >
       <View style={s.rowIcon}>
-        {dorkRow ? (
-          <DorkFace seed={faceSeedOf(chat)} state={state} size={20} label="" />
-        ) : chat.icon ? (
+        {chat.icon ? (
           <Text style={s.emoji}>{chat.icon}</Text>
+        ) : dorkRow ? (
+          <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={18} label="" />
         ) : (
-          <DorkFace fill="none" seed={chat.id} state={state} size={16} label="" />
+          <DorkFace seed={faceSeedOf(chat)} state={state} size={18} label="" />
         )}
       </View>
       <Text numberOfLines={1} style={[s.rowLabel, { color: c.text }, active && s.rowActive]}>

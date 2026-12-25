@@ -106,7 +106,7 @@ export function RightPanel({
             {/* Dork identity */}
             <View style={[s.card, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
               <View style={s.identity}>
-                <DorkFace seed={faceSeedOf(chat)} state={state} size={44} label="" />
+                <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={36} label="" />
                 <View style={s.identityText}>
                   <Text numberOfLines={2} style={[s.identityName, { color: c.text }]}>
                     {chat.title || "New dork"}
