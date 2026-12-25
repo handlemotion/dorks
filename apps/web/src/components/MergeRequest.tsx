@@ -1,5 +1,5 @@
 import { useCallback, useContext, useRef, useState } from 'react'
-import { CircleSlashIcon, GitMergeIcon, GitPullRequestClosedIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from '@dorks/ui/icons'
+import { CircleSlashIcon, GitMergeIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from '@dorks/ui/icons'
 import { livePrOf, mergeCardState, mergeReadiness, type Block, type LivePr, type MergeCardState, type MergeFacts, type MergeReadiness, type SubscriptionView } from '@dorks/shared'
 import { errorMessage, useDorksClient, usePullRequest, useSubscriptions } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
@@ -104,19 +104,13 @@ function LiveAsk({
   return <MergeRow block={block} merging={state.kind === 'merging'} busy={busy} readiness={readiness} waited={waited} error={error} onAnswer={onAnswer} />
 }
 
-const when = (at: number) => new Date(at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })
-
 /** A card that asks nothing now: one quiet line saying what became of the pull request, or the ask itself when there is no live chat around it. */
 function MergeCard({ block, state, error, onReopen }: { block: MergeBlock; state: MergeCardState; error?: string; onReopen?: () => void }) {
   if (state.kind === 'ask' || state.kind === 'merging') return <MergeRow block={block} merging={state.kind === 'merging'} />
+  // The pull request is done: the event's own bubble says so (withoutFinishedMerges drops the block once the record has it).
+  if (state.kind === 'merged' || state.kind === 'closed') return null
   const pr = `#${block.number}`
-  const line: Record<Exclude<MergeCardState['kind'], 'ask' | 'merging'>, { text: string; icon: typeof GitMergeIcon; tip?: string }> = {
-    merged: {
-      text: `${pr} merged`,
-      icon: GitMergeIcon,
-      tip: state.kind === 'merged' ? [`Merged`, state.by && `by ${state.by}`, state.at && `· ${when(state.at)}`].filter(Boolean).join(' ') : undefined,
-    },
-    closed: { text: `${pr} closed`, icon: GitPullRequestClosedIcon, tip: 'Closed without merging' },
+  const line: Record<Exclude<MergeCardState['kind'], 'ask' | 'merging' | 'merged' | 'closed'>, { text: string; icon: typeof GitMergeIcon; tip?: string }> = {
     queued: { text: `Merging ${pr} on GitHub`, icon: LoaderCircleIcon, tip: 'GitHub merges it once its queue, its stack or its checks are through' },
     dismissed: { text: `Not merging ${pr} for now`, icon: CircleSlashIcon },
     superseded: { text: `Asked again about ${pr} below`, icon: RefreshCwIcon },

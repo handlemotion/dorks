@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Block } from "./client/fold.ts";
-import { livePrOf, mergeCardState, mergeWaits, withLivePrs, type MergeAsk } from "./mergeCard.ts";
+import { livePrOf, mergeCardState, mergeWaits, withLivePrs, withoutFinishedMerges, type MergeAsk } from "./mergeCard.ts";
 import { mergeReadiness } from "./mergeReadiness.ts";
 
 const ask = (over: Partial<MergeAsk> = {}): MergeAsk => ({ status: "pending", ...over });
@@ -75,6 +75,8 @@ describe("withLivePrs", () => {
     ]);
     expect(live.map((b) => (b.kind === "merge" ? b.pr?.state : null))).toEqual(["merged", null, "open", undefined]);
     expect(live.flatMap((b) => (b.kind === "merge" ? [mergeWaits(b)] : []))).toEqual([false, true, true]);
+    expect(withoutFinishedMerges(live)).toEqual(live.slice(1));
+    expect(withoutFinishedMerges(blocks)).toBe(blocks);
     expect(live[1]).toBe(note);
   });
 

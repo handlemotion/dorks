@@ -76,6 +76,12 @@ export function withLivePrs(blocks: Block[], prs: readonly (Parameters<typeof li
   return touched ? out : blocks;
 }
 
+/** The thread's blocks without the merge cards whose pull request merged or closed: the event that wakes the agent says it, in its own bubble. */
+export function withoutFinishedMerges(blocks: Block[]): Block[] {
+  const finished = (b: Block) => b.kind === "merge" && ["merged", "closed"].includes(mergeCardState(b, b.pr).kind);
+  return blocks.some(finished) ? blocks.filter((b) => !finished(b)) : blocks;
+}
+
 /** Whether a merge card still waits on its owner: it asks, and nobody dismissed it. */
 export const mergeWaits = (b: MergeAsk & { pr?: LivePr }) => b.status === "pending" && mergeCardState(b, b.pr).kind === "ask";
 
