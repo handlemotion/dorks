@@ -2,10 +2,10 @@ import * as Haptics from "expo-haptics";
 import { useMemo, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GlassSurface, LIQUID } from "@/components/Glass";
-import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
+import { PressableScale } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
-import { Check, ChevronRight, X } from "@/components/icons";
+import { Check, ChevronRight } from "@/components/icons";
+import { SheetHeader } from "@/components/SheetChrome";
 import { useNativeSheet } from "@/lib/sheetStore";
 import { useColors } from "@/lib/theme";
 import type { ThreadModel } from "@/lib/threadProtocol";
@@ -83,7 +83,6 @@ export type ProviderSwitch = {
   onPick: (id: string) => void;
 };
 
-/** Proper rounded iOS bottom sheet for selecting provider (optional), model, and effort. */
 export type ModelSheetContentProps = {
   model?: ThreadModel;
   providers?: ProviderSwitch;
@@ -99,6 +98,10 @@ export function ModelSheet({ visible, ...rest }: ModelSheetContentProps & { visi
   return null;
 }
 
+/**
+ * Renders directly as a root ScrollView so react-native-screens sizes it to the exact `formSheet` detent
+ * without overlapping the header or hijacking the horizontal provider strip.
+ */
 export function ModelSheetContent({ model, providers, onPick, onClose }: ModelSheetContentProps) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
@@ -125,21 +128,21 @@ export function ModelSheetContent({ model, providers, onPick, onClose }: ModelSh
   };
 
   return (
-    <View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }]}>
-      <View style={s.header}>
-        <CloseSheetButton onPress={onClose} />
-        <Text style={[s.title, { color: c.text }]}>Model</Text>
-        <View style={s.headerSpacer} />
-      </View>
-
-      <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+    <ScrollView
+      style={[s.scroll, { backgroundColor: c.shell }]}
+      contentContainerStyle={[s.content, { paddingBottom: Math.max(bottom, 16) + 12 }]}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+    >
+      <SheetHeader title="Model" closeLabel="Close model picker" onClose={onClose} />
+      <View style={s.body}>
         {providers && providers.list.length > 1 && <ProviderRow providers={providers} />}
         {families.length > 0 && <ModelFamilyCard families={families} activeFamilyId={currentFamily?.id} onSelect={selectFamily} />}
         {currentFamily && currentFamily.efforts.length > 0 && (
           <EffortCard efforts={currentFamily.efforts} activeLabel={activeEffortLabel} expanded={effortExpanded} onToggle={() => setEffortExpanded((v) => !v)} onSelect={selectEffort} />
         )}
-      </ScrollView>
-    </View>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -161,33 +164,16 @@ function ProviderRow({ providers }: { providers: ProviderSwitch }) {
             style={[
               s.providerPill,
               {
-                backgroundColor: active ? c.selected : c.card,
-                borderColor: active ? c.open : c.border,
+                backgroundColor: active ? c.text : c.card,
+                borderColor: active ? c.text : c.hairline,
               },
             ]}
           >
-            <Text style={[s.providerLabel, { color: c.text }]}>{p.label}</Text>
+            <Text style={[s.providerLabel, { color: active ? c.card : c.text }]}>{p.label}</Text>
           </PressableScale>
         );
       })}
     </ScrollView>
-  );
-}
-
-function CloseSheetButton({ onPress }: { onPress: () => void }) {
-  const c = useColors();
-  return (
-    <PressableScale onPress={onPress} accessibilityLabel="Close model picker" style={s.closeHit}>
-      {LIQUID ? (
-        <GlassSurface style={s.closeCircle}>
-          <Icon icon={X} size={18} color={c.text} />
-        </GlassSurface>
-      ) : (
-        <View style={[s.closeCircle, { backgroundColor: c.fill }]}>
-          <Icon icon={X} size={18} color={c.text} />
-        </View>
-      )}
-    </PressableScale>
   );
 }
 
@@ -235,7 +221,9 @@ function EffortCard({
         <Text style={[s.effortLabel, { color: c.text }]}>Effort</Text>
         <View style={s.effortRight}>
           <Text style={[s.effortValue, { color: c.muted }]}>{activeLabel ?? efforts[0]?.label}</Text>
-          <Icon icon={ChevronRight} size={16} color={c.subtle} />
+          <View style={expanded ? s.chevronDown : undefined}>
+            <Icon icon={ChevronRight} size={16} color={c.subtle} />
+          </View>
         </View>
       </Pressable>
 
@@ -257,69 +245,49 @@ function EffortCard({
 }
 
 const s = StyleSheet.create({
-  sheet: {
-    flex: 1,
-    paddingTop: 20,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 14,
-  },
-  closeHit: { width: HEADER_BUTTON, height: HEADER_BUTTON },
-  closeCircle: {
-    width: HEADER_BUTTON,
-    height: HEADER_BUTTON,
-    borderRadius: HEADER_BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  title: { fontSize: 18, fontWeight: "600", letterSpacing: -0.2 },
-  headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
-  scroll: { flexGrow: 0 },
-  body: { paddingHorizontal: 16, gap: 14, paddingBottom: 8 },
-  providerStrip: { gap: 8 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1 },
+  body: { paddingHorizontal: 16, gap: 14 },
+  providerStrip: { gap: 8, paddingVertical: 2 },
   providerPill: {
-    height: 38,
-    paddingHorizontal: 16,
-    borderRadius: 19,
-    borderWidth: 1,
+    height: 36,
+    paddingHorizontal: 15,
+    borderRadius: 18,
+    borderWidth: StyleSheet.hairlineWidth,
     alignItems: "center",
     justifyContent: "center",
   },
-  providerLabel: { fontSize: 15, fontWeight: "500" },
+  providerLabel: { fontSize: 14.5, fontWeight: "500" },
   card: { borderRadius: 20, borderCurve: "continuous", overflow: "hidden" },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 18 },
   row: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    minHeight: 56,
+    minHeight: 52,
     paddingHorizontal: 18,
-    paddingVertical: 14,
+    paddingVertical: 12,
     gap: 12,
   },
   rowText: { flex: 1, minWidth: 0, gap: 2 },
-  modelName: { fontSize: 16.5, lineHeight: 22, fontWeight: "500" },
+  modelName: { fontSize: 16, lineHeight: 22, fontWeight: "500" },
   effortRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    minHeight: 54,
+    minHeight: 52,
     paddingHorizontal: 18,
   },
-  effortLabel: { fontSize: 16.5, fontWeight: "500" },
+  effortLabel: { fontSize: 16, fontWeight: "500" },
   effortRight: { flexDirection: "row", alignItems: "center", gap: 6 },
-  effortValue: { fontSize: 16, fontWeight: "400" },
+  effortValue: { fontSize: 15.5, fontWeight: "400" },
+  chevronDown: { transform: [{ rotate: "90deg" }] },
   subRow: {
     flexDirection: "row",
     alignItems: "center",
     justifyContent: "space-between",
-    minHeight: 48,
+    minHeight: 46,
     paddingHorizontal: 22,
   },
-  subLabel: { fontSize: 15.5, fontWeight: "400" },
+  subLabel: { fontSize: 15, fontWeight: "400" },
 });

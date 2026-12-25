@@ -3,13 +3,14 @@ import { useDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
 import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
 import { ArrowUp, Check, ChevronRight } from "@/components/icons";
+import { SheetHeader } from "@/components/SheetChrome";
 import { useNativeSheet } from "@/lib/sheetStore";
 import { prColor, useColors } from "@/lib/theme";
 
@@ -40,14 +41,6 @@ export function sortPrs(list: PrItem[]): PrItem[] {
   return [...open, ...closed, ...merged];
 }
 
-/**
- * Floating detached rounded bottom drawer for a worker's open PRs:
- * - Native fade backdrop + spring slide-up card + swipe-down to dismiss.
- * - Up to 5 PR-state-tinted dots on top (centered on the active PR, scaling outer edges).
- * - Swipe left/right across the drawer to page through PRs.
- * - Rich PR metadata (repo, state badge, 2-line title, CI/merge status, inspect link) +
- *   state-colored Slide-to-merge control with a trailing fill behind the knob as it slides.
- */
 export type PrSheetContentProps = {
   chatId?: string;
   prs: PrItem[];
@@ -57,53 +50,70 @@ export type PrSheetContentProps = {
 
 /**
  * Native iOS `formSheet` drawer for a worker's open PRs (backed by UISheetPresentationController):
- * - Up to 5 PR-state-tinted dots on top (centered on the active PR, scaling outer edges).
- * - Swipe left/right across the drawer to page through PRs.
- * - Rich PR metadata + state-colored Slide-to-merge control with a trailing fill behind the knob.
+ * - Root vertical ScrollView so react-native-screens sizes the sheet accurately and never collapses or blanks out.
+ * - Measures the real floating sheet width via `onLayout` so horizontal paging aligns to the inset iOS 26 sheet.
+ * - Wraps SlideToMerge in a local GestureHandlerRootView so pan gestures work reliably inside native modal sheets.
  */
 export function PrSheet({ visible, ...rest }: PrSheetContentProps & { visible: boolean }) {
   useNativeSheet("prs", "/sheet/prs", visible && rest.prs.length > 0, rest);
   return null;
 }
 
-export function PrSheetContent({ chatId, prs, onPick, onClose: _onClose }: PrSheetContentProps) {
+export function PrSheetContent({ chatId, prs, onPick, onClose }: PrSheetContentProps) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const cardWidth = Math.max(280, screenWidth);
+  const [sheetWidth, setSheetWidth] = useState(0);
+  const pageWidth = sheetWidth > 0 ? sheetWidth : Math.max(280, screenWidth - 20);
   const [index, setIndex] = useState(0);
   const [sliding, setSliding] = useState(false);
 
   const safeIndex = Math.min(index, Math.max(0, prs.length - 1));
+  const lead = prs[safeIndex];
+  const headerTitle = prs.length === 1 ? (lead?.number ? `PR #${lead.number}` : "Pull request") : `Open PRs (${prs.length})`;
 
   return (
-    <View style={[s.cardInner, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) }]}>
+    <ScrollView
+      style={[s.scroll, { backgroundColor: c.shell }]}
+      contentContainerStyle={[s.content, { paddingBottom: Math.max(bottom, 16) + 12 }]}
+      showsVerticalScrollIndicator={false}
+      onLayout={(e) => {
+        const w = Math.round(e.nativeEvent.layout.width);
+        if (w > 0 && w !== sheetWidth) setSheetWidth(w);
+      }}
+    >
+      <SheetHeader title={headerTitle} closeLabel="Close pull requests" onClose={onClose} />
+
       {prs.length > 1 && (
         <View style={s.topChrome}>
           <PrDots prs={prs} activeIndex={safeIndex} />
         </View>
       )}
 
-      <ScrollView
-        horizontal
-        pagingEnabled
-        scrollEnabled={!sliding}
-        showsHorizontalScrollIndicator={false}
-        bounces={prs.length > 1}
-        scrollEventThrottle={16}
-        onMomentumScrollEnd={(e) => {
-          const next = Math.round(e.nativeEvent.contentOffset.x / cardWidth);
-          if (next !== safeIndex && next >= 0 && next < prs.length) {
-            void Haptics.selectionAsync();
-            setIndex(next);
-          }
-        }}
-      >
-        {prs.map((pr, i) => (
-          <PrCardPage key={pr.url ?? `pr-${i}`} pr={pr} chatId={chatId} width={cardWidth} onSlidingChange={setSliding} onOpen={() => onPick(pr)} />
-        ))}
-      </ScrollView>
-    </View>
+      {prs.length === 1 && lead ? (
+        <PrCardPage pr={lead} chatId={chatId} width={pageWidth} onSlidingChange={setSliding} onOpen={() => onPick(lead)} />
+      ) : (
+        <ScrollView
+          horizontal
+          pagingEnabled
+          scrollEnabled={!sliding}
+          showsHorizontalScrollIndicator={false}
+          bounces={prs.length > 1}
+          scrollEventThrottle={16}
+          onMomentumScrollEnd={(e) => {
+            const next = Math.round(e.nativeEvent.contentOffset.x / pageWidth);
+            if (next !== safeIndex && next >= 0 && next < prs.length) {
+              void Haptics.selectionAsync();
+              setIndex(next);
+            }
+          }}
+        >
+          {prs.map((pr, i) => (
+            <PrCardPage key={pr.url ?? `pr-${i}`} pr={pr} chatId={chatId} width={pageWidth} onSlidingChange={setSliding} onOpen={() => onPick(pr)} />
+          ))}
+        </ScrollView>
+      )}
+    </ScrollView>
   );
 }
 
@@ -183,41 +193,46 @@ function PrCardPage({ pr, chatId, width, onSlidingChange, onOpen }: { pr: PrItem
 
   return (
     <View style={[s.page, { width }]}>
-      <PressableScale onPress={onOpen} accessibilityLabel={`Inspect ${num}`} style={s.pageHeader}>
-        <View style={s.topMetaRow}>
-          <View style={s.numBadge}>
-            <PrIcon state={state} size={15} />
-            <Text style={[s.metaNum, { color: accentColor }]}>{num}</Text>
-            <View style={[s.statePill, { backgroundColor: c.fill }]}>
-              <Text style={[s.statePillText, { color: accentColor }]}>{stateBadge}</Text>
+      <View style={[s.card, { backgroundColor: c.card }]}>
+        <PressableScale onPress={onOpen} accessibilityLabel={`Inspect ${num}`} style={s.cardBody}>
+          <View style={s.topMetaRow}>
+            <View style={s.numBadge}>
+              <PrIcon state={state} size={15} />
+              <Text style={[s.metaNum, { color: accentColor }]}>{num}</Text>
+              <View style={[s.statePill, { backgroundColor: c.fill }]}>
+                <Text style={[s.statePillText, { color: accentColor }]}>{stateBadge}</Text>
+              </View>
             </View>
+            {repo && (
+              <Text numberOfLines={1} style={[s.repoText, { color: c.muted }]}>
+                {repo}
+              </Text>
+            )}
           </View>
-          {repo && (
-            <Text numberOfLines={1} style={[s.repoText, { color: c.muted }]}>
-              {repo}
-            </Text>
-          )}
-        </View>
 
-        <Text numberOfLines={2} style={[s.prTitle, { color: c.text }]}>
-          {pr.title || `Pull request ${num}`}
-        </Text>
+          <Text numberOfLines={3} style={[s.prTitle, { color: c.text }]}>
+            {pr.title || `Pull request ${num}`}
+          </Text>
 
-        <View style={s.subRow}>
-          <Text numberOfLines={1} style={[s.metaState, { color: pr.conflict && open ? c.closed : c.muted }]}>
+          <Text numberOfLines={2} style={[s.metaState, { color: pr.conflict && open ? c.closed : c.muted }]}>
             {subtitle}
           </Text>
-          <View style={s.inspectWrap}>
-            <Text style={[s.inspectLink, { color: c.text }]}>Diff & checks</Text>
-            <Icon icon={ChevronRight} size={14} color={c.muted} />
-          </View>
-        </View>
-      </PressableScale>
+        </PressableScale>
+
+        <View style={[s.divider, { backgroundColor: c.hairline }]} />
+
+        <PressableScale onPress={onOpen} accessibilityLabel={`View diff and checks for ${num}`} style={s.inspectRow}>
+          <Text style={[s.inspectLink, { color: c.text }]}>View diff & checks</Text>
+          <Icon icon={ChevronRight} size={15} color={c.muted} />
+        </PressableScale>
+      </View>
 
       {open && chatId ? (
-        <SlideToMerge color={accentColor} merging={merging} disabled={!!pr.conflict} onSlidingChange={onSlidingChange} onMerge={() => void handleMerge()} />
+        <GestureHandlerRootView>
+          <SlideToMerge color={accentColor} merging={merging} disabled={!!pr.conflict} onSlidingChange={onSlidingChange} onMerge={() => void handleMerge()} />
+        </GestureHandlerRootView>
       ) : (
-        <PressableScale onPress={onOpen} accessibilityLabel={`View ${num}`} style={[s.viewBtn, { backgroundColor: c.fill, borderColor: c.hairline }]}>
+        <PressableScale onPress={onOpen} accessibilityLabel={`View ${num}`} style={[s.viewBtn, { backgroundColor: c.card, borderColor: c.hairline }]}>
           {state === "merged" && <Icon icon={Check} size={16} color={c.merged} />}
           <Text style={[s.viewBtnText, { color: c.text }]}>{state === "merged" ? "Merged · View pull request" : "View pull request"}</Text>
         </PressableScale>
@@ -301,7 +316,7 @@ function SlideToMerge({
   }));
 
   return (
-    <View onLayout={(e) => setTrackWidth(Math.round(e.nativeEvent.layout.width))} style={[s.track, { backgroundColor: c.fill, borderColor: c.hairline, opacity: disabled ? 0.5 : 1 }]}>
+    <View onLayout={(e) => setTrackWidth(Math.round(e.nativeEvent.layout.width))} style={[s.track, { backgroundColor: c.card, borderColor: c.hairline, opacity: disabled ? 0.5 : 1 }]}>
       <Animated.View pointerEvents="none" style={[s.trackFill, { backgroundColor: color }, fillStyle]} />
       <Animated.Text pointerEvents="none" style={[s.trackLabel, { color: c.muted }, labelStyle]}>
         {merging ? "Merging…" : disabled ? "Resolve conflicts to merge" : "Slide to merge…"}
@@ -322,22 +337,30 @@ function SlideToMerge({
 }
 
 const s = StyleSheet.create({
-  cardInner: { flex: 1, paddingTop: 24 },
-  topChrome: { alignItems: "center", paddingBottom: 10 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1 },
+  topChrome: { alignItems: "center", paddingBottom: 12 },
   dots: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, height: 10 },
-  page: { paddingHorizontal: 18, gap: 16 },
-  pageHeader: { gap: 8 },
+  page: { paddingHorizontal: 16, gap: 14 },
+  card: { borderRadius: 20, borderCurve: "continuous", overflow: "hidden" },
+  cardBody: { paddingHorizontal: 16, paddingVertical: 15, gap: 8 },
   topMetaRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  numBadge: { flexDirection: "row", alignItems: "center", gap: 6 },
+  numBadge: { flexDirection: "row", alignItems: "center", gap: 6, flexShrink: 0 },
   metaNum: { fontSize: 14, fontWeight: "500", fontVariant: ["tabular-nums"] },
   statePill: { paddingHorizontal: 8, height: 22, borderRadius: 11, justifyContent: "center" },
   statePillText: { fontSize: 12, fontWeight: "500" },
-  repoText: { flexShrink: 1, fontSize: 13 },
-  prTitle: { fontSize: 17.5, lineHeight: 23, fontWeight: "500", letterSpacing: -0.2 },
-  subRow: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", gap: 10 },
-  metaState: { flex: 1, minWidth: 0, fontSize: 13.5 },
-  inspectWrap: { flexDirection: "row", alignItems: "center", gap: 2 },
-  inspectLink: { fontSize: 13.5, fontWeight: "500" },
+  repoText: { flexShrink: 1, minWidth: 0, fontSize: 13 },
+  prTitle: { fontSize: 16.5, lineHeight: 22, fontWeight: "500", letterSpacing: -0.2 },
+  metaState: { fontSize: 13.5, lineHeight: 19 },
+  divider: { height: StyleSheet.hairlineWidth, marginLeft: 16 },
+  inspectRow: {
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    minHeight: 48,
+    paddingHorizontal: 16,
+  },
+  inspectLink: { fontSize: 15, fontWeight: "500" },
   track: {
     height: KNOB + TRACK_PAD * 2,
     borderRadius: (KNOB + TRACK_PAD * 2) / 2,

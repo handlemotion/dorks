@@ -21,6 +21,17 @@ export const unstable_settings = { anchor: "index" };
 
 const page = { headerShown: true, headerTransparent: true, headerShadowVisible: false, headerBlurEffect: isLiquidGlassAvailable() ? undefined : "systemChromeMaterial" } as const;
 
+const sheetCornerRadius = isLiquidGlassAvailable() ? undefined : 32;
+const sheetOptions = (backgroundColor: string, detents: number[]) =>
+  ({
+    presentation: "formSheet",
+    sheetAllowedDetents: detents,
+    sheetGrabberVisible: true,
+    sheetExpandsWhenScrolledToEdge: true,
+    ...(sheetCornerRadius !== undefined ? { sheetCornerRadius } : {}),
+    contentStyle: { backgroundColor },
+  }) as const;
+
 function AppStack() {
   const c = useColors();
   const { orgs, org, target, error, token, select } = useWorkspace();
@@ -36,10 +47,7 @@ function AppStack() {
         {/* The dorks' pager and a worker's thread draw their own floating chrome (FloatingBar): glass circles and a pill, no bar. */}
         <Stack.Screen name="chat/[id]" />
         {/* A dork's Details: a native sheet over its thread, half height first, pulled up to full. */}
-        <Stack.Screen
-          name="dork/[id]"
-          options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.background } }}
-        />
+        <Stack.Screen name="dork/[id]" options={sheetOptions(c.shell, [0.62, 1])} />
         <Stack.Screen name="builds" options={{ ...page, title: "Builds" }} />
         <Stack.Screen name="customize" options={{ ...page, title: "Plugins" }} />
         <Stack.Screen name="automations" options={{ ...page, title: "Automations" }} />
@@ -47,23 +55,13 @@ function AppStack() {
         <Stack.Screen name="vault" options={{ ...page, title: "Vault" }} />
         <Stack.Screen name="models" options={{ ...page, title: "Models" }} />
         {/* Add to the vault, or edit an item: a native sheet over the vault, full height for the keyboard. */}
-        <Stack.Screen
-          name="vault-item"
-          options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.background } }}
-        />
-        {/* Native iOS UISheetPresentationController drawers for model, workspace, and open PRs. */}
-        <Stack.Screen
-          name="sheet/model"
-          options={{ presentation: "formSheet", sheetAllowedDetents: [0.56, 0.92], sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: c.shell } }}
-        />
-        <Stack.Screen
-          name="sheet/workspace"
-          options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 0.94], sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: c.shell } }}
-        />
-        <Stack.Screen
-          name="sheet/prs"
-          options={{ presentation: "formSheet", sheetAllowedDetents: [0.44, 0.72], sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: c.shell } }}
-        />
+        <Stack.Screen name="vault-item" options={sheetOptions(c.shell, [1])} />
+        {/* Native iOS UISheetPresentationController drawers for model, workspace, open PRs, shipping checks, and PR details. */}
+        <Stack.Screen name="sheet/model" options={sheetOptions(c.shell, [0.58, 0.92])} />
+        <Stack.Screen name="sheet/workspace" options={sheetOptions(c.shell, [0.64, 0.94])} />
+        <Stack.Screen name="sheet/prs" options={sheetOptions(c.shell, [0.48, 0.78])} />
+        <Stack.Screen name="sheet/ship" options={sheetOptions(c.shell, [0.52, 0.9])} />
+        <Stack.Screen name="sheet/pr-detail" options={{ presentation: "pageSheet", contentStyle: { backgroundColor: c.island } }} />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />

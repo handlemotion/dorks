@@ -1,18 +1,16 @@
 import type { Dork } from "@dorks/client";
 import * as Haptics from "expo-haptics";
-import { useCallback, useEffect, useState } from "react";
-import { Modal, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { useEffect, useState } from "react";
+import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { scheduleOnRN } from "react-native-worklets";
-import { HEADER, HeaderButton, PressableScale, TopFade } from "@/components/HeaderChrome";
+import { PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { ChevronRight, X } from "@/components/icons";
+import { ChevronRight } from "@/components/icons";
 import type { PrItem } from "@/components/PrSheet";
 import { SessionThread } from "@/components/SessionThread";
+import { SheetHeader } from "@/components/SheetChrome";
+import { useNativeSheet } from "@/lib/sheetStore";
 import { prColor, useColors, useIsDark } from "@/lib/theme";
-
-const EXPAND_SPRING = { duration: 320, dampingRatio: 1, reduceMotion: ReduceMotion.System } as const;
 
 function repoFromUrl(url?: string): string | undefined {
   if (!url) return undefined;
@@ -31,11 +29,19 @@ function stateLabel(state?: PrItem["state"]): string {
   }
 }
 
+export type PrDetailSheetContentProps = {
+  chat: Dork;
+  panelKey: string;
+  pr?: PrItem;
+  onSelectSession: (id: string) => void;
+  onClose: () => void;
+};
+
 /**
  * PRs tab page:
- * - Grey backdrop (`c.island`) with crisp white PR cards ordered open → closed → merged.
- * - Slightly less detailed than the full PR page; tapping a card scales up smoothly into
- *   the full PR view with a top-right Liquid Glass close button.
+ * - Grey backdrop (`c.island`) with crisp white PR cards ordered open -> closed -> merged.
+ * - Tapping a card opens the full PR view (diff, checks, comments) in a real native iOS `pageSheet`
+ *   so swipe-to-dismiss and sheet presentation sit cleanly over the composer and bottom tabs.
  */
 export function PrsTabPage({
   chat,
@@ -117,69 +123,44 @@ export function PrsTabPage({
         )}
       </ScrollView>
 
-      <ExpandedPrModal chat={chat} expanded={expanded} onClose={() => setExpanded(null)} onSelectSession={onSelectSession} />
+      <PrDetailSheet chat={chat} expanded={expanded} onClose={() => setExpanded(null)} onSelectSession={onSelectSession} />
     </View>
   );
 }
 
-function ExpandedPrModal({ chat, expanded, onClose, onSelectSession }: { chat: Dork; expanded: { key: string; pr?: PrItem } | null; onClose: () => void; onSelectSession: (id: string) => void }) {
+function PrDetailSheet({ chat, expanded, onClose, onSelectSession }: { chat: Dork; expanded: { key: string; pr?: PrItem } | null; onClose: () => void; onSelectSession: (id: string) => void }) {
+  useNativeSheet("prDetail", "/sheet/pr-detail", !!expanded, {
+    chat,
+    panelKey: expanded?.key ?? "",
+    pr: expanded?.pr,
+    onSelectSession,
+    onClose,
+  });
+  return null;
+}
+
+export function PrDetailSheetContent({ chat, panelKey, pr, onSelectSession, onClose }: PrDetailSheetContentProps) {
   const c = useColors();
   const insets = useSafeAreaInsets();
-  const progress = useSharedValue(0);
-
-  useEffect(() => {
-    if (expanded) {
-      progress.set(0);
-      progress.set(withSpring(1, EXPAND_SPRING));
-    }
-  }, [expanded, progress]);
-
-  const handleClose = useCallback(() => {
-    void Haptics.selectionAsync();
-    progress.set(
-      withTiming(0, { duration: 180 }, (finished) => {
-        if (finished) scheduleOnRN(onClose);
-      }),
-    );
-  }, [progress, onClose]);
-
-  const cardStyle = useAnimatedStyle(() => {
-    const p = progress.get();
-    return {
-      opacity: p,
-      transform: [{ scale: 0.92 + 0.08 * p }],
-    };
-  });
-
-  if (!expanded) return null;
-  const headerTitle = expanded.pr?.number ? `PR #${expanded.pr.number}` : "Pull request";
+  const headerTitle = pr?.number ? `PR #${pr.number}` : "Pull request";
 
   return (
-    <Modal visible transparent animationType="none" onRequestClose={handleClose} statusBarTranslucent>
-      <Animated.View style={[s.modalShell, { backgroundColor: c.island }, cardStyle]}>
+    <View style={[s.sheetShell, { backgroundColor: c.island }]}>
+      <SheetHeader title={headerTitle} closeLabel="Close pull request" onClose={onClose} />
+      <View style={s.threadWrap}>
         <SessionThread
-          key={`${chat.id}:${expanded.key}`}
+          key={`${chat.id}:${panelKey}`}
           id={chat.id}
-          initialPanel={expanded.key}
-          insets={{ top: insets.top + HEADER, bottom: insets.bottom + 16 }}
+          initialPanel={panelKey}
+          insets={{ top: 0, bottom: Math.max(insets.bottom, 16) }}
           focused
           onSelectSession={(id) => {
             onClose();
             onSelectSession(id);
           }}
         />
-        <TopFade height={insets.top + HEADER + 24} />
-        <View pointerEvents="box-none" style={[s.modalHeader, { top: insets.top }]}>
-          <View style={s.modalHeaderSpacer} />
-          <Text numberOfLines={1} style={[s.modalTitle, { color: c.text }]}>
-            {headerTitle}
-          </Text>
-          <HeaderButton label="Close pull request" onPress={handleClose}>
-            <Icon icon={X} size={18} color={c.text} />
-          </HeaderButton>
-        </View>
-      </Animated.View>
-    </Modal>
+      </View>
+    </View>
   );
 }
 
@@ -203,18 +184,6 @@ const s = StyleSheet.create({
   title: { fontSize: 15.5, lineHeight: 21, fontWeight: "500", letterSpacing: -0.15 },
   cardFooter: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingTop: 2 },
   hintText: { fontSize: 13 },
-  modalShell: { flex: 1 },
-  modalHeader: {
-    position: "absolute",
-    left: 0,
-    right: 0,
-    height: HEADER,
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 14,
-    gap: 10,
-  },
-  modalHeaderSpacer: { width: 44, height: 44 },
-  modalTitle: { flex: 1, fontSize: 16.5, lineHeight: 21, fontWeight: "500", textAlign: "center", letterSpacing: -0.2 },
+  sheetShell: { flex: 1 },
+  threadWrap: { flex: 1 },
 });

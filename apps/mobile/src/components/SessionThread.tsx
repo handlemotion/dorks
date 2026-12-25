@@ -10,7 +10,9 @@ import { KeyboardController } from "react-native-keyboard-controller";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
 import { ImageViewer, type Rect, type ViewerImage } from "@/components/ImageViewer";
+import { ShipSheet } from "@/components/ShipSheet";
 import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/ThreadComposer";
+import type { ShipView } from "@dorks/shared";
 import { setMessageMenu } from "@/lib/messageMenu";
 import { threadBridge } from "@/lib/threadBridge";
 import { threadNetwork } from "@/lib/threadNetwork";
@@ -70,6 +72,7 @@ export function SessionThread({
   const view = useRef<WebView<object>>(null);
   const frame = useRef<ComponentRef<typeof View>>(null);
   const [viewer, setViewer] = useState<{ images: ViewerImage[]; index: number; origin?: Rect; preview?: { uri: string } } | null>(null);
+  const [shipSheet, setShipSheet] = useState<ShipView | null>(null);
   const loaded = useRef(false);
   const focused = useRef(false);
   const latest = useRef({ id, appearance, insets });
@@ -263,6 +266,14 @@ export function SessionThread({
         if (message.open) void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
         setMessageMenu(message.open === true);
         break;
+      case "ship":
+        if (message.updateOnly) {
+          setShipSheet((prev) => (prev && prev.number === message.ship.number && prev.sha === message.ship.sha ? message.ship : prev));
+        } else {
+          void KeyboardController.dismiss();
+          setShipSheet(message.ship);
+        }
+        break;
     }
   };
 
@@ -290,6 +301,7 @@ export function SessionThread({
           }}
         />
       )}
+      <ShipSheet visible={!!shipSheet} ship={shipSheet ?? undefined} baseUrl={config.baseUrl} token={token} onClose={() => setShipSheet(null)} />
       <WebView<object>
         ref={view}
         source={{ uri }}
