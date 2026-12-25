@@ -1,12 +1,12 @@
 import * as Haptics from "expo-haptics";
-import { useEffect, useMemo, useState } from "react";
-import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
 import { Check, ChevronRight, X } from "@/components/icons";
+import { useNativeSheet } from "@/lib/sheetStore";
 import { useColors } from "@/lib/theme";
 import type { ThreadModel } from "@/lib/threadProtocol";
 
@@ -84,38 +84,25 @@ export type ProviderSwitch = {
 };
 
 /** Proper rounded iOS bottom sheet for selecting provider (optional), model, and effort. */
-export function ModelSheet({
-  visible,
-  model,
-  providers,
-  onPick,
-  onClose,
-}: {
-  visible: boolean;
+export type ModelSheetContentProps = {
   model?: ThreadModel;
   providers?: ProviderSwitch;
   onPick: (model: string, effort?: string) => void;
   onClose: () => void;
-}) {
+};
+
+/**
+ * Native iOS `formSheet` model + thinking-effort picker (backed by UISheetPresentationController).
+ */
+export function ModelSheet({ visible, ...rest }: ModelSheetContentProps & { visible: boolean }) {
+  useNativeSheet("model", "/sheet/model", visible && !!(rest.model || rest.providers), rest);
+  return null;
+}
+
+export function ModelSheetContent({ model, providers, onPick, onClose }: ModelSheetContentProps) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
   const [effortExpanded, setEffortExpanded] = useState(false);
-  const sheetY = useSharedValue(420);
-  const backdropOpacity = useSharedValue(0);
-
-  useEffect(() => {
-    if (visible) {
-      sheetY.set(420);
-      backdropOpacity.set(0);
-      backdropOpacity.set(withTiming(1, { duration: 180 }));
-      sheetY.set(withSpring(0, { duration: 280, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
-    }
-  }, [visible, sheetY, backdropOpacity]);
-
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.get() }));
-  const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: sheetY.get() }],
-  }));
 
   const families = useMemo(() => (model ? groupFamilies(model) : []), [model]);
   const { currentFamily, activeEffortLabel } = resolveActive(model, families);
@@ -138,29 +125,21 @@ export function ModelSheet({
   };
 
   return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <View style={s.modalRoot}>
-        <Animated.View style={[s.backdrop, backdropStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss model picker" onPress={onClose} style={StyleSheet.absoluteFill} />
-        </Animated.View>
-        <Animated.View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }, sheetStyle]}>
-          <View style={[s.grabber, { backgroundColor: c.hairline }]} />
-          <View style={s.header}>
-            <CloseSheetButton onPress={onClose} />
-            <Text style={[s.title, { color: c.text }]}>Model</Text>
-            <View style={s.headerSpacer} />
-          </View>
-
-          <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-            {providers && providers.list.length > 1 && <ProviderRow providers={providers} />}
-            {families.length > 0 && <ModelFamilyCard families={families} activeFamilyId={currentFamily?.id} onSelect={selectFamily} />}
-            {currentFamily && currentFamily.efforts.length > 0 && (
-              <EffortCard efforts={currentFamily.efforts} activeLabel={activeEffortLabel} expanded={effortExpanded} onToggle={() => setEffortExpanded((v) => !v)} onSelect={selectEffort} />
-            )}
-          </ScrollView>
-        </Animated.View>
+    <View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }]}>
+      <View style={s.header}>
+        <CloseSheetButton onPress={onClose} />
+        <Text style={[s.title, { color: c.text }]}>Model</Text>
+        <View style={s.headerSpacer} />
       </View>
-    </Modal>
+
+      <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+        {providers && providers.list.length > 1 && <ProviderRow providers={providers} />}
+        {families.length > 0 && <ModelFamilyCard families={families} activeFamilyId={currentFamily?.id} onSelect={selectFamily} />}
+        {currentFamily && currentFamily.efforts.length > 0 && (
+          <EffortCard efforts={currentFamily.efforts} activeLabel={activeEffortLabel} expanded={effortExpanded} onToggle={() => setEffortExpanded((v) => !v)} onSelect={selectEffort} />
+        )}
+      </ScrollView>
+    </View>
   );
 }
 
@@ -278,16 +257,10 @@ function EffortCard({
 }
 
 const s = StyleSheet.create({
-  modalRoot: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.42)" },
   sheet: {
-    borderTopLeftRadius: 30,
-    borderTopRightRadius: 30,
-    borderCurve: "continuous",
-    maxHeight: "75%",
-    paddingTop: 10,
+    flex: 1,
+    paddingTop: 20,
   },
-  grabber: { alignSelf: "center", width: 38, height: 4, borderRadius: 2, marginBottom: 8 },
   header: {
     flexDirection: "row",
     alignItems: "center",

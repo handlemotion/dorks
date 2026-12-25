@@ -2,15 +2,15 @@ import type { SessionPr } from "@dorks/shared";
 import { useDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useEffect, useState } from "react";
-import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
-import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
+import { ActivityIndicator, Alert, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
-import { GlassSurface, LIQUID } from "@/components/Glass";
 import { PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
 import { ArrowUp, Check, ChevronRight } from "@/components/icons";
+import { useNativeSheet } from "@/lib/sheetStore";
 import { prColor, useColors } from "@/lib/theme";
 
 export type PrItem = Partial<SessionPr> & { url?: string; number?: number; state?: SessionPr["state"]; title?: string };
@@ -48,58 +48,41 @@ export function sortPrs(list: PrItem[]): PrItem[] {
  * - Rich PR metadata (repo, state badge, 2-line title, CI/merge status, inspect link) +
  *   state-colored Slide-to-merge control with a trailing fill behind the knob as it slides.
  */
-export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: boolean; chatId?: string; prs: PrItem[]; onPick: (pr: PrItem) => void; onClose: () => void }) {
+export type PrSheetContentProps = {
+  chatId?: string;
+  prs: PrItem[];
+  onPick: (pr: PrItem) => void;
+  onClose: () => void;
+};
+
+/**
+ * Native iOS `formSheet` drawer for a worker's open PRs (backed by UISheetPresentationController):
+ * - Up to 5 PR-state-tinted dots on top (centered on the active PR, scaling outer edges).
+ * - Swipe left/right across the drawer to page through PRs.
+ * - Rich PR metadata + state-colored Slide-to-merge control with a trailing fill behind the knob.
+ */
+export function PrSheet({ visible, ...rest }: PrSheetContentProps & { visible: boolean }) {
+  useNativeSheet("prs", "/sheet/prs", visible && rest.prs.length > 0, rest);
+  return null;
+}
+
+export function PrSheetContent({ chatId, prs, onPick, onClose: _onClose }: PrSheetContentProps) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const cardWidth = Math.max(280, screenWidth - 28);
+  const cardWidth = Math.max(280, screenWidth);
   const [index, setIndex] = useState(0);
   const [sliding, setSliding] = useState(false);
-  const sheetY = useSharedValue(420);
-  const backdropOpacity = useSharedValue(0);
-
-  useEffect(() => {
-    if (visible) {
-      setIndex(0);
-      setSliding(false);
-      sheetY.set(420);
-      backdropOpacity.set(0);
-      backdropOpacity.set(withTiming(1, { duration: 180 }));
-      sheetY.set(withSpring(0, { duration: 280, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
-    }
-  }, [visible, sheetY, backdropOpacity]);
-
-  const dismissPan = Gesture.Pan()
-    .activeOffsetY(12)
-    .failOffsetX([-20, 20])
-    .onUpdate((e) => {
-      "worklet";
-      if (e.translationY > 0) sheetY.set(e.translationY);
-    })
-    .onEnd((e) => {
-      "worklet";
-      if (e.translationY > 70 || e.velocityY > 500) {
-        scheduleOnRN(onClose);
-      } else {
-        sheetY.set(withSpring(0, { duration: 260, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
-      }
-    });
-
-  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.get() }));
-  const sheetStyle = useAnimatedStyle(() => ({
-    transform: [{ translateY: sheetY.get() }],
-  }));
 
   const safeIndex = Math.min(index, Math.max(0, prs.length - 1));
 
-  const cardBody = (
-    <View style={s.cardInner}>
-      <GestureDetector gesture={dismissPan}>
+  return (
+    <View style={[s.cardInner, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) }]}>
+      {prs.length > 1 && (
         <View style={s.topChrome}>
-          <View style={[s.grabber, { backgroundColor: c.hairline }]} />
-          {prs.length > 1 && <PrDots prs={prs} activeIndex={safeIndex} />}
+          <PrDots prs={prs} activeIndex={safeIndex} />
         </View>
-      </GestureDetector>
+      )}
 
       <ScrollView
         horizontal
@@ -121,23 +104,6 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
         ))}
       </ScrollView>
     </View>
-  );
-
-  return (
-    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
-      <GestureHandlerRootView style={s.modalRoot}>
-        <Animated.View style={[s.backdrop, backdropStyle]}>
-          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss pull requests" onPress={onClose} style={StyleSheet.absoluteFill} />
-        </Animated.View>
-        <Animated.View pointerEvents="box-none" style={[s.dock, { paddingBottom: Math.max(bottom - 14, 10) }, sheetStyle]}>
-          {LIQUID ? (
-            <GlassSurface style={[s.card, { width: cardWidth, borderColor: c.border }]}>{cardBody}</GlassSurface>
-          ) : (
-            <View style={[s.card, { width: cardWidth, backgroundColor: c.card, borderColor: c.border }]}>{cardBody}</View>
-          )}
-        </Animated.View>
-      </GestureHandlerRootView>
-    </Modal>
   );
 }
 
@@ -356,18 +322,8 @@ function SlideToMerge({
 }
 
 const s = StyleSheet.create({
-  modalRoot: { flex: 1, justifyContent: "flex-end" },
-  backdrop: { ...StyleSheet.absoluteFill, backgroundColor: "rgba(0,0,0,0.45)" },
-  dock: { alignItems: "center", paddingHorizontal: 14 },
-  card: {
-    borderRadius: 30,
-    borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: "hidden",
-  },
-  cardInner: { paddingTop: 10, paddingBottom: 16 },
-  topChrome: { alignItems: "center", gap: 10, paddingBottom: 10 },
-  grabber: { width: 36, height: 4, borderRadius: 2 },
+  cardInner: { flex: 1, paddingTop: 24 },
+  topChrome: { alignItems: "center", paddingBottom: 10 },
   dots: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, height: 10 },
   page: { paddingHorizontal: 18, gap: 16 },
   pageHeader: { gap: 8 },

@@ -51,6 +51,19 @@ function AppStack() {
           name="vault-item"
           options={{ presentation: "formSheet", sheetAllowedDetents: [1], sheetGrabberVisible: true, sheetCornerRadius: 28, contentStyle: { backgroundColor: c.background } }}
         />
+        {/* Native iOS UISheetPresentationController drawers for model, workspace, and open PRs. */}
+        <Stack.Screen
+          name="sheet/model"
+          options={{ presentation: "formSheet", sheetAllowedDetents: [0.56, 0.92], sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: c.shell } }}
+        />
+        <Stack.Screen
+          name="sheet/workspace"
+          options={{ presentation: "formSheet", sheetAllowedDetents: [0.62, 0.94], sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: c.shell } }}
+        />
+        <Stack.Screen
+          name="sheet/prs"
+          options={{ presentation: "formSheet", sheetAllowedDetents: [0.44, 0.72], sheetGrabberVisible: true, sheetCornerRadius: 32, contentStyle: { backgroundColor: c.shell } }}
+        />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />
