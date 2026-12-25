@@ -23,7 +23,7 @@ export default function VaultItemSheet() {
   const items = useStoreValue(useDorksClient().vault());
   const item = id ? items.data?.find((i) => i.id === id) : undefined;
   if (id && !item)
-    return <View style={[s.fill, s.center, { backgroundColor: c.background }]}>{items.data ? <Text style={{ color: c.muted }}>This item is gone</Text> : <ActivityIndicator color={c.muted} />}</View>;
+    return <View style={[s.fill, s.center, { backgroundColor: c.shell }]}>{items.data ? <Text style={{ color: c.muted }}>This item is gone</Text> : <ActivityIndicator color={c.muted} />}</View>;
   return <ItemForm item={item} scope={scope === "shared" ? "shared" : "personal"} />;
 }
 
@@ -61,12 +61,7 @@ function ItemForm({ item, scope }: { item: VaultItemView | undefined; scope: Vau
   };
 
   return (
-    <ScrollView
-      style={[s.fill, { backgroundColor: c.background }]}
-      contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}
-      keyboardShouldPersistTaps="handled"
-      automaticallyAdjustKeyboardInsets
-    >
+    <ScrollView style={[s.fill, { backgroundColor: c.shell }]} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]} keyboardShouldPersistTaps="handled" automaticallyAdjustKeyboardInsets>
       <Text accessibilityRole="header" numberOfLines={2} style={[s.heading, { color: c.text }]}>
         {heading}
       </Text>

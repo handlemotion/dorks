@@ -1,5 +1,5 @@
 import type { CloudOrg, Dork } from "@dorks/client";
-import type { AgentModelChoice, ClientEvent } from "@dorks/shared";
+import type { AgentModelChoice, ClientEvent, ShipView } from "@dorks/shared";
 
 /** The native host and WebView use the same URL for the first page. */
 export const INITIAL_THREAD_PAGE_SIZE = 40;
@@ -70,7 +70,9 @@ export type ThreadRequest =
    */
   | { kind: "messageMenu"; open: boolean }
   /** Which details panel is open in the thread (null when showing the chat transcript itself). */
-  | { kind: "panel"; session: string; key: string | null; title?: string };
+  | { kind: "panel"; session: string; key: string | null; title?: string }
+  /** Open the native shipping checks sheet over the thread and composer (or refresh its live state if already open). */
+  | { kind: "ship"; ship: ShipView; updateOnly?: boolean };
 
 export type ThreadResponse =
   | { kind: "head"; id: number; status: number; contentType?: string }

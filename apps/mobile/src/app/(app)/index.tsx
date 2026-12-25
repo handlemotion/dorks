@@ -25,6 +25,7 @@ import { SearchOverlay } from "@/components/SearchOverlay";
 import { SessionThread, type SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
 import { useCurrentDork } from "@/lib/lastDork";
+import { useMessageMenu } from "@/lib/messageMenu";
 import { recordPendingMessage } from "@/lib/pendingMessages";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
@@ -405,6 +406,7 @@ export default function Home() {
   useViewingDork(viewingId, actions.viewing);
   const activeChat = creatingWorker ? undefined : current;
   const leftOpen = drawer === "left";
+  const menu = useMessageMenu();
 
   const tabsBar =
     chatTabs.length > 1 && activeTab ? (
@@ -465,8 +467,8 @@ export default function Home() {
           />
         )}
 
-        <TopFade height={insets.top + HEADER + 28} />
-        <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} onOpenLeft={openLeft} />
+        {!menu && <TopFade height={insets.top + HEADER + 28} />}
+        <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} hidden={menu} onOpenLeft={openLeft} />
       </Animated.View>
 
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
@@ -475,12 +477,31 @@ export default function Home() {
   );
 }
 
-function IslandHeader({ top, pan, activeChat, creatingWorker, onOpenLeft }: { top: number; pan: DrawerPanGesture; activeChat?: Dork; creatingWorker?: boolean; onOpenLeft: () => void }) {
+function IslandHeader({
+  top,
+  pan,
+  activeChat,
+  creatingWorker,
+  hidden,
+  onOpenLeft,
+}: {
+  top: number;
+  pan: DrawerPanGesture;
+  activeChat?: Dork;
+  creatingWorker?: boolean;
+  hidden?: boolean;
+  onOpenLeft: () => void;
+}) {
   const c = useColors();
   const title = creatingWorker ? "New worker" : activeChat ? activeChat.title || (isDork(activeChat) ? "Dork" : "Worker") : undefined;
   return (
     <GestureDetector gesture={pan}>
-      <View pointerEvents="box-none" style={[s.floatingHeader, { top }]}>
+      <Animated.View
+        pointerEvents={hidden ? "none" : "box-none"}
+        accessibilityElementsHidden={hidden}
+        importantForAccessibility={hidden ? "no-hide-descendants" : "auto"}
+        style={[s.floatingHeader, s.headerFade, { top, opacity: hidden ? 0 : 1 }]}
+      >
         <View pointerEvents="box-none" style={s.header}>
           <HeaderButton label="Open sidebar" onPress={onOpenLeft}>
             <MenuTwoLines size={20} color={c.text} />
@@ -492,7 +513,7 @@ function IslandHeader({ top, pan, activeChat, creatingWorker, onOpenLeft }: { to
           )}
           <View style={s.headerSpacer} />
         </View>
-      </View>
+      </Animated.View>
     </GestureDetector>
   );
 }
@@ -749,6 +770,7 @@ const s = StyleSheet.create({
   panelTabsDock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 6 },
   scrim: { backgroundColor: "#000000" },
   floatingHeader: { position: "absolute", left: 0, right: 0 },
+  headerFade: { transitionProperty: "opacity", transitionDuration: 180, transitionTimingFunction: "ease-out" } as object,
   header: {
     height: HEADER,
     flexDirection: "row",

@@ -1,22 +1,19 @@
 import type { BuildView, CreateDorkInput } from "@dorks/client";
 type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import * as Haptics from "expo-haptics";
-import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useMemo, useState } from "react";
+import { Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { GlassSurface, LIQUID } from "@/components/Glass";
-import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
+import { PressableScale } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
-import { Box, Check, FolderTree, Monitor, X } from "@/components/icons";
+import { Box, Check, FolderTree, Monitor, Search, X } from "@/components/icons";
+import { SheetHeader } from "@/components/SheetChrome";
 import { repoName } from "@/lib/format";
 import { useNativeSheet } from "@/lib/sheetStore";
 import { useColors } from "@/lib/theme";
 
 type EnvChoice = { id: DorkLocation; label: string; subtitle: string };
 
-/**
- * Rounded iOS bottom sheet for picking a new worker's Environment (Ubuntu / Mac / Local),
- * saved Builds, or a single Repository — inspired by card-based settings sheets in our Dorks design system.
- */
 export type WorkspaceSheetContentProps = {
   location: DorkLocation;
   macAvailable: boolean;
@@ -39,6 +36,10 @@ export function WorkspaceSheet({ visible, ...rest }: WorkspaceSheetContentProps 
   return null;
 }
 
+/**
+ * Renders directly as a root ScrollView so react-native-screens sizes it to the exact `formSheet` detent
+ * without overlapping the header or losing access to repositories further down the list.
+ */
 export function WorkspaceSheetContent({
   location,
   macAvailable,
@@ -54,6 +55,7 @@ export function WorkspaceSheetContent({
 }: WorkspaceSheetContentProps) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
+  const [query, setQuery] = useState("");
 
   const envs: EnvChoice[] = [
     { id: "cloud", label: "Ubuntu", subtitle: "Cloud sandbox" },
@@ -62,16 +64,21 @@ export function WorkspaceSheetContent({
   ];
 
   const readyBuilds = builds.filter((b) => !!b.image);
+  const trimmed = query.trim().toLowerCase();
+  const filteredRepos = useMemo(() => (trimmed ? repos.filter((r) => r.toLowerCase().includes(trimmed)) : repos), [repos, trimmed]);
 
   return (
-    <View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }]}>
-      <View style={s.header}>
-        <View style={s.headerSpacer} />
-        <Text style={[s.title, { color: c.text }]}>Workspace</Text>
-        <CloseButton onPress={onClose} />
-      </View>
+    <ScrollView
+      style={[s.scroll, { backgroundColor: c.shell }]}
+      contentContainerStyle={[s.content, { paddingBottom: Math.max(bottom, 16) + 12 }]}
+      showsVerticalScrollIndicator={false}
+      keyboardShouldPersistTaps="handled"
+      keyboardDismissMode="on-drag"
+      automaticallyAdjustKeyboardInsets
+    >
+      <SheetHeader title="Workspace" closeLabel="Close workspace picker" onClose={onClose} />
 
-      <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
+      <View style={s.body}>
         <View style={s.section}>
           <Text style={[s.sectionTitle, { color: c.muted }]}>Environment</Text>
           <View style={s.envRow}>
@@ -91,11 +98,11 @@ export function WorkspaceSheetContent({
                     s.envCard,
                     {
                       backgroundColor: active ? c.selected : c.card,
-                      borderColor: active ? c.open : c.border,
+                      borderColor: active ? c.brand : c.hairline,
                     },
                   ]}
                 >
-                  <Icon icon={Monitor} size={18} color={active ? c.open : c.muted} />
+                  <Icon icon={Monitor} size={18} color={active ? c.brand : c.muted} />
                   <Text numberOfLines={1} style={[s.envLabel, { color: c.text }]}>
                     {env.label}
                   </Text>
@@ -129,11 +136,11 @@ export function WorkspaceSheetContent({
                       s.buildCard,
                       {
                         backgroundColor: active ? c.selected : c.card,
-                        borderColor: active ? c.open : c.border,
+                        borderColor: active ? c.brand : c.hairline,
                       },
                     ]}
                   >
-                    <Icon icon={Box} size={17} color={active ? c.open : c.muted} />
+                    <Icon icon={Box} size={17} color={active ? c.brand : c.muted} />
                     <Text numberOfLines={1} style={[s.envLabel, { color: c.text }]}>
                       {b.name}
                     </Text>
@@ -149,19 +156,41 @@ export function WorkspaceSheetContent({
 
         <View style={s.section}>
           <Text style={[s.sectionTitle, { color: c.muted }]}>Repositories</Text>
+          {repos.length > 8 && (
+            <View style={[s.searchBox, { backgroundColor: c.card, borderColor: c.hairline }]}>
+              <Icon icon={Search} size={15} color={c.muted} />
+              <TextInput
+                value={query}
+                onChangeText={setQuery}
+                placeholder="Filter repositories"
+                placeholderTextColor={c.muted}
+                autoCorrect={false}
+                autoCapitalize="none"
+                clearButtonMode="never"
+                style={[s.searchInput, { color: c.text }]}
+              />
+              {query.length > 0 && (
+                <Pressable accessibilityRole="button" accessibilityLabel="Clear filter" hitSlop={8} onPress={() => setQuery("")}>
+                  <Icon icon={X} size={14} color={c.muted} />
+                </Pressable>
+              )}
+            </View>
+          )}
           <View style={[s.listCard, { backgroundColor: c.card }]}>
-            <RepoRow
-              label="No repository"
-              selected={selectedRepo === null}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                onSelectRepo(null);
-                onClose();
-              }}
-            />
-            {repos.slice(0, 20).map((r) => (
+            {!trimmed && (
+              <RepoRow
+                label="No repository"
+                selected={selectedRepo === null}
+                onPress={() => {
+                  void Haptics.selectionAsync();
+                  onSelectRepo(null);
+                  onClose();
+                }}
+              />
+            )}
+            {filteredRepos.map((r, i) => (
               <View key={r}>
-                <View style={[s.divider, { backgroundColor: c.hairline }]} />
+                {(!trimmed || i > 0) && <View style={[s.divider, { backgroundColor: c.hairline }]} />}
                 <RepoRow
                   label={repoName(r)}
                   detail={r}
@@ -174,27 +203,11 @@ export function WorkspaceSheetContent({
                 />
               </View>
             ))}
+            {trimmed.length > 0 && filteredRepos.length === 0 && <Text style={[s.emptyFilter, { color: c.muted }]}>No matching repositories</Text>}
           </View>
         </View>
-      </ScrollView>
-    </View>
-  );
-}
-
-function CloseButton({ onPress }: { onPress: () => void }) {
-  const c = useColors();
-  return (
-    <PressableScale onPress={onPress} accessibilityLabel="Close workspace picker" style={s.closeHit}>
-      {LIQUID ? (
-        <GlassSurface style={s.closeCircle}>
-          <Icon icon={X} size={18} color={c.text} />
-        </GlassSurface>
-      ) : (
-        <View style={[s.closeCircle, { backgroundColor: c.fill }]}>
-          <Icon icon={X} size={18} color={c.text} />
-        </View>
-      )}
-    </PressableScale>
+      </View>
+    </ScrollView>
   );
 }
 
@@ -202,7 +215,7 @@ function RepoRow({ label, detail, selected, onPress }: { label: string; detail?:
   const c = useColors();
   return (
     <Pressable accessibilityRole="button" accessibilityState={{ selected }} onPress={onPress} style={({ pressed }) => [s.repoRow, pressed && { backgroundColor: c.fill }]}>
-      <Icon icon={FolderTree} size={16} color={selected ? c.open : c.muted} />
+      <Icon icon={FolderTree} size={16} color={selected ? c.brand : c.muted} />
       <View style={s.repoText}>
         <Text numberOfLines={1} style={[s.repoName, { color: c.text }]}>
           {label}
@@ -213,38 +226,17 @@ function RepoRow({ label, detail, selected, onPress }: { label: string; detail?:
           </Text>
         )}
       </View>
-      {selected && <Icon icon={Check} size={17} color={c.open} />}
+      {selected && <Icon icon={Check} size={17} color={c.brand} />}
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
-  sheet: {
-    flex: 1,
-    paddingTop: 20,
-  },
-  header: {
-    flexDirection: "row",
-    alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 16,
-    paddingBottom: 12,
-  },
-  headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
-  closeHit: { width: HEADER_BUTTON, height: HEADER_BUTTON },
-  closeCircle: {
-    width: HEADER_BUTTON,
-    height: HEADER_BUTTON,
-    borderRadius: HEADER_BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-    overflow: "hidden",
-  },
-  title: { fontSize: 18, fontWeight: "500", letterSpacing: -0.2 },
-  scroll: { flexGrow: 0 },
-  body: { paddingHorizontal: 16, gap: 20, paddingBottom: 12 },
+  scroll: { flex: 1 },
+  content: { flexGrow: 1 },
+  body: { paddingHorizontal: 16, gap: 20 },
   section: { gap: 10 },
-  sectionTitle: { fontSize: 14, fontWeight: "500", paddingHorizontal: 4 },
+  sectionTitle: { fontSize: 13.5, fontWeight: "500", paddingHorizontal: 4 },
   envRow: { flexDirection: "row", gap: 10 },
   envCardWrap: { flex: 1 },
   envCard: {
@@ -265,6 +257,17 @@ const s = StyleSheet.create({
   },
   envLabel: { fontSize: 15.5, fontWeight: "500" },
   envSub: { fontSize: 12.5, fontWeight: "400" },
+  searchBox: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 8,
+    height: 40,
+    borderRadius: 14,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    paddingHorizontal: 12,
+  },
+  searchInput: { flex: 1, minWidth: 0, fontSize: 15, paddingVertical: 0 },
   listCard: { borderRadius: 20, borderCurve: "continuous", overflow: "hidden" },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 44 },
   repoRow: {
@@ -276,6 +279,7 @@ const s = StyleSheet.create({
     gap: 12,
   },
   repoText: { flex: 1, minWidth: 0, gap: 1 },
-  repoName: { fontSize: 16, fontWeight: "500" },
+  repoName: { fontSize: 15.5, fontWeight: "500" },
   repoDetail: { fontSize: 12.5 },
+  emptyFilter: { padding: 16, fontSize: 14, textAlign: "center" },
 });

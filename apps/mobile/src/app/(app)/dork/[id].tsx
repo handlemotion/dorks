@@ -26,7 +26,7 @@ export default function DorkDetails() {
   const { bottom } = useSafeAreaInsets();
   const workers = useMemo(() => (dorks ?? []).filter((d) => d.parentId === id && !d.archived).sort((a, b) => b.lastActivityAt - a.lastActivityAt), [dorks, id]);
   const primary = primaryDorkOf(dorks)?.id === id;
-  if (!dork) return <View style={[s.fill, { backgroundColor: c.background }]} />;
+  if (!dork) return <View style={[s.fill, { backgroundColor: c.shell }]} />;
   const state = dorkFaceState(dork.state, { attention: dork.needsAttention });
   const name = dork.title || "New dork";
   const open = (worker: string) => {
@@ -34,7 +34,7 @@ export default function DorkDetails() {
     router.push({ pathname: "/chat/[id]", params: { id: worker } });
   };
   return (
-    <ScrollView style={[s.fill, { backgroundColor: c.background }]} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}>
+    <ScrollView style={[s.fill, { backgroundColor: c.shell }]} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]}>
       <View style={s.who}>
         <DorkFace seed={faceSeedOf(dork)} state={state} size={88} label="" />
         <Text accessibilityRole="header" numberOfLines={2} style={[s.name, { color: c.text }]}>
