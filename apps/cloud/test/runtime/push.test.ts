@@ -46,8 +46,9 @@ beforeEach(() => {
   for (const u of ["ada", "bo"]) db.prepare(`insert into "user" (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, 1, 0, 0)`).run(u, u, `${u}@example.com`);
   const session = db.prepare("insert into runtime_sessions (id, org_id, title, state, created_at, last_activity_at, mode, parent_id, created_by) values (?, 'org1', ?, 'idle', 0, 0, ?, ?, 'ada')");
   session.run("dork1", "Dove", "nerd", null); // Ada's dork
-  session.run("worker1", "Fix the login page", "code", "dork1"); // its worker
-  session.run("chat1", "A plain chat", "chat", null); // a thread that is no dork
+  session.run("standalone1", "Refactor iOS sidebar", "code", null); // Ada's standalone worker
+  session.run("worker1", "Fix the login page", "code", "dork1"); // a dork's child worker
+  session.run("chat1", "A plain chat", "chat", null); // a thread that is neither dork nor worker
   sent = [];
   events = turn(10, "Fixed the login page. **CI is green** and [the PR](https://github.com/a/b/pull/7) is up.");
 });
@@ -93,7 +94,23 @@ describe("who gets a push", () => {
     ]);
   });
 
-  test("a worker's turn never pushes, nor does a plain chat's", async () => {
+  test("a standalone worker's finished turn pushes to its owner", async () => {
+    await registerDevice(env as never, "ada", "device-ada-1", TOKEN);
+    const r = await pushTurn(env as never, "standalone1", {}, deps());
+    assert.equal("sent" in r && r.sent, 1);
+    assert.deepEqual(sent[0], [
+      {
+        to: TOKEN,
+        title: "Refactor iOS sidebar",
+        body: "Fixed the login page. CI is green and the PR is up.",
+        sound: "default",
+        threadId: "dork-standalone1",
+        data: { url: "dorks://chat/standalone1", orgId: "org1", dorkId: "standalone1" },
+      },
+    ]);
+  });
+
+  test("a child worker's turn never pushes, nor does a plain chat's", async () => {
     await registerDevice(env as never, "ada", "device-ada-1", TOKEN);
     assert.deepEqual(await pushTurn(env as never, "worker1", {}, deps()), { skipped: "not a dork" });
     assert.deepEqual(await pushTurn(env as never, "chat1", {}, deps()), { skipped: "not a dork" });

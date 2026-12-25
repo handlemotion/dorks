@@ -12,8 +12,8 @@ const HEARTBEAT_MS = 20_000
  */
 export function useViewing(dorkId: string, dork: Parameters<typeof isDork>[0] | null | undefined, phone: boolean) {
   const { actions } = useDorksClient()
-  // Only a dork's turns are pushed; the phone's thread leaves it to the app around it (apps/mobile), which knows what is on screen.
-  const on = !phone && !!dork && isDork(dork)
+  // Top-level dorks and standalone workers push when a turn finishes; the phone's thread leaves it to apps/mobile, which knows what is on screen.
+  const on = !phone && !!dork && (isDork(dork) || (dork.mode === 'code' && !dork.parentId))
   useEffect(() => {
     if (!on) return
     let refused = false
