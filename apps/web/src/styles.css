@@ -838,29 +838,48 @@ html[data-phone-thread] {
   --edge-clear: calc(100% - 12px);
 }
 
-/* The phone thread fills its web view, which sits inside the native White Island card. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
+/* The phone thread fills its web view, which sits inside the native island. The document is pinned (phone/viewport.ts) so WebKit's reveal scroll, for a field in the thread, has nowhere to go. */
 html[data-phone-thread] {
   position: fixed;
   inset: 0;
   /* A field in the thread has the keyboard: the thread ends above it (phone/viewport.ts). */
   bottom: var(--phone-web-keyboard, 0px);
   overflow: hidden;
-  --background: #ffffff;
-  --page-fill: #ffffff;
+  --background: transparent;
+  --page-fill: transparent;
   --text-message: 15px;
+  background: linear-gradient(180deg, #f1f2f1 0%, #f1f2f1 56%, #e3f5e8 82%, #cbf0d6 100%);
+}
+[data-phone-thread] [data-details-panel] {
+  background: #f1f2f1;
 }
 [data-phone-thread] [data-own-bubble] {
-  border-radius: 22px !important;
+  border-radius: 24px !important;
+  background: #ffffff !important;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.05),
+    0 0 0 1px rgba(0, 0, 0, 0.03);
 }
 html.dark[data-phone-thread] {
-  --background: #0a0a0a;
-  --page-fill: #0a0a0a;
+  --background: transparent;
+  --page-fill: transparent;
   --surface: #0a0a0a;
   --app: #000000;
   --card: #111111;
   --muted: #141414;
+  background: linear-gradient(180deg, #0a0a0a 0%, #0a0a0a 62%, #0a1710 86%, #0c2316 100%);
+}
+html.dark[data-phone-thread] [data-details-panel] {
+  background: #0a0a0a;
+}
+html.dark[data-phone-thread] [data-own-bubble] {
+  background: #1c1c1e !important;
+  box-shadow:
+    0 1px 3px rgba(0, 0, 0, 0.28),
+    0 0 0 1px rgba(255, 255, 255, 0.06);
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root {
   height: 100%;
+  background: transparent;
 }
