@@ -25,8 +25,11 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       supportsTablet: false,
       usesAppleSignIn: true,
       config: { usesNonExemptEncryption: false },
-      // The composer's camera (modules/photo-picker). Photos need no permission: the system picker runs outside the app.
-      infoPlist: { NSCameraUsageDescription: "Dorks attaches the photos you take to your messages." },
+      // The composer's camera (modules/photo-picker) and live dictation mic (modules/audio-capture).
+      infoPlist: {
+        NSCameraUsageDescription: "Dorks attaches the photos you take to your messages.",
+        NSMicrophoneUsageDescription: "Dorks uses your microphone for live voice dictation.",
+      },
     },
     plugins: [
       "expo-router",
