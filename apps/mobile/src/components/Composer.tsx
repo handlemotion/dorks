@@ -283,6 +283,7 @@ export function Composer({
               setText={setText}
               placeholder={placeholder}
               focusKey={focusKey}
+              hasAttachments={images.length > 0}
               send={sendProps}
               add={{ camera: () => void takePhoto(), photos: () => void pickPhotos() }}
               modelChip={modelChip}
@@ -321,11 +322,10 @@ export function Composer({
 }
 
 function ComposerCard({ children }: { children: React.ReactNode }) {
-  const c = useColors();
   const dark = useIsDark();
   return (
     <View style={s.nativeCardWrap}>
-      <View style={[s.nativeCard, { backgroundColor: dark ? "#1c1c1e" : "#ffffff", borderColor: c.border }]}>{children}</View>
+      <View style={[s.nativeCard, { backgroundColor: dark ? "#1c1c1e" : "#ffffff" }]}>{children}</View>
     </View>
   );
 }
@@ -339,6 +339,20 @@ type SendProps = { accent?: string; disabled: boolean; sending: boolean; stoppin
  * last line. The pill is Liquid Glass on iOS 26 (the regular material before it). The draft is the owner's: typing goes out through
  * `setText`, and what the owner writes in (a sent message cleared, a refused one put back) goes in through the field's ref.
  */
+function sendButtonElement(send: SendProps, c: ReturnType<typeof useColors>) {
+  const off = send.disabled || send.sending;
+  const fill = off ? c.selected : send.stopping ? c.text : (send.accent ?? BRAND_GREEN);
+  const ink = off ? c.muted : send.stopping ? c.surface : "#ffffff";
+  return (
+    <Button
+      onPress={send.onPress}
+      modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
+    >
+      <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={ink} modifiers={knob(fill, send.stopping ? 13 : 16)} />
+    </Button>
+  );
+}
+
 function addButtonElement(expanded: boolean, color: string, onPress: () => void) {
   return (
     <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
@@ -355,10 +369,12 @@ function inlineMicElement(listening: boolean, danger: string, muted: string, onP
   );
 }
 
+const IOS_KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
+
 function useFooterExpandStyle(expanded: boolean) {
   const expandSV = useSharedValue(expanded ? 1 : 0);
   useEffect(() => {
-    expandSV.set(withTiming(expanded ? 1 : 0, { duration: 200, easing: Easing.out(Easing.cubic) }));
+    expandSV.set(withTiming(expanded ? 1 : 0, { duration: 220, easing: IOS_KEYBOARD_EASING }));
   }, [expanded, expandSV]);
   return useAnimatedStyle(() => {
     const p = expandSV.get();
@@ -375,6 +391,7 @@ function NativeField({
   setText,
   placeholder,
   focusKey,
+  hasAttachments,
   send,
   add,
   modelChip,
@@ -383,13 +400,14 @@ function NativeField({
   setText: (t: string) => void;
   placeholder: string;
   focusKey?: unknown;
+  hasAttachments?: boolean;
   send: SendProps;
   add: { camera: () => void; photos: () => void };
   modelChip?: { provider?: string; label: string; detail?: string; onPress: () => void };
 }) {
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
-  const expanded = keyboardOpen || text.trim().length > 0;
+  const expanded = keyboardOpen || text.trim().length > 0 || !!hasAttachments;
   const footerAnimStyle = useFooterExpandStyle(expanded);
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
@@ -402,20 +420,10 @@ function NativeField({
   useEffect(() => {
     if (focusKey !== undefined) void field.current?.focus();
   }, [focusKey]);
-  const off = send.disabled || send.sending;
   const dictation = useMobileDictation({ text, onChangeText: setText });
-  const sendFill = off ? c.selected : send.stopping ? c.text : (send.accent ?? BRAND_GREEN);
-  const sendInk = off ? c.muted : send.stopping ? c.surface : "#ffffff";
   const addButton = addButtonElement(expanded, c.text, add.photos);
   const inlineMicButton = inlineMicElement(dictation.listening, c.danger, c.muted, dictation.toggle);
-  const sendButton = (
-    <Button
-      onPress={send.onPress}
-      modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
-    >
-      <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(sendFill, send.stopping ? 13 : 16)} />
-    </Button>
-  );
+  const sendButton = sendButtonElement(send, c);
   // Keep TextField in the same VStack > HStack slot so transitioning between single-line and stacked never drops focus.
   return (
     <View style={[s.nativeStack, !expanded && s.collapsedStack]}>
@@ -435,7 +443,7 @@ function NativeField({
                 }}
                 modifiers={[
                   lineLimit({ min: 1, max: 6 }),
-                  padding(expanded ? { top: 14, bottom: 10, horizontal: 16 } : { vertical: 15, horizontal: 6 }),
+                  padding(expanded ? { top: 14, bottom: 10, horizontal: 16 } : { top: 13, bottom: 11, horizontal: 4 }),
                   autocorrectionDisabled(false),
                   textInputAutocapitalization("sentences"),
                   accessibilityLabel("Message"),
@@ -521,7 +529,7 @@ function bareKnob(glyph: number) {
 
 /** Tighter horizontal tap slot used in the single-line collapsed pill so placeholder text gets maximum breathing room and matches vertical midline. */
 function compactBareKnob(glyph: number, width: number) {
-  return [font({ size: glyph, weight: "regular" }), frame({ width, height: 48 }), contentShape(shapes.rectangle())];
+  return [font({ size: glyph, weight: "regular" }), frame({ width, height: SLOT }), contentShape(shapes.rectangle())];
 }
 
 /** A control's glyph in its 36pt circle, centred in the 44pt slot that takes the tap. */
@@ -605,7 +613,7 @@ const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   nativeCardWrap: { flex: 1, minWidth: 0 },
-  nativeCard: { width: "100%", borderRadius: 27, borderCurve: "continuous", borderWidth: 1, overflow: "hidden" },
+  nativeCard: { width: "100%", borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
@@ -620,7 +628,7 @@ const s = StyleSheet.create({
   error: { fontSize: size.small, paddingHorizontal: 8 },
   webInput: { outlineStyle: "none" } as object,
   nativeStack: { width: "100%" },
-  collapsedStack: { paddingHorizontal: 5, paddingVertical: 3 },
+  collapsedStack: { paddingHorizontal: 4, paddingVertical: 2 },
   fieldWrap: { position: "relative", width: "100%" },
   topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },
