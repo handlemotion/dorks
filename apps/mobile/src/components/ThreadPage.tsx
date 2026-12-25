@@ -1,6 +1,6 @@
 import { useIsFocused } from "expo-router";
 import { useImperativeHandle, useRef, type ReactNode, type Ref, type RefObject } from "react";
-import { ChatPage } from "@/components/ChatPage";
+import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
 import { PooledThread } from "@/components/ThreadPool";
@@ -14,6 +14,7 @@ export function ThreadPage({
   background,
   accent,
   topInset,
+  gesture,
   bar,
   pooled,
   threadRef,
@@ -24,6 +25,7 @@ export function ThreadPage({
   background: string;
   accent?: string;
   topInset?: number;
+  gesture?: DrawerPanGesture;
   bar?: (thread: RefObject<SessionThreadHandle | null>) => ReactNode;
   pooled?: boolean;
   threadRef?: Ref<SessionThreadHandle>;
@@ -38,6 +40,7 @@ export function ThreadPage({
     <ChatPage
       background={background}
       topInset={topInset}
+      gesture={gesture}
       bar={bar?.(thread)}
       composer={<ThreadComposer composer={composer} accent={accent} />}
       jump={composer.jump}

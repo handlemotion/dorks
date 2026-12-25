@@ -24,6 +24,12 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
   // The chat's transcript is far from its end: the scroll-to-end button shows (ChatPage's `jump`).
   const [away, setAway] = useState(false);
   const live = useRef({ text: "", connected: false });
+  useEffect(() => {
+    live.current = { text: "", connected: false };
+    setShownText("");
+    setState(null);
+    setAway(false);
+  }, [id]);
   const sends = useRef(new Map<number, (ok: boolean) => void>());
   const sequence = useRef(0);
   const emit = (message: ThreadResponse) => thread.current?.send(message);

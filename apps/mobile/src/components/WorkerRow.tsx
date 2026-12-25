@@ -7,6 +7,7 @@ import { Glyph } from "@/components/Glass";
 import { Icon, PrIcon } from "@/components/Icon";
 import { dorkFaceState } from "@/lib/dorkState";
 import { repoName } from "@/lib/format";
+import { faceSeedOf } from "@/lib/screenKind";
 import { prColor, type as size, useColors } from "@/lib/theme";
 
 /** One of a dork's workers in its Details: the state mark, the title over its repository, and its pull requests. */
@@ -16,7 +17,7 @@ export function WorkerRow({ worker, onPress }: { worker: Dork; onPress: () => vo
   const title = worker.title || "New worker";
   return (
     <Pressable accessibilityRole="button" accessibilityLabel={title} onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
-      <View style={s.icon}>{worker.icon ? <Text style={s.emoji}>{worker.icon}</Text> : <DorkFace fill="none" seed={worker.id} state={state} size={16} label="" />}</View>
+      <View style={s.icon}>{worker.icon ? <Text style={s.emoji}>{worker.icon}</Text> : <DorkFace seed={faceSeedOf(worker)} state={state} size={18} label="" />}</View>
       <View style={s.text}>
         <Text numberOfLines={1} style={[s.title, { color: c.text }]}>
           {title}

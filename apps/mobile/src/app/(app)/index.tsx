@@ -6,14 +6,16 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
-import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
+import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { Glyph } from "@/components/Glass";
 import { ChevronLeft, SidebarLeft, SidebarRight } from "@/components/icons";
 import { LeftSidebar } from "@/components/LeftSidebar";
+import { NewWorkerPage } from "@/components/NewWorkerPage";
 import { RightPanel } from "@/components/RightPanel";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import type { ActivePanel, SessionThreadHandle } from "@/components/SessionThread";
@@ -31,7 +33,7 @@ const FIRST_MESSAGE = "Introduce yourself in one short line, then ask me what yo
 
 type DrawerState = "closed" | "left" | "right";
 
-const SPRING = { duration: 300, dampingRatio: 0.88, overshootClamping: true, reduceMotion: ReduceMotion.System } as const;
+const SPRING = { damping: 28, stiffness: 300, mass: 0.85, overshootClamping: true, reduceMotion: ReduceMotion.System } as const;
 
 /** Asks for the new dork's name: the system's text alert on iOS. */
 function askName(then: (name: string) => void) {
@@ -51,75 +53,27 @@ function askName(then: (name: string) => void) {
   if (name) then(name);
 }
 
-/**
- * The unified desktop-on-phone workspace shell:
- * - Center: the active chat (dork or worker, same exact thread UI) framed as a White Island card on the app shell.
- * - Swipe right (or top-left button): slides the island right to reveal the desktop-matched LeftSidebar.
- * - Swipe left (or top-right button): slides the island left to reveal the RightPanel button menu (no horizontal tabs).
- */
-export default function Home() {
-  const c = useColors();
-  const dark = useIsDark();
-  const router = useRouter();
-  const insets = useSafeAreaInsets();
-  const { width: screenWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.round(screenWidth * 0.84), 320);
-
-  const { actions } = useDorksClient();
-  const dorks = useDorks();
-  const live = useMemo(() => (dorks ?? []).filter((d) => !d.archived), [dorks]);
-  const primary = useMemo(() => primaryDorkOf(live), [live]);
-
-  const { dork: asked } = useLocalSearchParams<{ dork?: string }>();
-  const { org, token, user } = useWorkspace();
-  const [currentId, setCurrentId] = useCurrentDork(user.id, org, live);
-  const [wanted, setWanted] = useState<string | undefined>(() => asked ?? takePendingDork(org?.id));
-  useEffect(() => setWanted(asked), [asked]);
-  useEffect(() => onPendingDork(() => setWanted((w) => takePendingDork(org?.id) ?? w)), [org?.id]);
-
-  useEffect(() => {
-    if (!wanted || !live.some((d) => d.id === wanted)) return;
-    setCurrentId(wanted);
-    setWanted(undefined);
-  }, [wanted, live, setCurrentId]);
-
-  const current = useMemo<Dork | undefined>(() => {
-    if (currentId) {
-      const hit = live.find((d) => d.id === currentId);
-      if (hit) return hit;
-    }
-    return primary ?? live[0];
-  }, [currentId, live, primary]);
-
-  // Reset active details panel whenever the selected chat changes.
-  const [activePanel, setActivePanel] = useState<ActivePanel>({ key: null });
-  const prevChatId = useRef(current?.id);
-  useEffect(() => {
-    if (prevChatId.current !== current?.id) {
-      prevChatId.current = current?.id;
-      setActivePanel({ key: null });
-    }
-  }, [current?.id]);
-
-  // Notifications: permission is asked once a dork has replied while you watch, never at launch.
+/** Asks for push permission once a dork finishes a reply while the app is active. */
+function usePushOnReply(live: readonly Dork[], token: string) {
   const states = useRef(new Map<string, string>());
-  const askedPush = useRef(false);
+  const asked = useRef(false);
   useEffect(() => {
     let replied = false;
     for (const d of live) {
       if (isDork(d) && states.current.get(d.id) === "working" && d.state === "idle") replied = true;
       states.current.set(d.id, d.state);
     }
-    if (!replied || askedPush.current || AppState.currentState !== "active") return;
-    askedPush.current = true;
+    if (!replied || asked.current || AppState.currentState !== "active") return;
+    asked.current = true;
     setTimeout(() => void askForPush(token), 1200);
   }, [live, token]);
+}
 
-  // Drawer state & UI-thread shared value.
+/** UI-thread swipeable drawer state and animated styles for the full-height White Island shell. */
+function useDrawerShell(drawerWidth: number, hasRight: boolean, dark: boolean) {
   const [drawer, setDrawer] = useState<DrawerState>("closed");
   const translateX = useSharedValue(0);
   const startX = useSharedValue(0);
-  const hasRight = !!current;
 
   const commitDrawer = useCallback((next: DrawerState, withHaptic: boolean) => {
     setDrawer((prev) => {
@@ -140,11 +94,10 @@ export default function Home() {
 
   const openLeft = useCallback(() => snapTo("left"), [snapTo]);
   const openRight = useCallback(() => {
-    if (current) snapTo("right");
-  }, [current, snapTo]);
+    if (hasRight) snapTo("right");
+  }, [hasRight, snapTo]);
   const closeDrawer = useCallback(() => snapTo("closed"), [snapTo]);
 
-  // Keep drawer translation aligned if screen width changes while open.
   useEffect(() => {
     if (drawer === "left") translateX.set(drawerWidth);
     else if (drawer === "right") translateX.set(-drawerWidth);
@@ -153,8 +106,8 @@ export default function Home() {
   const pan = useMemo(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-18, 18])
-        .failOffsetY([-12, 12])
+        .activeOffsetX([-10, 10])
+        .failOffsetY([-14, 14])
         .onBegin(() => {
           "worklet";
           startX.set(translateX.get());
@@ -169,13 +122,10 @@ export default function Home() {
           "worklet";
           const pos = translateX.get();
           const vx = e.velocityX;
-          const threshold = drawerWidth * 0.32;
+          const threshold = drawerWidth * 0.28;
           let target: DrawerState = "closed";
-          if (pos > 0) {
-            if (vx > 380 || (vx > -250 && pos > threshold)) target = "left";
-          } else if (pos < 0 && hasRight) {
-            if (vx < -380 || (vx < 250 && pos < -threshold)) target = "right";
-          }
+          if (pos > 0 && (vx > 320 || (vx > -220 && pos > threshold))) target = "left";
+          else if (pos < 0 && hasRight && (vx < -320 || (vx < 220 && pos < -threshold))) target = "right";
           const dest = target === "left" ? drawerWidth : target === "right" ? -drawerWidth : 0;
           translateX.set(withSpring(dest, { ...SPRING, velocity: vx }));
           scheduleOnRN(commitDrawer, target, true);
@@ -183,24 +133,89 @@ export default function Home() {
     [drawerWidth, hasRight, startX, translateX, commitDrawer],
   );
 
-  const islandStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.get() }],
-  }));
+  const islandStyle = useAnimatedStyle(() => {
+    const tx = translateX.get();
+    return {
+      transform: [{ translateX: tx }],
+      borderRadius: interpolate(Math.abs(tx), [0, 28], [0, 38], Extrapolation.CLAMP),
+    };
+  });
 
-  const leftLayerStyle = useAnimatedStyle(() => ({
-    opacity: translateX.get() > 0 ? 1 : 0,
-  }));
+  const leftLayerStyle = useAnimatedStyle(() => {
+    const tx = translateX.get();
+    return {
+      opacity: interpolate(tx, [0, drawerWidth * 0.25], [0, 1], Extrapolation.CLAMP),
+      transform: [{ translateX: interpolate(tx, [0, drawerWidth], [-24, 0], Extrapolation.CLAMP) }],
+    };
+  });
 
-  const rightLayerStyle = useAnimatedStyle(() => ({
-    opacity: translateX.get() < 0 ? 1 : 0,
-  }));
+  const rightLayerStyle = useAnimatedStyle(() => {
+    const tx = translateX.get();
+    return {
+      opacity: interpolate(tx, [-drawerWidth * 0.25, 0], [1, 0], Extrapolation.CLAMP),
+      transform: [{ translateX: interpolate(tx, [-drawerWidth, 0], [0, 24], Extrapolation.CLAMP) }],
+    };
+  });
 
   const scrimStyle = useAnimatedStyle(() => {
     const progress = Math.min(1, Math.abs(translateX.get()) / Math.max(1, drawerWidth));
-    return { opacity: progress * (dark ? 0.32 : 0.08) };
+    return { opacity: progress * (dark ? 0.36 : 0.1) };
   });
 
-  // Search overlay
+  return { drawer, pan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle, scrimStyle };
+}
+
+/**
+ * The unified desktop-on-phone workspace shell:
+ * - Center: full phone-height White Island (no top/bottom cuts) showing the active dork, worker, or New worker form.
+ * - Swipe right (or top-left button): smoothly slides the island right with rounded corners to reveal LeftSidebar.
+ * - Swipe left (or top-right button): smoothly slides the island left to reveal RightPanel's button menu (no tabs).
+ * - Pan gesture wraps only the header and thread viewport, never the composer, so tapping the field always focuses it.
+ */
+export default function Home() {
+  const c = useColors();
+  const dark = useIsDark();
+  const router = useRouter();
+  const insets = useSafeAreaInsets();
+  const { width: screenWidth } = useWindowDimensions();
+  const drawerWidth = Math.min(Math.round(screenWidth * 0.84), 320);
+
+  const { actions } = useDorksClient();
+  const dorks = useDorks();
+  const live = useMemo(() => (dorks ?? []).filter((d) => !d.archived), [dorks]);
+  const primary = useMemo(() => primaryDorkOf(live), [live]);
+
+  const { dork: asked } = useLocalSearchParams<{ dork?: string }>();
+  const { org, token, user } = useWorkspace();
+  const [currentId, setCurrentId] = useCurrentDork(user.id, org, live);
+  const [wanted, setWanted] = useState<string | undefined>(() => asked ?? takePendingDork(org?.id));
+  const [creatingWorker, setCreatingWorker] = useState<{ repo?: string } | null>(null);
+
+  useEffect(() => setWanted(asked), [asked]);
+  useEffect(() => onPendingDork(() => setWanted((w) => takePendingDork(org?.id) ?? w)), [org?.id]);
+  useEffect(() => {
+    if (!wanted || !live.some((d) => d.id === wanted)) return;
+    setCreatingWorker(null);
+    setCurrentId(wanted);
+    setWanted(undefined);
+  }, [wanted, live, setCurrentId]);
+
+  const current = useMemo<Dork | undefined>(() => (currentId ? live.find((d) => d.id === currentId) : undefined) ?? primary ?? live[0], [currentId, live, primary]);
+
+  const [activePanel, setActivePanel] = useState<ActivePanel>({ key: null });
+  const prevChatId = useRef(current?.id);
+  useEffect(() => {
+    if (prevChatId.current !== current?.id) {
+      prevChatId.current = current?.id;
+      setActivePanel({ key: null });
+    }
+  }, [current?.id]);
+
+  usePushOnReply(live, token);
+
+  const hasRight = !!current && !creatingWorker;
+  const { drawer, pan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle, scrimStyle } = useDrawerShell(drawerWidth, hasRight, dark);
+
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
     void KeyboardController.dismiss();
@@ -209,10 +224,19 @@ export default function Home() {
 
   const selectChat = useCallback(
     (id: string) => {
+      setCreatingWorker(null);
       setCurrentId(id);
       if (drawer !== "closed") closeDrawer();
     },
     [setCurrentId, drawer, closeDrawer],
+  );
+
+  const startNewWorker = useCallback(
+    (repo?: string) => {
+      setCreatingWorker({ repo });
+      if (drawer !== "closed") closeDrawer();
+    },
+    [drawer, closeDrawer],
   );
 
   const openFound = useCallback(
@@ -259,150 +283,215 @@ export default function Home() {
     if (key === null) setActivePanel({ key: null });
   }, []);
 
-  // The dork on screen holds its pushes while visible in the center island.
-  useViewingDork(drawer === "closed" && !searching && current && isDork(current) ? current.id : undefined, actions.viewing);
-
-  const islandMargins = {
-    marginTop: insets.top + 4,
-    marginBottom: Math.max(insets.bottom - 14, 4),
-    marginHorizontal: 6,
-  };
+  const viewingId = drawer === "closed" && !searching && !creatingWorker && current && isDork(current) ? current.id : undefined;
+  useViewingDork(viewingId, actions.viewing);
+  const activeChat = creatingWorker ? undefined : current;
+  const drawerOpen = drawer !== "closed";
 
   return (
     <View style={[s.shell, { backgroundColor: c.shell }]}>
-      {/* Left Sidebar (revealed by swiping right) */}
+      <DrawerSlot side="left" open={drawer === "left"} width={drawerWidth} animatedStyle={leftLayerStyle}>
+        <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
+      </DrawerSlot>
+
+      <DrawerSlot side="right" open={drawer === "right"} width={drawerWidth} animatedStyle={rightLayerStyle}>
+        <RightPanel chat={activeChat} activePanel={activePanel.key} onSelectPanel={selectPanel} onSelectSession={selectChat} onArchive={archiveChat} onClose={closeDrawer} />
+      </DrawerSlot>
+
       <Animated.View
-        pointerEvents={drawer === "left" ? "auto" : "none"}
-        accessibilityElementsHidden={drawer !== "left"}
-        importantForAccessibility={drawer === "left" ? "auto" : "no-hide-descendants"}
-        style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}
+        style={[
+          s.island,
+          {
+            backgroundColor: c.island,
+            borderColor: drawerOpen ? c.islandBorder : "transparent",
+            borderWidth: drawerOpen ? StyleSheet.hairlineWidth : 0,
+            shadowOpacity: dark ? 0.45 : 0.1,
+          },
+          islandStyle,
+        ]}
       >
-        <LeftSidebar activeId={current?.id} onSelect={selectChat} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
-      </Animated.View>
-
-      {/* Right Panel button menu (revealed by swiping left) */}
-      <Animated.View
-        pointerEvents={drawer === "right" ? "auto" : "none"}
-        accessibilityElementsHidden={drawer !== "right"}
-        importantForAccessibility={drawer === "right" ? "auto" : "no-hide-descendants"}
-        style={[s.drawer, s.rightDrawer, { width: drawerWidth }, rightLayerStyle]}
-      >
-        <RightPanel chat={current} activePanel={activePanel.key} onSelectPanel={selectPanel} onSelectSession={selectChat} onArchive={archiveChat} onClose={closeDrawer} />
-      </Animated.View>
-
-      {/* Center White Island (desktop-matched solid rounded card on the shell) */}
-      <GestureDetector gesture={pan}>
-        <Animated.View
-          style={[
-            s.island,
-            islandMargins,
-            {
-              backgroundColor: c.island,
-              borderColor: c.islandBorder,
-              shadowOpacity: dark ? 0.35 : 0.06,
-            },
-            islandStyle,
-          ]}
-        >
-          <IslandHeader chat={current} activePanel={activePanel} onOpenLeft={openLeft} onOpenRight={openRight} onBackToChat={() => selectPanel(null)} />
-
-          <View style={s.islandBody}>
-            {dorks !== undefined && !current ? (
-              <View style={s.empty}>
-                <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
-                <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
-                <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={newDork} />
-              </View>
-            ) : current ? (
-              <ThreadPage
-                key={current.id}
-                id={current.id}
-                pooled
-                topInset={0}
-                background={c.island}
-                accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
-                threadRef={threadRef}
-                onSelectSession={selectChat}
-                onPanelChange={setActivePanel}
-              />
-            ) : null}
+        <GestureDetector gesture={pan}>
+          <View>
+            <IslandHeader
+              topInset={insets.top}
+              chat={activeChat}
+              creatingWorker={!!creatingWorker}
+              activePanel={activePanel}
+              onOpenLeft={openLeft}
+              onOpenRight={openRight}
+              onBackToChat={() => selectPanel(null)}
+            />
           </View>
+        </GestureDetector>
 
-          {/* Tap-to-close scrim while a drawer is open */}
-          <Animated.View pointerEvents={drawer === "closed" ? "none" : "auto"} style={[StyleSheet.absoluteFill, s.scrim, scrimStyle]}>
-            <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close panel" onPress={closeDrawer} />
-          </Animated.View>
-        </Animated.View>
-      </GestureDetector>
+        <View style={s.islandBody}>
+          <IslandContent
+            creatingWorker={creatingWorker}
+            dorksLoaded={dorks !== undefined}
+            current={current}
+            pan={pan}
+            threadRef={threadRef}
+            onStartNewWorker={startNewWorker}
+            onNewDork={newDork}
+            onCreatedWorker={(id) => {
+              setCreatingWorker(null);
+              setWanted(id);
+            }}
+            onSelectSession={selectChat}
+            onPanelChange={setActivePanel}
+          />
+        </View>
+
+        {drawerOpen && (
+          <GestureDetector gesture={pan}>
+            <Animated.View style={[StyleSheet.absoluteFill, s.scrim, scrimStyle]}>
+              <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close panel" onPress={closeDrawer} />
+            </Animated.View>
+          </GestureDetector>
+        )}
+      </Animated.View>
 
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
     </View>
   );
 }
 
-/**
- * The White Island's 48pt top bar (matching desktop's PageHeader / DorkHeader):
- * - Left: sidebar toggle (or "< Chat" when viewing a details panel).
- * - Center: same clean face + title identity for both dorks and workers (or the open panel's title).
- * - Right: right-panel button menu toggle.
- */
+function DrawerSlot({ side, open, width, animatedStyle, children }: { side: "left" | "right"; open: boolean; width: number; animatedStyle: object; children: React.ReactNode }) {
+  return (
+    <Animated.View
+      pointerEvents={open ? "auto" : "none"}
+      accessibilityElementsHidden={!open}
+      importantForAccessibility={open ? "auto" : "no-hide-descendants"}
+      style={[s.drawer, side === "left" ? s.leftDrawer : s.rightDrawer, { width }, animatedStyle]}
+    >
+      {children}
+    </Animated.View>
+  );
+}
+
+function IslandContent({
+  creatingWorker,
+  dorksLoaded,
+  current,
+  pan,
+  threadRef,
+  onStartNewWorker,
+  onNewDork,
+  onCreatedWorker,
+  onSelectSession,
+  onPanelChange,
+}: {
+  creatingWorker: { repo?: string } | null;
+  dorksLoaded: boolean;
+  current?: Dork;
+  pan: DrawerPanGesture;
+  threadRef: React.RefObject<SessionThreadHandle | null>;
+  onStartNewWorker: (repo?: string) => void;
+  onNewDork: () => void;
+  onCreatedWorker: (id: string) => void;
+  onSelectSession: (id: string) => void;
+  onPanelChange: (panel: ActivePanel) => void;
+}) {
+  const c = useColors();
+  if (creatingWorker) {
+    return <NewWorkerPage key={creatingWorker.repo ?? "__new__"} initialRepo={creatingWorker.repo} gesture={pan} onCreated={onCreatedWorker} />;
+  }
+  if (dorksLoaded && !current) {
+    return (
+      <View style={s.empty}>
+        <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
+        <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
+        <View style={s.emptyActions}>
+          <ActionButton size="sm" intent="outline" label="New worker" systemImage="plus" onPress={() => onStartNewWorker()} />
+          <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={onNewDork} />
+        </View>
+      </View>
+    );
+  }
+  if (!current) return null;
+  return (
+    <ThreadPage
+      id={current.id}
+      topInset={0}
+      gesture={pan}
+      background={c.island}
+      accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
+      threadRef={threadRef}
+      onSelectSession={onSelectSession}
+      onPanelChange={onPanelChange}
+    />
+  );
+}
+
+function HeaderFace({ chat }: { chat: Dork }) {
+  const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
+  if (chat.icon) return <Text style={s.headerEmoji}>{chat.icon}</Text>;
+  if (isDork(chat)) return <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={22} label="" />;
+  return <DorkFace seed={faceSeedOf(chat)} state={state} size={20} label="" />;
+}
+
 function IslandHeader({
+  topInset,
   chat,
+  creatingWorker,
   activePanel,
   onOpenLeft,
   onOpenRight,
   onBackToChat,
 }: {
+  topInset: number;
   chat?: Dork;
+  creatingWorker: boolean;
   activePanel: ActivePanel;
   onOpenLeft: () => void;
   onOpenRight: () => void;
   onBackToChat: () => void;
 }) {
   const c = useColors();
-  const dorkThread = !!chat && isDork(chat);
-  const state = dorkFaceState(chat?.state, { attention: chat?.needsAttention, unread: chat?.unread });
-  const showingPanel = activePanel.key !== null;
-  const title = showingPanel ? activePanel.title || "Details" : chat?.title || (dorkThread ? "New dork" : "Dorks");
+  const showingPanel = !creatingWorker && activePanel.key !== null;
+  const fallbackTitle = chat && isDork(chat) ? "New dork" : "Dorks";
+  const title = creatingWorker ? "New worker" : showingPanel ? activePanel.title || "Details" : chat?.title || fallbackTitle;
 
   return (
-    <View style={[s.header, { borderBottomColor: c.hairline, backgroundColor: c.island }]}>
-      <View style={s.headerSide}>
-        {showingPanel ? (
-          <Pressable accessibilityRole="button" accessibilityLabel="Back to chat" onPress={onBackToChat} hitSlop={6} style={({ pressed }) => [s.backBtn, pressed && { backgroundColor: c.selected }]}>
-            <Glyph symbol="chevron.left" icon={ChevronLeft} size={14} color={c.text} weight="semibold" />
-            <Text style={[s.backLabel, { color: c.text }]}>Chat</Text>
-          </Pressable>
-        ) : (
-          <Pressable accessibilityRole="button" accessibilityLabel="Open sidebar" onPress={onOpenLeft} hitSlop={6} style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}>
-            <Glyph symbol="sidebar.left" icon={SidebarLeft} size={17} color={c.muted} />
-          </Pressable>
-        )}
-      </View>
+    <View style={[s.headerWrap, { paddingTop: topInset, borderBottomColor: c.hairline, backgroundColor: c.island }]}>
+      <View style={s.header}>
+        <View style={s.headerSide}>
+          {showingPanel ? (
+            <Pressable accessibilityRole="button" accessibilityLabel="Back to chat" onPress={onBackToChat} hitSlop={6} style={({ pressed }) => [s.backBtn, pressed && { backgroundColor: c.selected }]}>
+              <Glyph symbol="chevron.left" icon={ChevronLeft} size={14} color={c.text} weight="semibold" />
+              <Text style={[s.backLabel, { color: c.text }]}>Chat</Text>
+            </Pressable>
+          ) : (
+            <Pressable accessibilityRole="button" accessibilityLabel="Open sidebar" onPress={onOpenLeft} hitSlop={6} style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}>
+              <Glyph symbol="sidebar.left" icon={SidebarLeft} size={17} color={c.muted} />
+            </Pressable>
+          )}
+        </View>
 
-      <View style={s.headerCenter} pointerEvents="none">
-        {!showingPanel && chat && (
-          <View style={s.headerFace}>
-            {dorkThread ? <DorkFace seed={faceSeedOf(chat)} state={state} size={22} label="" /> : <DorkFace fill="none" seed={chat.id} state={state} size={18} label="" />}
-          </View>
-        )}
-        <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
-          {title}
-        </Text>
-      </View>
+        <View style={s.headerCenter} pointerEvents="none">
+          {!showingPanel && !creatingWorker && chat && (
+            <View style={s.headerFace}>
+              <HeaderFace chat={chat} />
+            </View>
+          )}
+          <Text numberOfLines={1} style={[s.headerTitle, { color: creatingWorker ? c.muted : c.text }]}>
+            {title}
+          </Text>
+        </View>
 
-      <View style={[s.headerSide, s.headerRight]}>
-        {chat && (
-          <Pressable
-            accessibilityRole="button"
-            accessibilityLabel="Open details panel"
-            onPress={onOpenRight}
-            hitSlop={6}
-            style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}
-          >
-            <Glyph symbol="sidebar.right" icon={SidebarRight} size={17} color={showingPanel ? c.brand : c.muted} />
-          </Pressable>
-        )}
+        <View style={[s.headerSide, s.headerRight]}>
+          {chat && !creatingWorker && (
+            <Pressable
+              accessibilityRole="button"
+              accessibilityLabel="Open details panel"
+              onPress={onOpenRight}
+              hitSlop={6}
+              style={({ pressed }) => [s.headerBtn, pressed && { backgroundColor: c.selected }]}
+            >
+              <Glyph symbol="sidebar.right" icon={SidebarRight} size={17} color={showingPanel ? c.brand : c.muted} />
+            </Pressable>
+          )}
+        </View>
       </View>
     </View>
   );
@@ -415,22 +504,20 @@ const s = StyleSheet.create({
   rightDrawer: { right: 0 },
   island: {
     flex: 1,
-    borderRadius: 18,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     shadowColor: "#000000",
-    shadowRadius: 8,
-    shadowOffset: { width: 0, height: 2 },
+    shadowRadius: 16,
+    shadowOffset: { width: 0, height: 0 },
   },
   islandBody: { flex: 1, minHeight: 0 },
   scrim: { backgroundColor: "#000000" },
+  headerWrap: { borderBottomWidth: StyleSheet.hairlineWidth },
   header: {
     height: 48,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   headerSide: { width: 68, flexDirection: "row", alignItems: "center" },
   headerRight: { justifyContent: "flex-end" },
@@ -439,7 +526,9 @@ const s = StyleSheet.create({
   backLabel: { fontSize: 14, fontWeight: "500" },
   headerCenter: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 7, paddingHorizontal: 4 },
   headerFace: { flexShrink: 0 },
+  headerEmoji: { fontSize: 16, lineHeight: 20 },
   headerTitle: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: "500" },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   emptyText: { fontSize: size.ui, lineHeight: 21 },
+  emptyActions: { flexDirection: "row", gap: 10 },
 });
