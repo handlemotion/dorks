@@ -1,5 +1,41 @@
 # @dorks/desktop
 
+## 0.63.0
+
+New icons, Faster workers & Redesigned settings
+
+### New
+
+- **New icons across Dorks, and tighter spacing in chats** <!-- headline: New icons -->
+
+  Every icon in the app, on the iPhone and on the site now comes from one set, Central Icons, so they share the same line weight and corners. Messages you send in a row sit close together, and so do the two buttons at the top right of a chat when its panel is closed. ([#1101](https://github.com/handlemotion/dorks/pull/1101))
+
+- **Workers spend less time on tests and screenshots** <!-- headline: Faster workers -->
+
+  A worker can now click, type and open menus in a page before it takes a screenshot, and shoot several pages, sizes and themes at once. When Claude, Codex, Antigravity or Devin starts a full test run on a large project, Dorks stops it and gives the worker a shorter one that covers what it changed. ([#1111](https://github.com/handlemotion/dorks/pull/1111))
+
+- **Settings pages now use the SettingsKit island layout** <!-- headline: Redesigned settings -->
+
+  Every settings page now sits in a centered column of rounded cards with clear light and dark contrast, provider icon badges, inline status dots, quiet inline selectors, and large left profile pictures on account and member rows. Editing your account name, organization name, or custom snapshot now opens a focused dialog instead of inline fields. ([#1121](https://github.com/handlemotion/dorks/pull/1121))
+
+### Fixes and polish
+
+- **Wake workers on green PR checks and tighten chat spacing**
+
+  Workers following a pull request now wake when all checks pass and GitHub reports it ready to merge, even on repositories that do not require a review approval. In the chat view, the first message sits closer to the top bar, and response actions sit closer under the reply without clipping. ([#1186](https://github.com/handlemotion/dorks/pull/1186))
+
+- **Phone composer stays single-line and pins buttons to the bottom**
+
+  On narrow screens, the placeholder in an open chat composer truncates to a single line so the field stays compact. As a message grows across multiple lines, the attach and send buttons stay pinned to the bottom and align with the last line of text. ([#1117](https://github.com/handlemotion/dorks/pull/1117))
+
+- **Cloud workers start sooner**
+
+  New cloud workers no longer wait for large tools to download before they connect, and Antigravity loads while your repository is being fetched. Machines rebuilt after this update also leave out about 700 MB of unused files. ([#1112](https://github.com/handlemotion/dorks/pull/1112))
+
+- **More room at the sides of a chat**
+
+  Messages and the composer sit a little further in from the edges of the chat. Running subagents have more space under the status line, and a subagent's chat in the right panel now starts just below the tabs. ([#1116](https://github.com/handlemotion/dorks/pull/1116))
+
 ## 0.62.2
 
 Sleeping dorks show their sleeping face

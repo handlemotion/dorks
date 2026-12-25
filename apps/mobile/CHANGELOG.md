@@ -1,5 +1,13 @@
 # @dorks/mobile
 
+## 0.9.0
+
+### Minor Changes
+
+- **Desktop-style sidebar, White Island and right panel on iPhone** <!-- headline: iPhone layout -->
+
+  The iPhone app now shows every dork and worker in the same White Island card on the app shell. Swipe right for the desktop sidebar with workspaces, dorks and repo-grouped workers, and swipe left on a chat for a button-menu right panel instead of horizontal tabs. ([#1118](https://github.com/handlemotion/dorks/pull/1118))
+
 ## 0.8.9
 
 ### Patch Changes

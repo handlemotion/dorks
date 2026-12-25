@@ -1,5 +1,13 @@
 # @dorks/core
 
+## 0.3.7
+
+### Patch Changes
+
+- **Cloud workers start sooner**
+
+  New cloud workers no longer wait for large tools to download before they connect, and Antigravity loads while your repository is being fetched. Machines rebuilt after this update also leave out about 700 MB of unused files. ([#1112](https://github.com/handlemotion/dorks/pull/1112))
+
 ## 0.3.6
 
 ### Patch Changes
