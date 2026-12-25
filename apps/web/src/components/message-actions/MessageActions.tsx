@@ -1,6 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react'
 import { FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
 import { usePhoneThread } from '../../phone/context'
+import { postToHost } from '../../phone/transport'
 import { Tip } from '../Tip'
 import { DeliveryIcon, type Delivery } from './Delivery'
 import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
@@ -73,6 +74,7 @@ export function MessageActions({
     const value = vote === next ? null : next
     setVote(value)
     onVote?.(value)
+    if (phone) postToHost({ kind: 'haptic', style: 'light' })
     if (next === 'up') setUpN((n) => n + 1)
     if (next === 'down') setDownN((n) => n + 1)
   }
@@ -84,11 +86,13 @@ export function MessageActions({
       /* the drawn check still shows */
     }
     setCopied(true)
+    if (phone) postToHost({ kind: 'haptic', style: 'success' })
     onCopy?.(text)
   }
 
   const reply = () => {
     setReplyN((n) => n + 1)
+    if (phone) postToHost({ kind: 'haptic', style: 'selection' })
     onReply?.()
   }
 
