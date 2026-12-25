@@ -1,6 +1,7 @@
 import * as Haptics from "expo-haptics";
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
@@ -19,15 +20,22 @@ type ModelFamily = {
 
 const PAREN_EFFORT = /\s*\(([^)]+)\)\s*$/;
 
+/** Strips redundant provider prefixes when a named family follows ("Gemini Neon" -> "Neon", "Claude Opus 4.6" -> "Opus 4.6"). */
+export function shortModelName(name: string): string {
+  const stripped = name.replace(/^(?:Gemini|Claude)\s+(?=[A-Za-z])/i, "").trim();
+  return stripped || name;
+}
+
 export function formatEffort(effort?: string): string | undefined {
   if (!effort) return undefined;
   return effort.charAt(0).toUpperCase() + effort.slice(1);
 }
 
-/** Splits a trailing parenthesized thinking level ("Gemini Neon (High)") into clean label + dimmed detail. */
+/** Splits a trailing parenthesized thinking level ("Gemini Neon (High)") into short label + dimmed detail. */
 export function splitModelLabel(raw: string, explicitEffort?: string): { label: string; detail?: string } {
   const match = PAREN_EFFORT.exec(raw);
-  const label = match ? raw.slice(0, match.index).trim() : raw;
+  const base = match ? raw.slice(0, match.index).trim() : raw;
+  const label = shortModelName(base);
   const detail = formatEffort(explicitEffort) ?? (match ? match[1]?.trim() : undefined);
   return { label, detail };
 }
@@ -37,7 +45,7 @@ function groupFamilies(model: ThreadModel): ModelFamily[] {
   const map = new Map<string, ModelFamily>();
   for (const c of model.choices) {
     const match = PAREN_EFFORT.exec(c.name);
-    const baseName = match ? c.name.slice(0, match.index).trim() : c.name;
+    const baseName = shortModelName(match ? c.name.slice(0, match.index).trim() : c.name);
     const parenEffort = match?.[1]?.trim();
     const key = baseName.toLowerCase();
     let fam = map.get(key);
@@ -61,19 +69,54 @@ function groupFamilies(model: ThreadModel): ModelFamily[] {
   return [...map.values()];
 }
 
-/** Proper rounded iOS bottom sheet for selecting model and effort (matching the native sheet layout). */
-export function ModelSheet({ visible, model, onPick, onClose }: { visible: boolean; model?: ThreadModel; onPick: (model: string, effort?: string) => void; onClose: () => void }) {
+function resolveActive(model: ThreadModel | undefined, families: ModelFamily[]) {
+  const activeId = model?.model ?? model?.active?.model;
+  const activeChoice = model?.choices.find((x) => x.model === activeId) ?? model?.choices[0];
+  const { label, detail } = splitModelLabel(activeChoice?.name ?? activeId ?? "", model?.effort ?? model?.active?.effort);
+  const currentFamily = families.find((f) => f.name.toLowerCase() === label.toLowerCase()) ?? families[0];
+  return { currentFamily, activeEffortLabel: detail };
+}
+
+export type ProviderSwitch = {
+  list: { id: string; label: string }[];
+  active: string;
+  onPick: (id: string) => void;
+};
+
+/** Proper rounded iOS bottom sheet for selecting provider (optional), model, and effort. */
+export function ModelSheet({
+  visible,
+  model,
+  providers,
+  onPick,
+  onClose,
+}: {
+  visible: boolean;
+  model?: ThreadModel;
+  providers?: ProviderSwitch;
+  onPick: (model: string, effort?: string) => void;
+  onClose: () => void;
+}) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
   const [effortExpanded, setEffortExpanded] = useState(false);
+  const sheetY = useSharedValue(320);
+
+  useEffect(() => {
+    if (visible) {
+      sheetY.set(320);
+      sheetY.set(withSpring(0, { damping: 28, stiffness: 320 }));
+    }
+  }, [visible, sheetY]);
+
+  const sheetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: sheetY.get() }],
+  }));
 
   const families = useMemo(() => (model ? groupFamilies(model) : []), [model]);
-  const activeId = model?.model ?? model?.active?.model;
-  const activeChoice = model?.choices.find((x) => x.model === activeId) ?? model?.choices[0];
-  const { label: activeFamilyName, detail: activeEffortLabel } = splitModelLabel(activeChoice?.name ?? activeId ?? "", model?.effort ?? model?.active?.effort);
-  const currentFamily = families.find((f) => f.name.toLowerCase() === activeFamilyName.toLowerCase()) ?? families[0];
+  const { currentFamily, activeEffortLabel } = resolveActive(model, families);
 
-  if (!model) return null;
+  if (!model && !providers) return null;
 
   const selectFamily = (fam: ModelFamily) => {
     void Haptics.selectionAsync();
@@ -91,10 +134,10 @@ export function ModelSheet({ visible, model, onPick, onClose }: { visible: boole
   };
 
   return (
-    <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <View style={s.modalRoot}>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss model picker" onPress={onClose} style={s.backdrop} />
-        <View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }]}>
+        <Animated.View style={[s.sheet, { backgroundColor: c.shell, paddingBottom: Math.max(bottom, 16) + 8 }, sheetStyle]}>
           <View style={[s.grabber, { backgroundColor: c.hairline }]} />
           <View style={s.header}>
             <CloseSheetButton onPress={onClose} />
@@ -103,14 +146,46 @@ export function ModelSheet({ visible, model, onPick, onClose }: { visible: boole
           </View>
 
           <ScrollView style={s.scroll} contentContainerStyle={s.body} showsVerticalScrollIndicator={false}>
-            <ModelFamilyCard families={families} activeFamilyId={currentFamily?.id} onSelect={selectFamily} />
+            {providers && providers.list.length > 1 && <ProviderRow providers={providers} />}
+            {families.length > 0 && <ModelFamilyCard families={families} activeFamilyId={currentFamily?.id} onSelect={selectFamily} />}
             {currentFamily && currentFamily.efforts.length > 0 && (
               <EffortCard efforts={currentFamily.efforts} activeLabel={activeEffortLabel} expanded={effortExpanded} onToggle={() => setEffortExpanded((v) => !v)} onSelect={selectEffort} />
             )}
           </ScrollView>
-        </View>
+        </Animated.View>
       </View>
     </Modal>
+  );
+}
+
+function ProviderRow({ providers }: { providers: ProviderSwitch }) {
+  const c = useColors();
+  return (
+    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.providerStrip}>
+      {providers.list.map((p) => {
+        const active = p.id === providers.active;
+        return (
+          <PressableScale
+            key={p.id}
+            accessibilityLabel={p.label}
+            accessibilityState={{ selected: active }}
+            onPress={() => {
+              if (!active) void Haptics.selectionAsync();
+              providers.onPick(p.id);
+            }}
+            style={[
+              s.providerPill,
+              {
+                backgroundColor: active ? c.selected : c.card,
+                borderColor: active ? c.open : c.border,
+              },
+            ]}
+          >
+            <Text style={[s.providerLabel, { color: c.text }]}>{p.label}</Text>
+          </PressableScale>
+        );
+      })}
+    </ScrollView>
   );
 }
 
@@ -227,6 +302,16 @@ const s = StyleSheet.create({
   headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
   scroll: { flexGrow: 0 },
   body: { paddingHorizontal: 16, gap: 14, paddingBottom: 8 },
+  providerStrip: { gap: 8 },
+  providerPill: {
+    height: 38,
+    paddingHorizontal: 16,
+    borderRadius: 19,
+    borderWidth: 1,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  providerLabel: { fontSize: 15, fontWeight: "500" },
   card: { borderRadius: 20, borderCurve: "continuous", overflow: "hidden" },
   divider: { height: StyleSheet.hairlineWidth, marginLeft: 18 },
   row: {
