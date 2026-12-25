@@ -41,11 +41,27 @@ config.routes = [{ pattern: "api.dorks.build", custom_domain: true }];
 config.workers_dev = true;
 config.observability = { enabled: true };
 
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+async function applyRemoteMigrations(useConfig) {
+  for (let attempt = 1; ; attempt++) {
+    try {
+      wrangler(["d1", "migrations", "apply", "DB", "--remote", ...useConfig]);
+      return;
+    } catch (err) {
+      if (attempt >= 3) throw err;
+      const waitMs = attempt * 6_000;
+      console.warn(`D1 migration attempt ${attempt} failed; retrying in ${waitMs / 1000}s...`);
+      await sleep(waitMs);
+    }
+  }
+}
+
 const file = new URL(`../${configPath}`, import.meta.url);
 writeFileSync(file, JSON.stringify(config, null, 2), { mode: 0o600, flag: "wx" });
 try {
   const useConfig = ["--config", configPath];
-  if (!dryRun) wrangler(["d1", "migrations", "apply", "DB", "--remote", ...useConfig]);
+  if (!dryRun) await applyRemoteMigrations(useConfig);
   if (verify) await serveReleaseBundle(useConfig);
   else wrangler(["deploy", ...useConfig, ...(dryRun ? ["--dry-run", "--containers-rollout=none"] : [])]);
 } finally {
