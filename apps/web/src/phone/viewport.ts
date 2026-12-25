@@ -72,7 +72,7 @@ function animateLift(to: number, duration: number) {
   lift = to
   const root = document.documentElement.style
   const pinned = pinnedScrollers()
-  const floaters = [...document.querySelectorAll<HTMLElement>('[data-phone-composer], [data-attention-pill]')].filter((el) => el.getClientRects().length > 0)
+  const floaters = [...document.querySelectorAll<HTMLElement>('[data-phone-composer], [data-attention-pill], [data-phone-edge="bottom"]')].filter((el) => el.getClientRects().length > 0)
 
   if (duration <= 0) {
     root.setProperty('--phone-lift', `${to}px`)

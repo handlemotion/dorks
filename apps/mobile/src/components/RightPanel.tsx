@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { HEADER, HEADER_BUTTON, HeaderButton, PressableScale, TopFade } from "@/components/HeaderChrome";
+import { HEADER, HEADER_BUTTON, HeaderButton, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon, type AppIcon } from "@/components/Icon";
 import { Activity, ChevronLeft, CircleCheck, FolderTree, GitPullRequest, Layers, Monitor, Pin, Plus, Smartphone, Users, X } from "@/components/icons";
 import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
@@ -176,41 +176,9 @@ export function RightPanel({
   };
 
   const hasTabs = tabs.length > 0;
-  const topInset = top + HEADER + (hasTabs ? TAB_BAR : 0);
   return (
     <View style={[s.root, { backgroundColor: c.island }]}>
-      {dorkThread ? (
-        <DorkPanelBody
-          chat={chat}
-          tab={dorkTab}
-          workers={workers}
-          isPrimary={isPrimary}
-          state={state}
-          topInset={topInset}
-          bottom={bottom}
-          onSelectSession={onSelectSession}
-          onArchive={onArchive}
-          onClose={onClose}
-        />
-      ) : (
-        <WorkerPanelBody
-          chatId={chat.id}
-          mounted={mountedFor === chat.id}
-          panelThread={panelThread}
-          selectedTab={selectedWorkerTab}
-          openKeys={openKeys}
-          catalog={catalog}
-          open={open}
-          topInset={topInset}
-          bottom={bottom}
-          onPick={pickTab}
-          onSelectSession={onSelectSession}
-          onClose={onClose}
-        />
-      )}
-
-      <TopFade height={topInset + 24} />
-      <View pointerEvents="box-none" style={[s.floatingHeader, { top }]}>
+      <View style={[s.solidHeader, { backgroundColor: c.island, paddingTop: top }]}>
         <View style={s.header}>
           <HeaderButton label="Back to chat" onPress={onClose}>
             <Icon icon={ChevronLeft} size={20} color={c.text} />
@@ -227,7 +195,7 @@ export function RightPanel({
           )}
         </View>
         {hasTabs && (
-          <View style={[s.tabBar, { borderBottomColor: c.hairline }]}>
+          <View style={[s.tabBar, { backgroundColor: c.island, borderBottomColor: c.hairline }]}>
             <ScrollView horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} contentContainerStyle={s.tabStrip} style={s.tabScroll}>
               {tabs.map((tab) => (
                 <TabPill key={tab.key} tab={tab} active={tab.key === activeKey} closable={!dorkThread && tab.key === activeKey} onPress={() => pickTab(tab)} onClose={() => closeTab(tab.key)} />
@@ -236,6 +204,36 @@ export function RightPanel({
           </View>
         )}
       </View>
+
+      {dorkThread ? (
+        <DorkPanelBody
+          chat={chat}
+          tab={dorkTab}
+          workers={workers}
+          isPrimary={isPrimary}
+          state={state}
+          topInset={0}
+          bottom={bottom}
+          onSelectSession={onSelectSession}
+          onArchive={onArchive}
+          onClose={onClose}
+        />
+      ) : (
+        <WorkerPanelBody
+          chatId={chat.id}
+          mounted={mountedFor === chat.id}
+          panelThread={panelThread}
+          selectedTab={selectedWorkerTab}
+          openKeys={openKeys}
+          catalog={catalog}
+          open={open}
+          topInset={0}
+          bottom={bottom}
+          onPick={pickTab}
+          onSelectSession={onSelectSession}
+          onClose={onClose}
+        />
+      )}
     </View>
   );
 }
@@ -456,7 +454,7 @@ function DorkPanelBody({
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  floatingHeader: { position: "absolute", left: 0, right: 0 },
+  solidHeader: { zIndex: 2 },
   header: {
     height: HEADER,
     flexDirection: "row",
