@@ -171,7 +171,13 @@ function SidebarContent({
         </HeaderButton>
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
+      <ScrollView
+        style={s.scroll}
+        contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]}
+        showsVerticalScrollIndicator={false}
+        alwaysBounceVertical={false}
+        keyboardShouldPersistTaps="handled"
+      >
         {/* Desktop-matched pages: Builds, Plugins, Automations */}
         <View style={s.topBlock}>
           <NavRow label="Builds" icon={<Icon icon={Box} size={19} color={c.text} />} onPress={() => openRoute("/builds")} />
