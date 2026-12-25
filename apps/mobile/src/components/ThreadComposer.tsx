@@ -112,26 +112,24 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
   return { link, state, text, setText, focusKey, send, emit, jump };
 }
 
-const PROVIDER_SYMBOLS: Record<string, string> = {
-  claude: "sparkle",
-  codex: "cpu",
-  antigravity: "sparkles",
-  devin: "terminal",
-  opencode: "chevron.left.forwardslash.chevron.right",
-};
-
 function formatEffort(effort?: string): string | undefined {
   if (!effort) return undefined;
   return effort.charAt(0).toUpperCase() + effort.slice(1);
+}
+
+/** Splits a trailing parenthesized thinking level ("Gemini Neon (High)") into clean label + dimmed detail. */
+function splitModelLabel(raw: string, explicitEffort?: string): { label: string; detail?: string } {
+  const match = /\s*\(([^)]+)\)\s*$/.exec(raw);
+  const label = match ? raw.slice(0, match.index).trim() : raw;
+  const detail = formatEffort(explicitEffort) ?? (match ? match[1]?.trim() : undefined);
+  return { label, detail };
 }
 
 function modelChipFor(model: ThreadModel | undefined, onPick: (model: string, effort?: string) => void) {
   if (!model || !model.choices.length) return undefined;
   const activeId = model.model ?? model.active?.model;
   const current = model.choices.find((c) => c.model === activeId) ?? model.choices[0];
-  const label = current?.name ?? activeId ?? model.provider;
-  const detail = formatEffort(model.effort ?? model.active?.effort);
-  const symbol = PROVIDER_SYMBOLS[model.provider] ?? "sparkles";
+  const { label, detail } = splitModelLabel(current?.name ?? activeId ?? model.provider, model.effort ?? model.active?.effort);
 
   const openPicker = () => {
     const items: { label: string; model: string; effort?: string }[] = [];
@@ -156,7 +154,7 @@ function modelChipFor(model: ThreadModel | undefined, onPick: (model: string, ef
     }
   };
 
-  return { symbol, label, detail, onPress: openPicker };
+  return { provider: model.provider, label, detail, onPress: openPicker };
 }
 
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */

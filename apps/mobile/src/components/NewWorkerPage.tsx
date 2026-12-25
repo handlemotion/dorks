@@ -163,7 +163,7 @@ export function NewWorkerPage({
           focusKey={focusKey}
           placeholder="Ask anything, or start a worker…"
           error={error}
-          modelChip={{ label: PROVIDER_LABELS[provider] ?? provider, onPress: chooseProvider }}
+          modelChip={{ provider, label: PROVIDER_LABELS[provider] ?? provider, onPress: chooseProvider }}
           onSend={(message, parts) => handleSend(message, parts)}
         />
       }
