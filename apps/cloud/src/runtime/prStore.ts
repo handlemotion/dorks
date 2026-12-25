@@ -5,7 +5,7 @@ import { realtimeFromEnv } from "../realtime/index.ts";
 import { sessionCard } from "./chatCards";
 import type { RuntimeEnv } from "./env";
 import { dispatch } from "./lifecycle";
-import { changed, nextState, prUrl, standingConflict, transitionsOf, type PrPatch, type SubRow } from "./prState";
+import { changed, nextState, prUrl, standingConflict, standingReady, transitionsOf, type PrPatch, type SubRow } from "./prState";
 import { startShip } from "./ships";
 
 /**
@@ -72,13 +72,15 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
           .run()
           .catch((e) => console.error("pr state: could not settle a merge request", e instanceof Error ? e.message.slice(0, 200) : e));
       if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);
-      // A conflict goes out below, under its own key, so a later read can offer it again without telling twice.
-      const moved = transitionsOf(row, n).filter((t) => t.kind !== "conflict");
+      // Conflicts and ready go out below, under their own keys, so a later read can offer them again without telling twice.
+      const moved = transitionsOf(row, n, patch).filter((t) => t.kind !== "conflict" && t.kind !== "ready");
       if (moved.length) await notifySession(env, { ...row, ...n }, moved, moved.map((t) => t.key).join(","));
     }
-    // Told until heard: a conflict whose first notification did not reach the chat that leads the PR is offered on every read.
+    // Told until heard: a conflict or ready-to-merge state whose first notification did not reach the chat that leads the PR is offered on every read.
     const conflict = standingConflict(n);
     if (conflict) await notifySession(env, { ...row, ...n }, [conflict], conflict.key);
+    const ready = standingReady(n, patch);
+    if (ready) await notifySession(env, { ...row, ...n }, [ready], ready.key);
     // A REST read can supply the merge SHA even after the panel has recorded the merge. The webhook uses the same insert.
     if ("orgId" in scope && patch.mergeSha && patch.baseRef) {
       await startShip(env, { sessionId: row.session_id, repo, number, title: n.title, baseRef: patch.baseRef, sha: patch.mergeSha, mergedAt: patch.mergedAt });

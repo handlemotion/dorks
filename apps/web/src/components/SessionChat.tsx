@@ -17,7 +17,7 @@ import { ChatMessages, OpenPullRequest, OpenSession, PauseAnswerFollow, Referenc
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
 import { ComposerSlot } from './FloatingComposer'
-import { TopFade, threadEdges } from './TopFade'
+import { TopFade, threadEdges, useSlidingFade } from './TopFade'
 import { useMentions } from './ComposerMenu'
 import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker, type SecondarySend } from './ChatComposer'
 import { forwardTo } from '../lib/sendRouting'
@@ -654,6 +654,7 @@ export function SessionChat({
   const [followPausedAt, setFollowPausedAt] = useState<string>()
   const pauseAnswerFollow = useCallback(() => setFollowPausedAt(lastBlockId), [lastBlockId])
   const viewport = useRef<HTMLDivElement>(null)
+  const { fade: topFade } = useSlidingFade(viewport)
   const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone)
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
@@ -735,7 +736,7 @@ export function SessionChat({
               </TranscriptBody>
             </MessageScrollerContent>
           </MessageScrollerViewport>
-          <TopFade hidden={floating} />
+          <TopFade hidden={floating} {...topFade} />
           <ChatToc blocks={shown} hidden={!chrome.toc || compact} />
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />

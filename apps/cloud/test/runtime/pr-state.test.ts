@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "vite-plus/test";
-import { nextState, patchOfPr, prFields, prPatchOf, refreshOf, reviewOf, standingConflict, subscriptionView, transitionsOf, type SubRow } from "../../src/runtime/prState.ts";
+import { nextState, patchOfPr, prFields, prPatchOf, refreshOf, reviewOf, standingConflict, standingReady, subscriptionView, transitionsOf, type SubRow } from "../../src/runtime/prState.ts";
 
 const row = (o: Partial<SubRow> = {}): SubRow => ({
   session_id: "s",
@@ -120,6 +120,15 @@ test("the agent is woken when its PR starts to conflict, changes base or becomes
   const approved = { ...green, ...nextState(green, { review: "approved" }) };
   assert.deepEqual(kinds(green, approved), ["ready"]);
   assert.deepEqual(kinds(approved, { ...approved, ...nextState(approved, { review: "commented", reviewSoft: true }) }), []);
+  // Ready without approval when GitHub reports mergeable_state clean (no review required), but not when blocked, draft or changes requested.
+  assert.deepEqual(
+    transitionsOf(open, green, { ci: "passing", ciHard: true, mergeableState: "clean", draft: false }).map((t) => [t.kind, t.key]),
+    [["ready", `ready:${sha.slice(0, 12)}`]],
+  );
+  assert.equal(standingReady(green, { mergeableState: "has_hooks", draft: false })?.kind, "ready");
+  assert.equal(standingReady(green, { mergeableState: "blocked", draft: false }), undefined);
+  assert.equal(standingReady(green, { mergeableState: "clean", draft: true }), undefined);
+  assert.equal(standingReady({ ...green, review: "changes_requested" }, { mergeableState: "clean", draft: false }), undefined);
   // Nothing for a PR that ended or a subscription that stalled.
   assert.deepEqual(kinds(open, { ...open, mergeable: 0, status: "stalled" }), []);
   assert.deepEqual(kinds(open, { ...open, mergeable: 0, state: "merged", status: "ended" }), []);

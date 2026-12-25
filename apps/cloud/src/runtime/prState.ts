@@ -48,6 +48,10 @@ export type PrPatch = {
   baseRef?: string;
   headSha?: string;
   mergeable?: boolean | null;
+  /** GitHub's mergeable_state ("clean", "blocked", "unstable", "dirty", "behind", "draft", "has_hooks", "unknown"). */
+  mergeableState?: string;
+  /** Whether the PR is a draft. */
+  draft?: boolean;
   state?: PrStateName;
   mergedAt?: number;
   /** Who merged it. `mergedByMember`: a member merged it in Dorks, which GitHub records as the app's bot. */
@@ -103,6 +107,8 @@ type Pr = {
   merged_by?: User;
   merge_commit_sha?: string | null;
   mergeable?: boolean | null;
+  mergeable_state?: string | null;
+  draft?: boolean;
   head?: { ref?: string; sha?: string };
   base?: { ref?: string; repo?: { default_branch?: string } };
   /** The REST read's GitHub stack (null: in none). */
@@ -137,6 +143,8 @@ export function patchOfPr(pr: Pr, rest = false): PrPatch {
     baseRef: baseRef || undefined,
     headSha: pr.head?.sha || undefined,
     ...(typeof pr.mergeable === "boolean" ? { mergeable: pr.mergeable } : {}),
+    ...(typeof pr.mergeable_state === "string" && pr.mergeable_state ? { mergeableState: pr.mergeable_state.toLowerCase() } : {}),
+    ...(typeof pr.draft === "boolean" ? { draft: pr.draft } : {}),
     state: merged ? "merged" : pr.state === "closed" ? "closed" : "open",
     ...(merged ? { mergedAt: ms(pr.merged_at) } : {}),
     ...(merged && pr.merged_by?.login ? { mergedBy: pr.merged_by.login } : {}),
@@ -210,23 +218,41 @@ export function refreshOf(name: string, p: RefreshPayload): Refresh | null {
 }
 
 export type Transition = { kind: "conflict" | "base_changed" | "ready"; summary: string; key: string };
-const isReady = (r: Fields) => r.ci === "passing" && r.review === "approved" && !!r.head_sha;
+const CLEAN_MERGEABLE = new Set(["clean", "has_hooks"]);
+const isApprovedReady = (r: Fields) => r.ci === "passing" && r.review === "approved" && !!r.head_sha;
+const isCleanReady = (r: Fields, p?: PrPatch) =>
+  r.ci === "passing" && !!r.head_sha && r.mergeable === 1 && r.review !== "changes_requested" && p?.draft !== true && !!p?.mergeableState && CLEAN_MERGEABLE.has(p.mergeableState);
 
 /**
  * What the agent hears about when a followed PR's state moves (apps/server's githubIngest): it stopped merging cleanly into its base
  * (`conflict`, once per head: a push that does not resolve it is told again), its base branch changed (`base_changed`, a stack
- * parent merged), or CI is green and it is approved (`ready`, once per head). Only for an open PR the session still follows. `key`
- * makes the command id, so two reads that saw the same move are one notification.
+ * parent merged), or CI is green and it is ready to merge (`ready`, once per head — either approved, or GitHub reports
+ * `mergeable_state` clean/has_hooks on a non-draft PR when no review is required). Only for an open PR the session still follows.
+ * `key` makes the command id, so two reads that saw the same move are one notification.
  */
-export function transitionsOf(row: Fields, n: Fields): Transition[] {
+export function transitionsOf(row: Fields, n: Fields, patch?: PrPatch): Transition[] {
   if (n.state !== "open" || n.status !== "active") return [];
   const out: Transition[] = [];
   const head = n.head_sha?.slice(0, 12) ?? "";
   if (row.base_ref && n.base_ref && row.base_ref !== n.base_ref)
     out.push({ kind: "base_changed", summary: `The base branch changed from ${row.base_ref} to ${n.base_ref}.`, key: `base:${n.base_ref}:${head}` });
   if (n.mergeable === 0 && row.mergeable !== 0) out.push(standingConflict(n)!);
-  if (isReady(n) && !(isReady(row) && row.head_sha === n.head_sha)) out.push({ kind: "ready", summary: `CI passed on ${head.slice(0, 7)} and the PR is approved.`, key: `ready:${head}` });
+  const ready = standingReady(n, patch);
+  if (ready && !(isApprovedReady(row) && row.head_sha === n.head_sha)) out.push(ready);
   return out;
+}
+
+/**
+ * A ready-to-merge open PR (CI green + approved, or CI green + GitHub `mergeable_state` clean/has_hooks on a non-draft PR), offered
+ * under one key per head (`ready:<head>`) so notifySession wakes the leading chat once per head even when `mergeable_state` settles
+ * after CI was already recorded as passing.
+ */
+export function standingReady(n: Fields, patch?: PrPatch): Transition | undefined {
+  if (n.state !== "open" || n.status !== "active") return undefined;
+  const head = n.head_sha?.slice(0, 12) ?? "";
+  if (isApprovedReady(n)) return { kind: "ready", summary: `CI passed on ${head.slice(0, 7)} and the PR is approved.`, key: `ready:${head}` };
+  if (isCleanReady(n, patch)) return { kind: "ready", summary: `CI passed on ${head.slice(0, 7)} and the PR can merge.`, key: `ready:${head}` };
+  return undefined;
 }
 
 /**
