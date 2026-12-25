@@ -819,6 +819,10 @@ html[data-phone-thread] {
   bottom: 0;
   height: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));
   --edge-to: to top;
+  background: linear-gradient(to top, #f1f2f1 0%, #f1f2f1 56%, rgb(241 242 241 / 72%) 76%, rgb(241 242 241 / 0%) 100%);
+}
+html.dark[data-phone-thread] [data-phone-edge='bottom'] {
+  background: linear-gradient(to top, #0a0a0a 0%, #0a0a0a 56%, rgb(10 10 10 / 72%) 76%, rgb(10 10 10 / 0%) 100%);
 }
 [data-phone-edge] > div {
   position: absolute;

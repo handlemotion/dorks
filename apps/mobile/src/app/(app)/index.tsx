@@ -592,7 +592,7 @@ function ActiveWorkspace({
       topInset={topInset}
       composer={<ThreadComposer composer={composer} accent={accent} />}
       bottomTabs={tabsBar}
-      bottomFade={safeTabIndex > 0}
+      bottomFade
       floatingLeft={safeTabIndex === 0 && openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={onOpenPrSheet} /> : undefined}
       jump={safeTabIndex === 0 ? composer.jump : undefined}
       onKeyboard={(keyboard) => threadRef.current?.send({ kind: "keyboard", ...keyboard })}
