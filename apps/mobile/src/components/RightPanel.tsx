@@ -6,7 +6,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { HEADER, HEADER_BUTTON, HeaderButton } from "@/components/HeaderChrome";
+import { GlassSurface, LIQUID } from "@/components/Glass";
+import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon, type AppIcon } from "@/components/Icon";
 import { Activity, ChevronLeft, CircleCheck, FolderTree, GitPullRequest, Layers, Monitor, Pin, Smartphone, Users } from "@/components/icons";
 import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
@@ -23,7 +24,7 @@ type TabDef = {
   count?: number;
 };
 
-const TAB_BAR = 42;
+const TAB_BAR = 48;
 
 function workerTabsFor(chat: Dork | undefined, dorkThread: boolean): TabDef[] {
   if (!chat || dorkThread) return [];
@@ -119,11 +120,7 @@ export function RightPanel({
     <View style={[s.root, { backgroundColor: c.island }]}>
       <View style={[s.solidHeader, { backgroundColor: c.island, paddingTop: top }]}>
         <View style={s.header}>
-          <HeaderButton label="Back to chat" onPress={onClose}>
-            <Icon icon={ChevronLeft} size={20} color={c.text} />
-          </HeaderButton>
-          <StatusPill chat={chat} dorkThread={dorkThread} />
-          <View style={s.headerSpacer} />
+          <BackStatusPill chat={chat} dorkThread={dorkThread} onPress={onClose} />
         </View>
         {tabs.length > 0 && (
           <View style={[s.tabBar, { backgroundColor: c.island, borderBottomColor: c.hairline }]}>
@@ -160,19 +157,28 @@ export function RightPanel({
   );
 }
 
-function StatusPill({ chat, dorkThread }: { chat: Dork; dorkThread: boolean }) {
+/** Merged 44pt Liquid Glass back + live agent status pill; tapping returns to chat. */
+function BackStatusPill({ chat, dorkThread, onPress }: { chat: Dork; dorkThread: boolean; onPress: () => void }) {
   const c = useColors();
   const working = chat.state === "working" || chat.state === "creating" || chat.state === "waking";
   const stepText = chat.statusNote?.trim() || (working ? (chat.state === "working" ? "Working…" : "Starting…") : chat.title || (dorkThread ? "Dork" : "Worker"));
-  return (
-    <View style={s.statusWrap}>
-      <View style={[s.statusPill, { backgroundColor: c.fill, borderColor: c.hairline }]}>
-        {working && <View style={[s.statusDot, { backgroundColor: c.open }]} />}
-        <Text numberOfLines={1} style={[s.statusText, { color: working ? c.text : c.muted }]}>
-          {stepText}
-        </Text>
-      </View>
+  const inner = (
+    <View style={s.backPillInner}>
+      <Icon icon={ChevronLeft} size={20} color={c.text} />
+      {working && <View style={[s.statusDot, { backgroundColor: c.open }]} />}
+      <Text numberOfLines={1} style={[s.statusText, { color: working ? c.text : c.muted }]}>
+        {stepText}
+      </Text>
     </View>
+  );
+  return (
+    <PressableScale onPress={onPress} accessibilityLabel={`Back to chat · ${stepText}`} style={s.backPillHit}>
+      {LIQUID ? (
+        <GlassSurface style={s.backPillSurface}>{inner}</GlassSurface>
+      ) : (
+        <View style={[s.backPillSurface, { backgroundColor: c.fill, borderWidth: StyleSheet.hairlineWidth, borderColor: c.hairline }]}>{inner}</View>
+      )}
+    </PressableScale>
   );
 }
 
@@ -180,7 +186,7 @@ function TabItem({ tab, active, onPress }: { tab: TabDef; active: boolean; onPre
   const c = useColors();
   return (
     <Pressable accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => [s.tab, pressed && !active && { opacity: 0.7 }]}>
-      {tab.prState !== undefined ? <PrIcon state={tab.prState} size={14} /> : tab.icon ? <Icon icon={tab.icon} size={14} color={active ? c.text : c.muted} /> : null}
+      {tab.prState !== undefined ? <PrIcon state={tab.prState} size={16} /> : tab.icon ? <Icon icon={tab.icon} size={16} color={active ? c.text : c.muted} /> : null}
       <Text numberOfLines={1} style={[s.tabLabel, { color: active ? c.text : c.muted }, active && s.tabActive]}>
         {tab.label}
       </Text>
@@ -281,39 +287,39 @@ const s = StyleSheet.create({
     height: HEADER,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
     paddingHorizontal: 14,
-    gap: 10,
   },
-  statusWrap: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center" },
-  statusPill: {
+  backPillHit: { maxWidth: "100%", flexShrink: 1 },
+  backPillSurface: {
+    height: HEADER_BUTTON,
+    borderRadius: HEADER_BUTTON / 2,
+    overflow: "hidden",
+    justifyContent: "center",
+  },
+  backPillInner: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 7,
-    maxWidth: "100%",
-    height: 32,
-    paddingHorizontal: 12,
-    borderRadius: 16,
-    borderWidth: StyleSheet.hairlineWidth,
+    gap: 8,
+    paddingLeft: 12,
+    paddingRight: 16,
   },
-  statusDot: { width: 7, height: 7, borderRadius: 3.5 },
-  statusText: { flexShrink: 1, fontSize: 13.5, lineHeight: 18, fontWeight: "500" },
-  headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
-  tabBar: { height: TAB_BAR, borderBottomWidth: StyleSheet.hairlineWidth },
+  statusDot: { width: 8, height: 8, borderRadius: 4 },
+  statusText: { flexShrink: 1, fontSize: 15, lineHeight: 20, fontWeight: "500" },
+  tabBar: { height: TAB_BAR, marginTop: 8, borderBottomWidth: StyleSheet.hairlineWidth },
   tabScroll: { flex: 1 },
-  tabStrip: { alignItems: "stretch", paddingHorizontal: 14, gap: 4 },
+  tabStrip: { alignItems: "stretch", paddingHorizontal: 14, gap: 6 },
   tab: {
     position: "relative",
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
+    gap: 7,
     height: TAB_BAR,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
   },
-  tabIndicator: { position: "absolute", left: 10, right: 10, bottom: 0, height: 2, borderRadius: 1 },
-  tabLabel: { fontSize: 14.5, lineHeight: 19, fontWeight: "400" },
-  tabActive: { fontWeight: "500" },
-  tabCount: { fontSize: 13, fontVariant: ["tabular-nums"] },
+  tabIndicator: { position: "absolute", left: 10, right: 10, bottom: 0, height: 2.5, borderRadius: 1.25 },
+  tabLabel: { fontSize: 15.5, lineHeight: 20, fontWeight: "400" },
+  tabActive: { fontWeight: "600" },
+  tabCount: { fontSize: 14, fontVariant: ["tabular-nums"] },
   panelHost: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
   body: { paddingHorizontal: 16, gap: 12 },
