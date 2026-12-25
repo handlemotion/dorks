@@ -1,5 +1,5 @@
 import { Hono, type Context } from "hono";
-import { DEVICE_ID, EXPO_TOKEN, pushSettings, registerDevice, setPushSettings, unregisterDevice } from "./runtime/push";
+import { DEVICE_ID, EXPO_TOKEN, pushSettings, registerDeviceCached, setPushSettings, unregisterDevice } from "./runtime/push";
 import type { RuntimeEnv } from "./runtime/env";
 import { session, type AppEnv } from "./session";
 import { fail } from "./util";
@@ -22,7 +22,7 @@ pushRoutes.put("/v1/push/devices/:deviceId", session, async (c) => {
   if (!DEVICE_ID.test(deviceId)) return fail(400, "invalid", "deviceId is 8 to 64 letters, digits and dashes");
   if (typeof token !== "string" || !EXPO_TOKEN.test(token)) return fail(400, "invalid", "token must be an Expo push token");
   if (platform !== "ios") return fail(400, "invalid", "platform must be ios");
-  await registerDevice(renv(c), c.get("userId"), deviceId, token, platform);
+  await registerDeviceCached(renv(c), c.get("userId"), deviceId, token, platform);
   return c.json({});
 });
 
