@@ -55,6 +55,7 @@ export function ChatPage({
   topInset,
   gesture,
   composer,
+  floatingLeft,
   jump,
   onKeyboard,
   children,
@@ -66,6 +67,8 @@ export function ChatPage({
   /** Optional drawer swipe gesture applied only to the thread viewport, never over the composer. */
   gesture?: DrawerPanGesture;
   composer: ReactNode;
+  /** Optional pill floating above the composer on the left (e.g. open PRs indicator), riding with the keyboard. */
+  floatingLeft?: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
   onKeyboard?: (keyboard: ChatKeyboard) => void;
   children: (insets: ChatInsets) => ReactNode;
@@ -135,6 +138,16 @@ export function ChatPage({
       )}
       <KeyboardStickyView offset={{ closed: 0, opened: rest }} style={StyleSheet.absoluteFill} pointerEvents="box-none">
         <Animated.View style={[StyleSheet.absoluteFill, trayLiftStyle]} pointerEvents="box-none">
+          {floatingLeft && (
+            <Animated.View
+              pointerEvents={!menu ? "box-none" : "none"}
+              accessibilityElementsHidden={menu}
+              importantForAccessibility={!menu ? "auto" : "no-hide-descendants"}
+              style={[s.floatingLeft, s.fade, { bottom: height + JUMP_GAP, opacity: menu ? 0 : 1 }]}
+            >
+              {floatingLeft}
+            </Animated.View>
+          )}
           {jump && (
             <Animated.View
               pointerEvents={jump.shown && !menu ? "box-none" : "none"}
@@ -198,6 +211,7 @@ function KeyboardOpenScope({ listeners, onDismiss, children }: { listeners: Reac
 const s = StyleSheet.create({
   fill: { flex: 1 },
   composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  floatingLeft: { position: "absolute", left: 12 },
   jump: { position: "absolute", alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.
   fade: { transitionProperty: "opacity", transitionDuration: 180, transitionTimingFunction: "ease-out" } as object,

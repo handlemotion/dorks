@@ -30,7 +30,7 @@ export function PhoneJump({ dorkId, viewport }: { dorkId: string; viewport: RefO
     const check = () => {
       frame = 0
       const distance = el.scrollHeight - el.scrollTop - el.clientHeight
-      const next = away.current ? distance > el.clientHeight / 2 : distance > el.clientHeight
+      const next = away.current ? distance > 80 : distance > 180
       if (next === away.current) return
       away.current = next
       postToHost({ kind: 'scroll', session: dorkId, away: next })

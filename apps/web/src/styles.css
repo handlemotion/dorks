@@ -753,7 +753,7 @@
 }
 /* The chat's own transcript has the app's native scroll-to-end button (phone/jump.tsx); Chat details' transcripts keep this one. */
 [data-phone-thread] [data-native-jump] [data-slot='message-scroller-button'][data-direction='end'] {
-  display: none;
+  display: none !important;
 }
 [data-phone-thread][data-phone-chips] [data-slot='message-scroller-button'][data-direction='end'] {
   bottom: 1rem;
