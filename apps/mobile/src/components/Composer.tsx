@@ -22,7 +22,7 @@ import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, Sty
 import Animated, { Easing, Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useKeyboardOpen } from "@/components/ChatPage";
-import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
+import { GlassSurface, Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { PressableScale } from "@/components/HeaderChrome";
 import { SendButton } from "@/components/SendButton";
@@ -322,13 +322,10 @@ export function Composer({
 
 function ComposerCard({ children }: { children: React.ReactNode }) {
   const c = useColors();
+  const dark = useIsDark();
   return (
     <View style={s.nativeCardWrap}>
-      {LIQUID ? (
-        <GlassSurface style={[s.nativeCard, { borderColor: c.border }]}>{children}</GlassSurface>
-      ) : (
-        <View style={[s.nativeCard, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{children}</View>
-      )}
+      <View style={[s.nativeCard, { backgroundColor: dark ? "#1c1c1e" : "#ffffff", borderColor: c.border }]}>{children}</View>
     </View>
   );
 }
@@ -345,7 +342,7 @@ type SendProps = { accent?: string; disabled: boolean; sending: boolean; stoppin
 function addButtonElement(expanded: boolean, color: string, onPress: () => void) {
   return (
     <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
-      <SwiftImage systemName="plus" color={color} modifiers={expanded ? bareKnob(18) : compactBareKnob(18, 38)} />
+      <SwiftImage systemName="plus" color={color} modifiers={expanded ? bareKnob(18) : compactBareKnob(19, 40)} />
     </Button>
   );
 }
@@ -353,7 +350,7 @@ function addButtonElement(expanded: boolean, color: string, onPress: () => void)
 function inlineMicElement(listening: boolean, danger: string, muted: string, onPress: () => void) {
   return (
     <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
-      <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : muted} modifiers={listening ? knob(danger, 12) : compactBareKnob(17, 34)} />
+      <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : muted} modifiers={listening ? knob(danger, 12) : compactBareKnob(17, 36)} />
     </Button>
   );
 }
@@ -438,7 +435,7 @@ function NativeField({
                 }}
                 modifiers={[
                   lineLimit({ min: 1, max: 6 }),
-                  padding(expanded ? { top: 13, bottom: 10, horizontal: 15 } : { vertical: 14, horizontal: 4 }),
+                  padding(expanded ? { top: 14, bottom: 10, horizontal: 16 } : { vertical: 15, horizontal: 6 }),
                   autocorrectionDisabled(false),
                   textInputAutocapitalization("sentences"),
                   accessibilityLabel("Message"),
@@ -522,9 +519,9 @@ function bareKnob(glyph: number) {
   return [font({ size: glyph, weight: "regular" }), frame({ width: SLOT, height: SLOT }), contentShape(shapes.rectangle())];
 }
 
-/** Tighter horizontal tap slot used in the single-line collapsed pill so placeholder text gets maximum breathing room. */
+/** Tighter horizontal tap slot used in the single-line collapsed pill so placeholder text gets maximum breathing room and matches vertical midline. */
 function compactBareKnob(glyph: number, width: number) {
-  return [font({ size: glyph, weight: "regular" }), frame({ width, height: SLOT }), contentShape(shapes.rectangle())];
+  return [font({ size: glyph, weight: "regular" }), frame({ width, height: 48 }), contentShape(shapes.rectangle())];
 }
 
 /** A control's glyph in its 36pt circle, centred in the 44pt slot that takes the tap. */
@@ -608,7 +605,7 @@ const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   nativeCardWrap: { flex: 1, minWidth: 0 },
-  nativeCard: { width: "100%", borderRadius: 26, borderCurve: "continuous", borderWidth: 1, overflow: "hidden" },
+  nativeCard: { width: "100%", borderRadius: 27, borderCurve: "continuous", borderWidth: 1, overflow: "hidden" },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
@@ -623,7 +620,7 @@ const s = StyleSheet.create({
   error: { fontSize: size.small, paddingHorizontal: 8 },
   webInput: { outlineStyle: "none" } as object,
   nativeStack: { width: "100%" },
-  collapsedStack: { paddingHorizontal: 4 },
+  collapsedStack: { paddingHorizontal: 5, paddingVertical: 3 },
   fieldWrap: { position: "relative", width: "100%" },
   topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },
