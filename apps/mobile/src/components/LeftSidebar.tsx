@@ -7,6 +7,7 @@ import { useMemo } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
+import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HeaderButton, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
 import { Blocks, Box, ChevronDown, Clock, GitCompareArrows, Plus, Search, Settings } from "@/components/icons";
@@ -199,7 +200,7 @@ function SidebarContent({
         ))}
       </ScrollView>
 
-      {/* Bottom dock: circular Settings button on the left + discrete "New worker" pill on the right */}
+      {/* Bottom dock: circular Settings button on the left + bottom-center composer pill to start a new worker */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad, backgroundColor: c.shell }]}>
         <HeaderButton label="Settings and account" onPress={() => openRoute("/account")}>
           <Icon icon={Settings} size={19} color={c.text} />
@@ -210,13 +211,30 @@ function SidebarContent({
           accessibilityState={{ selected: !!creatingWorker }}
           onPress={() => {
             void Haptics.selectionAsync();
-            onClose();
             onNewWorker();
           }}
-          style={[s.newWorkerPill, { backgroundColor: c.headerButtonBg }]}
+          containerStyle={s.composerPillWrap}
+          style={s.composerPillOuter}
         >
-          <Icon icon={Plus} size={17} color={c.text} />
-          <Text style={[s.newWorkerLabel, { color: c.text }]}>New worker</Text>
+          {LIQUID ? (
+            <GlassSurface interactive style={[s.composerPill, { borderColor: c.border }]}>
+              <Text numberOfLines={1} style={[s.composerPlaceholder, { color: c.muted }]}>
+                New worker…
+              </Text>
+              <View style={[s.composerPlus, { backgroundColor: c.selected }]}>
+                <Icon icon={Plus} size={16} color={c.text} />
+              </View>
+            </GlassSurface>
+          ) : (
+            <View style={[s.composerPill, { backgroundColor: c.composerSurface, borderColor: c.border }]}>
+              <Text numberOfLines={1} style={[s.composerPlaceholder, { color: c.muted }]}>
+                New worker…
+              </Text>
+              <View style={[s.composerPlus, { backgroundColor: c.selected }]}>
+                <Icon icon={Plus} size={16} color={c.text} />
+              </View>
+            </View>
+          )}
         </PressableScale>
       </View>
     </View>
@@ -317,24 +335,22 @@ const s = StyleSheet.create({
     bottom: 0,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    paddingHorizontal: 18,
+    gap: 10,
+    paddingHorizontal: 14,
     paddingTop: 10,
   },
-  newWorkerPill: {
+  composerPillWrap: { flex: 1, minWidth: 0 },
+  composerPillOuter: { width: "100%" },
+  composerPill: {
     flexDirection: "row",
     alignItems: "center",
-    gap: 8,
+    justifyContent: "space-between",
     height: 44,
-    paddingHorizontal: 18,
+    paddingLeft: 16,
+    paddingRight: 5,
     borderRadius: 22,
+    borderWidth: 1,
   },
-  newWorkerLabel: { fontSize: 15.5, lineHeight: 20, fontWeight: "500" },
-  avatarBtn: {
-    width: 44,
-    height: 44,
-    borderRadius: 22,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  composerPlaceholder: { fontSize: 15.5, lineHeight: 20, fontWeight: "400" },
+  composerPlus: { width: 34, height: 34, borderRadius: 17, alignItems: "center", justifyContent: "center" },
 });

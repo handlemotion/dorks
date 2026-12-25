@@ -1,14 +1,17 @@
 import type { CreateDorkInput } from "@dorks/client";
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings } from "@dorks/client/react";
+import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useEffect, useMemo, useState } from "react";
+import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
+import { HeaderButton } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
-import { ChevronDown, Cpu, FolderTree } from "@/components/icons";
+import { ChevronDown, Cpu, FolderTree, X } from "@/components/icons";
 import { repoName } from "@/lib/format";
-import { type as size, useColors } from "@/lib/theme";
+import { type as size, useColors, useIsDark } from "@/lib/theme";
 
 type Provider = NonNullable<CreateDorkInput["provider"]>;
 
@@ -31,8 +34,29 @@ function taskTitle(text: string): string | undefined {
  * New coding worker page inside the full-height White Island (matching web's NewSessionForm):
  * centered heading, repository/build and agent picker pills, and the same native Composer at the bottom.
  */
-export function NewWorkerPage({ initialRepo, gesture, onCreated }: { initialRepo?: string; gesture?: DrawerPanGesture; onCreated: (id: string) => void }) {
+export function NewWorkerPage({
+  initialRepo,
+  gesture,
+  overlay,
+  onClose,
+  onCreated,
+}: {
+  initialRepo?: string;
+  gesture?: DrawerPanGesture;
+  /** Renders as a minimal blurred overlay over the full-page navbar with a top-right X button and auto-focused composer. */
+  overlay?: boolean;
+  onClose?: () => void;
+  onCreated: (id: string) => void;
+}) {
   const c = useColors();
+  const dark = useIsDark();
+  const insets = useSafeAreaInsets();
+  const [focusKey, setFocusKey] = useState<number>();
+  useEffect(() => {
+    if (!overlay) return;
+    const timer = setTimeout(() => setFocusKey(Date.now()), 80);
+    return () => clearTimeout(timer);
+  }, [overlay]);
   const { actions } = useDorksClient();
   const dorks = useDorks(false);
   const builds = useBuilds();
@@ -126,12 +150,12 @@ export function NewWorkerPage({ initialRepo, gesture, onCreated }: { initialRepo
     }
   };
 
-  return (
+  const body = (
     <ChatPage
-      background={c.island}
+      background={overlay ? "transparent" : c.island}
       topInset={0}
       gesture={gesture}
-      composer={<Composer busy={false} placeholder="Ask the agent to change your code…" error={error} onSend={(message, parts) => handleSend(message, parts)} />}
+      composer={<Composer busy={false} focusKey={focusKey} placeholder="Ask anything, or start a worker…" error={error} onSend={(message, parts) => handleSend(message, parts)} />}
     >
       {({ bottom }) => (
         <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: bottom + 24 }]} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
@@ -170,10 +194,33 @@ export function NewWorkerPage({ initialRepo, gesture, onCreated }: { initialRepo
       )}
     </ChatPage>
   );
+
+  if (!overlay) return body;
+  return (
+    <View style={StyleSheet.absoluteFill}>
+      <BlurView tint={dark ? "systemUltraThinMaterialDark" : "systemUltraThinMaterialLight"} intensity={88} style={StyleSheet.absoluteFill} />
+      <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: dark ? "rgba(10,10,10,0.68)" : "rgba(255,255,255,0.72)" }]} />
+      {body}
+      {onClose && (
+        <View pointerEvents="box-none" style={[s.closeWrap, { top: insets.top + 8 }]}>
+          <HeaderButton
+            label="Close new worker"
+            onPress={() => {
+              Keyboard.dismiss();
+              onClose();
+            }}
+          >
+            <Icon icon={X} size={19} color={c.text} />
+          </HeaderButton>
+        </View>
+      )}
+    </View>
+  );
 }
 
 const s = StyleSheet.create({
   scroll: { flex: 1 },
+  closeWrap: { position: "absolute", right: 14, zIndex: 20 },
   body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20 },
   center: { alignItems: "center", gap: 18, paddingBottom: 40 },
   heading: { fontSize: 26, lineHeight: 34, fontWeight: "400", textAlign: "center", letterSpacing: -0.4 },

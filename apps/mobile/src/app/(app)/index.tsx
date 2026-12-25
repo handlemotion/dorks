@@ -3,7 +3,7 @@ import { useDorks, useDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, AppState, Keyboard, Platform, Pressable, StyleSheet, Text, useWindowDimensions, View } from "react-native";
+import { Alert, AppState, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
 import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
@@ -12,6 +12,7 @@ import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
 import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
+import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
 import { SidebarRight } from "@/components/icons";
@@ -195,7 +196,7 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.round(screenWidth * 0.85), 336);
+  const drawerWidth = screenWidth;
 
   const { actions } = useDorksClient();
   const dorks = useDorks();
@@ -231,7 +232,7 @@ export default function Home() {
   usePushOnReply(live, token);
 
   const hasRight = !!current && !creatingWorker;
-  const { drawer, pan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle, scrimStyle } = useDrawerShell(screenWidth, drawerWidth, hasRight, dark);
+  const { drawer, pan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle } = useDrawerShell(screenWidth, drawerWidth, hasRight, dark);
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
@@ -249,13 +250,9 @@ export default function Home() {
     [setCurrentId, drawer, closeDrawer],
   );
 
-  const startNewWorker = useCallback(
-    (repo?: string) => {
-      setCreatingWorker({ repo });
-      if (drawer !== "closed") closeDrawer();
-    },
-    [drawer, closeDrawer],
-  );
+  const startNewWorker = useCallback((repo?: string) => {
+    setCreatingWorker({ repo });
+  }, []);
 
   const openFound = useCallback(
     (id: string) => {
@@ -335,31 +332,25 @@ export default function Home() {
   const activeChat = creatingWorker ? undefined : current;
   const leftOpen = drawer === "left";
   const rightOpen = drawer === "right";
-  const islandBorderStyle = leftOpen
-    ? { borderColor: c.islandBorder, borderWidth: StyleSheet.hairlineWidth, shadowOpacity: dark ? 0.45 : 0.1 }
-    : { borderColor: "transparent", borderWidth: 0, shadowOpacity: 0 };
 
   return (
     <View style={[s.shell, { backgroundColor: c.shell }]}>
-      <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
-        <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
-      </DrawerLayer>
+      <GestureDetector gesture={pan}>
+        <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
+          <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
+        </DrawerLayer>
+      </GestureDetector>
 
-      <Animated.View style={[s.island, { backgroundColor: c.island }, islandBorderStyle, islandStyle]}>
+      <Animated.View style={[s.island, { backgroundColor: c.island }, islandStyle]}>
         <View style={s.islandBody}>
           <IslandContent
             topInset={insets.top + HEADER}
-            creatingWorker={creatingWorker}
             dorksLoaded={dorks !== undefined}
             current={current}
             pan={pan}
             threadRef={threadRef}
             onStartNewWorker={startNewWorker}
             onNewDork={newDork}
-            onCreatedWorker={(id) => {
-              setCreatingWorker(null);
-              setWanted(id);
-            }}
             onSelectSession={selectChat}
             onPanelChange={handleChatPanelRequest}
           />
@@ -376,14 +367,6 @@ export default function Home() {
             </View>
           </View>
         </GestureDetector>
-
-        {leftOpen && (
-          <GestureDetector gesture={pan}>
-            <Animated.View style={[StyleSheet.absoluteFill, s.scrim, scrimStyle]}>
-              <Pressable style={StyleSheet.absoluteFill} accessibilityRole="button" accessibilityLabel="Close sidebar" onPress={closeDrawer} />
-            </Animated.View>
-          </GestureDetector>
-        )}
       </Animated.View>
 
       <GestureDetector gesture={pan}>
@@ -392,6 +375,19 @@ export default function Home() {
         </DrawerLayer>
       </GestureDetector>
 
+      {creatingWorker && (
+        <NewWorkerPage
+          key={creatingWorker.repo ?? "__new__"}
+          initialRepo={creatingWorker.repo}
+          overlay
+          onClose={() => setCreatingWorker(null)}
+          onCreated={(id) => {
+            setCreatingWorker(null);
+            setWanted(id);
+            if (drawer !== "closed") closeDrawer();
+          }}
+        />
+      )}
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
       <PrSheet visible={prSheetOpen} prs={allPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
@@ -410,8 +406,8 @@ function RightHeaderControl({ prs, onOpenPrs, onOpenPanel }: { prs: PrItem[]; on
   const lead = prs[0]!;
   const label = lead.number ? `#${lead.number}` : "PR";
   const extra = prs.length > 1 ? ` +${prs.length - 1}` : "";
-  return (
-    <View style={[s.rightPill, { backgroundColor: c.headerButtonBg }]}>
+  const inner = (
+    <>
       <PressableScale accessibilityLabel={`Pull requests ${label}${extra}`} hitSlop={6} onPress={onOpenPrs} style={s.prPillBtn}>
         <PrIcon state={lead.state} size={15} />
         <Text numberOfLines={1} style={[s.prPillText, { color: c.text }]}>
@@ -423,8 +419,16 @@ function RightHeaderControl({ prs, onOpenPrs, onOpenPanel }: { prs: PrItem[]; on
       <PressableScale accessibilityLabel="Open details panel" hitSlop={6} onPress={onOpenPanel} style={s.rightPillIcon}>
         <Icon icon={SidebarRight} size={19} color={c.text} />
       </PressableScale>
-    </View>
+    </>
   );
+  if (LIQUID) {
+    return (
+      <GlassSurface interactive style={s.rightPill}>
+        {inner}
+      </GlassSurface>
+    );
+  }
+  return <View style={[s.rightPill, { backgroundColor: c.headerButtonBg }]}>{inner}</View>;
 }
 
 function DrawerLayer({ open, style, children }: { open: boolean; style: object; children: React.ReactNode }) {
@@ -437,33 +441,26 @@ function DrawerLayer({ open, style, children }: { open: boolean; style: object; 
 
 function IslandContent({
   topInset,
-  creatingWorker,
   dorksLoaded,
   current,
   pan,
   threadRef,
   onStartNewWorker,
   onNewDork,
-  onCreatedWorker,
   onSelectSession,
   onPanelChange,
 }: {
   topInset: number;
-  creatingWorker: { repo?: string } | null;
   dorksLoaded: boolean;
   current?: Dork;
   pan: DrawerPanGesture;
   threadRef: React.RefObject<SessionThreadHandle | null>;
   onStartNewWorker: (repo?: string) => void;
   onNewDork: () => void;
-  onCreatedWorker: (id: string) => void;
   onSelectSession: (id: string) => void;
   onPanelChange: (panel: ActivePanel) => void;
 }) {
   const c = useColors();
-  if (creatingWorker) {
-    return <NewWorkerPage key={creatingWorker.repo ?? "__new__"} initialRepo={creatingWorker.repo} gesture={pan} onCreated={onCreatedWorker} />;
-  }
   if (dorksLoaded && !current) {
     return (
       <View style={s.empty}>
