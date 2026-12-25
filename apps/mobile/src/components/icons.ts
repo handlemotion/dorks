@@ -11,6 +11,8 @@ export type AppIcon = ComponentType<SvgProps & { size?: number | string }>;
 export { IconArrowDown as ArrowDown } from "./central/outlined";
 export { IconArrowUp as ArrowUp } from "./central/outlined";
 export { IconBell as Bell } from "./central/outlined";
+export { IconBlocks as Blocks } from "./central/outlined";
+export { IconPackage as Box } from "./central/outlined";
 export { IconCheckmark1 as Check } from "./central/outlined";
 export { IconChevronLeftMedium as ChevronLeft } from "./central/outlined";
 export { IconChevronRightMedium as ChevronRight } from "./central/outlined";

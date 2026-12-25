@@ -61,6 +61,20 @@ export const IconBell: React.NamedExoticComponent<CentralIconBaseProps> = /* @__
   );
 });
 
+export const IconBlocks: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconBlocks">
+      <Path
+        d="M10.25 20.25V7.25H5.75C4.64543 7.25 3.75 8.14543 3.75 9.25V13.75M3.75 13.75H16.75V18.25C16.75 19.3546 15.8546 20.25 14.75 20.25H5.75C4.64543 20.25 3.75 19.3546 3.75 18.25V13.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinejoin="round"
+      />
+      <Path d="M20.25 5.75C20.25 4.64543 19.3546 3.75 18.25 3.75H13.75V10.25H20.25V5.75Z" stroke="currentColor" strokeWidth="1.5" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
 export const IconBranch: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
   return (
     <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconBranch">
@@ -452,6 +466,19 @@ export const IconNote1: React.NamedExoticComponent<CentralIconBaseProps> = /* @_
         strokeLinejoin="round"
       />
       <Path d="M20.2485 15.25H17.25C16.1454 15.25 15.25 16.1454 15.25 17.25V20.2485" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
+export const IconPackage: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconPackage">
+      <Path
+        d="M8.75 3.75V7.75C8.75 8.57843 9.42157 9.25 10.25 9.25H13.75C14.5784 9.25 15.25 8.57843 15.25 7.75V3.75M13.75 16.25H16.25M3.75 5.75V18.25C3.75 19.3546 4.64543 20.25 5.75 20.25H18.25C19.3546 20.25 20.25 19.3546 20.25 18.25V5.75C20.25 4.64543 19.3546 3.75 18.25 3.75H5.75C4.64543 3.75 3.75 4.64543 3.75 5.75Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+      />
     </CentralIconBase>
   );
 });

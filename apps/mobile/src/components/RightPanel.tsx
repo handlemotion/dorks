@@ -6,7 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { HEADER, HEADER_BUTTON, HeaderButton, PressableScale } from "@/components/HeaderChrome";
+import { HEADER, HEADER_BUTTON, HeaderButton, PressableScale, TopFade } from "@/components/HeaderChrome";
 import { Icon, PrIcon, type AppIcon } from "@/components/Icon";
 import { Activity, ChevronLeft, CircleCheck, FolderTree, GitPullRequest, Layers, Monitor, Pin, Plus, Smartphone, Users, X } from "@/components/icons";
 import { SessionThread, type ActivePanel, type SessionThreadHandle } from "@/components/SessionThread";
@@ -174,26 +174,22 @@ export function RightPanel({
     setChoosingNewTab((was) => (openKeys.length ? !was : true));
   };
 
+  const topInset = top + HEADER;
   return (
-    <View style={[s.root, { backgroundColor: c.island, paddingTop: top }]}>
-      <View style={[s.header, { borderBottomColor: c.hairline }]}>
-        <HeaderButton label="Back to chat" onPress={onClose}>
-          <Icon icon={ChevronLeft} size={20} color={c.text} />
-        </HeaderButton>
-        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabStrip} style={s.tabScroll}>
-          {tabs.map((tab) => (
-            <TabPill key={tab.key} tab={tab} active={tab.key === activeKey} closable={!dorkThread && tab.key === activeKey} onPress={() => pickTab(tab)} onClose={() => closeTab(tab.key)} />
-          ))}
-        </ScrollView>
-        {!dorkThread && (
-          <HeaderButton label="New tab" background={choosingNewTab ? c.selected : undefined} onPress={toggleNewTab}>
-            <Icon icon={Plus} size={19} color={c.text} />
-          </HeaderButton>
-        )}
-      </View>
-
+    <View style={[s.root, { backgroundColor: c.island }]}>
       {dorkThread ? (
-        <DorkPanelBody chat={chat} tab={dorkTab} workers={workers} isPrimary={isPrimary} state={state} bottom={bottom} onSelectSession={onSelectSession} onArchive={onArchive} onClose={onClose} />
+        <DorkPanelBody
+          chat={chat}
+          tab={dorkTab}
+          workers={workers}
+          isPrimary={isPrimary}
+          state={state}
+          topInset={topInset}
+          bottom={bottom}
+          onSelectSession={onSelectSession}
+          onArchive={onArchive}
+          onClose={onClose}
+        />
       ) : (
         <WorkerPanelBody
           chatId={chat.id}
@@ -203,12 +199,32 @@ export function RightPanel({
           openKeys={openKeys}
           catalog={catalog}
           open={open}
+          topInset={topInset}
           bottom={bottom}
           onPick={pickTab}
           onSelectSession={onSelectSession}
           onClose={onClose}
         />
       )}
+
+      <TopFade height={topInset + 28} />
+      <View pointerEvents="box-none" style={[s.floatingHeader, { top }]}>
+        <View style={s.header}>
+          <HeaderButton label="Back to chat" onPress={onClose}>
+            <Icon icon={ChevronLeft} size={20} color={c.text} />
+          </HeaderButton>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabStrip} style={s.tabScroll}>
+            {tabs.map((tab) => (
+              <TabPill key={tab.key} tab={tab} active={tab.key === activeKey} closable={!dorkThread && tab.key === activeKey} onPress={() => pickTab(tab)} onClose={() => closeTab(tab.key)} />
+            ))}
+          </ScrollView>
+          {!dorkThread && (
+            <HeaderButton label="New tab" background={choosingNewTab ? c.selected : undefined} onPress={toggleNewTab}>
+              <Icon icon={Plus} size={19} color={c.text} />
+            </HeaderButton>
+          )}
+        </View>
+      </View>
     </View>
   );
 }
@@ -221,6 +237,7 @@ function WorkerPanelBody({
   openKeys,
   catalog,
   open,
+  topInset,
   bottom,
   onPick,
   onSelectSession,
@@ -233,6 +250,7 @@ function WorkerPanelBody({
   openKeys: string[];
   catalog: TabDef[];
   open: boolean;
+  topInset: number;
   bottom: number;
   onPick: (tab: TabDef) => void;
   onSelectSession: (id: string) => void;
@@ -248,7 +266,7 @@ function WorkerPanelBody({
             ref={panelThread}
             id={chatId}
             initialPanel={choosing ? (openKeys[0] ?? "progress") : selectedTab}
-            insets={{ top: 0, bottom: Math.max(bottom, 12) }}
+            insets={{ top: topInset, bottom: Math.max(bottom, 12) }}
             focused={open && !choosing}
             onSelectSession={(id) => {
               onSelectSession(id);
@@ -257,7 +275,7 @@ function WorkerPanelBody({
           />
         </View>
       )}
-      {choosing && <NewTabChooser catalog={catalog} openKeys={openKeys} bottom={bottom} onPick={onPick} />}
+      {choosing && <NewTabChooser catalog={catalog} openKeys={openKeys} topInset={topInset} bottom={bottom} onPick={onPick} />}
     </View>
   );
 }
@@ -285,12 +303,12 @@ function TabPill({ tab, active, closable, onPress, onClose }: { tab: TabDef; act
   );
 }
 
-function NewTabChooser({ catalog, openKeys, bottom, onPick }: { catalog: TabDef[]; openKeys: string[]; bottom: number; onPick: (tab: TabDef) => void }) {
+function NewTabChooser({ catalog, openKeys, topInset, bottom, onPick }: { catalog: TabDef[]; openKeys: string[]; topInset: number; bottom: number; onPick: (tab: TabDef) => void }) {
   const c = useColors();
   const prItems = catalog.filter((t) => t.key.startsWith("pr:"));
   const toolItems = catalog.filter((t) => !t.key.startsWith("pr:"));
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
+    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingTop: topInset + 12, paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
       <Text style={[s.chooserTitle, { color: c.text }]}>Open a tab</Text>
       {prItems.length > 0 && (
         <View style={[s.card, { backgroundColor: c.fill }]}>
@@ -339,6 +357,7 @@ function DorkPanelBody({
   workers,
   isPrimary,
   state,
+  topInset,
   bottom,
   onSelectSession,
   onArchive,
@@ -349,6 +368,7 @@ function DorkPanelBody({
   workers: Dork[];
   isPrimary: boolean;
   state: ReturnType<typeof dorkFaceState>;
+  topInset: number;
   bottom: number;
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
@@ -356,7 +376,7 @@ function DorkPanelBody({
 }) {
   const c = useColors();
   return (
-    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
+    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingTop: topInset + 12, paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
       {tab === "workers" ? (
         <View style={[s.card, { backgroundColor: c.fill }]}>
           {workers.length > 0 ? (
@@ -419,13 +439,13 @@ function DorkPanelBody({
 
 const s = StyleSheet.create({
   root: { flex: 1 },
+  floatingHeader: { position: "absolute", left: 0, right: 0 },
   header: {
     height: HEADER,
     flexDirection: "row",
     alignItems: "center",
     paddingHorizontal: 14,
     gap: 8,
-    borderBottomWidth: StyleSheet.hairlineWidth,
   },
   tabScroll: { flex: 1 },
   tabStrip: { alignItems: "center", gap: 6 },

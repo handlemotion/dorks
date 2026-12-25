@@ -191,7 +191,7 @@ export default function Home() {
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
-  const drawerWidth = Math.min(Math.round(screenWidth * 0.78), 300);
+  const drawerWidth = Math.min(Math.round(screenWidth * 0.85), 336);
 
   const { actions } = useDorksClient();
   const dorks = useDorks();

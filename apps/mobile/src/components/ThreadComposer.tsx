@@ -121,6 +121,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
   return (
     <View style={hidden ? s.hidden : undefined}>
       <Composer
+        draftKey={state?.session}
         busy={!!state?.busy}
         text={text}
         onChangeText={setText}

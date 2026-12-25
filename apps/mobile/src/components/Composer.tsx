@@ -21,11 +21,12 @@ import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useKeyboardOpen } from "@/components/ChatPage";
-import { GLASS_CIRCLE, GlassSurface, Glyph } from "@/components/Glass";
+import { GlassSurface, Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
+import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
 import { openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
 import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors } from "@/lib/theme";
@@ -65,6 +66,7 @@ const withImages = (text: string, images: SentImage[]) => [text.trim(), ...image
  * in the field scrolls its text; the keyboard goes when the thread is dragged down (ChatPage, the thread's own drag).
  */
 export function Composer({
+  draftKey,
   busy,
   onSend,
   onQueue,
@@ -79,6 +81,8 @@ export function Composer({
   sendsWhileUploading,
   accent,
 }: {
+  /** Persists attached images across chat switches and app restarts for this chat id. */
+  draftKey?: string;
   busy: boolean;
   onSend: Deliver;
   onQueue?: Deliver;
@@ -101,7 +105,7 @@ export function Composer({
   accent?: string;
 }) {
   const c = useColors();
-  const { target, token } = useWorkspace();
+  const { target, token, user } = useWorkspace();
   const [localText, setLocalText] = useState("");
   const owned = ownedText !== undefined;
   const text = owned ? ownedText : localText;
@@ -110,12 +114,31 @@ export function Composer({
   useEffect(() => {
     if (focusKey !== undefined) input.current?.focus();
   }, [focusKey]);
-  const [images, setImages] = useState<Attachment[]>([]);
+  const [images, setImages] = useState<Attachment[]>(() => readDraftImages(user.id, draftKey));
   const [sending, setSending] = useState(false);
   const [localError, setLocalError] = useState<string>();
   const uploads = useRef(new Map<string, Promise<string>>());
   /** The attachment key of each photo ticked in the sheet, by its library id. */
   const assets = useRef(new Map<string, string>());
+
+  // Restore persisted draft attachments when switching chats, and re-upload any that hadn't finished yet.
+  const loadedDraft = useRef(draftKey);
+  useEffect(() => {
+    if (loadedDraft.current === draftKey) return;
+    loadedDraft.current = draftKey;
+    const restored = readDraftImages(user.id, draftKey);
+    assets.current.clear();
+    for (const item of restored) if (item.asset) assets.current.set(item.asset, item.key);
+    setImages(restored);
+    for (const item of restored) {
+      if (!item.id && !item.failed && item.uri && !uploads.current.has(item.key)) upload(item.key, item.uri, item.mime);
+    }
+  }, [draftKey, user.id]);
+
+  // Persist non-failed attachments for this chat so closing the app or switching chats never loses them.
+  useEffect(() => {
+    writeDraftImages(user.id, draftKey, images);
+  }, [user.id, draftKey, images]);
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
   const { going, waiting } = sendable(images, uploads.current, !!sendsWhileUploading);
   const ready = (text.trim().length > 0 || going.length > 0 || canSendEmpty) && !waiting && !sending && !disabled;
@@ -241,10 +264,10 @@ export function Composer({
   return (
     <View style={s.root}>
       {shownError && <Text style={[s.error, { color: c.danger }]}>{shownError}</Text>}
-      <Attachments images={images} onRemove={detach} />
       <View style={s.row}>
         {Platform.OS === "ios" ? (
-          <View style={s.native}>
+          <View style={[s.nativeCard, { backgroundColor: c.composerSurface }]}>
+            <Attachments images={images} onRemove={detach} />
             <NativeField text={text} setText={setText} placeholder={placeholder} focusKey={focusKey} send={sendProps} add={{ camera: () => void takePhoto(), photos: () => void pickPhotos() }} />
           </View>
         ) : (
@@ -254,6 +277,7 @@ export function Composer({
               <Button label="Photos" systemImage="photo.on.rectangle" onPress={() => void pickPhotos()} />
             </GlassMenu>
             <GlassSurface style={s.composer}>
+              <Attachments images={images} onRemove={detach} />
               <View style={s.line}>
                 <TextInput
                   ref={input}
@@ -315,7 +339,6 @@ function NativeField({
   useEffect(() => {
     if (focusKey !== undefined) void field.current?.focus();
   }, [focusKey]);
-  const pill = background(c.composerSurface, shapes.roundedRectangle({ cornerRadius: expanded ? 24 : 22 }));
   const off = send.disabled || send.sending;
   // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
   const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
@@ -336,7 +359,7 @@ function NativeField({
   // Keep TextField in the same VStack > HStack slot so transitioning into the stacked keyboard-open state never drops focus.
   return (
     <Host matchContents={{ vertical: true }} style={s.host}>
-      <VStack spacing={0} modifiers={[pill]}>
+      <VStack spacing={0}>
         <HStack alignment="bottom" spacing={0}>
           {!expanded && addButton}
           <TextField
@@ -429,27 +452,40 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
   );
 }
 
+function draftImagesKey(draftKey: string) {
+  return `draft-images-${draftKey}`;
+}
+
+function readDraftImages(userId: string, draftKey: string | undefined): Attachment[] {
+  if (!draftKey) return [];
+  const raw = readLaunchCache(userId, draftImagesKey(draftKey));
+  if (!Array.isArray(raw)) return [];
+  return raw.filter((x): x is Attachment => typeof x === "object" && x !== null && typeof x.key === "string" && typeof x.name === "string" && typeof x.mime === "string");
+}
+
+function writeDraftImages(userId: string, draftKey: string | undefined, images: Attachment[]) {
+  if (!draftKey) return;
+  const keep = images.filter((i) => !i.failed && (i.id || i.uri)).map(({ key, uri, name, mime, asset, id }) => ({ key, uri, name, mime, asset, id }));
+  if (keep.length) writeLaunchCache(userId, draftImagesKey(draftKey), keep);
+  else dropLaunchCache(userId, draftImagesKey(draftKey));
+}
+
 const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
-  // On iOS, one glass pill with the + and Send inside it (NativeField, Messages' layout). This React Native fallback elsewhere keeps a
-  // round + on its own beside the pill. No model picker: the dork chooses its model, or is told in the chat.
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
+  nativeCard: { flex: 1, minWidth: 0, borderRadius: 24, borderCurve: "continuous" },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
-  // The row runs edge to edge, so thumbnails scroll off the screen's sides, and rests with the first one where the field starts: the
-  // pill's edge on iOS (its + is inside it), past the floating + elsewhere.
-  tray: { marginHorizontal: -12, flexGrow: 0 },
-  // Room above and between the thumbnails for the remove badges, which hang off their corners.
-  images: { gap: 12, paddingLeft: Platform.OS === "ios" ? 12 : 12 + GLASS_CIRCLE + 8, paddingRight: 12 + BADGE_OUT, paddingTop: BADGE_OUT },
+  // Attachments sit inside the top of the composer card, matching desktop.
+  tray: { flexGrow: 0 },
+  images: { gap: 10, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 2 },
   item: { width: THUMB, height: THUMB },
-  thumb: { flex: 1, borderRadius: 14, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
+  thumb: { flex: 1, borderRadius: 12, borderCurve: "continuous", overflow: "hidden", borderWidth: StyleSheet.hairlineWidth },
   failed: { borderWidth: 2 },
   veil: { alignItems: "center", justifyContent: "center", backgroundColor: "rgba(0,0,0,0.35)" },
-  // Messages' badge: a small solid circle on the corner, ringed in the page's colour so it reads apart from the picture.
   remove: { position: "absolute", top: -BADGE_OUT, right: -BADGE_OUT, width: 22, height: 22, borderRadius: 11, borderWidth: 2, alignItems: "center", justifyContent: "center" },
   error: { fontSize: size.small, paddingHorizontal: 8 },
-  native: { flex: 1, minWidth: 0, gap: 6 },
   webInput: { outlineStyle: "none" } as object,
   host: { width: "100%" },
 });

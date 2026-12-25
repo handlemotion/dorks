@@ -9,10 +9,10 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
 import { HEADER, HeaderButton, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { ChevronDown, ChevronRight, Clock, GitCompareArrows, Plus, Puzzle, Search } from "@/components/icons";
-import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
+import { Blocks, Box, ChevronDown, ChevronRight, Clock, GitCompareArrows, Plus, Search, Settings } from "@/components/icons";
+import { WorkspaceExtras } from "@/components/OrgSwitcher";
 import { dorkFaceState } from "@/lib/dorkState";
-import { dorkPagesOf, faceSeedOf, isDork } from "@/lib/screenKind";
+import { faceSeedOf, isDork } from "@/lib/screenKind";
 import { prColor, useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
@@ -51,7 +51,6 @@ export function LeftSidebar({
   creatingWorker,
   onSelect,
   onNewWorker,
-  onNewDork,
   onSearch,
   onClose,
 }: {
@@ -59,60 +58,36 @@ export function LeftSidebar({
   creatingWorker?: boolean;
   onSelect: (id: string) => void;
   onNewWorker: (repo?: string) => void;
-  onNewDork: () => void;
+  onNewDork?: () => void;
   onSearch: () => void;
   onClose: () => void;
 }) {
   const client = useOptionalDorksClient();
   return client ? (
     <WorkspaceExtras>
-      {(login, automations) => (
-        <SidebarContent
-          login={login}
-          automations={automations}
-          activeId={activeId}
-          creatingWorker={creatingWorker}
-          onSelect={onSelect}
-          onNewWorker={onNewWorker}
-          onNewDork={onNewDork}
-          onSearch={onSearch}
-          onClose={onClose}
-        />
+      {(_login, automations) => (
+        <SidebarContent automations={automations} activeId={activeId} creatingWorker={creatingWorker} onSelect={onSelect} onNewWorker={onNewWorker} onSearch={onSearch} onClose={onClose} />
       )}
     </WorkspaceExtras>
   ) : (
-    <SidebarContent
-      login={null}
-      automations={false}
-      activeId={activeId}
-      creatingWorker={creatingWorker}
-      onSelect={onSelect}
-      onNewWorker={onNewWorker}
-      onNewDork={onNewDork}
-      onSearch={onSearch}
-      onClose={onClose}
-    />
+    <SidebarContent automations={false} activeId={activeId} creatingWorker={creatingWorker} onSelect={onSelect} onNewWorker={onNewWorker} onSearch={onSearch} onClose={onClose} />
   );
 }
 
 function SidebarContent({
-  login,
   automations,
   activeId,
   creatingWorker,
   onSelect,
   onNewWorker,
-  onNewDork,
   onSearch,
   onClose,
 }: {
-  login: string | null;
   automations: boolean;
   activeId?: string;
   creatingWorker?: boolean;
   onSelect: (id: string) => void;
   onNewWorker: (repo?: string) => void;
-  onNewDork: () => void;
   onSearch: () => void;
   onClose: () => void;
 }) {
@@ -123,12 +98,11 @@ function SidebarContent({
   const all = useDorks(false);
   const [collapsed, setCollapsed] = useState<Set<string>>(() => new Set());
 
-  const { nerds, sections } = useMemo(() => {
+  const sections = useMemo(() => {
     const live = (all ?? []).filter((d) => !d.archived);
-    const nerdsList = dorkPagesOf(live);
-    const nerdIds = new Set(nerdsList.map((d) => d.id));
+    const nerdIds = new Set(live.filter((d) => isDork(d)).map((d) => d.id));
     const standalone = live.filter((d) => !isDork(d) && !(d.parentId && nerdIds.has(d.parentId))).sort((a, b) => b.createdAt - a.createdAt || a.id.localeCompare(b.id));
-    return { nerds: nerdsList, sections: repoSections(standalone) };
+    return repoSections(standalone);
   }, [all]);
 
   const toggleGroup = (key: string) => {
@@ -163,7 +137,7 @@ function SidebarContent({
     router.push("/account");
   };
 
-  const openRoute = (path: "/customize" | "/automations" | "/account") => {
+  const openRoute = (path: "/builds" | "/customize" | "/automations" | "/account") => {
     onClose();
     router.push(path);
   };
@@ -198,32 +172,10 @@ function SidebarContent({
       </View>
 
       <ScrollView style={s.scroll} contentContainerStyle={[s.scrollContent, { paddingBottom: dockHeight }]} showsVerticalScrollIndicator={false} keyboardShouldPersistTaps="handled">
-        {/* Dorks (top-level nerds) */}
+        {/* Desktop-matched pages: Builds, Plugins, Automations */}
         <View style={s.topBlock}>
-          {nerds.map((dork) => (
-            <ChatRow
-              key={dork.id}
-              chat={dork}
-              dorkRow
-              active={dork.id === activeId}
-              onPress={() => {
-                void Haptics.selectionAsync();
-                onSelect(dork.id);
-                onClose();
-              }}
-            />
-          ))}
-          <NavRow
-            label="New dork"
-            muted
-            icon={<Icon icon={Plus} size={19} color={c.muted} />}
-            onPress={() => {
-              void Haptics.selectionAsync();
-              onClose();
-              onNewDork();
-            }}
-          />
-          <NavRow label="Plugins" icon={<Icon icon={Puzzle} size={19} color={c.text} />} onPress={() => openRoute("/customize")} />
+          <NavRow label="Builds" icon={<Icon icon={Box} size={19} color={c.text} />} onPress={() => openRoute("/builds")} />
+          <NavRow label="Plugins" icon={<Icon icon={Blocks} size={19} color={c.text} />} onPress={() => openRoute("/customize")} />
           {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={19} color={c.text} />} onPress={() => openRoute("/automations")} />}
         </View>
 
@@ -272,8 +224,12 @@ function SidebarContent({
         })}
       </ScrollView>
 
-      {/* Bottom dock: prominent "New worker" pill + circular Account avatar */}
+      {/* Bottom dock: circular Settings button on the left + discrete "New worker" pill on the right */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad, backgroundColor: c.shell }]}>
+        <HeaderButton label="Settings and account" onPress={() => openRoute("/account")}>
+          <Icon icon={Settings} size={19} color={c.text} />
+        </HeaderButton>
+
         <PressableScale
           accessibilityLabel="New worker"
           accessibilityState={{ selected: !!creatingWorker }}
@@ -282,14 +238,10 @@ function SidebarContent({
             onClose();
             onNewWorker();
           }}
-          style={[s.newWorkerPill, { backgroundColor: c.text }]}
+          style={[s.newWorkerPill, { backgroundColor: c.headerButtonBg }]}
         >
-          <Icon icon={Plus} size={18} color={c.island} />
-          <Text style={[s.newWorkerLabel, { color: c.island }]}>New worker</Text>
-        </PressableScale>
-
-        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
-          <OrgMark org={undefined} login={login} size={38} />
+          <Icon icon={Plus} size={17} color={c.text} />
+          <Text style={[s.newWorkerLabel, { color: c.text }]}>New worker</Text>
         </PressableScale>
       </View>
     </View>
@@ -406,7 +358,7 @@ const s = StyleSheet.create({
   chevronOpen: { transform: [{ rotate: "90deg" }] },
   sectionAdd: { width: 30, height: 30, borderRadius: 8, alignItems: "center", justifyContent: "center" },
   list: { gap: 1 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12, height: 40, paddingHorizontal: 8, borderRadius: 10, borderCurve: "continuous" },
+  row: { flexDirection: "row", alignItems: "center", gap: 12, height: 42, paddingHorizontal: 10, borderRadius: 21, borderCurve: "continuous" },
   rowIcon: { width: 22, alignItems: "center", justifyContent: "center" },
   rowLabel: { flex: 1, minWidth: 0, fontSize: 16.5, lineHeight: 21, fontWeight: "400" },
   rowActive: { fontWeight: "500" },
