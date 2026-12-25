@@ -63,9 +63,9 @@ export function PhoneCardStack({ entries }: { entries: StackEntry[] }) {
         className="relative cursor-pointer select-none"
         style={{ paddingBottom: behindCount * 7 }}
       >
-        {behindCount >= 2 && <div aria-hidden className="pointer-events-none absolute inset-x-4 bottom-0 h-10 rounded-[14px] border border-border bg-card/80 opacity-65" />}
+        {behindCount >= 2 && <div aria-hidden className="pointer-events-none absolute inset-x-4 bottom-0 h-10 rounded-[24px] border border-border bg-card/80 opacity-65" />}
         {behindCount >= 1 && (
-          <div aria-hidden className="pointer-events-none absolute inset-x-2 rounded-[14px] border border-border bg-card/95 opacity-90" style={{ bottom: behindCount >= 2 ? 7 : 0, height: 42 }} />
+          <div aria-hidden className="pointer-events-none absolute inset-x-2 rounded-[24px] border border-border bg-card/95 opacity-90" style={{ bottom: behindCount >= 2 ? 7 : 0, height: 42 }} />
         )}
         <div className="pointer-events-none relative">{lead.node}</div>
       </div>

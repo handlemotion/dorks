@@ -100,7 +100,7 @@ function ShipPanel({ ship, shot }: { ship: ShipView; shot?: Shot }) {
       data-testid="ship"
       data-status={ship.status}
       // pb-1.5: the last 28px row already leaves 4px under its text, so the card's text sits as far from its bottom edge as from its top.
-      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-2 rounded-[6px] border border-surface-line bg-surface pt-2.5 pb-1.5`}
+      className={`${CARD_FRAME} my-1.5 flex min-w-0 flex-col gap-2 rounded-(--chat-card-radius,6px) border border-surface-line bg-surface pt-(--card-pt,10px) pb-(--card-pb,6px)`}
     >
       <p className="flex min-w-0 items-center gap-3 text-xs text-muted-foreground">
         <span className={`min-w-0 max-w-[45%] shrink-0 truncate ${bad ? 'text-destructive' : ''}`}>{headline(ship)}</span>
