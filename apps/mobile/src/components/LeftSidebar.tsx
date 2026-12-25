@@ -7,7 +7,6 @@ import { useMemo, useState } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { Glyph } from "@/components/Glass";
 import { Icon, PrIcon } from "@/components/Icon";
 import { ChevronDown, ChevronRight, Clock, GitCompareArrows, Plus, Puzzle, Search, Settings } from "@/components/icons";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
@@ -181,7 +180,7 @@ function SidebarContent({
           <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
             {org ? workspaceName(org, user) : user.name || user.email}
           </Text>
-          {(orgs?.length ?? 0) > 1 && <Glyph symbol="chevron.down" icon={ChevronDown} size={11} color={c.muted} />}
+          {(orgs?.length ?? 0) > 1 && <Icon icon={ChevronDown} size={13} color={c.muted} />}
         </Pressable>
         <Pressable
           accessibilityRole="button"
@@ -193,7 +192,7 @@ function SidebarContent({
           hitSlop={6}
           style={({ pressed }) => [s.iconBtn, pressed && { backgroundColor: c.selected }]}
         >
-          <Glyph symbol="magnifyingglass" icon={Search} size={16} color={c.muted} />
+          <Icon icon={Search} size={17} color={c.muted} />
         </Pressable>
       </View>
 
@@ -203,15 +202,15 @@ function SidebarContent({
           <NavRow
             label="New worker"
             active={!!creatingWorker}
-            icon={<Glyph symbol="plus" icon={Plus} size={15} color={c.muted} />}
+            icon={<Icon icon={Plus} size={16} color={c.muted} />}
             onPress={() => {
               void Haptics.selectionAsync();
               onClose();
               onNewWorker();
             }}
           />
-          <NavRow label="Plugins" icon={<Glyph symbol="puzzlepiece.extension" icon={Puzzle} size={15} color={c.muted} />} onPress={() => openRoute("/customize")} />
-          {automations && <NavRow label="Automations" icon={<Glyph symbol="clock.arrow.circlepath" icon={Clock} size={15} color={c.muted} />} onPress={() => openRoute("/automations")} />}
+          <NavRow label="Plugins" icon={<Icon icon={Puzzle} size={16} color={c.muted} />} onPress={() => openRoute("/customize")} />
+          {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={16} color={c.muted} />} onPress={() => openRoute("/automations")} />}
         </View>
 
         {/* Dorks (Nerds) section */}
@@ -245,7 +244,7 @@ function SidebarContent({
               <NavRow
                 label="New dork"
                 muted
-                icon={<Glyph symbol="plus" icon={Plus} size={15} color={c.subtle} />}
+                icon={<Icon icon={Plus} size={16} color={c.subtle} />}
                 onPress={() => {
                   onClose();
                   onNewDork();
@@ -316,7 +315,7 @@ function SidebarContent({
               </Text>
             ) : null}
           </View>
-          <Glyph symbol="gearshape" icon={Settings} size={16} color={c.muted} />
+          <Icon icon={Settings} size={17} color={c.muted} />
         </Pressable>
       </View>
     </View>
@@ -349,7 +348,7 @@ function SectionHeader({ label, open, onToggle, onAdd, addLabel }: { label: stri
           {label}
         </Text>
         <View style={open ? s.chevronOpen : undefined}>
-          <Glyph symbol="chevron.right" icon={ChevronRight} size={10} color={c.subtle} />
+          <Icon icon={ChevronRight} size={12} color={c.subtle} />
         </View>
       </Pressable>
       {onAdd && (
@@ -360,7 +359,7 @@ function SectionHeader({ label, open, onToggle, onAdd, addLabel }: { label: stri
           hitSlop={8}
           style={({ pressed }) => [s.sectionAdd, pressed && { backgroundColor: c.selected }]}
         >
-          <Glyph symbol="plus" icon={Plus} size={14} color={c.muted} />
+          <Icon icon={Plus} size={15} color={c.muted} />
         </Pressable>
       )}
     </View>

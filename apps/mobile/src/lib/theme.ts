@@ -9,6 +9,10 @@ const light = {
   shell: "#f2f2f2",
   /** The main thread White Island (--surface). */
   island: "#ffffff",
+  /** Transparent island colour for Eevee-style TopFade gradient stops. */
+  islandClear: "rgba(255,255,255,0)",
+  /** Solid circular header button fill over the chat, mixed with the island so messages do not show through. */
+  headerButtonBg: "#ededef",
   /** The hairline border around the White Island (--surface-line). */
   islandBorder: "#e2e2e2",
   /** The solid composer surface inside the island. */
@@ -44,6 +48,8 @@ const light = {
 const dark: typeof light = {
   shell: "#141414",
   island: "#1c1c1c",
+  islandClear: "rgba(28,28,28,0)",
+  headerButtonBg: "#2e2e31",
   islandBorder: "rgba(255,255,255,0.08)",
   composerSurface: "#262626",
   background: "#141414",

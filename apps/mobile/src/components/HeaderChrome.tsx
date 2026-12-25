@@ -1,0 +1,100 @@
+import { useState, type ReactNode } from "react";
+import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
+import Animated, { cubicBezier } from "react-native-reanimated";
+import { useColors } from "@/lib/theme";
+
+const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
+
+/** Eevee's header button size (44pt circle) and header height below the status bar (60pt). */
+export const HEADER_BUTTON = 44;
+export const HEADER = 60;
+
+/** A button that dips gently on touch-down (ported from handlemotion/eevee). */
+export function PressableScale({
+  children,
+  style,
+  containerStyle,
+  disabled,
+  ...props
+}: Omit<PressableProps, "style" | "children"> & {
+  children: ReactNode;
+  style?: StyleProp<ViewStyle>;
+  containerStyle?: StyleProp<ViewStyle>;
+}) {
+  const [pressed, setPressed] = useState(false);
+  return (
+    <Pressable
+      accessibilityRole="button"
+      pressRetentionOffset={16}
+      {...props}
+      disabled={disabled}
+      style={containerStyle}
+      onPressIn={(e) => {
+        setPressed(true);
+        props.onPressIn?.(e);
+      }}
+      onPressOut={(e) => {
+        setPressed(false);
+        props.onPressOut?.(e);
+      }}
+    >
+      <Animated.View
+        style={[
+          style,
+          {
+            transform: [{ scale: pressed ? 0.96 : 1 }],
+            transitionProperty: "transform",
+            transitionDuration: 130,
+            transitionTimingFunction: EASE_OUT,
+          } as object,
+        ]}
+      >
+        {children}
+      </Animated.View>
+    </Pressable>
+  );
+}
+
+/** Eevee's 44pt circular header button: solid surface over the top fade so messages never bleed through. */
+export function HeaderButton({ label, background, onPress, children }: { label: string; background?: string; onPress: () => void; children: ReactNode }) {
+  const c = useColors();
+  return (
+    <PressableScale
+      onPress={onPress}
+      hitSlop={8}
+      accessibilityLabel={label}
+      style={{
+        width: HEADER_BUTTON,
+        height: HEADER_BUTTON,
+        alignItems: "center",
+        justifyContent: "center",
+        borderRadius: HEADER_BUTTON / 2,
+        backgroundColor: background ?? c.headerButtonBg,
+      }}
+    >
+      {children}
+    </PressableScale>
+  );
+}
+
+/**
+ * Eevee's top fade veil: messages soften and sink into the island surface as they scroll under the header.
+ * Paired with the thread's own progressive top blur (`[data-phone-edge="top"]`) when `topInset` is passed.
+ */
+export function TopFade({ height }: { height: number }) {
+  const c = useColors();
+  const tint = (opacity: number) => c.islandClear.replace(/0\)$/, `${opacity})`);
+  return (
+    <View
+      pointerEvents="none"
+      style={{
+        position: "absolute",
+        top: 0,
+        left: 0,
+        right: 0,
+        height,
+        experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.96)} 0%, ${tint(0.9)} 32%, ${tint(0.72)} 54%, ${tint(0.38)} 74%, ${tint(0.11)} 90%, ${tint(0)} 100%)`,
+      }}
+    />
+  );
+}

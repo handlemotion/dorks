@@ -2,13 +2,11 @@ import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useDorks } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
-import type { SFSymbol } from "expo-symbols";
 import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
-import { Glyph } from "@/components/Glass";
-import { PrIcon, type AppIcon } from "@/components/Icon";
+import { Icon, PrIcon, type AppIcon } from "@/components/Icon";
 import { Activity, Check, ChevronRight, CircleCheck, FolderTree, GitPullRequest, Layers, MessageCircle, Monitor, Pin, Smartphone, X } from "@/components/icons";
 import { WorkerRow } from "@/components/WorkerRow";
 import { dorkFaceState } from "@/lib/dorkState";
@@ -18,7 +16,6 @@ import { prColor, type as size, useColors } from "@/lib/theme";
 type PanelItem = {
   key: string;
   label: string;
-  symbol: SFSymbol;
   icon: AppIcon;
   count?: number;
 };
@@ -67,12 +64,12 @@ export function RightPanel({
   const panels = useMemo<PanelItem[]>(() => {
     if (!chat || dorkThread) return [];
     const items: PanelItem[] = [
-      { key: "progress", label: "Progress", symbol: "waveform.path.ecg", icon: Activity },
-      { key: "artifacts", label: "Artifacts", symbol: "square.3.layers.3d", icon: Layers, count: chat.images?.length || undefined },
-      { key: "changes", label: prs.length ? "Working changes" : "Changes", symbol: "arrow.triangle.pull", icon: GitPullRequest },
-      { key: "files", label: "Files", symbol: "folder", icon: FolderTree },
-      { key: "computer", label: "Computer", symbol: "display", icon: Monitor },
-      { key: "simulator", label: "iPhone", symbol: "iphone", icon: Smartphone },
+      { key: "progress", label: "Progress", icon: Activity },
+      { key: "artifacts", label: "Artifacts", icon: Layers, count: chat.images?.length || undefined },
+      { key: "changes", label: prs.length ? "Working changes" : "Changes", icon: GitPullRequest },
+      { key: "files", label: "Files", icon: FolderTree },
+      { key: "computer", label: "Computer", icon: Monitor },
+      { key: "simulator", label: "iPhone", icon: Smartphone },
     ];
     return items;
   }, [chat, dorkThread, prs.length]);
@@ -96,7 +93,7 @@ export function RightPanel({
           {dorkThread ? "Details" : "Panels"}
         </Text>
         <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={onClose} hitSlop={8} style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: c.selected }]}>
-          <Glyph symbol="xmark" icon={X} size={15} color={c.muted} />
+          <Icon icon={X} size={16} color={c.muted} />
         </Pressable>
       </View>
 
@@ -113,7 +110,7 @@ export function RightPanel({
                   </Text>
                   {isPrimary && (
                     <View style={[s.chip, { backgroundColor: c.fill }]}>
-                      <Glyph symbol="pin.fill" icon={Pin} size={10} color={c.muted} />
+                      <Icon icon={Pin} size={11} color={c.muted} />
                       <Text style={[s.chipText, { color: c.muted }]}>Primary</Text>
                     </View>
                   )}
@@ -153,7 +150,7 @@ export function RightPanel({
               <MenuButton
                 label="Chat"
                 active={activePanel === null}
-                lead={<Glyph symbol="bubble.left" icon={MessageCircle} size={16} color={activePanel === null ? c.brand : c.muted} />}
+                lead={<Icon icon={MessageCircle} size={17} color={activePanel === null ? c.brand : c.muted} />}
                 onPress={() => choosePanel(null)}
               />
             </View>
@@ -195,7 +192,7 @@ export function RightPanel({
                       label={item.label}
                       count={item.count}
                       active={active}
-                      lead={<Glyph symbol={item.symbol} icon={item.icon} size={16} color={active ? c.brand : c.muted} />}
+                      lead={<Icon icon={item.icon} size={17} color={active ? c.brand : c.muted} />}
                       onPress={() => choosePanel(item.key)}
                     />
                   </View>
@@ -218,7 +215,7 @@ export function RightPanel({
               style={({ pressed }) => [s.menuRow, pressed && { backgroundColor: c.selected }]}
             >
               <View style={s.menuIcon}>
-                <Glyph symbol="checkmark.circle" icon={CircleCheck} size={17} color={c.danger} />
+                <Icon icon={CircleCheck} size={17} color={c.danger} />
               </View>
               <Text style={[s.menuLabel, { color: c.danger }]}>Mark done</Text>
             </Pressable>
@@ -267,11 +264,7 @@ function MenuButton({
         ) : null}
       </View>
       {count !== undefined && <Text style={[s.count, { color: c.muted }]}>{count}</Text>}
-      {active ? (
-        <Glyph symbol="checkmark" icon={Check} size={13} color={c.brand} weight="semibold" />
-      ) : (
-        <Glyph symbol="chevron.right" icon={ChevronRight} size={12} color={c.subtle} weight="semibold" />
-      )}
+      {active ? <Icon icon={Check} size={14} color={c.brand} /> : <Icon icon={ChevronRight} size={13} color={c.subtle} />}
     </Pressable>
   );
 }
