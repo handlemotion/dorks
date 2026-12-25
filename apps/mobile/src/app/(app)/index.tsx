@@ -7,8 +7,9 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
-import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
 import { BOTTOM_TABS_HEIGHT, ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
@@ -78,14 +79,17 @@ function usePushOnReply(live: readonly Dork[], token: string) {
 
 /**
  * UI-thread swipe shell:
- * - On Chat tab (`tabIndex === 0`): swiping right slides LeftSidebar open; swiping left steps to the next inline chat tab.
- * - On inline tabs (`tabIndex > 0`): swiping right steps back one tab; swiping left advances one tab.
+ * - On Chat tab (`tabIndex === 0`): swiping right slides LeftSidebar open; swiping left continuously slides the inline tab pager.
+ * - On inline tabs (`tabIndex > 0`): swiping left/right continuously slides between adjacent tabs on the UI thread.
  * - Top-left menu button always opens LeftSidebar immediately from any tab.
  */
-function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number, onStepTab: (delta: -1 | 1) => void) {
+function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number, onSelectTabIndex: (next: number) => void) {
   const [drawer, setDrawer] = useState<DrawerState>("closed");
   const translateX = useSharedValue(0);
   const startX = useSharedValue(0);
+  const pageX = useSharedValue(0);
+  const startPageX = useSharedValue(0);
+  const dragMode = useSharedValue<0 | 1 | 2>(0); // 0 = undecided, 1 = sidebar, 2 = tab pager
 
   const commitDrawer = useCallback((next: DrawerState, withHaptic: boolean) => {
     setDrawer((prev) => {
@@ -110,13 +114,20 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
   const openLeft = useCallback(() => snapTo("left"), [snapTo]);
   const closeDrawer = useCallback(() => snapTo("closed"), [snapTo]);
 
-  // Only resync translateX if the drawer width itself changes.
+  // Keep pageX synced whenever tabIndex or drawerWidth changes (e.g. tab tap/scrub or chat switch).
   const prevWidth = useRef(drawerWidth);
   useEffect(() => {
-    if (prevWidth.current === drawerWidth) return;
-    prevWidth.current = drawerWidth;
-    if (drawer === "left") translateX.set(drawerWidth);
-  }, [drawerWidth, drawer, translateX]);
+    const target = tabIndex * drawerWidth;
+    if (prevWidth.current !== drawerWidth) {
+      prevWidth.current = drawerWidth;
+      if (drawer === "left") translateX.set(drawerWidth);
+      pageX.set(target);
+      return;
+    }
+    pageX.set(withSpring(target, SETTLE));
+  }, [drawerWidth, drawer, tabIndex, translateX, pageX]);
+
+  const maxPageX = Math.max(0, (tabCount - 1) * drawerWidth);
 
   const makePan = useCallback(
     () =>
@@ -126,34 +137,43 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
         .onBegin(() => {
           "worklet";
           startX.set(translateX.get());
+          startPageX.set(pageX.get());
+          dragMode.set(translateX.get() > 0 ? 1 : 0);
         })
         .onUpdate((e) => {
           "worklet";
-          // Only slide the LeftSidebar when the sidebar is open or when swiping right from tab 0 (Chat).
-          if (startX.get() > 0 || (tabIndex === 0 && e.translationX > 0)) {
+          let mode = dragMode.get();
+          if (mode === 0) {
+            mode = tabIndex === 0 && e.translationX > 0 ? 1 : 2;
+            dragMode.set(mode);
+          }
+          if (mode === 1) {
             const next = startX.get() + e.translationX;
             translateX.set(Math.max(0, Math.min(drawerWidth, next)));
+          } else if (maxPageX > 0) {
+            const raw = startPageX.get() - e.translationX;
+            const clamped = raw < 0 ? raw * 0.25 : raw > maxPageX ? maxPageX + (raw - maxPageX) * 0.25 : raw;
+            pageX.set(clamped);
           }
         })
         .onEnd((e) => {
           "worklet";
-          const pos = translateX.get();
+          const mode = dragMode.get();
           const vx = e.velocityX;
-          if (startX.get() > 0 || pos > 0) {
-            const projected = pos + vx * 0.18;
+          if (mode === 1 || translateX.get() > 0) {
+            const projected = translateX.get() + vx * 0.18;
             const target: DrawerState = projected > drawerWidth * 0.45 ? "left" : "closed";
             translateX.set(withSpring(target === "left" ? drawerWidth : 0, { ...SETTLE, velocity: vx }));
             scheduleOnRN(commitDrawer, target, true);
             return;
           }
-          // Inline tab swipe inside the chat island.
-          if ((e.translationX < -48 || vx < -320) && tabIndex < tabCount - 1) {
-            scheduleOnRN(onStepTab, 1);
-          } else if ((e.translationX > 48 || vx > 320) && tabIndex > 0) {
-            scheduleOnRN(onStepTab, -1);
-          }
+          if (maxPageX <= 0) return;
+          const projected = pageX.get() - vx * 0.16;
+          const nextIdx = Math.max(0, Math.min(tabCount - 1, Math.round(projected / drawerWidth)));
+          pageX.set(withSpring(nextIdx * drawerWidth, { ...SETTLE, velocity: -vx }));
+          if (nextIdx !== tabIndex) scheduleOnRN(onSelectTabIndex, nextIdx);
         }),
-    [drawerWidth, tabIndex, tabCount, onStepTab, startX, translateX, commitDrawer],
+    [drawerWidth, maxPageX, tabIndex, tabCount, onSelectTabIndex, startX, startPageX, dragMode, translateX, pageX, commitDrawer],
   );
 
   const leftPan = useMemo(makePan, [makePan]);
@@ -164,9 +184,11 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
   const islandStyle = useAnimatedStyle(() => {
     const tx = translateX.get();
     const radius = interpolate(tx, [0, 24], [0, 38], Extrapolation.CLAMP);
+    const borderWidth = interpolate(tx, [0, 8], [0, 1], Extrapolation.CLAMP);
     return {
       borderTopLeftRadius: radius,
       borderBottomLeftRadius: radius,
+      borderWidth,
       transform: [{ translateX: tx }],
     };
   });
@@ -183,7 +205,7 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
     opacity: interpolate(translateX.get(), [0, drawerWidth * 0.9], [0.6, 0], Extrapolation.CLAMP),
   }));
 
-  return { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle };
+  return { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle };
 }
 
 function prsOf(chat: Dork | undefined): PrItem[] {
@@ -229,16 +251,16 @@ function useChatTabs(current: Dork | undefined) {
   const safeTabIndex = Math.min(tabIndex, Math.max(0, chatTabs.length - 1));
   const activeTab = chatTabs[safeTabIndex];
 
-  const stepTab = useCallback(
-    (delta: -1 | 1) => {
+  const selectTabIndex = useCallback(
+    (nextIndex: number) => {
+      const clamped = Math.max(0, Math.min(chatTabs.length - 1, nextIndex));
       setTabIndex((prev) => {
-        const next = Math.max(0, Math.min(chatTabs.length - 1, prev + delta));
-        if (next !== prev) {
+        if (clamped !== prev) {
           void Haptics.selectionAsync();
           Keyboard.dismiss();
           void KeyboardController.dismiss();
         }
-        return next;
+        return clamped;
       });
     },
     [chatTabs.length],
@@ -261,7 +283,7 @@ function useChatTabs(current: Dork | undefined) {
     setTabIndex(1);
   }, []);
 
-  return { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, stepTab, handleChatPanelRequest, openPrTab };
+  return { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab };
 }
 
 /**
@@ -300,8 +322,13 @@ export default function Home() {
   const current = useMemo<Dork | undefined>(() => (currentId ? live.find((d) => d.id === currentId) : undefined) ?? primary ?? live[0], [currentId, live, primary]);
   usePushOnReply(live, token);
 
-  const { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, stepTab, handleChatPanelRequest, openPrTab } = useChatTabs(current);
-  const { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle } = useDrawerShell(drawerWidth, safeTabIndex, chatTabs.length, stepTab);
+  const { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, handleChatPanelRequest, openPrTab } = useChatTabs(current);
+  const { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle } = useDrawerShell(
+    drawerWidth,
+    safeTabIndex,
+    chatTabs.length,
+    selectTabIndex,
+  );
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
@@ -406,9 +433,21 @@ export default function Home() {
         </DrawerLayer>
       </GestureDetector>
 
-      <Animated.View style={[s.island, { backgroundColor: c.island }, islandStyle]}>
-        <View style={s.islandBody}>
-          <View pointerEvents={safeTabIndex === 0 ? "auto" : "none"} style={[StyleSheet.absoluteFill, safeTabIndex !== 0 && s.hiddenTab]}>
+      <Animated.View style={[s.island, { backgroundColor: c.island, borderColor: c.border }, islandStyle]}>
+        <ChatGradient />
+        <TabPager
+          screenWidth={screenWidth}
+          pageX={pageX}
+          chatTabs={chatTabs}
+          safeTabIndex={safeTabIndex}
+          activeChat={activeChat}
+          panelPan={panelPan}
+          topInset={insets.top + HEADER}
+          panelRest={panelRest}
+          tabsBar={tabsBar}
+          onSelectSession={selectChat}
+          onArchive={archiveChat}
+          chatSlot={
             <IslandContent
               topInset={insets.top + HEADER}
               dorksLoaded={dorks !== undefined}
@@ -422,21 +461,8 @@ export default function Home() {
               onSelectSession={selectChat}
               onPanelChange={handleChatPanelRequest}
             />
-          </View>
-
-          {safeTabIndex > 0 && activeChat && (
-            <PanelTabOverlay
-              chat={activeChat}
-              activeTab={activeTab}
-              pan={panelPan}
-              topInset={insets.top + HEADER}
-              panelRest={panelRest}
-              tabsBar={tabsBar}
-              onSelectSession={selectChat}
-              onArchive={archiveChat}
-            />
-          )}
-        </View>
+          }
+        />
 
         <TopFade height={insets.top + HEADER + 28} />
         <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} onOpenLeft={openLeft} />
@@ -482,42 +508,94 @@ function IslandHeader({ top, pan, activeChat, onOpenLeft }: { top: number; pan: 
   );
 }
 
-function PanelTabOverlay({
-  chat,
-  activeTab,
-  pan,
+function ChatGradient() {
+  const dark = useIsDark();
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id="chat-bg-grad" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
+            <Stop offset={dark ? "0.56" : "0.52"} stopColor={dark ? "#0a0a0a" : "#f1f2f1"} />
+            <Stop offset={dark ? "0.84" : "0.78"} stopColor={dark ? "#0b1c12" : "#e0f4e6"} />
+            <Stop offset="1" stopColor={dark ? "#0d2918" : "#c2eccf"} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={100} height={100} fill="url(#chat-bg-grad)" />
+      </Svg>
+    </View>
+  );
+}
+
+function TabPager({
+  screenWidth,
+  pageX,
+  chatTabs,
+  safeTabIndex,
+  activeChat,
+  panelPan,
   topInset,
   panelRest,
   tabsBar,
+  chatSlot,
   onSelectSession,
   onArchive,
 }: {
-  chat: Dork;
-  activeTab?: ChatTabItem;
-  pan: DrawerPanGesture;
+  screenWidth: number;
+  pageX: SharedValue<number>;
+  chatTabs: ChatTabItem[];
+  safeTabIndex: number;
+  activeChat?: Dork;
+  panelPan: DrawerPanGesture;
   topInset: number;
   panelRest: number;
   tabsBar?: React.ReactNode;
+  chatSlot: React.ReactNode;
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
 }) {
   const c = useColors();
+  const trackStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: -pageX.get() }],
+  }));
+  const panelDockStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(pageX.get(), [0, screenWidth * 0.35], [0, 1], Extrapolation.CLAMP),
+  }));
   return (
-    <GestureDetector gesture={pan}>
-      <View style={StyleSheet.absoluteFill}>
-        <InlinePanel
-          chat={chat}
-          active
-          panelKey={activeTab?.panelKey}
-          dorkTab={activeTab?.id === "details" ? "details" : "workers"}
-          topInset={topInset}
-          bottomInset={BOTTOM_TABS_HEIGHT + panelRest + 8}
-          onSelectSession={onSelectSession}
-          onArchive={onArchive}
-        />
-        {tabsBar && <View style={[s.panelTabsDock, { backgroundColor: c.island, paddingBottom: panelRest }]}>{tabsBar}</View>}
-      </View>
-    </GestureDetector>
+    <View style={s.islandBody}>
+      <Animated.View style={[s.pagerTrack, { width: Math.max(1, chatTabs.length) * screenWidth }, trackStyle]}>
+        <View style={[s.pagerPage, { width: screenWidth }]}>{chatSlot}</View>
+        {activeChat && chatTabs.length > 1 && (
+          <GestureDetector gesture={panelPan}>
+            <View style={s.pagerTrack}>
+              {chatTabs.slice(1).map((tab, i) => {
+                const idx = i + 1;
+                const active = safeTabIndex === idx;
+                return (
+                  <View key={tab.id} style={[s.pagerPage, { width: screenWidth, backgroundColor: c.island }]}>
+                    <InlinePanel
+                      chat={activeChat}
+                      active={active}
+                      panelKey={tab.panelKey}
+                      dorkTab={tab.id === "details" ? "details" : "workers"}
+                      topInset={topInset}
+                      bottomInset={BOTTOM_TABS_HEIGHT + panelRest + 8}
+                      onSelectSession={onSelectSession}
+                      onArchive={onArchive}
+                    />
+                  </View>
+                );
+              })}
+            </View>
+          </GestureDetector>
+        )}
+      </Animated.View>
+      {tabsBar && (
+        <Animated.View pointerEvents={safeTabIndex > 0 ? "auto" : "none"} style={[s.panelTabsDock, { backgroundColor: c.island, paddingBottom: panelRest }, panelDockStyle]}>
+          {tabsBar}
+        </Animated.View>
+      )}
+    </View>
   );
 }
 
@@ -610,7 +688,7 @@ function IslandContent({
       gesture={pan}
       bottomTabs={bottomTabs}
       floatingLeft={floatingLeft}
-      background={c.island}
+      background="transparent"
       accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
       threadRef={threadRef}
       onSelectSession={onSelectSession}
@@ -631,8 +709,9 @@ const s = StyleSheet.create({
     shadowRadius: 16,
     shadowOffset: { width: 0, height: 0 },
   },
-  islandBody: { flex: 1, minHeight: 0 },
-  hiddenTab: { opacity: 0 },
+  islandBody: { flex: 1, minHeight: 0, overflow: "hidden" },
+  pagerTrack: { flex: 1, flexDirection: "row" },
+  pagerPage: { height: "100%" },
   panelTabsDock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 6 },
   scrim: { backgroundColor: "#000000" },
   floatingHeader: { position: "absolute", left: 0, right: 0 },

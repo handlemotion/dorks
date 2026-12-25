@@ -275,12 +275,13 @@ export function SessionThread({
       <WebView<object>
         ref={view}
         source={{ uri }}
+        style={s.webView}
         originWhitelist={["*"]}
         allowsLinkPreview={false}
         autoManageStatusBarEnabled={false}
         startInLoadingState
-        // A blank page in the thread's colour until it loads; the thread then draws its own skeleton while the session arrives.
-        renderLoading={() => <View style={[StyleSheet.absoluteFill, { backgroundColor: c.thread }]} />}
+        // Transparent until loaded so the native pale-grey-to-green chat gradient shows immediately.
+        renderLoading={() => <View style={StyleSheet.absoluteFill} />}
         renderError={() => (
           <View style={s.center}>
             <Text style={{ color: c.danger }}>Could not load the conversation.</Text>
@@ -367,4 +368,4 @@ function openExternal(url: string) {
   if (/^(https?:\/\/|mailto:)/i.test(url)) void Linking.openURL(url).catch(() => {});
 }
 
-const s = StyleSheet.create({ center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }, fill: { flex: 1 } });
+const s = StyleSheet.create({ center: { flex: 1, alignItems: "center", justifyContent: "center", gap: 12 }, fill: { flex: 1 }, webView: { flex: 1, backgroundColor: "transparent" } });

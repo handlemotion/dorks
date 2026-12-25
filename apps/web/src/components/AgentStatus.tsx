@@ -6,6 +6,7 @@ import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
 import { DorkFace } from './DorkFace'
+import { usePhoneThread } from '../phone/context'
 import { ShimmerStatus } from './ShimmerTitle'
 import { SubagentStatus } from './SubagentStatus'
 import { ThreadAvatar, type ThreadAvatarOf } from './ThreadAvatar'
@@ -112,6 +113,11 @@ function statusLabel(o: { working: boolean; resizing: Resizing | null | undefine
   return (o.working && !o.resizing ? statusStep(o.tool, o.running) : undefined) ?? o.fallback
 }
 
+function StatusFace({ state, seed }: { state: ReturnType<typeof dorkIconState>; seed?: string }) {
+  const phone = usePhoneThread()
+  return <DorkFace state={state} seed={seed} size={phone ? 19 : 15} />
+}
+
 export function AgentStatus({
   state,
   live,
@@ -160,7 +166,7 @@ export function AgentStatus({
   const time = working && since !== undefined ? workedFor(now - since) : undefined
   const words = (
     <>
-      <DorkFace state={iconState} seed={seed} size={15} />
+      <StatusFace state={iconState} seed={seed} />
       {moving ? <ShimmerStatus text={label} className="min-w-0 truncate" /> : <span className="min-w-0 truncate">{label}</span>}
       {/* Hidden from screen readers: a clock ticking every second would be read out each time. */}
       {time && (

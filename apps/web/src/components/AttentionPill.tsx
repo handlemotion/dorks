@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
 import { MessageScrollerButton } from '@dorks/ui/message-scroller'
 import { waitsOnOwner } from '../lib/chatWork'
+import { usePhoneThread } from '../phone/context'
 import { ATTENTION_COLOR } from './DorkIcon'
 
 /** The card drawn for a block (`data-block-id`, see `Waiting` in ChatBlock), once it is drawn. */
@@ -77,11 +78,15 @@ export function AttentionPill({
   revision: unknown
   onJump: (id: string) => void
 }) {
+  const phone = usePhoneThread()
   const shown = useOffScreen(viewport, id, revision)
+  const nativeJump = phone && !viewport.current?.closest('[data-details-panel]')
   return (
     <>
-      {/* Above the pill while both show. */}
-      <MessageScrollerButton className={shown ? 'data-[direction=end]:bottom-[calc(var(--composer-h,0px)+3.25rem)]' : 'data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]'} />
+      {/* Above the pill while both show. Hidden on the phone's main chat, which uses the native Liquid Glass button. */}
+      {!nativeJump && (
+        <MessageScrollerButton className={shown ? 'data-[direction=end]:bottom-[calc(var(--composer-h,0px)+3.25rem)]' : 'data-[direction=end]:bottom-[calc(var(--composer-h,0px)+1rem)]'} />
+      )}
       <button
         type="button"
         data-testid="attention-pill"

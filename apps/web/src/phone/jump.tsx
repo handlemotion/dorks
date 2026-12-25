@@ -21,31 +21,44 @@ export function PhoneJump({ dorkId, viewport }: { dorkId: string; viewport: RefO
   const { scrollToEnd } = useMessageScroller()
   const away = useRef(false)
   useEffect(() => {
-    const el = viewport.current
-    // Only in the iPhone app; Chat details' transcripts keep their own button (the app's is the chat's).
-    if (!phone || !el || el.closest('[data-details-panel]')) return
-    const root = el.parentElement
-    root?.setAttribute('data-native-jump', '')
-    let frame = 0
-    const check = () => {
-      frame = 0
-      const distance = el.scrollHeight - el.scrollTop - el.clientHeight
-      const next = away.current ? distance > 80 : distance > 180
-      if (next === away.current) return
-      away.current = next
-      postToHost({ kind: 'scroll', session: dorkId, away: next })
+    if (!phone) return
+    let cleanup: (() => void) | undefined
+    let retry = 0
+    const attach = () => {
+      const el = viewport.current
+      if (!el) {
+        retry = requestAnimationFrame(attach)
+        return
+      }
+      if (el.closest('[data-details-panel]')) return
+      const root = el.parentElement
+      root?.setAttribute('data-native-jump', '')
+      let frame = 0
+      const check = () => {
+        frame = 0
+        const distance = el.scrollHeight - el.scrollTop - el.clientHeight
+        const next = away.current ? distance > 80 : distance > 180
+        if (next === away.current) return
+        away.current = next
+        postToHost({ kind: 'scroll', session: dorkId, away: next })
+      }
+      const onScroll = () => {
+        if (!frame) frame = requestAnimationFrame(check)
+      }
+      el.addEventListener('scroll', onScroll, { passive: true })
+      check()
+      cleanup = () => {
+        el.removeEventListener('scroll', onScroll)
+        cancelAnimationFrame(frame)
+        root?.removeAttribute('data-native-jump')
+        if (away.current) postToHost({ kind: 'scroll', session: dorkId, away: false })
+        away.current = false
+      }
     }
-    const onScroll = () => {
-      if (!frame) frame = requestAnimationFrame(check)
-    }
-    el.addEventListener('scroll', onScroll, { passive: true })
-    check()
+    attach()
     return () => {
-      el.removeEventListener('scroll', onScroll)
-      cancelAnimationFrame(frame)
-      root?.removeAttribute('data-native-jump')
-      if (away.current) postToHost({ kind: 'scroll', session: dorkId, away: false })
-      away.current = false
+      cancelAnimationFrame(retry)
+      cleanup?.()
     }
   }, [phone, dorkId, viewport])
   const jump = useEffectEvent((session: string) => {
