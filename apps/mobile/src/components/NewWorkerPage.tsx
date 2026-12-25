@@ -1,4 +1,5 @@
-import type { CreateDorkInput } from "@dorks/client";
+import type { BuildView, CreateDorkInput } from "@dorks/client";
+type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings } from "@dorks/client/react";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
@@ -7,12 +8,12 @@ import { ActionSheetIOS, Alert, Keyboard, Platform, ScrollView, StyleSheet, Text
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
-import { GlassSurface, LIQUID } from "@/components/Glass";
-import { HEADER, HEADER_BUTTON, HeaderButton, PressableScale } from "@/components/HeaderChrome";
+import { HEADER, HEADER_BUTTON, HeaderButton } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
-import { ChevronDown, FolderTree, X } from "@/components/icons";
+import { X } from "@/components/icons";
+import { WorkspaceSheet } from "@/components/WorkspaceSheet";
 import { repoName } from "@/lib/format";
-import { type as size, useColors, useIsDark } from "@/lib/theme";
+import { useColors, useIsDark } from "@/lib/theme";
 
 type Provider = NonNullable<CreateDorkInput["provider"]>;
 
@@ -73,17 +74,24 @@ export function NewWorkerPage({
   }, [dorks, builds, github]);
 
   const [pickedRepo, setPickedRepo] = useState<string | null | undefined>(initialRepo);
+  const [pickedBuildId, setPickedBuildId] = useState<string | null | undefined>(undefined);
+  const [location, setLocation] = useState<DorkLocation>("cloud");
+  const [workspaceOpen, setWorkspaceOpen] = useState(false);
   const repo: string | null = pickedRepo === undefined ? (initialRepo ?? repos[0] ?? null) : pickedRepo;
 
-  // Match the chosen repo to a built build if one exists (else default build / base machine).
+  // Match the chosen repo to a built build if one exists (unless user explicitly picked a build).
   const buildId = useMemo<string | null | undefined>(() => {
+    if (pickedBuildId !== undefined) return pickedBuildId;
     if (!repo) return null;
     const built = (builds ?? []).filter((b) => !!b.image && (b.repos?.length ?? 0) > 0);
     const exact = built.find((b) => b.repos?.some((r) => r.repo === repo));
     if (exact) return exact.id;
     if (settings?.defaultBuildId && built.some((b) => b.id === settings.defaultBuildId)) return settings.defaultBuildId;
     return undefined;
-  }, [repo, builds, settings?.defaultBuildId]);
+  }, [pickedBuildId, repo, builds, settings?.defaultBuildId]);
+
+  const activeBuild = useMemo(() => (builds ?? []).find((b) => b.id === buildId), [builds, buildId]);
+  const targetLabel = activeBuild?.name ?? (repo ? repoName(repo) : "a workspace");
 
   const availableProviders = useMemo<Provider[]>(() => {
     const list: Provider[] = [];
@@ -98,20 +106,19 @@ export function NewWorkerPage({
   const provider: Provider = pickedProvider && availableProviders.includes(pickedProvider) ? pickedProvider : availableProviders[0];
   const [error, setError] = useState<string>();
 
-  const chooseRepo = () => {
-    const choices = [...repos.slice(0, 14), null];
-    const labels = [...repos.slice(0, 14).map((r) => (r === repo ? `${r} ✓` : r)), repo === null ? "No repository ✓" : "No repository"];
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions({ title: "Repository", options: [...labels, "Cancel"], cancelButtonIndex: labels.length }, (idx) => {
-        if (idx >= 0 && idx < choices.length) {
-          void Haptics.selectionAsync();
-          setPickedRepo(choices[idx]);
-        }
-      });
-      return;
-    }
-    const nextIdx = (choices.indexOf(repo) + 1) % choices.length;
-    setPickedRepo(choices[nextIdx]);
+  const openWorkspaceSheet = () => {
+    Keyboard.dismiss();
+    setWorkspaceOpen(true);
+  };
+
+  const handleSelectBuild = (build: BuildView) => {
+    setPickedBuildId(build.id);
+    if (build.repos?.[0]?.repo) setPickedRepo(build.repos[0].repo);
+  };
+
+  const handleSelectRepo = (next: string | null) => {
+    setPickedBuildId(undefined);
+    setPickedRepo(next);
   };
 
   const chooseProvider = () => {
@@ -138,6 +145,7 @@ export function NewWorkerPage({
         mode: "code",
         repo: repo ?? undefined,
         buildId,
+        location,
         provider,
         message,
         title: taskTitle(parts.text),
@@ -152,43 +160,7 @@ export function NewWorkerPage({
     }
   };
 
-  const repoPillInner = (
-    <View style={s.repoPillInner}>
-      <Icon icon={FolderTree} size={16} color={c.muted} />
-      <Text numberOfLines={1} style={[s.pillText, { color: c.text }]}>
-        {repo ? repoName(repo) : "No repository"}
-      </Text>
-      <Icon icon={ChevronDown} size={13} color={c.muted} />
-    </View>
-  );
-
-  const topHeader = (
-    <View pointerEvents="box-none" style={[s.topBar, { top: insets.top }]}>
-      <View style={s.headerSpacer} />
-      <PressableScale accessibilityLabel={repo ? `Repository ${repo}` : "No repository"} onPress={chooseRepo} style={s.repoPillHit}>
-        {LIQUID ? (
-          <GlassSurface interactive style={s.repoPillSurface}>
-            {repoPillInner}
-          </GlassSurface>
-        ) : (
-          <View style={[s.repoPillSurface, { backgroundColor: c.headerButtonBg }]}>{repoPillInner}</View>
-        )}
-      </PressableScale>
-      {onClose ? (
-        <HeaderButton
-          label="Close new worker"
-          onPress={() => {
-            Keyboard.dismiss();
-            onClose();
-          }}
-        >
-          <Icon icon={X} size={19} color={c.text} />
-        </HeaderButton>
-      ) : (
-        <View style={s.headerSpacer} />
-      )}
-    </View>
-  );
+  const topHeader = <NewWorkerHeader top={insets.top} onClose={onClose} />;
 
   const body = (
     <ChatPage
@@ -215,11 +187,34 @@ export function NewWorkerPage({
           keyboardShouldPersistTaps="handled"
         >
           <View style={s.center}>
-            <Text style={[s.heading, { color: c.text }]}>What should we work on?</Text>
+            <Text style={[s.heading, { color: c.text }]}>
+              What are we working on in{" "}
+              <Text accessibilityRole="button" accessibilityLabel={`Change workspace: ${targetLabel}`} onPress={openWorkspaceSheet} style={[s.targetWord, { color: c.text }]}>
+                {targetLabel}
+              </Text>
+              ?
+            </Text>
           </View>
         </ScrollView>
       )}
     </ChatPage>
+  );
+
+  const sheet = (
+    <WorkspaceSheet
+      visible={workspaceOpen}
+      location={location}
+      macAvailable={!!settings?.mac?.available}
+      localAvailable={!!settings?.local?.available}
+      builds={builds ?? []}
+      selectedBuildId={buildId}
+      repos={repos}
+      selectedRepo={repo}
+      onSelectLocation={setLocation}
+      onSelectBuild={handleSelectBuild}
+      onSelectRepo={handleSelectRepo}
+      onClose={() => setWorkspaceOpen(false)}
+    />
   );
 
   if (!overlay) {
@@ -227,6 +222,7 @@ export function NewWorkerPage({
       <View style={s.scroll}>
         {body}
         {topHeader}
+        {sheet}
       </View>
     );
   }
@@ -236,6 +232,32 @@ export function NewWorkerPage({
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: dark ? "rgba(10,10,10,0.68)" : "rgba(255,255,255,0.72)" }]} />
       {body}
       {topHeader}
+      {sheet}
+    </View>
+  );
+}
+
+function NewWorkerHeader({ top, onClose }: { top: number; onClose?: () => void }) {
+  const c = useColors();
+  return (
+    <View pointerEvents="box-none" style={[s.topBar, { top }]}>
+      <View style={s.headerSpacer} />
+      <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
+        New worker
+      </Text>
+      {onClose ? (
+        <HeaderButton
+          label="Close new worker"
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        >
+          <Icon icon={X} size={19} color={c.text} />
+        </HeaderButton>
+      ) : (
+        <View style={s.headerSpacer} />
+      )}
     </View>
   );
 }
@@ -255,21 +277,9 @@ const s = StyleSheet.create({
     gap: 10,
   },
   headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
-  repoPillHit: { maxWidth: 230, flexShrink: 1 },
-  repoPillSurface: {
-    height: HEADER_BUTTON,
-    borderRadius: HEADER_BUTTON / 2,
-    overflow: "hidden",
-    justifyContent: "center",
-  },
-  repoPillInner: {
-    flexDirection: "row",
-    alignItems: "center",
-    gap: 7,
-    paddingHorizontal: 15,
-  },
-  body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20 },
+  headerTitle: { flex: 1, fontSize: 17, lineHeight: 22, fontWeight: "500", textAlign: "center", letterSpacing: -0.2 },
+  body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24 },
   center: { alignItems: "center", paddingBottom: 40 },
-  heading: { fontSize: 26, lineHeight: 34, fontWeight: "400", textAlign: "center", letterSpacing: -0.4 },
-  pillText: { flexShrink: 1, fontSize: size.ui, fontWeight: "500" },
+  heading: { fontSize: 26, lineHeight: 35, fontWeight: "400", textAlign: "center", letterSpacing: -0.4 },
+  targetWord: { textDecorationLine: "underline", fontWeight: "500" },
 });
