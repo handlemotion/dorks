@@ -17,6 +17,7 @@ import { Icon, PrIcon } from "@/components/Icon";
 import { SidebarRight } from "@/components/icons";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
+import { PrSheet, sortPrs, type PrItem } from "@/components/PrSheet";
 import { RightPanel } from "@/components/RightPanel";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import type { ActivePanel, SessionThreadHandle } from "@/components/SessionThread";
@@ -302,19 +303,32 @@ export default function Home() {
     setActivePanel(panel);
   }, []);
 
-  const openPrs = useMemo(() => {
+  const allPrs = useMemo<PrItem[]>(() => {
     if (!current || isDork(current)) return [];
-    const list = current.prs?.length ? current.prs : current.prUrl ? [{ url: current.prUrl, number: Number(/\/pull\/(\d+)/.exec(current.prUrl)?.[1]) || undefined, state: current.prState }] : [];
-    return list.filter((pr) => pr.state !== "merged" && pr.state !== "closed");
+    const list: PrItem[] = current.prs?.length
+      ? current.prs
+      : current.prUrl
+        ? [{ url: current.prUrl, number: Number(/\/pull\/(\d+)/.exec(current.prUrl)?.[1]) || undefined, state: current.prState }]
+        : [];
+    return sortPrs(list);
   }, [current]);
 
-  const openPrPanel = useCallback(() => {
-    const first = openPrs[0];
-    if (first) {
-      setActivePanel({ key: `pr:${first.url ?? 0}`, title: first.number ? `#${first.number}` : "PR" });
-    }
-    openRight();
-  }, [openPrs, openRight]);
+  const [prSheetOpen, setPrSheetOpen] = useState(false);
+
+  const openPrSheet = useCallback(() => {
+    Keyboard.dismiss();
+    void KeyboardController.dismiss();
+    setPrSheetOpen(true);
+  }, []);
+
+  const pickPrFromSheet = useCallback(
+    (pr: PrItem) => {
+      setPrSheetOpen(false);
+      setActivePanel({ key: `pr:${pr.url ?? 0}`, title: pr.number ? `#${pr.number}` : "PR" });
+      openRight();
+    },
+    [openRight],
+  );
 
   const viewingId = drawer === "closed" && !searching && !creatingWorker && current && pushesOnTurn(current) ? current.id : undefined;
   useViewingDork(viewingId, actions.viewing);
@@ -358,7 +372,7 @@ export default function Home() {
               <HeaderButton label="Open sidebar" onPress={openLeft}>
                 <MenuTwoLines size={20} color={c.text} />
               </HeaderButton>
-              {activeChat && <RightHeaderControl openPrs={openPrs} onOpenPr={openPrPanel} onOpenPanel={openRight} />}
+              {activeChat && <RightHeaderControl prs={allPrs} onOpenPrs={openPrSheet} onOpenPanel={openRight} />}
             </View>
           </View>
         </GestureDetector>
@@ -379,26 +393,27 @@ export default function Home() {
       </GestureDetector>
 
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
+      <PrSheet visible={prSheetOpen} prs={allPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
   );
 }
 
-function RightHeaderControl({ openPrs, onOpenPr, onOpenPanel }: { openPrs: { url?: string; number?: number }[]; onOpenPr: () => void; onOpenPanel: () => void }) {
+function RightHeaderControl({ prs, onOpenPrs, onOpenPanel }: { prs: PrItem[]; onOpenPrs: () => void; onOpenPanel: () => void }) {
   const c = useColors();
-  if (!openPrs.length) {
+  if (!prs.length) {
     return (
       <HeaderButton label="Open details panel" onPress={onOpenPanel}>
         <Icon icon={SidebarRight} size={19} color={c.text} />
       </HeaderButton>
     );
   }
-  const first = openPrs[0]!;
-  const label = first.number ? `#${first.number}` : "PR";
-  const extra = openPrs.length > 1 ? ` +${openPrs.length - 1}` : "";
+  const lead = prs[0]!;
+  const label = lead.number ? `#${lead.number}` : "PR";
+  const extra = prs.length > 1 ? ` +${prs.length - 1}` : "";
   return (
     <View style={[s.rightPill, { backgroundColor: c.headerButtonBg }]}>
-      <PressableScale accessibilityLabel={`Open pull request ${label}`} hitSlop={6} onPress={onOpenPr} style={s.prPillBtn}>
-        <PrIcon state="open" size={15} />
+      <PressableScale accessibilityLabel={`Pull requests ${label}${extra}`} hitSlop={6} onPress={onOpenPrs} style={s.prPillBtn}>
+        <PrIcon state={lead.state} size={15} />
         <Text numberOfLines={1} style={[s.prPillText, { color: c.text }]}>
           {label}
           {extra}
