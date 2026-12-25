@@ -127,12 +127,14 @@ function LoadOlder({
   loading,
   paused,
   shown,
+  phone,
   onLoad,
   avatar,
 }: {
   loading: boolean
   /** A read failed: no automatic loads until the feed's own retry succeeds. */ paused: boolean
   /** How many blocks are drawn: the sentinel is looked at again after each step up, even when it never left the margin. */ shown: number
+  phone: boolean
   onLoad: () => void
   avatar: ThreadAvatarOf
 }) {
@@ -141,18 +143,37 @@ function LoadOlder({
   useEffect(() => {
     load.current = onLoad
   })
-  // When the reader last scrolled by hand; kept across steps, which each observe the sentinel afresh.
+  // When the reader last scrolled upward by hand, and when we last prepended (prevents chain-firing prepends during momentum scroll).
   const intent = useRef(-Infinity)
+  const lastLoad = useRef(-Infinity)
   useEffect(() => {
     const node = ref.current
     const viewport = node?.closest<HTMLElement>('[data-slot="message-scroller-viewport"]')
     if (paused || !node || !viewport) return
     let near = false
-    const reading = () => viewport.scrollHeight <= viewport.clientHeight || performance.now() - intent.current < 1500
-    const maybeLoad = () => near && reading() && load.current()
+    let touchStartY: number | null = null
+    const margin = phone ? 360 : 1200
+    const reading = () => (!phone && viewport.scrollHeight <= viewport.clientHeight) || performance.now() - intent.current < 1200
+    const maybeLoad = () => {
+      if (!near || !reading()) return
+      if (phone && viewport.scrollTop > margin) return
+      const now = performance.now()
+      if (now - lastLoad.current < 350) return
+      lastLoad.current = now
+      intent.current = -Infinity
+      load.current()
+    }
+    const onTouchStart = (e: Event) => {
+      const t = (e as TouchEvent).touches?.[0]
+      touchStartY = t ? t.clientY : null
+    }
     const onIntent = (e: Event) => {
       if (e instanceof WheelEvent && e.deltaY >= 0) return
       if (e instanceof KeyboardEvent && !SCROLL_KEYS.has(e.key) && !(e.key === ' ' && e.shiftKey)) return
+      if (e.type === 'touchmove') {
+        const t = (e as TouchEvent).touches?.[0]
+        if (!t || touchStartY === null || t.clientY - touchStartY < 10) return
+      }
       intent.current = performance.now()
       maybeLoad()
     }
@@ -161,16 +182,18 @@ function LoadOlder({
         near = seen.some((e) => e.isIntersecting)
         maybeLoad()
       },
-      { root: viewport, rootMargin: '1600px 0px 0px 0px' },
+      { root: viewport, rootMargin: `${margin}px 0px 0px 0px` },
     )
     observer.observe(node)
     const events = ['wheel', 'touchmove', 'keydown'] as const
+    viewport.addEventListener('touchstart', onTouchStart, { passive: true })
     for (const name of events) viewport.addEventListener(name, onIntent, { passive: true })
     return () => {
       observer.disconnect()
+      viewport.removeEventListener('touchstart', onTouchStart)
       for (const name of events) viewport.removeEventListener(name, onIntent)
     }
-  }, [paused, shown])
+  }, [paused, shown, phone])
   return (
     <div ref={ref} className="flex h-8 items-center justify-center" data-testid="load-older">
       {loading && (
@@ -660,7 +683,9 @@ export function SessionChat({
             {/* Match the composer: 20px outer padding, 1px border, and 12px text inset. */}
             <MessageScrollerContent className={`mx-auto w-full max-w-(--chat-width) ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
               <TranscriptBody loading={loadingMessages}>
-                {transcript.hasOlder && <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} onLoad={transcript.showOlder} avatar={avatar} />}
+                {transcript.hasOlder && (
+                  <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} phone={phone} onLoad={transcript.showOlder} avatar={avatar} />
+                )}
                 <LocalAccessProvider dorkId={dorkId} agent={agent}>
                   <ShownPreviews.Provider value={previews}>
                     <PauseAnswerFollow.Provider value={pauseAnswerFollow}>
