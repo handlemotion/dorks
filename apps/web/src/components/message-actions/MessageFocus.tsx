@@ -85,12 +85,10 @@ export function MessageFocus({ children, className, sentAt, delivery, ...actions
   const [vote, setVote] = useState<Vote>(null)
   const hold = useRef<{ timer: number; x: number; y: number } | undefined>(undefined)
   const swallowClick = useRef(false)
-  const [pressing, setPressing] = useState(false)
 
   const cancelHold = () => {
     if (hold.current) window.clearTimeout(hold.current.timer)
     hold.current = undefined
-    setPressing(false)
   }
   useEffect(() => cancelHold, [])
 
@@ -134,14 +132,12 @@ export function MessageFocus({ children, className, sentAt, delivery, ...actions
       data-testid="hover-actions"
       data-message-focus=""
       data-selecting={selecting || undefined}
-      data-pressing={pressing || undefined}
-      className={cn('group/msg relative min-w-0 motion-safe:transition-transform motion-safe:duration-300 motion-safe:ease-out motion-safe:data-pressing:scale-[0.97]', className)}
+      className={cn('group/msg relative min-w-0', className)}
       onPointerDown={(event) => {
         swallowClick.current = false
         if (event.pointerType === 'mouse' || selecting || open || !event.isPrimary) return
         if (event.target instanceof Element && event.target.closest('button, input, textarea, [data-no-message-focus]')) return
         const { clientX: x, clientY: y } = event
-        setPressing(true)
         hold.current = {
           x,
           y,
