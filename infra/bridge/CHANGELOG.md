@@ -1,5 +1,16 @@
 # @dorks/bridge
 
+## 0.2.11
+
+### Patch Changes
+
+- **Faster worker turns without long package manager waits**
+
+  Workers no longer hang on Corepack download prompts or trigger full pnpm installs before running scripts, and tool hooks now run through a lightweight shim instead of loading the full bridge bundle on every call. Build images also finish warming Vite dependencies before shutting down, so dev servers and screenshots load right away. ([#1120](https://github.com/handlemotion/dorks/pull/1120))
+
+- Updated dependencies [[`d243be6`](https://github.com/handlemotion/dorks/commit/d243be6d9109632a0f6567e5da24eb43d66295f5)]:
+  - @dorks/core@0.3.7
+
 ## 0.2.10
 
 ### Patch Changes
