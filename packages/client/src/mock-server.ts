@@ -1147,6 +1147,8 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__pr_merge_request", summary: label, input: { pr: label, note } });
     append(dorkId, { type: "merge_request", requestId, ...pr, note });
     append(dorkId, { type: "tool_result", toolId, ok: true, preview: `Asked the user to merge ${label}.` });
+    // Asked after the scripted reply ended its turn, so this call is a turn of its own.
+    append(dorkId, { type: "turn_complete", durationMs: tick, outcome: "done" });
     mergeWaiting.set(requestId, { dorkId, ...(own ? { url: own.url } : {}) });
   };
 
@@ -2629,6 +2631,11 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       broadcast({ t: "dorks" });
     }
     append(d.id, { type: "merge_decision", requestId, status: "merged", method: "squash" });
+    // The wake-up the Worker sends the agent, which the thread shows as its own bubble.
+    if (pr) append(d.id, { type: "notify", kinds: [], prs: [{ repo: pr.repo, number: pr.number }], text: `The user approved: ${pr.repo}#${pr.number} is merged (squash).`, source: "merge" });
+    const messageId = randomUUID();
+    append(d.id, { type: "assistant_message", messageId, text: `#${pr?.number ?? 1} is merged. I'll check it once it is live.` });
+    append(d.id, { type: "turn_complete", durationMs: 2_000, outcome: "done", finalMessageId: messageId });
     return json(res, 200, { status: "merged" });
   };
 
