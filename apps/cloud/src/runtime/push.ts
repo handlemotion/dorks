@@ -8,6 +8,7 @@
 // One push per turn: push_seq keeps the turn_complete it went out for, so a retried turn_idle sends nothing again.
 import { waitUntil } from "cloudflare:workers";
 import { ATTACHED, CARD_TOOL, parseCard, QUESTION_TOOL, SILENT_REPLY, type ClientEvent } from "@dorks/shared";
+import { ttlCache } from "../util";
 import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
 
@@ -229,8 +230,10 @@ export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet
   let sent = 0;
   for (const [i, t] of tickets.entries()) {
     if (t.status === "ok") sent++;
-    else if (t.details?.error === "DeviceNotRegistered") await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
-    else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
+    else if (t.details?.error === "DeviceNotRegistered") {
+      forgetPushToken(messages[i]!.to);
+      await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
+    } else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
   }
   return { sent, message };
 }
@@ -252,8 +255,10 @@ export async function pushNotice(env: RuntimeEnv, userIds: string[], notice: Omi
   let sent = 0;
   for (const [i, t] of tickets.entries()) {
     if (t.status === "ok") sent++;
-    else if (t.details?.error === "DeviceNotRegistered") await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
-    else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
+    else if (t.details?.error === "DeviceNotRegistered") {
+      forgetPushToken(messages[i]!.to);
+      await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
+    } else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
   }
   return sent;
 }
@@ -272,6 +277,30 @@ export function pushTurnLater(env: RuntimeEnv, sessionId: string, quiet?: boolea
 
 // --- What the apps call (src/pushRoutes.ts and the session API's /dorks/:id/viewing).
 
+/** How long an isolate skips redundant D1 writes when the same install registers the same push token again. */
+const PUSH_DEVICE_CACHE_MS = 10 * 60_000;
+const deviceCache = ttlCache<string>(PUSH_DEVICE_CACHE_MS);
+const tokenDevice = new Map<string, string>();
+const registerInFlight = new Map<string, Promise<void>>();
+let deviceCacheGen = 0;
+
+function forgetPushToken(token: string) {
+  deviceCacheGen++;
+  const deviceId = tokenDevice.get(token);
+  if (deviceId) {
+    deviceCache.delete(deviceId);
+    tokenDevice.delete(token);
+  }
+}
+
+/** Drops cached push device registrations in this isolate (for tests). */
+export function forgetPushDeviceCache() {
+  deviceCacheGen++;
+  deviceCache.clear();
+  tokenDevice.clear();
+  registerInFlight.clear();
+}
+
 /** Registers (or moves) a device's token for this member. A token another device or account held is theirs no longer. */
 export async function registerDevice(env: RuntimeEnv, userId: string, deviceId: string, token: string, platform = "ios", now = Date.now()) {
   await env.DB.batch([
@@ -283,7 +312,36 @@ export async function registerDevice(env: RuntimeEnv, userId: string, deviceId: 
   ]);
 }
 
+/**
+ * Registers a device's token, skipping D1 when this isolate already wrote the same `(userId, deviceId, token, platform)` recently
+ * and coalescing concurrent writes for the same tuple. Protects D1 from noisy or looping clients.
+ */
+export async function registerDeviceCached(env: RuntimeEnv, userId: string, deviceId: string, token: string, platform = "ios", now = Date.now()) {
+  const fingerprint = `${userId}\0${platform}\0${token}`;
+  if (deviceCache.get(deviceId) === fingerprint) return;
+  const flightKey = `${deviceId}\0${fingerprint}`;
+  const pending = registerInFlight.get(flightKey);
+  if (pending) return pending;
+  const gen = deviceCacheGen;
+  const run = registerDevice(env, userId, deviceId, token, platform, now).then(() => {
+    if (deviceCacheGen !== gen) return;
+    const prevDevice = tokenDevice.get(token);
+    if (prevDevice && prevDevice !== deviceId) deviceCache.delete(prevDevice);
+    if (tokenDevice.size >= 10_000) tokenDevice.clear();
+    tokenDevice.set(token, deviceId);
+    deviceCache.set(deviceId, fingerprint);
+  });
+  registerInFlight.set(flightKey, run);
+  try {
+    await run;
+  } finally {
+    if (registerInFlight.get(flightKey) === run) registerInFlight.delete(flightKey);
+  }
+}
+
 export async function unregisterDevice(env: RuntimeEnv, userId: string, deviceId: string) {
+  deviceCacheGen++;
+  deviceCache.delete(deviceId);
   await env.DB.batch([
     env.DB.prepare("delete from push_devices where device_id = ? and user_id = ?").bind(deviceId, userId),
     env.DB.prepare("delete from push_viewing where client_id = ? and user_id = ?").bind(deviceId, userId),

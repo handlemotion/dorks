@@ -8,7 +8,7 @@ import { beforeEach, describe, test, vi } from "vite-plus/test";
 import type { ClientEvent } from "@dorks/shared";
 
 vi.mock("cloudflare:workers", () => ({ DurableObject: class {}, WorkflowEntrypoint: class {}, WorkerEntrypoint: class {}, waitUntil: () => {} }));
-const { pushTurn, pushText, registerDevice, setPushSettings, setViewing, VIEWING_MS } = await import("../../src/runtime/push.ts");
+const { forgetPushDeviceCache, pushTurn, pushText, registerDevice, registerDeviceCached, setPushSettings, setViewing, unregisterDevice, VIEWING_MS } = await import("../../src/runtime/push.ts");
 type Deps = NonNullable<Parameters<typeof pushTurn>[3]>;
 type Sent = Parameters<NonNullable<Deps["send"]>>[1];
 
@@ -23,6 +23,7 @@ const TOKEN = "ExponentPushToken[aaaaaaaaaaaaaaaaaaaaaa]";
 const OTHER_TOKEN = "ExponentPushToken[bbbbbbbbbbbbbbbbbbbbbb]";
 
 beforeEach(() => {
+  forgetPushDeviceCache();
   db = new DatabaseSync(":memory:");
   for (const f of readdirSync(dir)
     .filter((n) => n.endsWith(".sql"))
@@ -237,4 +238,40 @@ test("a token moves with its phone to the account signed in on it", async () => 
   // A reinstall: a new install id with the same token.
   await registerDevice(env as never, "bo", "device-2", TOKEN);
   assert.deepEqual(rows(), [{ device_id: "device-2", user_id: "bo", token: TOKEN }]);
+});
+
+test("registerDeviceCached skips duplicate writes, coalesces bursts, and invalidates on unregister or DeviceNotRegistered", async () => {
+  let batches = 0;
+  const baseBatch = (env.DB as { batch: (ss: unknown[]) => Promise<void> }).batch;
+  (env.DB as { batch: (ss: unknown[]) => Promise<void> }).batch = async (ss) => {
+    batches++;
+    await baseBatch(ss);
+  };
+
+  // Concurrent burst for the same tuple coalesces into a single D1 write batch.
+  await Promise.all(Array.from({ length: 10 }, () => registerDeviceCached(env as never, "ada", "device-ada-1", TOKEN)));
+  assert.equal(batches, 1);
+
+  // Subsequent identical registrations skip D1 completely.
+  await registerDeviceCached(env as never, "ada", "device-ada-1", TOKEN);
+  assert.equal(batches, 1);
+
+  // A new token or account writes through.
+  await registerDeviceCached(env as never, "ada", "device-ada-1", OTHER_TOKEN);
+  assert.equal(batches, 2);
+  await registerDeviceCached(env as never, "bo", "device-ada-1", OTHER_TOKEN);
+  assert.equal(batches, 3);
+
+  // Unregistering invalidates the cache so signing back in writes again.
+  await unregisterDevice(env as never, "bo", "device-ada-1");
+  assert.equal(batches, 4);
+  await registerDeviceCached(env as never, "bo", "device-ada-1", OTHER_TOKEN);
+  assert.equal(batches, 5);
+
+  // DeviceNotRegistered invalidates the cached token so the next registration writes again.
+  await registerDeviceCached(env as never, "ada", "device-ada-1", TOKEN);
+  assert.equal(batches, 6);
+  await pushTurn(env as never, "dork1", {}, deps({ send: async (_e, m) => m.map(() => ({ status: "error", details: { error: "DeviceNotRegistered" } })) }));
+  await registerDeviceCached(env as never, "ada", "device-ada-1", TOKEN);
+  assert.equal(batches, 7);
 });

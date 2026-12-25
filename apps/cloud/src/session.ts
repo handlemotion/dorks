@@ -21,8 +21,13 @@ type Resolved = { user: SessionUser; sessionId: string; activeOrgId: string; exp
  */
 export const sessionCache = ttlCache<Resolved>(AUTH_CACHE_MS);
 
+/** Incremented on auth invalidation so an in-flight resolve cannot repopulate the cache with stale data. */
+let authGen = 0;
+const resolving = new Map<string, Promise<Resolved | null>>();
+
 /** Drops what this isolate kept about sessions and roles, after a change to either. */
 export function forgetAuth() {
+  authGen++;
   sessionCache.clear();
   roleCache.clear();
 }
@@ -55,12 +60,23 @@ export const session = createMiddleware<AppEnv>(async (c, next) => {
   const token = headers.get("authorization") ?? "";
   let r = token ? sessionCache.get(token) : undefined;
   if (!r || r.expiresAt <= Date.now()) {
-    r = (await resolve(c.env, headers)) ?? undefined;
+    const gen = authGen;
+    let pending = token ? resolving.get(token) : undefined;
+    if (!pending) {
+      pending = resolve(c.env, headers);
+      if (token) {
+        resolving.set(token, pending);
+        void pending.finally(() => {
+          if (resolving.get(token) === pending) resolving.delete(token);
+        });
+      }
+    }
+    r = (await pending) ?? undefined;
     if (!r) {
       if (token) sessionCache.delete(token);
       return fail(401, "forbidden", "Sign in first");
     }
-    if (token) sessionCache.set(token, r);
+    if (token && authGen === gen) sessionCache.set(token, r);
   }
   c.set("userId", r.user.id);
   c.set("user", r.user);

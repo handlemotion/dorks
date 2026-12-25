@@ -42,15 +42,42 @@ export async function pushPermission(): Promise<"granted" | "denied" | "undeterm
   return p.granted ? "granted" : p.canAskAgain && p.status === "undetermined" ? "undetermined" : "denied";
 }
 
+type Registered = { sessionToken: string; expoToken: string };
+let registered: Registered | undefined;
+let lastDeviceToken: string | undefined;
+let registering: Promise<void> | undefined;
+
 /** Registers this install's token with the Worker when notifications are allowed. Best effort: a failure waits for the next launch. */
-export async function registerPush(token: string, pushToken?: string) {
-  if (!supported || (await pushPermission()) !== "granted") return;
-  try {
-    const data = pushToken ?? (await Notifications.getExpoPushTokenAsync({ projectId: projectId() })).data;
-    await cloud.registerPush(token, await pushDeviceId(), data);
-  } catch (e) {
-    console.warn("push: could not register", e instanceof Error ? e.message : e);
-  }
+export function registerPush(token: string, opts: string | { pushToken?: string; devicePushToken?: Notifications.DevicePushToken } = {}) {
+  if (!supported) return Promise.resolve();
+  if (registering) return registering;
+  const o = typeof opts === "string" ? { pushToken: opts } : opts;
+  const run = (async () => {
+    if ((await pushPermission()) !== "granted") {
+      registered = undefined;
+      return;
+    }
+    if (!o.pushToken && !o.devicePushToken && registered?.sessionToken === token) return;
+    try {
+      const data =
+        o.pushToken ??
+        (
+          await Notifications.getExpoPushTokenAsync({
+            projectId: projectId(),
+            ...(o.devicePushToken ? { devicePushToken: o.devicePushToken } : {}),
+          })
+        ).data;
+      if (registered?.sessionToken === token && registered.expoToken === data) return;
+      await cloud.registerPush(token, await pushDeviceId(), data);
+      registered = { sessionToken: token, expoToken: data };
+    } catch (e) {
+      console.warn("push: could not register", e instanceof Error ? e.message : e);
+    }
+  })();
+  registering = run;
+  return run.finally(() => {
+    if (registering === run) registering = undefined;
+  });
 }
 
 /** Asks for permission the first time only (iOS shows its prompt once); registers when allowed. */
@@ -62,6 +89,8 @@ export async function askForPush(token: string) {
 
 /** Sign out: this install stops getting pushes first (while the session still works), then the session ends. */
 export async function signOut(token: string | undefined) {
+  registered = undefined;
+  lastDeviceToken = undefined;
   if (token && supported) await cloud.unregisterPush(token, await pushDeviceId()).catch(() => {});
   await authClient.signOut();
 }
@@ -72,7 +101,15 @@ export function usePushRegistration(token: string) {
     if (!supported) return;
     void registerPush(token);
     const active = AppState.addEventListener("change", (s) => s === "active" && void registerPush(token));
-    const changed = Notifications.addPushTokenListener(() => void registerPush(token));
+    const changed = Notifications.addPushTokenListener((next) => {
+      const raw = typeof next?.data === "string" ? next.data : undefined;
+      if (raw && raw === lastDeviceToken) return;
+      if (raw) lastDeviceToken = raw;
+      // Calling getExpoPushTokenAsync() without devicePushToken calls getDevicePushTokenAsync() -> registerForRemoteNotifications(),
+      // which re-invokes this listener on iOS. Ignore the echo while a registration is in flight, and pass `next` directly on real rotations.
+      if (registering) return;
+      void registerPush(token, { devicePushToken: next });
+    });
     return () => {
       active.remove();
       changed.remove();
