@@ -19,7 +19,7 @@ import {
 import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
+import Animated, { Easing, Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useKeyboardOpen } from "@/components/ChatPage";
 import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
@@ -58,7 +58,7 @@ const THUMB = 64;
 /** How far an attachment's remove badge hangs past the thumbnail's top and right edges. */
 const BADGE_OUT = 7;
 const BRAND_GREEN = "#1BC859";
-const COMPOSER_LAYOUT = LinearTransition.springify().duration(250).dampingRatio(1).reduceMotion(ReduceMotion.System);
+const FOOTER_HEIGHT = 48;
 /** The iOS field's round controls (+ and Send), as in Messages: a 36pt circle in a 44pt tap slot, so each sits 4pt from the pill's edge. */
 const KNOB = 36;
 const SLOT = 44;
@@ -323,13 +323,13 @@ export function Composer({
 function ComposerCard({ children }: { children: React.ReactNode }) {
   const c = useColors();
   return (
-    <Animated.View layout={COMPOSER_LAYOUT} style={s.nativeCardWrap}>
+    <View style={s.nativeCardWrap}>
       {LIQUID ? (
         <GlassSurface style={[s.nativeCard, { borderColor: c.border }]}>{children}</GlassSurface>
       ) : (
         <View style={[s.nativeCard, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{children}</View>
       )}
-    </Animated.View>
+    </View>
   );
 }
 
@@ -358,6 +358,21 @@ function inlineMicElement(listening: boolean, danger: string, muted: string, onP
   );
 }
 
+function useFooterExpandStyle(expanded: boolean) {
+  const expandSV = useSharedValue(expanded ? 1 : 0);
+  useEffect(() => {
+    expandSV.set(withTiming(expanded ? 1 : 0, { duration: 200, easing: Easing.out(Easing.cubic) }));
+  }, [expanded, expandSV]);
+  return useAnimatedStyle(() => {
+    const p = expandSV.get();
+    return {
+      height: interpolate(p, [0, 1], [0, FOOTER_HEIGHT], Extrapolation.CLAMP),
+      opacity: interpolate(p, [0.15, 1], [0, 1], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(p, [0, 1], [0.96, 1], Extrapolation.CLAMP) }],
+    };
+  });
+}
+
 function NativeField({
   text,
   setText,
@@ -378,6 +393,7 @@ function NativeField({
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
   const expanded = keyboardOpen || text.trim().length > 0;
+  const footerAnimStyle = useFooterExpandStyle(expanded);
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
@@ -435,15 +451,13 @@ function NativeField({
         </Host>
         {expanded && <ComposerTopFade />}
       </View>
-      {expanded && (
-        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(100)} style={s.footer}>
-          <Host matchContents>{addButton}</Host>
-          {modelChip && <ModelChipButton chip={modelChip} />}
-          <View style={s.footerSpacer} />
-          <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
-          <Host matchContents>{sendButton}</Host>
-        </Animated.View>
-      )}
+      <Animated.View pointerEvents={expanded ? "auto" : "none"} accessibilityElementsHidden={!expanded} style={[s.footer, footerAnimStyle]}>
+        <Host matchContents>{addButton}</Host>
+        {modelChip && <ModelChipButton chip={modelChip} />}
+        <View style={s.footerSpacer} />
+        <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
+        <Host matchContents>{sendButton}</Host>
+      </Animated.View>
     </View>
   );
 }
@@ -613,7 +627,7 @@ const s = StyleSheet.create({
   fieldWrap: { position: "relative", width: "100%" },
   topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },
-  footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
+  footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4, overflow: "hidden" },
   footerSpacer: { flex: 1 },
   micConnecting: { width: SLOT, height: SLOT, alignItems: "center", justifyContent: "center" },
   chipSlot: { height: SLOT, paddingHorizontal: 2, justifyContent: "center", flexShrink: 1 },

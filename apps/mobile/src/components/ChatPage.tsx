@@ -3,9 +3,10 @@ import { createContext, useCallback, useContext, useEffect, useMemo, useRef, use
 import { Keyboard, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController, KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
-import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Easing, Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { BOTTOM_TABS_HEIGHT } from "@/components/ChatBottomTabs";
 import { useBarInset } from "@/components/FloatingBar";
 import { BottomFade, PressableScale } from "@/components/HeaderChrome";
 import { GlassSurface, LIQUID } from "@/components/Glass";
@@ -87,7 +88,10 @@ export function ChatPage({
   const { bottom } = useSafeAreaInsets();
   const rest = Math.max(bottom - INDICATOR_SLACK, 0);
   const [height, setHeight] = useState(0);
+  const [restHeight, setRestHeight] = useState(0);
   const keyboardOpenListeners = useRef(new Set<(open: boolean) => void>());
+  const keyboardOpenRef = useRef(false);
+  const keyboardProgress = useSharedValue(0);
   const trayLift = useSharedValue(0);
   const trayOpen = useRef(false);
   const handler = useRef(onKeyboard);
@@ -98,6 +102,7 @@ export function ChatPage({
     if (keyboard.height > 0 && trayOpen.current) closePhotoSheet();
     handler.current?.(keyboard);
     const open = keyboard.height > 0 || trayOpen.current;
+    keyboardOpenRef.current = open;
     for (const notify of keyboardOpenListeners.current) notify(open);
   }, []);
 
@@ -105,12 +110,14 @@ export function ChatPage({
   useEffect(() => {
     return subscribePhotoSheetHeight((trayHeight, duration) => {
       trayOpen.current = trayHeight > 0;
+      keyboardOpenRef.current = trayHeight > 0;
       const lift = Math.max(0, trayHeight - rest);
       trayLift.set(withTiming(lift, { duration, easing: Easing.bezier(0.22, 1, 0.36, 1) }));
+      keyboardProgress.set(withTiming(trayHeight > 0 ? 1 : 0, { duration: Math.min(200, duration || 200) }));
       handler.current?.({ height: trayHeight, lift, duration });
       for (const notify of keyboardOpenListeners.current) notify(trayHeight > 0);
     });
-  }, [rest, trayLift]);
+  }, [rest, trayLift, keyboardProgress]);
 
   const dismiss = useCallback(() => {
     Keyboard.dismiss();
@@ -128,17 +135,26 @@ export function ChatPage({
       // At keyboardWillShow / WillHide (and a height change, such as the emoji keyboard): the destination height, once.
       onStart: (e) => {
         "worklet";
+        keyboardProgress.set(withTiming(e.height > 0 ? 1 : 0, { duration: Math.min(180, e.duration || 180) }));
         scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: e.duration });
       },
-      // Also reconcile on animation end (e.g. cancelled interactive dismiss rebounding open).
+      // Track interactive keyboard drag frame-by-frame on the UI thread so tabs collapse in lockstep.
+      onMove: (e) => {
+        "worklet";
+        keyboardProgress.set(e.progress);
+      },
+      // Reconcile on animation end (e.g. cancelled interactive dismiss rebounding open).
       onEnd: (e) => {
         "worklet";
+        keyboardProgress.set(e.height > 0 ? 1 : 0);
         scheduleOnRN(post, { height: e.height, lift: Math.max(0, e.height - rest), duration: 0 });
       },
     },
-    [rest, post],
+    [rest, post, keyboardProgress],
   );
-  const content = children({ top, bottom: height + (floatingLeft ? 46 : 0) });
+  // Keep the thread's resting bottom inset stable while the keyboard moves so the WebView glides purely via `--phone-lift` without layout snaps.
+  const threadBottom = (restHeight || height) + (floatingLeft ? 46 : 0);
+  const content = children({ top, bottom: threadBottom });
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
       {gesture ? (
@@ -162,13 +178,17 @@ export function ChatPage({
             </Animated.View>
           )}
           <JumpOverlay jump={jump} menu={menu} bottom={height + JUMP_GAP} color={c.text} />
-          <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs}>
+          <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs} keyboardProgress={keyboardProgress}>
             <Animated.View
               pointerEvents={menu ? "none" : "auto"}
               accessibilityElementsHidden={menu}
               importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
               style={[s.composer, s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
-              onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
+              onLayout={(e) => {
+                const next = Math.round(e.nativeEvent.layout.height);
+                setHeight(next);
+                if (!keyboardOpenRef.current) setRestHeight(next);
+              }}
             >
               {composer}
               <BottomTabsSlot />
@@ -217,12 +237,26 @@ function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; o
 }
 
 const BottomTabsContext = createContext<ReactNode>(null);
+const KeyboardProgressContext = createContext<SharedValue<number> | null>(null);
+const TABS_SLOT_HEIGHT = BOTTOM_TABS_HEIGHT + 6;
 
 function BottomTabsSlot() {
   const open = useContext(KeyboardOpenContext);
   const tabs = useContext(BottomTabsContext);
-  if (open || !tabs) return null;
-  return <View style={s.bottomTabsWrap}>{tabs}</View>;
+  const progress = useContext(KeyboardProgressContext);
+  const animStyle = useAnimatedStyle(() => {
+    const p = progress ? progress.get() : 0;
+    return {
+      height: interpolate(p, [0, 1], [TABS_SLOT_HEIGHT, 0], Extrapolation.CLAMP),
+      opacity: interpolate(p, [0, 0.3], [1, 0], Extrapolation.CLAMP),
+    };
+  });
+  if (!tabs) return null;
+  return (
+    <Animated.View pointerEvents={open ? "none" : "auto"} accessibilityElementsHidden={open} style={[s.bottomTabsWrap, animStyle]}>
+      {tabs}
+    </Animated.View>
+  );
 }
 
 /** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. Also lets a downward drag from the composer footer dismiss the keyboard or photo tray. */
@@ -230,25 +264,33 @@ function KeyboardOpenScope({
   listeners,
   onDismiss,
   bottomTabs,
+  keyboardProgress,
   children,
 }: {
   listeners: React.RefObject<Set<(open: boolean) => void>>;
   onDismiss: () => void;
   bottomTabs?: ReactNode;
+  keyboardProgress: SharedValue<number>;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => Keyboard.isVisible());
   useEffect(() => {
     const set = listeners.current;
     set.add(setOpen);
-    const show = Keyboard.addListener("keyboardDidShow", () => setOpen(true));
-    const hide = Keyboard.addListener("keyboardDidHide", () => setOpen(false));
+    const show = Keyboard.addListener("keyboardDidShow", () => {
+      keyboardProgress.set(1);
+      setOpen(true);
+    });
+    const hide = Keyboard.addListener("keyboardDidHide", () => {
+      keyboardProgress.set(0);
+      setOpen(false);
+    });
     return () => {
       set.delete(setOpen);
       show.remove();
       hide.remove();
     };
-  }, [listeners]);
+  }, [listeners, keyboardProgress]);
   const dragDown = useMemo(
     () =>
       Gesture.Pan()
@@ -264,9 +306,11 @@ function KeyboardOpenScope({
   );
   return (
     <KeyboardOpenContext value={open}>
-      <BottomTabsContext value={bottomTabs}>
-        <GestureDetector gesture={dragDown}>{children}</GestureDetector>
-      </BottomTabsContext>
+      <KeyboardProgressContext value={keyboardProgress}>
+        <BottomTabsContext value={bottomTabs}>
+          <GestureDetector gesture={dragDown}>{children}</GestureDetector>
+        </BottomTabsContext>
+      </KeyboardProgressContext>
     </KeyboardOpenContext>
   );
 }
@@ -274,7 +318,7 @@ function KeyboardOpenScope({
 const s = StyleSheet.create({
   fill: { flex: 1 },
   composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
-  bottomTabsWrap: { paddingTop: 6 },
+  bottomTabsWrap: { paddingTop: 6, overflow: "hidden" },
   floatingLeft: { position: "absolute", right: 12 },
   jump: { position: "absolute", alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.
