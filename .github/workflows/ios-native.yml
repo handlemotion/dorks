@@ -3,8 +3,11 @@ name: "iPhone: native compile"
 # Compiles the iOS app (expo prebuild, then xcodebuild for the simulator, unsigned) when a pull request changes its native side: the app's
 # local Expo modules, its config or its dependencies. Native code that does not compile would otherwise first fail in the TestFlight build
 # after it merged. Runs on GitHub's macOS runner, not EAS (whose monthly build quota the Free plan shares).
-# The app it builds has its JavaScript inside and is kept as the `ios-simulator-app` artifact, which a Linux worker installs on its Dorks
-# simulator (simulator_install). `pnpm ios:simulator-app` starts this for a branch with no native change and downloads the result.
+# The app it builds is kept as the `ios-simulator-app-<key>` artifact, named after its native side (scripts/ios-simulator-key.mjs).
+# `pnpm ios:simulator-app` puts any checkout's JavaScript into it for a Dorks simulator, and starts this only for a key with no build.
+# A key that is already built is known to compile, so the macOS job is skipped.
+run-name: ${{ inputs.key && format('iPhone simulator app {0}', inputs.key) || '' }}
+
 on:
   pull_request:
     paths:
@@ -12,11 +15,17 @@ on:
       - apps/mobile/app.config.ts
       - apps/mobile/package.json
       - patches/**
+      - scripts/ios-simulator-key.mjs
       - .github/workflows/ios-native.yml
   workflow_dispatch:
+    inputs:
+      key:
+        description: The native key being built (names the run, so another worker finds it)
+        required: false
 
 permissions:
   contents: read
+  actions: read
 
 defaults:
   run:
@@ -27,10 +36,13 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  compile:
-    name: Compile for the simulator
-    runs-on: macos-26
-    timeout-minutes: 60
+  plan:
+    name: Look for a build of this native side
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    outputs:
+      key: ${{ steps.key.outputs.key }}
+      built: ${{ steps.key.outputs.built }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -38,6 +50,33 @@ jobs:
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
         with:
           cache: true
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 24
+      - name: Install
+        run: pnpm install --frozen-lockfile
+      - name: Native key
+        id: key
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          key="$(node scripts/ios-simulator-key.mjs)"
+          built="$(gh api "repos/$GITHUB_REPOSITORY/actions/artifacts?name=ios-simulator-app-$key&per_page=100" \
+            --jq '[.artifacts[] | select(.expired | not) | select(.workflow_run.head_repository_id == .workflow_run.repository_id)] | length > 0')"
+          printf 'key=%s\nbuilt=%s\n' "$key" "$built" | tee -a "$GITHUB_OUTPUT"
+
+  compile:
+    name: Compile for the simulator
+    needs: plan
+    if: needs.plan.outputs.built != 'true'
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        # No cache: restoring its 1.4 GB takes two minutes here, longer than the install without it.
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 24
@@ -69,9 +108,11 @@ jobs:
           scheme="${workspace%.xcworkspace}"
           xcodebuild -workspace "$workspace" -scheme "$scheme" -configuration Release -sdk iphonesimulator \
             -destination 'generic/platform=iOS Simulator' -derivedDataPath "$RUNNER_TEMP/derived" \
-            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO build 2>&1 \
+            ARCHS=arm64 CODE_SIGN_IDENTITY=- CODE_SIGNING_REQUIRED=NO \
+            COMPILER_INDEX_STORE_ENABLE=NO DEBUG_INFORMATION_FORMAT=dwarf GCC_OPTIMIZATION_LEVEL=0 SWIFT_OPTIMIZATION_LEVEL=-Onone \
+            -showBuildTimingSummary build 2>&1 \
             | tee "$RUNNER_TEMP/xcodebuild.log" | grep -E '(error|fatal error):|BUILD (SUCCEEDED|FAILED)|DorksPhotoPicker' || true
-          tail -5 "$RUNNER_TEMP/xcodebuild.log"
+          tail -40 "$RUNNER_TEMP/xcodebuild.log"
           grep -q 'BUILD SUCCEEDED' "$RUNNER_TEMP/xcodebuild.log"
 
       - name: Pack the app
@@ -82,10 +123,10 @@ jobs:
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: ios-simulator-app
+          name: ios-simulator-app-${{ needs.plan.outputs.key }}
           path: ${{ runner.temp }}/Dorks-simulator.tar.gz
           if-no-files-found: error
-          retention-days: 14
+          retention-days: 30
 
       - name: Show the errors in context
         if: failure()
