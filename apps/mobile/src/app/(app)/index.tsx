@@ -389,7 +389,7 @@ export default function Home() {
         />
       )}
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
-      <PrSheet visible={prSheetOpen} prs={allPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
+      <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={allPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
   );
 }
