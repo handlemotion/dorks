@@ -15,6 +15,7 @@ export function ThreadPage({
   accent,
   topInset,
   gesture,
+  bottomTabs,
   floatingLeft,
   bar,
   pooled,
@@ -27,6 +28,7 @@ export function ThreadPage({
   accent?: string;
   topInset?: number;
   gesture?: DrawerPanGesture;
+  bottomTabs?: ReactNode;
   floatingLeft?: ReactNode;
   bar?: (thread: RefObject<SessionThreadHandle | null>) => ReactNode;
   pooled?: boolean;
@@ -45,6 +47,7 @@ export function ThreadPage({
       gesture={gesture}
       bar={bar?.(thread)}
       composer={<ThreadComposer composer={composer} accent={accent} />}
+      bottomTabs={bottomTabs}
       floatingLeft={floatingLeft}
       jump={composer.jump}
       onKeyboard={(keyboard) => thread.current?.send({ kind: "keyboard", ...keyboard })}

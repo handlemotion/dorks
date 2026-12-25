@@ -55,6 +55,7 @@ export function ChatPage({
   topInset,
   gesture,
   composer,
+  bottomTabs,
   floatingLeft,
   jump,
   onKeyboard,
@@ -67,6 +68,8 @@ export function ChatPage({
   /** Optional drawer swipe gesture applied only to the thread viewport, never over the composer. */
   gesture?: DrawerPanGesture;
   composer: ReactNode;
+  /** Optional 4-tab bar rendered directly under the composer, hidden when the keyboard is open. */
+  bottomTabs?: ReactNode;
   /** Optional pill floating above the composer on the left (e.g. open PRs indicator), riding with the keyboard. */
   floatingLeft?: ReactNode;
   jump?: { shown: boolean; onPress: () => void };
@@ -160,7 +163,7 @@ export function ChatPage({
               </HeaderButton>
             </Animated.View>
           )}
-          <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss}>
+          <KeyboardOpenScope listeners={keyboardOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs}>
             <Animated.View
               pointerEvents={menu ? "none" : "auto"}
               accessibilityElementsHidden={menu}
@@ -169,6 +172,7 @@ export function ChatPage({
               onLayout={(e) => setHeight(Math.round(e.nativeEvent.layout.height))}
             >
               {composer}
+              <BottomTabsSlot />
             </Animated.View>
           </KeyboardOpenScope>
         </Animated.View>
@@ -178,8 +182,27 @@ export function ChatPage({
   );
 }
 
+const BottomTabsContext = createContext<ReactNode>(null);
+
+function BottomTabsSlot() {
+  const open = useContext(KeyboardOpenContext);
+  const tabs = useContext(BottomTabsContext);
+  if (open || !tabs) return null;
+  return <View style={s.bottomTabsWrap}>{tabs}</View>;
+}
+
 /** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. Also lets a downward drag from the composer footer dismiss the keyboard or photo tray. */
-function KeyboardOpenScope({ listeners, onDismiss, children }: { listeners: React.RefObject<Set<(open: boolean) => void>>; onDismiss: () => void; children: ReactNode }) {
+function KeyboardOpenScope({
+  listeners,
+  onDismiss,
+  bottomTabs,
+  children,
+}: {
+  listeners: React.RefObject<Set<(open: boolean) => void>>;
+  onDismiss: () => void;
+  bottomTabs?: ReactNode;
+  children: ReactNode;
+}) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
     const set = listeners.current;
@@ -203,7 +226,9 @@ function KeyboardOpenScope({ listeners, onDismiss, children }: { listeners: Reac
   );
   return (
     <KeyboardOpenContext value={open}>
-      <GestureDetector gesture={dragDown}>{children}</GestureDetector>
+      <BottomTabsContext value={bottomTabs}>
+        <GestureDetector gesture={dragDown}>{children}</GestureDetector>
+      </BottomTabsContext>
     </KeyboardOpenContext>
   );
 }
@@ -211,6 +236,7 @@ function KeyboardOpenScope({ listeners, onDismiss, children }: { listeners: Reac
 const s = StyleSheet.create({
   fill: { flex: 1 },
   composer: { position: "absolute", left: 0, right: 0, bottom: 0 },
+  bottomTabsWrap: { paddingTop: 6 },
   floatingLeft: { position: "absolute", left: 12 },
   jump: { position: "absolute", alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.
