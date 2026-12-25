@@ -873,8 +873,11 @@ html[data-phone-thread] {
   background: #f1f2f1;
 }
 [data-phone-thread] [data-own-bubble] {
-  border: 1px solid rgba(0, 0, 0, 0.06);
+  border: 0;
   text-wrap: pretty;
+}
+[data-phone-thread] [data-testid='ship'] {
+  border-width: 0;
 }
 [data-phone-thread] [data-testid='agent-status'] {
   padding-left: 8px;
@@ -900,7 +903,7 @@ html.dark[data-phone-thread] [data-details-panel] {
   background: #0a0a0a;
 }
 html.dark[data-phone-thread] [data-own-bubble] {
-  border: 1px solid rgba(255, 255, 255, 0.08);
+  border: 0;
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root,

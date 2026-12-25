@@ -100,7 +100,7 @@ export function MessageActions({
   const glyph = phone ? 'block size-4' : 'block size-3.5'
 
   return (
-    <div data-testid="message-actions" className="mt-1 mb-1 flex items-center gap-0.5 text-muted-foreground">
+    <div data-testid="message-actions" className="mt-3.5 mb-0 flex items-center gap-0.5 text-muted-foreground">
       <Tip label={copied ? 'Copied' : 'Copy message'}>
         <button type="button" className={cn(BUTTON, btnSize)} aria-label={copied ? 'Copied' : 'Copy message'} onClick={copy}>
           <span className="grid">

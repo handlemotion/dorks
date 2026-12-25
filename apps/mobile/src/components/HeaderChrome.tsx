@@ -3,7 +3,6 @@ import { useState, type ReactNode } from "react";
 import { Pressable, type PressableProps, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
-import { GlassSurface, LIQUID } from "@/components/Glass";
 import { useColors, useIsDark } from "@/lib/theme";
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
@@ -68,27 +67,23 @@ export function PressableScale({
   );
 }
 
-/** 44pt circular header button with native iOS Liquid Glass shader (falling back to solid surface on older OS/web). */
+/** 44pt circular header button: crisp solid white with a very slight hairline border (dark charcoal in dark mode). */
 export function HeaderButton({ label, background, onPress, children }: { label: string; background?: string; onPress: () => void; children: ReactNode }) {
-  const c = useColors();
+  const dark = useIsDark();
+  const fill = background ?? (dark ? "#1c1c1e" : "#ffffff");
+  const borderColor = dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.07)";
   const circle = {
     width: HEADER_BUTTON,
     height: HEADER_BUTTON,
     alignItems: "center" as const,
     justifyContent: "center" as const,
     borderRadius: HEADER_BUTTON / 2,
+    backgroundColor: fill,
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor,
   };
-  if (LIQUID && !background) {
-    return (
-      <PressableScale onPress={onPress} hitSlop={8} accessibilityLabel={label} style={circle}>
-        <GlassSurface interactive style={circle}>
-          {children}
-        </GlassSurface>
-      </PressableScale>
-    );
-  }
   return (
-    <PressableScale onPress={onPress} hitSlop={8} accessibilityLabel={label} style={[circle, { backgroundColor: background ?? c.headerButtonBg }]}>
+    <PressableScale onPress={onPress} hitSlop={8} accessibilityLabel={label} style={circle}>
       {children}
     </PressableScale>
   );

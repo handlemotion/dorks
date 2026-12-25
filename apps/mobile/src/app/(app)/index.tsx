@@ -14,7 +14,6 @@ import { Button as ActionButton } from "@/components/Button";
 import { ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
 import { ChatPage, type ChatInsets, type DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
-import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
 import { PrIcon } from "@/components/Icon";
 import { InlinePanel } from "@/components/InlinePanel";
@@ -698,28 +697,24 @@ function TabPager({
   );
 }
 
-/** Single floating bordered Liquid Glass pill above the composer on the left for open PRs. */
+/** Single floating solid-white pill above the composer for open PRs. */
 function OpenPrPill({ prs, onPress }: { prs: PrItem[]; onPress: () => void }) {
   const c = useColors();
+  const dark = useIsDark();
   const lead = prs[0]!;
   const label = prs.length === 1 ? (lead.number ? `#${lead.number}` : "1 open PR") : `${prs.length} open PRs`;
-  const inner = (
-    <View style={s.openPrInner}>
-      <PrIcon state={lead.state} size={15} />
-      <Text numberOfLines={1} style={[s.openPrText, { color: c.text }]}>
-        {label}
-      </Text>
-    </View>
-  );
+  const fill = dark ? "#1c1c1e" : "#ffffff";
+  const borderColor = dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.07)";
   return (
     <PressableScale accessibilityLabel={`Open pull requests: ${label}`} onPress={onPress}>
-      {LIQUID ? (
-        <GlassSurface interactive style={[s.openPrPill, { borderColor: c.border }]}>
-          {inner}
-        </GlassSurface>
-      ) : (
-        <View style={[s.openPrPill, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{inner}</View>
-      )}
+      <View style={[s.openPrPill, { backgroundColor: fill, borderColor }]}>
+        <View style={s.openPrInner}>
+          <PrIcon state={lead.state} size={15} />
+          <Text numberOfLines={1} style={[s.openPrText, { color: c.text }]}>
+            {label}
+          </Text>
+        </View>
+      </View>
     </PressableScale>
   );
 }
@@ -763,7 +758,7 @@ const s = StyleSheet.create({
   openPrPill: {
     height: 36,
     borderRadius: 18,
-    borderWidth: 1,
+    borderWidth: StyleSheet.hairlineWidth,
     overflow: "hidden",
     justifyContent: "center",
   },

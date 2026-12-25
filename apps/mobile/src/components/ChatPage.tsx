@@ -9,11 +9,10 @@ import { scheduleOnRN } from "react-native-worklets";
 import { BOTTOM_TABS_HEIGHT } from "@/components/ChatBottomTabs";
 import { useBarInset } from "@/components/FloatingBar";
 import { BottomFade, PressableScale } from "@/components/HeaderChrome";
-import { GlassSurface, LIQUID } from "@/components/Glass";
 import { Icon } from "@/components/Icon";
 import { useMessageMenu } from "@/lib/messageMenu";
 import { closePhotoSheet, subscribePhotoSheetHeight } from "@/lib/photos";
-import { useColors } from "@/lib/theme";
+import { useColors, useIsDark } from "@/lib/theme";
 
 export type DrawerPanGesture = ReturnType<typeof Gesture.Pan>;
 
@@ -203,7 +202,7 @@ export function ChatPage({
 const JUMP_SIZE = 36;
 
 function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; onPress: () => void }; menu: boolean; bottom: number; color: string }) {
-  const c = useColors();
+  const dark = useIsDark();
   if (!jump) return null;
   const visible = jump.shown && !menu;
   const circle = {
@@ -212,6 +211,9 @@ function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; o
     borderRadius: JUMP_SIZE / 2,
     alignItems: "center" as const,
     justifyContent: "center" as const,
+    backgroundColor: dark ? "#1c1c1e" : "#ffffff",
+    borderWidth: StyleSheet.hairlineWidth,
+    borderColor: dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.07)",
   };
   return (
     <Animated.View
@@ -221,15 +223,7 @@ function JumpOverlay({ jump, menu, bottom, color }: { jump?: { shown: boolean; o
       style={[s.jump, s.fade, { bottom, opacity: visible ? 1 : 0 }]}
     >
       <PressableScale accessibilityLabel="Scroll to latest" hitSlop={8} onPress={jump.onPress} style={circle}>
-        {LIQUID ? (
-          <GlassSurface interactive style={circle}>
-            <Icon icon={ArrowDown} size={16} color={color} />
-          </GlassSurface>
-        ) : (
-          <View style={[circle, { backgroundColor: c.headerButtonBg }]}>
-            <Icon icon={ArrowDown} size={16} color={color} />
-          </View>
-        )}
+        <Icon icon={ArrowDown} size={16} color={color} />
       </PressableScale>
     </Animated.View>
   );
