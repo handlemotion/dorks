@@ -1,12 +1,12 @@
-import { useRef, type ComponentProps, type Ref, type UIEvent } from 'react'
+import { useEffect, useRef, type ComponentProps, type Ref, type RefObject, type UIEvent } from 'react'
 import { cn } from '@dorks/ui/cn'
 import { usePhoneThread } from '../phone/context'
 import { FLOAT_BOTTOM, FLOAT_TOP } from './FloatingComposer'
 
 /** A dork's thread scrolls under its floating header and composer, so the content is padded by their height (and anchors clear the header). */
 const PILL_EDGES = { scroller: '', anchor: 'scroll-pt-16', content: `${FLOAT_TOP} ${FLOAT_BOTTOM}` }
-/** A worker's transcript runs up behind its whole title bar (48px), where TopFade softens it; it rests, and anchors stop, clear of the fade. */
-const BAR_EDGES = { scroller: '-mt-12', anchor: 'scroll-pt-[80px]', content: 'pt-[80px] pb-12' }
+/** A worker's transcript runs up behind its whole title bar (48px), where TopFade slides in on scroll; the first message rests close under the bar. */
+const BAR_EDGES = { scroller: '-mt-12', anchor: 'scroll-pt-[60px]', content: 'pt-[60px] pb-12' }
 /** A right panel's transcript (a subagent's, a side chat): it starts just under the tab bar, where the fade slides in on scroll (`useSlidingFade`). */
 const PANEL_EDGES = { scroller: '-mt-12', anchor: '', content: 'pt-12 pb-12' }
 /** The phone's top rail is native. */
@@ -36,9 +36,18 @@ const FADE_IN = 40
 const FADE_OUT = { '--fade-in': '0px' } as ComponentProps<'div'>['style']
 
 /** A top fade that is out while its scroller rests at the top and slides in with the first pixels scrolled. */
-export function useSlidingFade() {
+export function useSlidingFade(scroller?: RefObject<HTMLElement | null>) {
   const ref = useRef<HTMLDivElement>(null)
-  const onScroll = (e: UIEvent<HTMLElement>) => ref.current?.style.setProperty('--fade-in', `${Math.max(0, Math.min(e.currentTarget.scrollTop, FADE_IN))}px`)
+  const sync = (scrollTop: number) => ref.current?.style.setProperty('--fade-in', `${Math.max(0, Math.min(scrollTop, FADE_IN))}px`)
+  const onScroll = (e: UIEvent<HTMLElement>) => sync(e.currentTarget.scrollTop)
+  useEffect(() => {
+    const el = scroller?.current
+    if (!el) return
+    sync(el.scrollTop)
+    const handle = () => sync(el.scrollTop)
+    el.addEventListener('scroll', handle, { passive: true })
+    return () => el.removeEventListener('scroll', handle)
+  }, [scroller])
   return { onScroll, fade: { ref, style: FADE_OUT } }
 }
 
