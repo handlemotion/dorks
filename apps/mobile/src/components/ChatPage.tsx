@@ -1,8 +1,8 @@
 import { ArrowDown } from "@/components/icons";
-import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { StyleSheet, View } from "react-native";
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
-import { KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
+import { KeyboardController, KeyboardStickyView, useKeyboardHandler } from "react-native-keyboard-controller";
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
@@ -155,7 +155,13 @@ export function ChatPage({
   );
 }
 
-/** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. */
+function dismissInput() {
+  Keyboard.dismiss();
+  void KeyboardController.dismiss();
+  closePhotoSheet();
+}
+
+/** Isolates keyboardOpen state so opening the keyboard only re-renders the composer, never the thread behind it. Also lets a downward drag from the composer footer dismiss the keyboard or photo tray. */
 function KeyboardOpenScope({ listeners, children }: { listeners: React.RefObject<Set<(open: boolean) => void>>; children: ReactNode }) {
   const [open, setOpen] = useState(false);
   useEffect(() => {
@@ -165,7 +171,24 @@ function KeyboardOpenScope({ listeners, children }: { listeners: React.RefObject
       set.delete(setOpen);
     };
   }, [listeners]);
-  return <KeyboardOpenContext value={open}>{children}</KeyboardOpenContext>;
+  const dragDown = useMemo(
+    () =>
+      Gesture.Pan()
+        .enabled(open)
+        .activeOffsetY(14)
+        .failOffsetY(-10)
+        .failOffsetX([-18, 18])
+        .onStart(() => {
+          "worklet";
+          scheduleOnRN(dismissInput);
+        }),
+    [open],
+  );
+  return (
+    <KeyboardOpenContext value={open}>
+      <GestureDetector gesture={dragDown}>{children}</GestureDetector>
+    </KeyboardOpenContext>
+  );
 }
 
 const s = StyleSheet.create({
