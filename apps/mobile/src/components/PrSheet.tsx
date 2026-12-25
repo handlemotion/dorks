@@ -20,6 +20,11 @@ const MAX_DOTS = 5;
 const KNOB = 46;
 const TRACK_PAD = 5;
 
+/** Returns a worker's open PRs only (newest first). */
+export function openPrsOf(list: PrItem[]): PrItem[] {
+  return list.filter(isOpenPr).reverse();
+}
+
 /** Sorts a worker's PRs with open PRs first (newest first within each group). */
 export function sortPrs(list: PrItem[]): PrItem[] {
   const open = list.filter(isOpenPr).reverse();
@@ -84,7 +89,7 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
     <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
       <GestureHandlerRootView style={s.modalRoot}>
         <Pressable accessibilityRole="button" accessibilityLabel="Dismiss pull requests" onPress={onClose} style={s.backdrop} />
-        <View pointerEvents="box-none" style={[s.dock, { paddingBottom: Math.max(bottom, 16) + 4 }]}>
+        <View pointerEvents="box-none" style={[s.dock, { paddingBottom: Math.max(bottom - 14, 10) }]}>
           {LIQUID ? (
             <GlassSurface style={[s.card, { width: cardWidth, borderColor: c.border }]}>{cardBody}</GlassSurface>
           ) : (

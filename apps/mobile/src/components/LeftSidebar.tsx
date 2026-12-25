@@ -181,28 +181,23 @@ function SidebarContent({
         </Svg>
       </View>
 
-      {/* Top bar aligned with the island header (60pt): plain "Dorks" title + avatar + joined Search / Close pill */}
+      {/* Top bar aligned with the island header (60pt): plain "Dorks" title + joined Search / Close pill */}
       <View pointerEvents="box-none" style={[s.headerWrap, { paddingTop: top }]}>
         <View style={s.header}>
           <Text numberOfLines={1} style={[s.orgName, { color: c.text }]}>
             Dorks
           </Text>
-          <View style={s.headerRight}>
-            <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
-              <OrgMark org={undefined} login={login} size={36} />
-            </PressableScale>
-            <TopActionGroup
-              onSearch={() => {
-                onClose();
-                onSearch();
-              }}
-              onClose={onClose}
-            />
-          </View>
+          <TopActionGroup
+            onSearch={() => {
+              onClose();
+              onSearch();
+            }}
+            onClose={onClose}
+          />
         </View>
       </View>
 
-      {/* Bottom fade sits UNDER the composer pill */}
+      {/* Bottom fade sits UNDER the bottom controls */}
       <View pointerEvents="none" style={[s.bottomFade, { height: dockHeight }]}>
         <Svg width="100%" height={dockHeight} style={StyleSheet.absoluteFill}>
           <Defs>
@@ -216,8 +211,12 @@ function SidebarContent({
         </Svg>
       </View>
 
-      {/* Bottom dock: composer pill only */}
+      {/* Bottom dock: user pfp on the left, Liquid Glass "+ New" button on the right */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad }]}>
+        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+          <OrgMark org={undefined} login={login} size={38} />
+        </PressableScale>
+
         <PressableScale
           accessibilityLabel="New worker"
           accessibilityState={{ selected: !!creatingWorker }}
@@ -225,26 +224,16 @@ function SidebarContent({
             void Haptics.selectionAsync();
             onNewWorker();
           }}
-          containerStyle={s.composerPillWrap}
-          style={s.composerPillOuter}
         >
           {LIQUID ? (
-            <GlassSurface interactive style={[s.composerPill, { borderColor: c.border }]}>
-              <Text numberOfLines={1} style={[s.composerPlaceholder, { color: c.muted }]}>
-                New worker…
-              </Text>
-              <View style={[s.composerPlus, { backgroundColor: c.selected }]}>
-                <Icon icon={Plus} size={17} color={c.text} />
-              </View>
+            <GlassSurface interactive style={[s.newBtn, { borderColor: c.border }]}>
+              <Icon icon={Plus} size={18} color={c.text} />
+              <Text style={[s.newBtnText, { color: c.text }]}>New</Text>
             </GlassSurface>
           ) : (
-            <View style={[s.composerPill, { backgroundColor: c.composerSurface, borderColor: c.border }]}>
-              <Text numberOfLines={1} style={[s.composerPlaceholder, { color: c.muted }]}>
-                New worker…
-              </Text>
-              <View style={[s.composerPlus, { backgroundColor: c.selected }]}>
-                <Icon icon={Plus} size={17} color={c.text} />
-              </View>
+            <View style={[s.newBtn, { backgroundColor: c.headerButtonBg, borderColor: c.border }]}>
+              <Icon icon={Plus} size={18} color={c.text} />
+              <Text style={[s.newBtnText, { color: c.text }]}>New</Text>
             </View>
           )}
         </PressableScale>
@@ -366,12 +355,12 @@ const s = StyleSheet.create({
   topGroupRule: { width: StyleSheet.hairlineWidth, height: 18 },
   scroll: { flex: 1 },
   scrollContent: { paddingHorizontal: 8 },
-  topBlock: { gap: 2 },
-  repoBlock: { marginTop: 26 },
-  sectionLabel: { fontSize: 16, lineHeight: 21, fontWeight: "400", paddingHorizontal: 10, marginBottom: 12 },
-  list: { gap: 2 },
-  row: { flexDirection: "row", alignItems: "center", gap: 16, height: 48, paddingHorizontal: 10, borderRadius: 24, borderCurve: "continuous" },
-  rowIcon: { width: 26, alignItems: "center", justifyContent: "center" },
+  topBlock: { gap: 0 },
+  repoBlock: { marginTop: 24 },
+  sectionLabel: { fontSize: 16, lineHeight: 21, fontWeight: "400", paddingHorizontal: 10, marginBottom: 10 },
+  list: { gap: 1 },
+  row: { flexDirection: "row", alignItems: "center", gap: 11, height: 44, paddingHorizontal: 10, borderRadius: 22, borderCurve: "continuous" },
+  rowIcon: { width: 24, alignItems: "center", justifyContent: "center" },
   rowLabel: { flex: 1, minWidth: 0, fontSize: 17.5, lineHeight: 22, fontWeight: "400" },
   rowActive: { fontWeight: "500" },
   emoji: { fontSize: 19, lineHeight: 23 },
@@ -388,22 +377,20 @@ const s = StyleSheet.create({
     zIndex: 2,
     flexDirection: "row",
     alignItems: "center",
-    paddingHorizontal: 14,
+    justifyContent: "space-between",
+    paddingHorizontal: 16,
     paddingTop: 10,
   },
-  composerPillWrap: { flex: 1, minWidth: 0 },
-  composerPillOuter: { width: "100%" },
-  composerPill: {
+  newBtn: {
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-between",
-    height: 46,
-    paddingLeft: 18,
-    paddingRight: 5,
-    borderRadius: 23,
+    gap: 7,
+    height: HEADER_BUTTON,
+    paddingHorizontal: 18,
+    borderRadius: HEADER_BUTTON / 2,
     borderWidth: 1,
+    overflow: "hidden",
   },
-  composerPlaceholder: { fontSize: 16, lineHeight: 21, fontWeight: "400" },
-  composerPlus: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
+  newBtnText: { fontSize: 16, lineHeight: 20, fontWeight: "500" },
   avatarBtn: { width: HEADER_BUTTON, height: HEADER_BUTTON, borderRadius: HEADER_BUTTON / 2, alignItems: "center", justifyContent: "center" },
 });

@@ -13,12 +13,12 @@ import { Button as ActionButton } from "@/components/Button";
 import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { GlassSurface, LIQUID } from "@/components/Glass";
-import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
+import { HEADER, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
 import { SidebarRight } from "@/components/icons";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
-import { PrSheet, sortPrs, type PrItem } from "@/components/PrSheet";
+import { openPrsOf, PrSheet, type PrItem } from "@/components/PrSheet";
 import { RightPanel } from "@/components/RightPanel";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import type { ActivePanel, SessionThreadHandle } from "@/components/SessionThread";
@@ -300,14 +300,14 @@ export default function Home() {
     setActivePanel(panel);
   }, []);
 
-  const allPrs = useMemo<PrItem[]>(() => {
+  const openPrs = useMemo<PrItem[]>(() => {
     if (!current || isDork(current)) return [];
     const list: PrItem[] = current.prs?.length
       ? current.prs
       : current.prUrl
         ? [{ url: current.prUrl, number: Number(/\/pull\/(\d+)/.exec(current.prUrl)?.[1]) || undefined, state: current.prState }]
         : [];
-    return sortPrs(list);
+    return openPrsOf(list);
   }, [current]);
 
   const [prSheetOpen, setPrSheetOpen] = useState(false);
@@ -348,6 +348,7 @@ export default function Home() {
             dorksLoaded={dorks !== undefined}
             current={current}
             pan={centerPan}
+            floatingLeft={openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={openPrSheet} /> : undefined}
             threadRef={threadRef}
             onStartNewWorker={startNewWorker}
             onNewDork={newDork}
@@ -363,7 +364,11 @@ export default function Home() {
               <HeaderButton label="Open sidebar" onPress={openLeft}>
                 <MenuTwoLines size={20} color={c.text} />
               </HeaderButton>
-              {activeChat && <RightHeaderControl prs={allPrs} onOpenPrs={openPrSheet} onOpenPanel={openRight} />}
+              {activeChat && (
+                <HeaderButton label="Open details panel" onPress={openRight}>
+                  <Icon icon={SidebarRight} size={19} color={c.text} />
+                </HeaderButton>
+              )}
             </View>
           </View>
         </GestureDetector>
@@ -389,46 +394,35 @@ export default function Home() {
         />
       )}
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
-      <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={allPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
+      <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={openPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
   );
 }
 
-function RightHeaderControl({ prs, onOpenPrs, onOpenPanel }: { prs: PrItem[]; onOpenPrs: () => void; onOpenPanel: () => void }) {
+/** Single floating bordered Liquid Glass pill above the composer on the left for open PRs. */
+function OpenPrPill({ prs, onPress }: { prs: PrItem[]; onPress: () => void }) {
   const c = useColors();
-  if (!prs.length) {
-    return (
-      <HeaderButton label="Open details panel" onPress={onOpenPanel}>
-        <Icon icon={SidebarRight} size={19} color={c.text} />
-      </HeaderButton>
-    );
-  }
   const lead = prs[0]!;
-  const label = lead.number ? `#${lead.number}` : "PR";
-  const extra = prs.length > 1 ? ` +${prs.length - 1}` : "";
+  const label = prs.length === 1 ? (lead.number ? `#${lead.number}` : "1 open PR") : `${prs.length} open PRs`;
   const inner = (
-    <>
-      <PressableScale accessibilityLabel={`Pull requests ${label}${extra}`} hitSlop={6} onPress={onOpenPrs} style={s.prPillBtn}>
-        <PrIcon state={lead.state} size={15} />
-        <Text numberOfLines={1} style={[s.prPillText, { color: c.text }]}>
-          {label}
-          {extra}
-        </Text>
-      </PressableScale>
-      <View style={[s.rightPillRule, { backgroundColor: c.hairline }]} />
-      <PressableScale accessibilityLabel="Open details panel" hitSlop={6} onPress={onOpenPanel} style={s.rightPillIcon}>
-        <Icon icon={SidebarRight} size={19} color={c.text} />
-      </PressableScale>
-    </>
+    <View style={s.openPrInner}>
+      <PrIcon state={lead.state} size={15} />
+      <Text numberOfLines={1} style={[s.openPrText, { color: c.text }]}>
+        {label}
+      </Text>
+    </View>
   );
-  if (LIQUID) {
-    return (
-      <GlassSurface interactive style={s.rightPill}>
-        {inner}
-      </GlassSurface>
-    );
-  }
-  return <View style={[s.rightPill, { backgroundColor: c.headerButtonBg }]}>{inner}</View>;
+  return (
+    <PressableScale accessibilityLabel={`Open pull requests: ${label}`} onPress={onPress}>
+      {LIQUID ? (
+        <GlassSurface interactive style={[s.openPrPill, { borderColor: c.border }]}>
+          {inner}
+        </GlassSurface>
+      ) : (
+        <View style={[s.openPrPill, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{inner}</View>
+      )}
+    </PressableScale>
+  );
 }
 
 function DrawerLayer({ open, style, children }: { open: boolean; style: object; children: React.ReactNode }) {
@@ -444,6 +438,7 @@ function IslandContent({
   dorksLoaded,
   current,
   pan,
+  floatingLeft,
   threadRef,
   onStartNewWorker,
   onNewDork,
@@ -454,6 +449,7 @@ function IslandContent({
   dorksLoaded: boolean;
   current?: Dork;
   pan: DrawerPanGesture;
+  floatingLeft?: React.ReactNode;
   threadRef: React.RefObject<SessionThreadHandle | null>;
   onStartNewWorker: (repo?: string) => void;
   onNewDork: () => void;
@@ -479,6 +475,7 @@ function IslandContent({
       id={current.id}
       topInset={topInset}
       gesture={pan}
+      floatingLeft={floatingLeft}
       background={c.island}
       accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
       threadRef={threadRef}
@@ -510,28 +507,20 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 14,
   },
-  rightPill: {
-    height: HEADER_BUTTON,
-    borderRadius: HEADER_BUTTON / 2,
-    flexDirection: "row",
-    alignItems: "center",
+  openPrPill: {
+    height: 36,
+    borderRadius: 18,
+    borderWidth: 1,
+    overflow: "hidden",
+    justifyContent: "center",
   },
-  prPillBtn: {
-    height: HEADER_BUTTON,
+  openPrInner: {
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    paddingLeft: 14,
-    paddingRight: 11,
+    paddingHorizontal: 13,
   },
-  prPillText: { fontSize: 14, fontWeight: "600", fontVariant: ["tabular-nums"] },
-  rightPillRule: { width: StyleSheet.hairlineWidth, height: 18 },
-  rightPillIcon: {
-    width: HEADER_BUTTON,
-    height: HEADER_BUTTON,
-    alignItems: "center",
-    justifyContent: "center",
-  },
+  openPrText: { fontSize: 13.5, fontWeight: "500", fontVariant: ["tabular-nums"] },
   empty: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14 },
   emptyText: { fontSize: size.ui, lineHeight: 21 },
   emptyActions: { flexDirection: "row", gap: 10 },

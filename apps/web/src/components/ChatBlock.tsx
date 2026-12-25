@@ -1291,9 +1291,9 @@ function MentionedText({ text }: { text: string }) {
 }
 
 /** Your message's row and bubble: in a dork's message thread closer to the others and rounder, like a messages app. */
-const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-10 pb-3' }
-/** A message sent right after another of yours: 4px from it in a dork's thread, as the bubbles of its run, and 8px in a transcript (its 24px gap and the 12px under the message before are taken back). */
-const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-mt-14 pt-7 pb-3' }
+const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-10 pb-2' }
+/** A message sent right after another of yours: 4px from it in both dork and transcript threads. */
+const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-mt-16 pt-7 pb-2' }
 /** In a dork's thread yours are filled with a deep shade of the dork's colour (`sentBubble`), with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
 const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run ? OWN_ROW_RUN : OWN_ROW)[look]
 const OWN_BUBBLE = {

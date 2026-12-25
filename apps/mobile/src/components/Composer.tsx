@@ -24,8 +24,8 @@ import { useKeyboardOpen } from "@/components/ChatPage";
 import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { PressableScale } from "@/components/HeaderChrome";
-import { ProviderIcon } from "@/components/ProviderIcon";
 import { SendButton } from "@/components/SendButton";
+import { useMobileDictation } from "@/lib/dictation";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
@@ -363,6 +363,7 @@ function NativeField({
     if (focusKey !== undefined) void field.current?.focus();
   }, [focusKey]);
   const off = send.disabled || send.sending;
+  const dictation = useMobileDictation({ text, onChangeText: setText });
   // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
   const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
   const addButton = (
@@ -410,26 +411,42 @@ function NativeField({
       {expanded && (
         <View style={s.footer}>
           <Host matchContents>{addButton}</Host>
-          {modelChip && (
-            <PressableScale onPress={modelChip.onPress} accessibilityLabel={`Model ${modelChip.label}${modelChip.detail ? ` ${modelChip.detail}` : ""}`} style={s.chipSlot}>
-              <View style={[s.chipPill, { backgroundColor: c.selected }]}>
-                <ProviderIcon provider={modelChip.provider} size={14} />
-                <Text numberOfLines={1} style={[s.chipLabel, { color: c.text }]}>
-                  {modelChip.label}
-                </Text>
-                {modelChip.detail ? (
-                  <Text numberOfLines={1} style={[s.chipDetail, { color: c.muted }]}>
-                    {modelChip.detail}
-                  </Text>
-                ) : null}
-              </View>
-            </PressableScale>
-          )}
+          {modelChip && <ModelChipButton chip={modelChip} />}
           <View style={s.footerSpacer} />
+          <MicButton listening={dictation.listening} onPress={dictation.toggle} />
           <Host matchContents>{sendButton}</Host>
         </View>
       )}
     </View>
+  );
+}
+
+function ModelChipButton({ chip }: { chip: { label: string; detail?: string; onPress: () => void } }) {
+  const c = useColors();
+  return (
+    <PressableScale onPress={chip.onPress} accessibilityLabel={`Model ${chip.label}${chip.detail ? ` ${chip.detail}` : ""}`} style={s.chipSlot}>
+      <View style={[s.chipPill, { backgroundColor: c.selected }]}>
+        <Text numberOfLines={1} style={[s.chipLabel, { color: c.text }]}>
+          {chip.label}
+        </Text>
+        {chip.detail ? (
+          <Text numberOfLines={1} style={[s.chipDetail, { color: c.muted }]}>
+            {chip.detail}
+          </Text>
+        ) : null}
+      </View>
+    </PressableScale>
+  );
+}
+
+function MicButton({ listening, onPress }: { listening: boolean; onPress: () => void }) {
+  const c = useColors();
+  return (
+    <Host matchContents>
+      <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
+        <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : c.text} modifiers={knob(listening ? c.danger : c.selected, listening ? 12 : 15)} />
+      </Button>
+    </Host>
   );
 }
 

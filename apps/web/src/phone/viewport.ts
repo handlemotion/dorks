@@ -60,6 +60,8 @@ function stopRunning() {
   if (finishTimer !== undefined) {
     window.clearTimeout(finishTimer)
     finishTimer = undefined
+    // Commit the pending `--phone-lift` so an interrupted lower can never leave the bottom blur stuck up.
+    document.documentElement.style.setProperty('--phone-lift', `${lift}px`)
   }
   for (const anim of running) anim.cancel()
   running = []

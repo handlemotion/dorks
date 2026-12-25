@@ -1,11 +1,11 @@
-import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, useRef, useState, type RefObject } from "react";
-import { ActionSheetIOS, Platform, StyleSheet, View } from "react-native";
+import { Keyboard, StyleSheet, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
+import { ModelSheet, splitModelLabel } from "@/components/ModelSheet";
 import { imageDataUrl } from "@/lib/images";
 import type { SessionThreadHandle } from "@/components/SessionThread";
-import type { ThreadAttachment, ThreadComposerState, ThreadModel, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
+import type { ThreadAttachment, ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 
 export type ThreadComposerRequest = Extract<ThreadRequest, { kind: "composer" | "draft" | "sent" | "focusComposer" | "scroll" }>;
 
@@ -112,59 +112,30 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
   return { link, state, text, setText, focusKey, send, emit, jump };
 }
 
-function formatEffort(effort?: string): string | undefined {
-  if (!effort) return undefined;
-  return effort.charAt(0).toUpperCase() + effort.slice(1);
-}
-
-/** Splits a trailing parenthesized thinking level ("Gemini Neon (High)") into clean label + dimmed detail. */
-function splitModelLabel(raw: string, explicitEffort?: string): { label: string; detail?: string } {
-  const match = /\s*\(([^)]+)\)\s*$/.exec(raw);
-  const label = match ? raw.slice(0, match.index).trim() : raw;
-  const detail = formatEffort(explicitEffort) ?? (match ? match[1]?.trim() : undefined);
-  return { label, detail };
-}
-
-function modelChipFor(model: ThreadModel | undefined, onPick: (model: string, effort?: string) => void) {
-  if (!model || !model.choices.length) return undefined;
-  const activeId = model.model ?? model.active?.model;
-  const current = model.choices.find((c) => c.model === activeId) ?? model.choices[0];
-  const { label, detail } = splitModelLabel(current?.name ?? activeId ?? model.provider, model.effort ?? model.active?.effort);
-
-  const openPicker = () => {
-    const items: { label: string; model: string; effort?: string }[] = [];
-    for (const c of model.choices) {
-      if (c.efforts?.length) {
-        for (const e of c.efforts) {
-          const selected = c.model === current?.model && e === (model.effort ?? model.active?.effort);
-          items.push({ label: `${c.name} · ${formatEffort(e)}${selected ? " ✓" : ""}`, model: c.model, effort: e });
-        }
-      } else {
-        const selected = c.model === current?.model;
-        items.push({ label: `${c.name}${selected ? " ✓" : ""}`, model: c.model });
-      }
-    }
-    if (Platform.OS === "ios") {
-      ActionSheetIOS.showActionSheetWithOptions({ title: "Model", options: [...items.map((i) => i.label), "Cancel"], cancelButtonIndex: items.length }, (idx) => {
-        const picked = items[idx];
-        if (!picked) return;
-        void Haptics.selectionAsync();
-        onPick(picked.model === "default" ? "" : picked.model, picked.effort);
-      });
-    }
-  };
-
-  return { provider: model.provider, label, detail, onPress: openPicker };
-}
-
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
 export function ThreadComposer({ composer, accent }: { composer: ReturnType<typeof useThreadComposer>; accent?: string }) {
   const { state, text, setText, focusKey, send, emit } = composer;
+  const [modelOpen, setModelOpen] = useState(false);
   const hidden = !!state && !state.visible;
   useEffect(() => {
     if (hidden) void KeyboardController.dismiss();
   }, [hidden]);
-  const modelChip = useMemo(() => modelChipFor(state?.model, (model, effort) => emit({ kind: "model", model, effort })), [state?.model, emit]);
+  const modelChip = useMemo(() => {
+    const model = state?.model;
+    if (!model || !model.choices.length) return undefined;
+    const activeId = model.model ?? model.active?.model;
+    const current = model.choices.find((c) => c.model === activeId) ?? model.choices[0];
+    const { label, detail } = splitModelLabel(current?.name ?? activeId ?? model.provider, model.effort ?? model.active?.effort);
+    return {
+      label,
+      detail,
+      onPress: () => {
+        Keyboard.dismiss();
+        void KeyboardController.dismiss();
+        setModelOpen(true);
+      },
+    };
+  }, [state?.model]);
   return (
     <View style={hidden ? s.hidden : undefined}>
       <Composer
@@ -184,6 +155,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
         accent={accent}
         modelChip={modelChip}
       />
+      <ModelSheet visible={modelOpen} model={state?.model} onPick={(model, effort) => emit({ kind: "model", model, effort })} onClose={() => setModelOpen(false)} />
     </View>
   );
 }
