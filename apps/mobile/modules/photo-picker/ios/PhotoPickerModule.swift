@@ -29,9 +29,10 @@ public final class PhotoPickerModule: Module {
     Events("onPick", "onRemove", "onLoad", "onHeight")
 
     Function("close") {
-      self.session?.dismiss()
+      DispatchQueue.main.async {
+        self.session?.dismiss()
+      }
     }
-    .runOnQueue(.main)
 
     AsyncFunction("open") { (options: OpenOptions, promise: Promise) in
       guard let presenter = self.appContext?.utilities?.currentViewController() else {
