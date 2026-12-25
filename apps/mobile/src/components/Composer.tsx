@@ -368,7 +368,7 @@ function NativeField({
   const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
   const addButton = (
     <Button onPress={add.photos} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
-      <SwiftImage systemName="plus" color={c.text} modifiers={knob(c.selected, 17)} />
+      <SwiftImage systemName="plus" color={c.text} modifiers={bareKnob(18)} />
     </Button>
   );
   const sendButton = (
@@ -443,10 +443,15 @@ function MicButton({ listening, onPress }: { listening: boolean; onPress: () => 
   return (
     <Host matchContents>
       <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
-        <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : c.text} modifiers={knob(listening ? c.danger : c.selected, listening ? 12 : 15)} />
+        <SwiftImage systemName={listening ? "stop.fill" : "mic"} color={listening ? "#ffffff" : c.text} modifiers={listening ? knob(c.danger, 12) : bareKnob(17)} />
       </Button>
     </Host>
   );
+}
+
+/** A bare glyph centred in its 44pt tap slot with no background fill. */
+function bareKnob(glyph: number) {
+  return [font({ size: glyph, weight: "regular" }), frame({ width: SLOT, height: SLOT }), contentShape(shapes.rectangle())];
 }
 
 /** A control's glyph in its 36pt circle, centred in the 44pt slot that takes the tap. */
@@ -548,7 +553,7 @@ const s = StyleSheet.create({
   footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
   footerSpacer: { flex: 1 },
   chipSlot: { height: SLOT, paddingHorizontal: 4, justifyContent: "center", flexShrink: 1 },
-  chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 6 },
+  chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 4 },
   chipLabel: { fontSize: 14, fontWeight: "500", flexShrink: 1 },
-  chipDetail: { fontSize: 13.5, fontWeight: "400" },
+  chipDetail: { fontSize: 14, fontWeight: "500" },
 });
