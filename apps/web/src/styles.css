@@ -847,6 +847,10 @@ html[data-phone-thread] {
   overflow: hidden;
   --background: #ffffff;
   --page-fill: #ffffff;
+  --text-message: 15px;
+}
+[data-phone-thread] [data-own-bubble] {
+  border-radius: 22px !important;
 }
 html.dark[data-phone-thread] {
   --background: #0a0a0a;
