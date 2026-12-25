@@ -1,7 +1,10 @@
 import * as Haptics from "expo-haptics";
-import { StyleSheet, View } from "react-native";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Pressable, StyleSheet, View } from "react-native";
+import { Gesture, GestureDetector } from "react-native-gesture-handler";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import Svg, { Circle, Path, Rect } from "react-native-svg";
-import { PressableScale } from "@/components/HeaderChrome";
+import { scheduleOnRN } from "react-native-worklets";
 import { useColors, useIsDark } from "@/lib/theme";
 
 export type ChatTabKind = "chat" | "prs" | "artifacts" | "changes" | "workers" | "details";
@@ -13,42 +16,103 @@ export type ChatTabItem = {
 };
 
 export const BOTTOM_TABS_HEIGHT = 48;
+const PILL_WIDTH = 64;
+const PILL_SPRING = { duration: 240, dampingRatio: 1, reduceMotion: ReduceMotion.System } as const;
 
 /**
  * 4-tab bottom bar tucked under the composer (hidden when the keyboard is focused):
- * - Selected tab: solid white pill (charcoal in dark mode) with a filled icon.
+ * - Selected tab: solid white pill (charcoal in dark mode) with a dark grey filled icon.
  * - Unselected tab: no fill and a clean outline icon.
+ * - Supports both tapping and tap-and-drag scrubbing across tabs.
  */
 export function ChatBottomTabs({ tabs, activeId, onSelect }: { tabs: ChatTabItem[]; activeId: ChatTabKind; onSelect: (tab: ChatTabItem, index: number) => void }) {
   const c = useColors();
   const dark = useIsDark();
   const activeFill = dark ? "#1c1c1e" : "#ffffff";
+  const activeInk = dark ? "#D1D1D6" : "#3A3A3C";
+
+  const activeIndex = Math.max(
+    0,
+    tabs.findIndex((t) => t.id === activeId),
+  );
+  const [barWidth, setBarWidth] = useState(0);
+  const barWidthSV = useSharedValue(0);
+  const pillX = useSharedValue(0);
+  const lastIndexRef = useRef(activeIndex);
+  lastIndexRef.current = activeIndex;
+
+  const slotWidth = tabs.length > 0 && barWidth > 0 ? barWidth / tabs.length : 0;
+
+  useEffect(() => {
+    if (slotWidth <= 0) return;
+    const target = activeIndex * slotWidth + (slotWidth - PILL_WIDTH) / 2;
+    pillX.set(withSpring(target, PILL_SPRING));
+  }, [activeIndex, slotWidth, pillX]);
+
+  const selectByIndex = useCallback(
+    (idx: number) => {
+      if (idx === lastIndexRef.current) return;
+      const tab = tabs[idx];
+      if (!tab) return;
+      lastIndexRef.current = idx;
+      void Haptics.selectionAsync();
+      onSelect(tab, idx);
+    },
+    [tabs, onSelect],
+  );
+
+  const count = tabs.length;
+  const scrub = useMemo(
+    () =>
+      Gesture.Pan()
+        .minDistance(4)
+        .onBegin((e) => {
+          "worklet";
+          const w = barWidthSV.get();
+          if (w <= 0 || count <= 0) return;
+          const idx = Math.max(0, Math.min(count - 1, Math.floor((e.x / w) * count)));
+          scheduleOnRN(selectByIndex, idx);
+        })
+        .onUpdate((e) => {
+          "worklet";
+          const w = barWidthSV.get();
+          if (w <= 0 || count <= 0) return;
+          const idx = Math.max(0, Math.min(count - 1, Math.floor((e.x / w) * count)));
+          scheduleOnRN(selectByIndex, idx);
+        }),
+    [barWidthSV, count, selectByIndex],
+  );
+
+  const pillStyle = useAnimatedStyle(() => ({
+    transform: [{ translateX: pillX.get() }],
+  }));
 
   return (
-    <View style={s.bar} accessibilityRole="tablist">
-      {tabs.map((tab, index) => {
-        const active = tab.id === activeId;
-        return (
-          <PressableScale
-            key={tab.id}
-            accessibilityRole="tab"
-            accessibilityLabel={tab.label}
-            accessibilityState={{ selected: active }}
-            onPress={() => {
-              if (!active) void Haptics.selectionAsync();
-              onSelect(tab, index);
-            }}
-            style={[s.tab, active && { backgroundColor: activeFill, borderWidth: StyleSheet.hairlineWidth, borderColor: c.border }]}
-          >
-            <TabGlyph kind={tab.id} filled={active} color={active ? c.text : c.muted} />
-          </PressableScale>
-        );
-      })}
-    </View>
+    <GestureDetector gesture={scrub}>
+      <View
+        style={s.bar}
+        accessibilityRole="tablist"
+        onLayout={(e) => {
+          const w = e.nativeEvent.layout.width;
+          setBarWidth(w);
+          barWidthSV.set(w);
+        }}
+      >
+        {slotWidth > 0 && <Animated.View pointerEvents="none" style={[s.pill, { backgroundColor: activeFill, borderColor: c.border }, pillStyle]} />}
+        {tabs.map((tab, index) => {
+          const active = tab.id === activeId;
+          return (
+            <Pressable key={tab.id} accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: active }} onPress={() => selectByIndex(index)} style={s.tab}>
+              <TabGlyph kind={tab.id} filled={active} color={active ? activeInk : c.muted} cutout={activeFill} />
+            </Pressable>
+          );
+        })}
+      </View>
+    </GestureDetector>
   );
 }
 
-function TabGlyph({ kind, filled, color }: { kind: ChatTabKind; filled: boolean; color: string }) {
+function TabGlyph({ kind, filled, color, cutout }: { kind: ChatTabKind; filled: boolean; color: string; cutout: string }) {
   switch (kind) {
     case "chat":
       return filled ? (
@@ -97,7 +161,7 @@ function TabGlyph({ kind, filled, color }: { kind: ChatTabKind; filled: boolean;
       return filled ? (
         <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
           <Rect x={3} y={4.5} width={18} height={15} rx={3.5} fill={color} />
-          <Path d="M10 9.5 7.5 12 10 14.5M14 9.5 16.5 12 14 14.5" stroke="#ffffff" strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
+          <Path d="M10 9.5 7.5 12 10 14.5M14 9.5 16.5 12 14 14.5" stroke={cutout} strokeWidth={1.9} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       ) : (
         <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
@@ -127,7 +191,7 @@ function TabGlyph({ kind, filled, color }: { kind: ChatTabKind; filled: boolean;
       return filled ? (
         <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
           <Rect x={4} y={3.5} width={16} height={17} rx={3.5} fill={color} />
-          <Path d="M8.5 9h7M8.5 13h7M8.5 17h4.5" stroke="#ffffff" strokeWidth={1.8} strokeLinecap="round" />
+          <Path d="M8.5 9h7M8.5 13h7M8.5 17h4.5" stroke={cutout} strokeWidth={1.8} strokeLinecap="round" />
         </Svg>
       ) : (
         <Svg width={22} height={22} viewBox="0 0 24 24" fill="none">
@@ -143,13 +207,19 @@ const s = StyleSheet.create({
     height: BOTTOM_TABS_HEIGHT,
     flexDirection: "row",
     alignItems: "center",
-    justifyContent: "space-around",
-    paddingHorizontal: 16,
+    marginHorizontal: 16,
   },
-  tab: {
-    width: 64,
+  pill: {
+    position: "absolute",
+    left: 0,
+    width: PILL_WIDTH,
     height: 40,
     borderRadius: 20,
+    borderWidth: StyleSheet.hairlineWidth,
+  },
+  tab: {
+    flex: 1,
+    height: BOTTOM_TABS_HEIGHT,
     alignItems: "center",
     justifyContent: "center",
   },

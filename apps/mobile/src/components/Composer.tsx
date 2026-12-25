@@ -19,6 +19,7 @@ import {
 import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useKeyboardOpen } from "@/components/ChatPage";
 import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
@@ -30,7 +31,7 @@ import { uploadImage } from "@/lib/images";
 import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
 import { closePhotoSheet, openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
 import { useWorkspace } from "@/lib/workspaces";
-import { type as size, useColors } from "@/lib/theme";
+import { type as size, useColors, useIsDark } from "@/lib/theme";
 
 /** An attached image: `uri` once its file is ready (a photo ticked in the sheet shows at once, before it), `asset` its library id when picked there. */
 type Attachment = { key: string; uri?: string; name: string; mime: string; asset?: string; id?: string; failed?: boolean };
@@ -55,6 +56,7 @@ const PICK_LIMIT = 6;
 const THUMB = 64;
 /** How far an attachment's remove badge hangs past the thumbnail's top and right edges. */
 const BADGE_OUT = 7;
+const BRAND_GREEN = "#1BC859";
 /** The iOS field's round controls (+ and Send), as in Messages: a 36pt circle in a 44pt tap slot, so each sits 4pt from the pill's edge. */
 const KNOB = 36;
 const SLOT = 44;
@@ -364,8 +366,8 @@ function NativeField({
   }, [focusKey]);
   const off = send.disabled || send.sending;
   const dictation = useMobileDictation({ text, onChangeText: setText });
-  // A dork's colours are deep in light and dark mode alike: white reads on each. Ink's Send takes the page's colour.
-  const sendInk = off ? c.muted : send.accent ? "#ffffff" : c.surface;
+  const sendFill = off ? c.selected : send.stopping ? c.text : (send.accent ?? BRAND_GREEN);
+  const sendInk = off ? c.muted : send.stopping ? c.surface : "#ffffff";
   const addButton = (
     <Button onPress={add.photos} modifiers={[buttonStyle("plain"), accessibilityLabel("Attach photo or camera")]}>
       <SwiftImage systemName="plus" color={c.text} modifiers={bareKnob(18)} />
@@ -376,37 +378,40 @@ function NativeField({
       onPress={send.onPress}
       modifiers={[buttonStyle("plain"), disabledModifier(off), accessibilityLabel(send.stopping ? "Stop" : "Send"), ...(send.onLongPress ? [onLongPressGesture(send.onLongPress)] : [])]}
     >
-      <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(off ? c.selected : (send.accent ?? c.text), send.stopping ? 13 : 16)} />
+      <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(sendFill, send.stopping ? 13 : 16)} />
     </Button>
   );
   // Keep TextField in the same VStack > HStack slot so transitioning into the stacked keyboard-open state never drops focus.
   return (
     <View style={s.nativeStack}>
-      <Host matchContents={{ vertical: true }} style={s.host}>
-        <VStack spacing={0}>
-          <HStack alignment="bottom" spacing={0}>
-            {!expanded && addButton}
-            <TextField
-              ref={field}
-              axis="vertical"
-              text={state}
-              placeholder={placeholder}
-              onTextChange={(t) => {
-                typed.current = t;
-                setText(t);
-              }}
-              modifiers={[
-                lineLimit({ min: 1, max: 6 }),
-                padding(expanded ? { top: 12, bottom: 10, horizontal: 14 } : { vertical: 11, horizontal: 4 }),
-                autocorrectionDisabled(false),
-                textInputAutocapitalization("sentences"),
-                accessibilityLabel("Message"),
-              ]}
-            />
-            {!expanded && sendButton}
-          </HStack>
-        </VStack>
-      </Host>
+      <View style={s.fieldWrap}>
+        <Host matchContents={{ vertical: true }} style={s.host}>
+          <VStack spacing={0}>
+            <HStack alignment="bottom" spacing={0}>
+              {!expanded && addButton}
+              <TextField
+                ref={field}
+                axis="vertical"
+                text={state}
+                placeholder={placeholder}
+                onTextChange={(t) => {
+                  typed.current = t;
+                  setText(t);
+                }}
+                modifiers={[
+                  lineLimit({ min: 1, max: 6 }),
+                  padding(expanded ? { top: 12, bottom: 10, horizontal: 14 } : { vertical: 11, horizontal: 4 }),
+                  autocorrectionDisabled(false),
+                  textInputAutocapitalization("sentences"),
+                  accessibilityLabel("Message"),
+                ]}
+              />
+              {!expanded && sendButton}
+            </HStack>
+          </VStack>
+        </Host>
+        <ComposerTopFade />
+      </View>
       {expanded && (
         <View style={s.footer}>
           <Host matchContents>{addButton}</Host>
@@ -420,11 +425,30 @@ function NativeField({
   );
 }
 
+function ComposerTopFade() {
+  const dark = useIsDark();
+  const edge = dark ? "#1c1c1e" : "#ffffff";
+  return (
+    <View pointerEvents="none" style={s.topFade}>
+      <Svg width="100%" height="100%" preserveAspectRatio="none" viewBox="0 0 100 100">
+        <Defs>
+          <LinearGradient id="composer-top-fade" x1="0" y1="0" x2="0" y2="1">
+            <Stop offset="0" stopColor={edge} stopOpacity={0.94} />
+            <Stop offset="0.45" stopColor={edge} stopOpacity={0.55} />
+            <Stop offset="1" stopColor={edge} stopOpacity={0} />
+          </LinearGradient>
+        </Defs>
+        <Rect x={0} y={0} width={100} height={100} fill="url(#composer-top-fade)" />
+      </Svg>
+    </View>
+  );
+}
+
 function ModelChipButton({ chip }: { chip: { label: string; detail?: string; onPress: () => void } }) {
   const c = useColors();
   return (
     <PressableScale onPress={chip.onPress} accessibilityLabel={`Model ${chip.label}${chip.detail ? ` ${chip.detail}` : ""}`} style={s.chipSlot}>
-      <View style={[s.chipPill, { backgroundColor: c.selected }]}>
+      <View style={s.chipPill}>
         <Text numberOfLines={1} style={[s.chipLabel, { color: c.text }]}>
           {chip.label}
         </Text>
@@ -443,7 +467,7 @@ function MicButton({ listening, onPress }: { listening: boolean; onPress: () => 
   return (
     <Host matchContents>
       <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
-        <SwiftImage systemName={listening ? "stop.fill" : "mic"} color={listening ? "#ffffff" : c.text} modifiers={listening ? knob(c.danger, 12) : bareKnob(17)} />
+        <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : c.muted} modifiers={listening ? knob(c.danger, 12) : bareKnob(17)} />
       </Button>
     </Host>
   );
@@ -534,7 +558,7 @@ function writeDraftImages(userId: string, draftKey: string | undefined, images: 
 const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
-  nativeCard: { flex: 1, minWidth: 0, borderRadius: 24, borderCurve: "continuous", borderWidth: 1 },
+  nativeCard: { flex: 1, minWidth: 0, borderRadius: 24, borderCurve: "continuous", borderWidth: 1, overflow: "hidden" },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
@@ -549,11 +573,13 @@ const s = StyleSheet.create({
   error: { fontSize: size.small, paddingHorizontal: 8 },
   webInput: { outlineStyle: "none" } as object,
   nativeStack: { width: "100%" },
+  fieldWrap: { position: "relative", width: "100%" },
+  topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },
   footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
   footerSpacer: { flex: 1 },
-  chipSlot: { height: SLOT, paddingHorizontal: 4, justifyContent: "center", flexShrink: 1 },
-  chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 12, flexDirection: "row", alignItems: "center", gap: 4 },
+  chipSlot: { height: SLOT, paddingHorizontal: 2, justifyContent: "center", flexShrink: 1 },
+  chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 },
   chipLabel: { fontSize: 14, fontWeight: "500", flexShrink: 1 },
   chipDetail: { fontSize: 14, fontWeight: "500" },
 });

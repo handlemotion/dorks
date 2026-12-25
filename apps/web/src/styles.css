@@ -847,32 +847,39 @@ html[data-phone-thread] {
   overflow: hidden;
   --background: transparent;
   --page-fill: transparent;
+  --surface: transparent;
+  --user-bubble: #ffffff;
+  --user-bubble-radius: 24px;
   --text-message: 15px;
-  background: linear-gradient(180deg, #f1f2f1 0%, #f1f2f1 56%, #e3f5e8 82%, #cbf0d6 100%);
+  background: transparent;
 }
 [data-phone-thread] [data-details-panel] {
+  --surface: #f1f2f1;
   background: #f1f2f1;
 }
 [data-phone-thread] [data-own-bubble] {
-  border-radius: 24px !important;
-  background: #ffffff !important;
-  border: 1px solid rgba(0, 0, 0, 0.05);
+  border: 1px solid rgba(0, 0, 0, 0.06);
+}
+[data-phone-thread] [data-testid='agent-status'] {
+  padding-left: 8px;
 }
 html.dark[data-phone-thread] {
   --background: transparent;
   --page-fill: transparent;
-  --surface: #0a0a0a;
+  --surface: transparent;
   --app: #000000;
   --card: #111111;
   --muted: #141414;
-  background: linear-gradient(180deg, #0a0a0a 0%, #0a0a0a 62%, #0a1710 86%, #0c2316 100%);
+  --user-bubble: #1c1c1e;
+  --user-bubble-radius: 24px;
+  background: transparent;
 }
 html.dark[data-phone-thread] [data-details-panel] {
+  --surface: #0a0a0a;
   background: #0a0a0a;
 }
 html.dark[data-phone-thread] [data-own-bubble] {
-  background: #1c1c1e !important;
-  border: 1px solid rgba(255, 255, 255, 0.07);
+  border: 1px solid rgba(255, 255, 255, 0.08);
 }
 html[data-phone-thread] body,
 html[data-phone-thread] #root {
