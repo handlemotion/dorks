@@ -14,7 +14,7 @@ import { BOTTOM_TABS_HEIGHT, ChatBottomTabs, type ChatTabItem } from "@/componen
 import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { GlassSurface, LIQUID } from "@/components/Glass";
-import { HEADER, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
+import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
 import { PrIcon } from "@/components/Icon";
 import { InlinePanel } from "@/components/InlinePanel";
 import { LeftSidebar } from "@/components/LeftSidebar";
@@ -427,15 +427,7 @@ export default function Home() {
         </View>
 
         <TopFade height={insets.top + HEADER + 28} />
-        <GestureDetector gesture={headerPan}>
-          <View pointerEvents="box-none" style={[s.floatingHeader, { top: insets.top }]}>
-            <View pointerEvents="box-none" style={s.header}>
-              <HeaderButton label="Open sidebar" onPress={openLeft}>
-                <MenuTwoLines size={20} color={c.text} />
-              </HeaderButton>
-            </View>
-          </View>
-        </GestureDetector>
+        <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} onOpenLeft={openLeft} />
       </Animated.View>
 
       {creatingWorker && (
@@ -454,6 +446,27 @@ export default function Home() {
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
       <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={openPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
+  );
+}
+
+function IslandHeader({ top, pan, activeChat, onOpenLeft }: { top: number; pan: DrawerPanGesture; activeChat?: Dork; onOpenLeft: () => void }) {
+  const c = useColors();
+  return (
+    <GestureDetector gesture={pan}>
+      <View pointerEvents="box-none" style={[s.floatingHeader, { top }]}>
+        <View pointerEvents="box-none" style={s.header}>
+          <HeaderButton label="Open sidebar" onPress={onOpenLeft}>
+            <MenuTwoLines size={20} color={c.text} />
+          </HeaderButton>
+          {activeChat && (
+            <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
+              {activeChat.title || (isDork(activeChat) ? "Dork" : "Worker")}
+            </Text>
+          )}
+          <View style={s.headerSpacer} />
+        </View>
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -608,7 +621,10 @@ const s = StyleSheet.create({
     alignItems: "center",
     justifyContent: "space-between",
     paddingHorizontal: 14,
+    gap: 10,
   },
+  headerTitle: { flex: 1, fontSize: 16.5, lineHeight: 21, fontWeight: "500", textAlign: "center", letterSpacing: -0.2 },
+  headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
   openPrPill: {
     height: 36,
     borderRadius: 18,
