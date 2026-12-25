@@ -711,7 +711,11 @@
 /* The phone thread's side insets. Its transcripts (the chat, a subagent's, a side chat) keep their text 16px from the screen's edges, in line with the native composer, and their cards sit on that same 16px line, with their text 8px inside (`--card-inset`). Chat details' bars sit 8px in, which puts a tab's icon on that line too, and its panels' text is 16px in. */
 [data-phone-thread] [data-slot='message-scroller-content'] {
   padding-inline: 16px;
+  row-gap: 22px;
   --card-inset: 14px;
+}
+[data-phone-thread] [data-own-row-run] {
+  margin-top: -46px;
 }
 [data-phone-thread] [data-details-panel] {
   --details-edge: 8px;

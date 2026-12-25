@@ -937,7 +937,19 @@ function CardDeck({ cards: all, onOpenSteps }: { cards: AgentBlock[]; onOpenStep
 const AnswerRule = () => <div role="separator" className="border-t border-border" />
 
 /** Pending requests stay visible while the work is folded. Result cards stay in the deck, where live updates remain visible. */
-function WorkGroup({ parts, durationMs, usage, onOpenSteps }: { parts: WorkPart[]; durationMs: number; usage?: TurnUsage | null; onOpenSteps?: (keys: string[]) => void }) {
+function WorkGroup({
+  parts,
+  durationMs,
+  usage,
+  extraCards = [],
+  onOpenSteps,
+}: {
+  parts: WorkPart[]
+  durationMs: number
+  usage?: TurnUsage | null
+  extraCards?: AgentBlock[]
+  onOpenSteps?: (keys: string[]) => void
+}) {
   const pauseFollow = useContext(PauseAnswerFollow)
   const [open, setOpen] = useState(false)
   const [full, setFull] = useState(false)
@@ -945,7 +957,7 @@ function WorkGroup({ parts, durationMs, usage, onOpenSteps }: { parts: WorkPart[
   const condensed = parts.some((p) => p.answer.some((b) => b.kind === 'assistant' && !b.streaming && b.condensed))
   const answerLengthLabel = full ? 'Show short answer' : 'Show full answer'
   // The cards go to the deck under the answers, open or folded; a preview's tool line stays in the work.
-  const cards = parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined)
+  const cards = [...parts.flatMap((p) => [...p.work, ...p.answer]).filter((b) => resultCard(b) !== undefined), ...extraCards]
   const show = (blocks: AgentBlock[]) =>
     agentContent(
       blocks.filter((b) => b.kind === 'tool' || resultCard(b) === undefined),
@@ -1314,9 +1326,9 @@ function MentionedText({ text }: { text: string }) {
 }
 
 /** Your message's row and bubble: in a dork's message thread closer to the others and rounder, like a messages app. */
-const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-10 pb-2' }
+const OWN_ROW = { messages: '-mt-7 pt-7 pl-(--thread-rail)', transcript: '-mt-7 pt-8 pb-0' }
 /** A message sent right after another of yours: 4px from it in both dork and transcript threads. */
-const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-mt-18 pt-7 pb-1' }
+const OWN_ROW_RUN = { messages: '-mt-9 pt-7 pl-(--thread-rail)', transcript: '-mt-14 pt-7 pb-0' }
 /** In a dork's thread yours are filled with a deep shade of the dork's colour (`sentBubble`), with light text; in a transcript the composer's grey (`!` beats the bubble variant's background). */
 const ownRow = (look: keyof typeof OWN_ROW, run?: boolean) => (run ? OWN_ROW_RUN : OWN_ROW)[look]
 const OWN_BUBBLE = {
@@ -1356,7 +1368,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl, run }: { block: Ext
     // `pt-10 -mt-7` is that 12px on top plus 28px of paint room for the hover toolbar above the bubble, which the item would
     // otherwise clip. Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread
     // should stay at the bottom with the latest content instead.
-    <MessageScrollerItem messageId={block.id} className={ownRow(look, run)}>
+    <MessageScrollerItem messageId={block.id} data-own-row-run={run ? '' : undefined} className={ownRow(look, run)}>
       <Message align="end" className={sendLook(block.send)}>
         <MessageContent className="items-end">
           <ForwardedBy forwarded={block.forwarded} />
@@ -1688,8 +1700,10 @@ const AgentEntry = memo(
   }) {
     const { parts, durationMs, live, usage } = groupWork(blocks, startAt, nextMessage)
     const waiting = useMemo(() => blocks.filter(waitsOnOwner).map((b) => b.id), [blocks])
-    const liveContent = agentContent(live, onOpenSteps, { omitTrailingTools: working })
-    if (!parts.length && !liveContent.length) return null
+    const liveCards = live.filter((b) => resultCard(b) !== undefined)
+    const liveRest = live.filter((b) => resultCard(b) === undefined)
+    const liveContent = agentContent(liveRest, onOpenSteps, { omitTrailingTools: working })
+    if (!parts.length && !liveContent.length && !liveCards.length) return null
     const hasWork = parts.some((part) => part.work.length > 0)
     return (
       // `-mt-7 pt-7`: paint room for a first message's hover toolbar, without moving the layout.
@@ -1699,12 +1713,15 @@ const AgentEntry = memo(
             <CardNextMessage.Provider value={ownerText(nextMessage)}>
               <MessageContent className="gap-3">
                 {hasWork ? (
-                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} onOpenSteps={onOpenSteps} />
+                  <WorkGroup parts={parts} durationMs={durationMs} usage={usage} extraCards={liveCards} onOpenSteps={onOpenSteps} />
                 ) : (
-                  agentContent(
-                    parts.flatMap((part) => part.answer),
-                    onOpenSteps,
-                  )
+                  <>
+                    {agentContent(
+                      parts.flatMap((part) => part.answer),
+                      onOpenSteps,
+                    )}
+                    {liveCards.length > 0 && <CardDeck cards={liveCards} onOpenSteps={onOpenSteps} />}
+                  </>
                 )}
                 {liveContent}
               </MessageContent>
