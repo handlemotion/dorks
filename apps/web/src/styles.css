@@ -850,6 +850,7 @@ html[data-phone-thread] {
   --surface: transparent;
   --user-bubble: #ffffff;
   --user-bubble-radius: 24px;
+  --chat-image-radius: 24px;
   --text-message: 15px;
   background: linear-gradient(180deg, #f1f2f1 0%, #f1f2f1 50%, #dff4e5 78%, #b9eac9 100%) !important;
 }
@@ -872,6 +873,7 @@ html.dark[data-phone-thread] {
   --muted: #141414;
   --user-bubble: #1c1c1e;
   --user-bubble-radius: 24px;
+  --chat-image-radius: 24px;
   background: linear-gradient(180deg, #0a0a0a 0%, #0a0a0a 52%, #0c2015 80%, #103420 100%) !important;
 }
 html.dark[data-phone-thread] [data-details-panel] {

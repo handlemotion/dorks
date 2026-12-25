@@ -123,6 +123,17 @@ const subscribeAskedPr = (l: () => void) => {
 }
 const readAskedPr = () => askedPrVersion
 
+const detailsPanelAttr = (onThread: boolean) => (onThread ? undefined : '')
+
+/** On desktop, brings up a newly opened PR's tab automatically; on phone main chat, never hijacks the conversation. */
+function useAutoOpenHeadlinePr(headline: string | undefined, phone: boolean, initialPanel: string | undefined, open: (key: TabKey) => void) {
+  const seen = useRef(headline)
+  useEffect(() => {
+    if (!(phone && !initialPanel) && headline && headline !== seen.current) open(`pr:${headline}`)
+    seen.current = headline
+  }, [phone, initialPanel, headline, open])
+}
+
 export function ChatDetails({
   data,
   sideChatParent,
@@ -188,12 +199,7 @@ export function ChatDetails({
     askedPr.delete(sessionId)
     open(`pr:${url}`)
   }, [sessionId, open, asked])
-  // The agent just opened a pull request: bring its tab up. A chat that opens with one already open keeps the tab the owner was on.
-  const seenHeadline = useRef(headline)
-  useEffect(() => {
-    if (headline && headline !== seenHeadline.current) open(`pr:${headline}`)
-    seenHeadline.current = headline
-  }, [headline, open])
+  useAutoOpenHeadlinePr(headline, phone, initialPanel, open)
   // Every PR the agent opens or subscribes to gets its tab (its own PRs are subscribed automatically), once: the session remembers
   // which PRs had theirs, so one added while this panel was closed or another chat was in front opens when the panel shows.
   const subscribed = data.subscriptions
@@ -422,7 +428,7 @@ export function ChatDetails({
     <>
       <aside
         aria-label="Chat details"
-        data-details-panel
+        data-details-panel={detailsPanelAttr(onThread)}
         className={['flex h-full min-h-0 min-w-0 flex-col border-l border-border [--details-edge:10px] [--details-text:18px]', className].filter(Boolean).join(' ')}
       >
         <Tabs value={tabs.selected} onValueChange={(value) => tabs.select(value as TabKey)} className="min-h-0 min-w-0 flex-1 gap-0">

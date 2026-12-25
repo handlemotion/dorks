@@ -219,11 +219,19 @@ function ChatImageView({ src, alt }: { src?: string | Blob; alt?: string }) {
   // Shown from the server's smaller copy: the viewer opens the full image.
   const shown = typeof src === 'string' ? sizedImage(src, THUMB_WIDTH) : undefined
   if (index < 0)
-    return shown ? <SessionImage src={shown} alt={alt ?? ''} decoding="async" onError={() => setFailedSrc(src)} className={`block ${size} rounded-(--control-radius) bg-surface object-cover`} /> : null
+    return shown ? (
+      <SessionImage
+        src={shown}
+        alt={alt ?? ''}
+        decoding="async"
+        onError={() => setFailedSrc(src)}
+        className={`block ${size} rounded-(--chat-image-radius,var(--control-radius)) bg-surface object-cover`}
+      />
+    ) : null
   return (
     <ImageTrigger
       index={index}
-      className="block shrink-0 cursor-zoom-in rounded-(--control-radius) outline-none focus-visible:outline-2 focus-visible:outline-ring"
+      className="block shrink-0 cursor-zoom-in rounded-(--chat-image-radius,var(--control-radius)) outline-none focus-visible:outline-2 focus-visible:outline-ring"
       aria-label={`Open ${alt || 'image'}`}
     >
       {({ imageRef, morphRef }) => (
@@ -236,7 +244,7 @@ function ChatImageView({ src, alt }: { src?: string | Blob; alt?: string }) {
           alt={alt ?? ''}
           decoding="async"
           onError={() => setFailedSrc(src)}
-          className={`block ${size} rounded-(--control-radius) bg-surface object-cover`}
+          className={`block ${size} rounded-(--chat-image-radius,var(--control-radius)) bg-surface object-cover`}
         />
       )}
     </ImageTrigger>
