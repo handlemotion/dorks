@@ -5,6 +5,7 @@ import { Composer, type ComposerParts } from "@/components/Composer";
 import { ModelSheet, splitModelLabel } from "@/components/ModelSheet";
 import { imageDataUrl } from "@/lib/images";
 import { isRememberableProvider, writeLastModel } from "@/lib/lastModel";
+import { closePhotoSheet } from "@/lib/photos";
 import type { SessionThreadHandle } from "@/components/SessionThread";
 import type { ThreadAttachment, ThreadComposerState, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useWorkspace } from "@/lib/workspaces";
@@ -121,7 +122,10 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
   const [modelOpen, setModelOpen] = useState(false);
   const hidden = !!state && !state.visible;
   useEffect(() => {
-    if (hidden) void KeyboardController.dismiss();
+    if (hidden) {
+      void KeyboardController.dismiss();
+      closePhotoSheet();
+    }
   }, [hidden]);
   const modelChip = useMemo(() => {
     const model = state?.model;
@@ -135,6 +139,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
       onPress: () => {
         Keyboard.dismiss();
         void KeyboardController.dismiss();
+        closePhotoSheet();
         setModelOpen(true);
       },
     };

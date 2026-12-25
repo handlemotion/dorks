@@ -19,9 +19,9 @@ import {
 import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
 import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
-import Animated, { Easing, Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
+import Animated, { Extrapolation, FadeIn, FadeOut, LinearTransition, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
-import { useKeyboardOpen } from "@/components/ChatPage";
+import { IOS_KEYBOARD_EASING, useDockProgress, useKeyboardOpen } from "@/components/ChatPage";
 import { GlassSurface, Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { PressableScale } from "@/components/HeaderChrome";
@@ -30,7 +30,7 @@ import { useMobileDictation } from "@/lib/dictation";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
-import { closePhotoSheet, openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
+import { closePhotoSheet, isPhotoSheetOpen, openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
 import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors, useIsDark } from "@/lib/theme";
 
@@ -166,6 +166,10 @@ export function Composer({
    */
   async function pickPhotos() {
     if (!target) return;
+    if (isPhotoSheetOpen()) {
+      closePhotoSheet();
+      return;
+    }
     const keys = assets.current;
     const fail = (key: string) => setImages((xs) => xs.map((x) => (x.key === key ? { ...x, failed: true } : x)));
     try {
@@ -370,15 +374,14 @@ function inlineMicElement(listening: boolean, danger: string, muted: string, onP
   );
 }
 
-const IOS_KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
-
-function useFooterExpandStyle(expanded: boolean) {
-  const expandSV = useSharedValue(expanded ? 1 : 0);
+function useFooterExpandStyle(pinnedOpen: boolean) {
+  const dockProgress = useDockProgress();
+  const pinnedSV = useSharedValue(pinnedOpen ? 1 : 0);
   useEffect(() => {
-    expandSV.set(withTiming(expanded ? 1 : 0, { duration: 220, easing: IOS_KEYBOARD_EASING }));
-  }, [expanded, expandSV]);
+    pinnedSV.set(withTiming(pinnedOpen ? 1 : 0, { duration: 250, easing: IOS_KEYBOARD_EASING }));
+  }, [pinnedOpen, pinnedSV]);
   return useAnimatedStyle(() => {
-    const p = expandSV.get();
+    const p = Math.max(pinnedSV.get(), dockProgress ? dockProgress.get() : 0);
     return {
       height: interpolate(p, [0, 1], [0, FOOTER_HEIGHT], Extrapolation.CLAMP),
       opacity: interpolate(p, [0.15, 1], [0, 1], Extrapolation.CLAMP),
@@ -408,8 +411,9 @@ function NativeField({
 }) {
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
-  const expanded = keyboardOpen || text.trim().length > 0 || !!hasAttachments;
-  const footerAnimStyle = useFooterExpandStyle(expanded);
+  const pinnedOpen = text.trim().length > 0 || !!hasAttachments;
+  const expanded = keyboardOpen || pinnedOpen;
+  const footerAnimStyle = useFooterExpandStyle(pinnedOpen);
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
@@ -559,38 +563,53 @@ function sendable(images: Attachment[], uploads: Map<string, Promise<string>>, w
  * thumbnails cropped to fill, each with a small remove badge sitting on its top-right corner, mostly off the picture. A spinner covers
  * one while it uploads; a failed one is outlined red with an alert mark. More than fit scroll sideways. Nothing is drawn behind the row: the thread's soft scroll edge is under it.
  */
+const ATTACHMENTS_HEIGHT = THUMB + 14;
+
 function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (key: string) => void }) {
   const c = useColors();
-  if (!images.length) return null;
+  const hasImages = images.length > 0;
+  const openSV = useSharedValue(hasImages ? 1 : 0);
+  useEffect(() => {
+    openSV.set(withTiming(hasImages ? 1 : 0, { duration: 220, easing: IOS_KEYBOARD_EASING }));
+  }, [hasImages, openSV]);
+  const trayStyle = useAnimatedStyle(() => {
+    const p = openSV.get();
+    return {
+      height: interpolate(p, [0, 1], [0, ATTACHMENTS_HEIGHT], Extrapolation.CLAMP),
+      opacity: interpolate(p, [0.1, 1], [0, 1], Extrapolation.CLAMP),
+    };
+  });
   return (
-    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.tray} contentContainerStyle={s.images}>
-      {images.map((i) => (
-        <View key={i.key} style={s.item}>
-          <View style={[s.thumb, { borderColor: i.failed ? c.danger : c.border }, i.failed && s.failed]}>
-            {i.uri && <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />}
-            {!i.id && !i.failed && (
-              <View style={[StyleSheet.absoluteFill, s.veil]}>
-                <ActivityIndicator color="#fff" />
-              </View>
-            )}
-            {i.failed && (
-              <View style={[StyleSheet.absoluteFill, s.veil]}>
-                <Glyph symbol="exclamationmark.triangle.fill" icon={TriangleAlert} size={18} color="#fff" />
-              </View>
-            )}
-          </View>
-          <Pressable
-            onPress={() => onRemove(i.key)}
-            accessibilityRole="button"
-            accessibilityLabel={`Remove ${i.name}`}
-            hitSlop={10}
-            style={[s.remove, { backgroundColor: c.text, borderColor: c.thread }]}
-          >
-            <Glyph symbol="xmark" icon={X} size={9} color={c.thread} weight="semibold" />
-          </Pressable>
-        </View>
-      ))}
-    </ScrollView>
+    <Animated.View pointerEvents={hasImages ? "auto" : "none"} style={[s.trayWrap, trayStyle]}>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" style={s.tray} contentContainerStyle={s.images}>
+        {images.map((i) => (
+          <Animated.View key={i.key} entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} layout={LinearTransition.duration(200)} style={s.item}>
+            <View style={[s.thumb, { borderColor: i.failed ? c.danger : c.border }, i.failed && s.failed]}>
+              {i.uri && <Image source={{ uri: i.uri }} contentFit="cover" style={StyleSheet.absoluteFill} accessibilityIgnoresInvertColors />}
+              {!i.id && !i.failed && (
+                <View style={[StyleSheet.absoluteFill, s.veil]}>
+                  <ActivityIndicator color="#fff" />
+                </View>
+              )}
+              {i.failed && (
+                <View style={[StyleSheet.absoluteFill, s.veil]}>
+                  <Glyph symbol="exclamationmark.triangle.fill" icon={TriangleAlert} size={18} color="#fff" />
+                </View>
+              )}
+            </View>
+            <Pressable
+              onPress={() => onRemove(i.key)}
+              accessibilityRole="button"
+              accessibilityLabel={`Remove ${i.name}`}
+              hitSlop={10}
+              style={[s.remove, { backgroundColor: c.text, borderColor: c.thread }]}
+            >
+              <Glyph symbol="xmark" icon={X} size={9} color={c.thread} weight="semibold" />
+            </Pressable>
+          </Animated.View>
+        ))}
+      </ScrollView>
+    </Animated.View>
   );
 }
 
@@ -621,6 +640,7 @@ const s = StyleSheet.create({
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
   // Attachments sit inside the top of the composer card, matching desktop.
+  trayWrap: { overflow: "hidden" },
   tray: { flexGrow: 0 },
   images: { gap: 10, paddingHorizontal: 12, paddingTop: 12, paddingBottom: 2 },
   item: { width: THUMB, height: THUMB },

@@ -27,6 +27,7 @@ import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
 import { useCurrentDork } from "@/lib/lastDork";
 import { useMessageMenu } from "@/lib/messageMenu";
 import { recordPendingMessage } from "@/lib/pendingMessages";
+import { closePhotoSheet } from "@/lib/photos";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
 import type { AppPageId } from "@/lib/search";
@@ -100,6 +101,7 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
     if (next !== "closed") {
       Keyboard.dismiss();
       void KeyboardController.dismiss();
+      closePhotoSheet();
     }
   }, []);
 
@@ -259,6 +261,7 @@ function useChatTabs(current: Dork | undefined) {
           void Haptics.selectionAsync();
           Keyboard.dismiss();
           void KeyboardController.dismiss();
+          closePhotoSheet();
         }
         return clamped;
       });
@@ -324,6 +327,7 @@ export default function Home() {
   const openSearch = useCallback(() => {
     Keyboard.dismiss();
     void KeyboardController.dismiss();
+    closePhotoSheet();
     setSearching(true);
   }, []);
 
@@ -391,6 +395,7 @@ export default function Home() {
   const openPrSheet = useCallback(() => {
     Keyboard.dismiss();
     void KeyboardController.dismiss();
+    closePhotoSheet();
     setPrSheetOpen(true);
   }, []);
 
@@ -416,6 +421,7 @@ export default function Home() {
         onSelect={(_tab, idx) => {
           Keyboard.dismiss();
           void KeyboardController.dismiss();
+          closePhotoSheet();
           setTabIndex(idx);
         }}
       />

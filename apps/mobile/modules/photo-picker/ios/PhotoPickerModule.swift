@@ -38,23 +38,34 @@ public final class PhotoPickerModule: Module {
       guard let presenter = self.appContext?.utilities?.currentViewController() else {
         return promise.reject("ERR_PHOTO_PICKER", "There is no screen to show the photo picker on.")
       }
-      self.session?.finish()
-      let id = options.session
-      let session = PickerSession(
-        limit: options.limit,
-        selected: options.selected,
-        send: { [weak self] name, body in
-          var body = body
-          body["session"] = id
-          self?.sendEvent(name, body)
-        },
-        done: { [weak self] in
-          self?.session = nil
-          promise.resolve()
+      let startSession = {
+        let id = options.session
+        let session = PickerSession(
+          limit: options.limit,
+          selected: options.selected,
+          send: { [weak self] name, body in
+            var body = body
+            body["session"] = id
+            self?.sendEvent(name, body)
+          },
+          done: { [weak self] in
+            if self?.session?.matches(id: id) == true {
+              self?.session = nil
+            }
+            promise.resolve()
+          },
+          sessionId: id
+        )
+        self.session = session
+        session.present(from: presenter)
+      }
+      if let existing = self.session {
+        existing.dismiss {
+          startSession()
         }
-      )
-      self.session = session
-      session.present(from: presenter)
+      } else {
+        startSession()
+      }
     }
     .runOnQueue(.main)
 
@@ -133,7 +144,120 @@ final class CameraSession: NSObject, UIImagePickerControllerDelegate, UINavigati
   }
 }
 
+/**
+ * Container view controller for the docked photo tray sheet. Tracks presentation, interactive swipe-down dismissal,
+ * and final settle via UIViewControllerTransitionCoordinator + CADisplayLink so the composer stays locked to the
+ * top edge of the sheet without lagging behind when the sheet closes.
+ */
+final class PhotoTrayViewController: UIViewController {
+  var expectedHeight: CGFloat = 0
+  var onHeightChange: ((CGFloat, Int, Bool, CGFloat) -> Void)?
+  var onDidDismiss: (() -> Void)?
+
+  private var displayLink: CADisplayLink?
+  private var lastSentInteractive: CGFloat = -1
+  private var measuredDetentHeight: CGFloat = 0
+
+  override func viewWillAppear(_ animated: Bool) {
+    super.viewWillAppear(animated)
+    guard !isBeingDismissed else { return }
+    let target = measuredDetentHeight > 0 ? measuredDetentHeight : expectedHeight
+    let durationMs: Int
+    if let tc = transitionCoordinator, animated {
+      durationMs = max(200, min(350, Int((tc.transitionDuration * 1000).rounded())))
+    } else {
+      durationMs = animated ? 280 : 0
+    }
+    onHeightChange?(target, durationMs, false, target)
+  }
+
+  override func viewDidLayoutSubviews() {
+    super.viewDidLayoutSubviews()
+    guard !isBeingDismissed, !isBeingPresented, let window = view.window else { return }
+    if #available(iOS 16, *) {
+      let keyboardId = UISheetPresentationController.Detent.Identifier("dorks.keyboard")
+      if let selected = sheetPresentationController?.selectedDetentIdentifier, selected != keyboardId {
+        return
+      }
+    }
+    let frameInWindow = view.convert(view.bounds, to: window)
+    let actual = max(0, (window.bounds.height - frameInWindow.minY).rounded())
+    guard actual > 120, actual < window.bounds.height - 100 else { return }
+    let prev = measuredDetentHeight > 0 ? measuredDetentHeight : expectedHeight
+    if abs(actual - prev) > 1 {
+      measuredDetentHeight = actual
+      onHeightChange?(actual, 0, false, actual)
+    } else if measuredDetentHeight == 0 {
+      measuredDetentHeight = actual
+    }
+  }
+
+  override func viewWillDisappear(_ animated: Bool) {
+    super.viewWillDisappear(animated)
+    guard isBeingDismissed else { return }
+    let full = measuredDetentHeight > 0 ? measuredDetentHeight : expectedHeight
+    guard let tc = transitionCoordinator else {
+      stopDisplayLink()
+      onHeightChange?(0, animated ? 250 : 0, false, full)
+      return
+    }
+    if tc.isInteractive {
+      startDisplayLink()
+      tc.notifyWhenInteractionChanges { [weak self] context in
+        guard let self else { return }
+        self.stopDisplayLink()
+        let fullH = self.measuredDetentHeight > 0 ? self.measuredDetentHeight : self.expectedHeight
+        let remaining = max(140, min(320, Int((context.transitionDuration * (1 - context.percentComplete) * 1000).rounded())))
+        if context.isCancelled {
+          self.onHeightChange?(fullH, remaining, false, fullH)
+        } else {
+          self.onHeightChange?(0, remaining, false, fullH)
+        }
+      }
+    } else {
+      stopDisplayLink()
+      let durationMs = max(180, min(320, Int((tc.transitionDuration * 1000).rounded())))
+      onHeightChange?(0, durationMs, false, full)
+    }
+  }
+
+  override func viewDidDisappear(_ animated: Bool) {
+    super.viewDidDisappear(animated)
+    stopDisplayLink()
+    if isBeingDismissed {
+      onDidDismiss?()
+    }
+  }
+
+  private func startDisplayLink() {
+    stopDisplayLink()
+    lastSentInteractive = -1
+    let link = CADisplayLink(target: self, selector: #selector(trackInteractiveFrame))
+    link.add(to: .main, forMode: .common)
+    displayLink = link
+  }
+
+  private func stopDisplayLink() {
+    displayLink?.invalidate()
+    displayLink = nil
+    lastSentInteractive = -1
+  }
+
+  @objc private func trackInteractiveFrame() {
+    guard let window = view.window else { return }
+    let full = measuredDetentHeight > 0 ? measuredDetentHeight : expectedHeight
+    let layer = view.layer.presentation() ?? view.layer
+    let rectInWindow = layer.convert(layer.bounds, to: window.layer)
+    let visible = max(0, min(full, (window.bounds.height - rectInWindow.minY).rounded()))
+    if abs(visible - lastSentInteractive) >= 1 {
+      lastSentInteractive = visible
+      onHeightChange?(visible, 0, true, full)
+    }
+  }
+}
+
 final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPresentationControllerDelegate {
+  private let sessionId: Int
   private let limit: Int
   private let selected: [String]
   private let send: (String, [String: Any?]) -> Void
@@ -141,15 +265,36 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
   private var known: Set<String>
   private var continuous = false
   private var finished = false
+  private var lastHeight: CGFloat = 0
+  private var lastInteractive = false
   private var trayHeight: CGFloat = 0
-  private weak var host: UIViewController?
+  private weak var host: PhotoTrayViewController?
 
-  init(limit: Int, selected: [String], send: @escaping (String, [String: Any?]) -> Void, done: @escaping () -> Void) {
+  init(limit: Int, selected: [String], send: @escaping (String, [String: Any?]) -> Void, done: @escaping () -> Void, sessionId: Int) {
+    self.sessionId = sessionId
     self.limit = limit
     self.selected = selected
     self.send = send
     self.done = done
     self.known = []
+  }
+
+  func matches(id: Int) -> Bool {
+    return self.sessionId == id
+  }
+
+  private func emitHeight(_ height: CGFloat, duration: Int, interactive: Bool, fullHeight: CGFloat) {
+    if height == lastHeight && !interactive && !lastInteractive {
+      return
+    }
+    lastHeight = height
+    lastInteractive = interactive
+    send("onHeight", [
+      "height": height,
+      "duration": duration,
+      "interactive": interactive,
+      "fullHeight": fullHeight,
+    ])
   }
 
   func present(from presenter: UIViewController) {
@@ -170,7 +315,7 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
     let picker = PHPickerViewController(configuration: config)
     picker.delegate = self
     // Combined attachment dock: compact native Camera action card on top + embedded Photos picker directly underneath.
-    let sheet = UIViewController()
+    let sheet = PhotoTrayViewController()
     sheet.view.backgroundColor = .systemBackground
 
     let cameraBtn = UIButton(type: .system)
@@ -205,6 +350,15 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
     let bottomInset = presenter.view.safeAreaInsets.bottom
     let visualHeight = min(350, max(280, (presenter.view.bounds.height * 0.41).rounded()))
     trayHeight = visualHeight
+    sheet.expectedHeight = visualHeight
+    sheet.onHeightChange = { [weak self] h, duration, interactive, full in
+      guard let self, !self.finished else { return }
+      self.trayHeight = full
+      self.emitHeight(h, duration: duration, interactive: interactive, fullHeight: full)
+    }
+    sheet.onDidDismiss = { [weak self] in
+      self?.finish()
+    }
     if let presentation = sheet.sheetPresentationController {
       if #available(iOS 16, *) {
         let keyboardId = UISheetPresentationController.Detent.Identifier("dorks.keyboard")
@@ -222,30 +376,41 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
       presentation.delegate = self
     }
     host = sheet
-    // The keyboard goes, so the photo tray takes the keyboard's place directly under the composer.
+    // Announce the photo tray height before resigning the keyboard so the composer hands off seamlessly with zero tab flicker.
+    emitHeight(visualHeight, duration: 280, interactive: false, fullHeight: visualHeight)
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
-    send("onHeight", ["height": visualHeight, "duration": 280])
     presenter.present(sheet, animated: true)
   }
 
   @objc private func handleCameraTap() {
     guard !finished else { return }
-    host?.dismiss(animated: true) { [weak self] in
+    dismiss { [weak self] in
       self?.send("onAction", ["action": "camera"])
     }
-    finish()
   }
 
-  func dismiss() {
-    guard !finished else { return }
-    host?.dismiss(animated: true)
-    finish()
+  func dismiss(completion: (() -> Void)? = nil) {
+    guard !finished else {
+      completion?()
+      return
+    }
+    if let host, host.presentingViewController != nil {
+      host.dismiss(animated: true) { [weak self] in
+        self?.finish()
+        completion?()
+      }
+    } else {
+      finish()
+      completion?()
+    }
   }
 
   func finish() {
     guard !finished else { return }
     finished = true
-    send("onHeight", ["height": 0, "duration": 250])
+    if lastHeight > 0 {
+      emitHeight(0, duration: 220, interactive: false, fullHeight: trayHeight)
+    }
     done()
   }
 
@@ -265,25 +430,15 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
       for id in known.subtracting(now) { send("onRemove", ["id": id]) }
       known = now
     } else {
-      host?.dismiss(animated: true)
-      finish()
+      dismiss()
     }
   }
 
   // MARK: - UISheetPresentationControllerDelegate
 
   /** A swipe down closed the sheet. */
-
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
     finish()
-  }
-
-  func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheetPresentationController: UISheetPresentationController) {
-    if #available(iOS 16, *) {
-      let keyboardId = UISheetPresentationController.Detent.Identifier("dorks.keyboard")
-      let h = sheetPresentationController.selectedDetentIdentifier == keyboardId ? trayHeight : 0
-      send("onHeight", ["height": h, "duration": 240])
-    }
   }
 
   // MARK: - Loading

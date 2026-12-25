@@ -16,6 +16,7 @@ import { WorkspaceSheet } from "@/components/WorkspaceSheet";
 import { repoName } from "@/lib/format";
 import { isRememberableProvider, readLastModel, writeLastModel, type LastModel } from "@/lib/lastModel";
 import { recordPendingMessage } from "@/lib/pendingMessages";
+import { closePhotoSheet } from "@/lib/photos";
 import { useColors, useIsDark } from "@/lib/theme";
 import type { ThreadModel } from "@/lib/threadProtocol";
 import { useWorkspace } from "@/lib/workspaces";
@@ -169,11 +170,13 @@ export function NewWorkerPage({
 
   const openWorkspaceSheet = () => {
     Keyboard.dismiss();
+    closePhotoSheet();
     setWorkspaceOpen(true);
   };
 
   const openModelSheet = () => {
     Keyboard.dismiss();
+    closePhotoSheet();
     setModelSheetOpen(true);
   };
 
@@ -323,6 +326,7 @@ function NewWorkerHeader({ top, onClose }: { top: number; onClose?: () => void }
           label="Close new worker"
           onPress={() => {
             Keyboard.dismiss();
+            closePhotoSheet();
             onClose();
           }}
         >
