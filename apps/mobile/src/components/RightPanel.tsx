@@ -6,8 +6,10 @@ import { useMemo } from "react";
 import { Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { DorkFace } from "@/components/DorkFace";
+import { HEADER, HeaderButton } from "@/components/HeaderChrome";
 import { Icon, PrIcon, type AppIcon } from "@/components/Icon";
-import { Activity, Check, ChevronRight, CircleCheck, FolderTree, GitPullRequest, Layers, MessageCircle, Monitor, Pin, Smartphone, X } from "@/components/icons";
+import { Activity, ChevronLeft, ChevronRight, CircleCheck, FolderTree, GitPullRequest, Layers, Monitor, Pin, Smartphone } from "@/components/icons";
+import { SessionThread, type ActivePanel } from "@/components/SessionThread";
 import { WorkerRow } from "@/components/WorkerRow";
 import { dorkFaceState } from "@/lib/dorkState";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
@@ -21,13 +23,16 @@ type PanelItem = {
 };
 
 /**
- * The right-side details panel, revealed by swiping left on a chat or tapping the top-right panel button.
- * Uses a clean button menu instead of horizontal tabs:
- * - For a worker: Chat, Pull Requests, Progress, Artifacts, Changes, Files, Computer, iPhone, and Mark done.
- * - For a dork: identity header, its active Workers list (tapping opens the worker in the same White Island), and Mark done.
+ * Full-page Right Panel using the same surface (`c.island`) as the main thread:
+ * - Hosts all worker details (PRs, Progress, Artifacts, Changes, Files, Computer, iPhone) ON the right panel
+ *   so they never take over the main chat.
+ * - Uses clean phone-scaled menu buttons instead of horizontal tabs; tapping a panel opens it inside the right
+ *   panel with a back button returning to the menu.
+ * - For a dork: shows its identity, its active Workers list (tapping opens that worker in the main chat), and Mark done.
  */
 export function RightPanel({
   chat,
+  open,
   activePanel,
   onSelectPanel,
   onSelectSession,
@@ -35,8 +40,9 @@ export function RightPanel({
   onClose,
 }: {
   chat?: Dork;
-  activePanel: string | null;
-  onSelectPanel: (key: string | null) => void;
+  open: boolean;
+  activePanel: ActivePanel;
+  onSelectPanel: (panel: ActivePanel) => void;
   onSelectSession: (id: string) => void;
   onArchive: (dork: Dork) => void;
   onClose: () => void;
@@ -63,7 +69,7 @@ export function RightPanel({
 
   const panels = useMemo<PanelItem[]>(() => {
     if (!chat || dorkThread) return [];
-    const items: PanelItem[] = [
+    return [
       { key: "progress", label: "Progress", icon: Activity },
       { key: "artifacts", label: "Artifacts", icon: Layers, count: chat.images?.length || undefined },
       { key: "changes", label: prs.length ? "Working changes" : "Changes", icon: GitPullRequest },
@@ -71,190 +77,166 @@ export function RightPanel({
       { key: "computer", label: "Computer", icon: Monitor },
       { key: "simulator", label: "iPhone", icon: Smartphone },
     ];
-    return items;
   }, [chat, dorkThread, prs.length]);
 
-  const choosePanel = (key: string | null) => {
+  const openPanel = (key: string, title: string) => {
     void Haptics.selectionAsync();
-    onSelectPanel(key);
-    onClose();
+    onSelectPanel({ key, title });
   };
 
-  if (!chat) return <View style={[s.root, { backgroundColor: c.shell }]} />;
+  if (!chat) return <View style={[s.root, { backgroundColor: c.island }]} />;
 
   const isPrimary = primary?.id === chat.id;
   const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
+  const viewingPanel = !dorkThread && activePanel.key !== null;
 
   return (
-    <View style={[s.root, { backgroundColor: c.shell, paddingTop: top }]}>
-      {/* Header */}
-      <View style={s.header}>
+    <View style={[s.root, { backgroundColor: c.island, paddingTop: top }]}>
+      {/* Top header aligned with the main chat's 60pt header */}
+      <View style={[s.header, { borderBottomColor: viewingPanel ? c.hairline : "transparent" }]}>
+        <HeaderButton
+          label={viewingPanel ? "Back to panels" : "Back to chat"}
+          onPress={() => {
+            if (viewingPanel) onSelectPanel({ key: null });
+            else onClose();
+          }}
+        >
+          <Icon icon={ChevronLeft} size={20} color={c.text} />
+        </HeaderButton>
         <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
-          {dorkThread ? "Details" : "Panels"}
+          {viewingPanel ? activePanel.title || "Details" : dorkThread ? chat.title || "Details" : "Details"}
         </Text>
-        <Pressable accessibilityRole="button" accessibilityLabel="Close panel" onPress={onClose} hitSlop={8} style={({ pressed }) => [s.closeBtn, pressed && { backgroundColor: c.selected }]}>
-          <Icon icon={X} size={16} color={c.muted} />
-        </Pressable>
+        <View style={s.headerSpacer} />
       </View>
 
-      <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: Math.max(bottom, 16) + 12 }]} showsVerticalScrollIndicator={false}>
-        {dorkThread ? (
-          <>
-            {/* Dork identity */}
-            <View style={[s.card, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
-              <View style={s.identity}>
-                <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={36} label="" />
-                <View style={s.identityText}>
-                  <Text numberOfLines={2} style={[s.identityName, { color: c.text }]}>
-                    {chat.title || "New dork"}
-                  </Text>
-                  {isPrimary && (
-                    <View style={[s.chip, { backgroundColor: c.fill }]}>
-                      <Icon icon={Pin} size={11} color={c.muted} />
-                      <Text style={[s.chipText, { color: c.muted }]}>Primary</Text>
-                    </View>
-                  )}
+      {viewingPanel && activePanel.key ? (
+        /* Render the chosen desktop panel right inside the full-page Right Panel (never taking over the chat) */
+        <View style={s.panelHost}>
+          <SessionThread
+            key={`${chat.id}:${activePanel.key}`}
+            id={chat.id}
+            initialPanel={activePanel.key}
+            insets={{ top: 0, bottom: Math.max(bottom, 12) }}
+            focused={open}
+            onSelectSession={(id) => {
+              onSelectSession(id);
+              onClose();
+            }}
+          />
+        </View>
+      ) : (
+        <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingBottom: Math.max(bottom, 20) + 16 }]} showsVerticalScrollIndicator={false}>
+          {dorkThread ? (
+            <>
+              <View style={[s.card, { backgroundColor: c.fill }]}>
+                <View style={s.identity}>
+                  <DorkFace fill="none" seed={faceSeedOf(chat)} state={state} size={40} label="" />
+                  <View style={s.identityText}>
+                    <Text numberOfLines={2} style={[s.identityName, { color: c.text }]}>
+                      {chat.title || "New dork"}
+                    </Text>
+                    {isPrimary && (
+                      <View style={[s.chip, { backgroundColor: c.selected }]}>
+                        <Icon icon={Pin} size={11} color={c.muted} />
+                        <Text style={[s.chipText, { color: c.muted }]}>Primary</Text>
+                      </View>
+                    )}
+                  </View>
                 </View>
               </View>
-            </View>
 
-            {/* Workers list */}
-            <View style={s.sectionTitleRow}>
-              <Text style={[s.sectionLabel, { color: c.muted }]}>Workers</Text>
-              {workers.length > 0 && <Text style={[s.sectionCount, { color: c.subtle }]}>{workers.length}</Text>}
-            </View>
-            <View style={[s.card, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
-              {workers.length > 0 ? (
-                workers.map((worker, i) => (
-                  <View key={worker.id}>
-                    {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                    <WorkerRow
-                      worker={worker}
-                      onPress={() => {
-                        void Haptics.selectionAsync();
-                        onSelectSession(worker.id);
-                        onClose();
-                      }}
-                    />
+              <View style={s.sectionTitleRow}>
+                <Text style={[s.sectionLabel, { color: c.muted }]}>Workers</Text>
+                {workers.length > 0 && <Text style={[s.sectionCount, { color: c.subtle }]}>{workers.length}</Text>}
+              </View>
+              <View style={[s.card, { backgroundColor: c.fill }]}>
+                {workers.length > 0 ? (
+                  workers.map((worker, i) => (
+                    <View key={worker.id}>
+                      {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
+                      <WorkerRow
+                        worker={worker}
+                        onPress={() => {
+                          void Haptics.selectionAsync();
+                          onSelectSession(worker.id);
+                          onClose();
+                        }}
+                      />
+                    </View>
+                  ))
+                ) : (
+                  <Text style={[s.emptyWorkers, { color: c.muted }]}>No workers yet.</Text>
+                )}
+              </View>
+            </>
+          ) : (
+            <>
+              {prs.length > 0 && (
+                <>
+                  <View style={s.sectionTitleRow}>
+                    <Text style={[s.sectionLabel, { color: c.muted }]}>Pull requests</Text>
                   </View>
-                ))
-              ) : (
-                <Text style={[s.emptyWorkers, { color: c.muted }]}>No workers yet.</Text>
+                  <View style={[s.card, { backgroundColor: c.fill }]}>
+                    {prs.map((pr, i) => {
+                      const url = pr.url ?? "";
+                      const key = `pr:${url}`;
+                      const label = pr.number ? `PR #${pr.number}` : "Pull request";
+                      return (
+                        <View key={url || i}>
+                          {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
+                          <MenuButton label={label} sublabel={pr.title} lead={<PrIcon state={pr.state} size={17} />} tint={prColor(c, pr.state)} onPress={() => openPanel(key, label)} />
+                        </View>
+                      );
+                    })}
+                  </View>
+                </>
               )}
-            </View>
-          </>
-        ) : (
-          <>
-            {/* Worker: Back to chat button */}
-            <View style={[s.card, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
-              <MenuButton
-                label="Chat"
-                active={activePanel === null}
-                lead={<Icon icon={MessageCircle} size={17} color={activePanel === null ? c.brand : c.muted} />}
-                onPress={() => choosePanel(null)}
-              />
-            </View>
 
-            {/* Worker: Pull requests as menu buttons */}
-            {prs.length > 0 && (
-              <>
-                <View style={s.sectionTitleRow}>
-                  <Text style={[s.sectionLabel, { color: c.muted }]}>Pull requests</Text>
-                </View>
-                <View style={[s.card, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
-                  {prs.map((pr, i) => {
-                    const url = pr.url ?? "";
-                    const key = `pr:${url}`;
-                    const label = pr.number ? `PR #${pr.number}` : "Pull request";
-                    const active = activePanel === key;
-                    return (
-                      <View key={url || i}>
-                        {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                        <MenuButton label={label} sublabel={pr.title} active={active} lead={<PrIcon state={pr.state} size={15} />} tint={prColor(c, pr.state)} onPress={() => choosePanel(key)} />
-                      </View>
-                    );
-                  })}
-                </View>
-              </>
-            )}
-
-            {/* Worker: Panels as menu buttons (no tabs) */}
-            <View style={s.sectionTitleRow}>
-              <Text style={[s.sectionLabel, { color: c.muted }]}>Workspace</Text>
-            </View>
-            <View style={[s.card, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
-              {panels.map((item, i) => {
-                const active = activePanel === item.key;
-                return (
+              <View style={s.sectionTitleRow}>
+                <Text style={[s.sectionLabel, { color: c.muted }]}>Workspace</Text>
+              </View>
+              <View style={[s.card, { backgroundColor: c.fill }]}>
+                {panels.map((item, i) => (
                   <View key={item.key}>
                     {i > 0 && <View style={[s.rule, { backgroundColor: c.hairline }]} />}
-                    <MenuButton
-                      label={item.label}
-                      count={item.count}
-                      active={active}
-                      lead={<Icon icon={item.icon} size={17} color={active ? c.brand : c.muted} />}
-                      onPress={() => choosePanel(item.key)}
-                    />
+                    <MenuButton label={item.label} count={item.count} lead={<Icon icon={item.icon} size={19} color={c.text} />} onPress={() => openPanel(item.key, item.label)} />
                   </View>
-                );
-              })}
-            </View>
-          </>
-        )}
-
-        {/* Archive / Mark done action */}
-        {!isPrimary && (
-          <View style={[s.card, s.dangerCard, { backgroundColor: c.island, borderColor: c.islandBorder }]}>
-            <Pressable
-              accessibilityRole="button"
-              onPress={() => {
-                void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-                onArchive(chat);
-                onClose();
-              }}
-              style={({ pressed }) => [s.menuRow, pressed && { backgroundColor: c.selected }]}
-            >
-              <View style={s.menuIcon}>
-                <Icon icon={CircleCheck} size={17} color={c.danger} />
+                ))}
               </View>
-              <Text style={[s.menuLabel, { color: c.danger }]}>Mark done</Text>
-            </Pressable>
-          </View>
-        )}
-      </ScrollView>
+            </>
+          )}
+
+          {!isPrimary && (
+            <View style={[s.card, s.dangerCard, { backgroundColor: c.fill }]}>
+              <Pressable
+                accessibilityRole="button"
+                onPress={() => {
+                  void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+                  onArchive(chat);
+                  onClose();
+                }}
+                style={({ pressed }) => [s.menuRow, pressed && { backgroundColor: c.selected }]}
+              >
+                <View style={s.menuIcon}>
+                  <Icon icon={CircleCheck} size={19} color={c.danger} />
+                </View>
+                <Text style={[s.menuLabel, { color: c.danger }]}>Mark done</Text>
+              </Pressable>
+            </View>
+          )}
+        </ScrollView>
+      )}
     </View>
   );
 }
 
-function MenuButton({
-  label,
-  sublabel,
-  count,
-  active,
-  lead,
-  tint,
-  onPress,
-}: {
-  label: string;
-  sublabel?: string;
-  count?: number;
-  active: boolean;
-  lead: React.ReactNode;
-  tint?: string;
-  onPress: () => void;
-}) {
+function MenuButton({ label, sublabel, count, lead, tint, onPress }: { label: string; sublabel?: string; count?: number; lead: React.ReactNode; tint?: string; onPress: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => [s.menuRow, active && { backgroundColor: c.fill }, pressed && { backgroundColor: c.selected }]}
-    >
+    <Pressable accessibilityRole="button" accessibilityLabel={label} onPress={onPress} style={({ pressed }) => [s.menuRow, pressed && { backgroundColor: c.selected }]}>
       <View style={s.menuIcon}>{lead}</View>
       <View style={s.menuText}>
-        <Text numberOfLines={1} style={[s.menuLabel, { color: active ? c.text : (tint ?? c.text) }, active && s.menuActive]}>
+        <Text numberOfLines={1} style={[s.menuLabel, { color: tint ?? c.text }]}>
           {label}
         </Text>
         {sublabel ? (
@@ -264,35 +246,43 @@ function MenuButton({
         ) : null}
       </View>
       {count !== undefined && <Text style={[s.count, { color: c.muted }]}>{count}</Text>}
-      {active ? <Icon icon={Check} size={14} color={c.brand} /> : <Icon icon={ChevronRight} size={13} color={c.subtle} />}
+      <Icon icon={ChevronRight} size={14} color={c.subtle} />
     </Pressable>
   );
 }
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  header: { height: 48, flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingLeft: 16, paddingRight: 10 },
-  headerTitle: { fontSize: 15, fontWeight: "500" },
-  closeBtn: { width: 34, height: 34, borderRadius: 8, alignItems: "center", justifyContent: "center" },
+  header: {
+    height: HEADER,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    gap: 10,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  headerTitle: { flex: 1, fontSize: 16, fontWeight: "500", textAlign: "center" },
+  headerSpacer: { width: 44 },
+  panelHost: { flex: 1, minHeight: 0 },
   scroll: { flex: 1 },
-  body: { paddingHorizontal: 12, gap: 10 },
-  card: { borderRadius: 14, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
-  dangerCard: { marginTop: 6 },
-  identity: { flexDirection: "row", alignItems: "center", gap: 12, padding: 14 },
+  body: { paddingHorizontal: 16, paddingTop: 8, gap: 12 },
+  card: { borderRadius: 16, borderCurve: "continuous", overflow: "hidden" },
+  dangerCard: { marginTop: 8 },
+  identity: { flexDirection: "row", alignItems: "center", gap: 14, padding: 16 },
   identityText: { flex: 1, minWidth: 0, gap: 4, alignItems: "flex-start" },
-  identityName: { fontSize: 16, lineHeight: 21, fontWeight: "500" },
+  identityName: { fontSize: 17, lineHeight: 22, fontWeight: "500" },
   chip: { flexDirection: "row", alignItems: "center", gap: 4, height: 22, paddingHorizontal: 8, borderRadius: 11 },
   chipText: { fontSize: 12, fontWeight: "500" },
-  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 4, paddingTop: 4 },
-  sectionLabel: { fontSize: 12, fontWeight: "500" },
-  sectionCount: { fontSize: 12, fontVariant: ["tabular-nums"] },
-  emptyWorkers: { padding: 14, fontSize: size.small },
-  rule: { height: StyleSheet.hairlineWidth, marginLeft: 44 },
-  menuRow: { flexDirection: "row", alignItems: "center", gap: 10, minHeight: 46, paddingHorizontal: 14, paddingVertical: 8 },
-  menuIcon: { width: 20, alignItems: "center", justifyContent: "center" },
-  menuText: { flex: 1, minWidth: 0, gap: 1 },
-  menuLabel: { fontSize: size.ui - 1, lineHeight: 20, fontWeight: "400" },
-  menuActive: { fontWeight: "500" },
-  menuSublabel: { fontSize: 12, lineHeight: 16 },
-  count: { fontSize: 12, fontVariant: ["tabular-nums"], marginRight: 2 },
+  sectionTitleRow: { flexDirection: "row", alignItems: "center", gap: 6, paddingHorizontal: 6, paddingTop: 6 },
+  sectionLabel: { fontSize: 13, fontWeight: "500" },
+  sectionCount: { fontSize: 13, fontVariant: ["tabular-nums"] },
+  emptyWorkers: { padding: 16, fontSize: size.ui },
+  rule: { height: StyleSheet.hairlineWidth, marginLeft: 50 },
+  menuRow: { flexDirection: "row", alignItems: "center", gap: 12, minHeight: 52, paddingHorizontal: 16, paddingVertical: 10 },
+  menuIcon: { width: 22, alignItems: "center", justifyContent: "center" },
+  menuText: { flex: 1, minWidth: 0, gap: 2 },
+  menuLabel: { fontSize: 16, lineHeight: 22, fontWeight: "400" },
+  menuSublabel: { fontSize: 13, lineHeight: 18 },
+  count: { fontSize: 13, fontVariant: ["tabular-nums"], marginRight: 2 },
 });

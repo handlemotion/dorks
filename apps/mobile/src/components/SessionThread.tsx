@@ -46,6 +46,7 @@ export function SessionThread({
   ref,
   composer,
   insets,
+  initialPanel,
   focused: isFocused,
   onSelectSession,
   onPanelChange,
@@ -54,6 +55,8 @@ export function SessionThread({
   ref?: Ref<SessionThreadHandle>;
   composer?: ThreadComposerLink;
   insets?: ThreadInsets;
+  /** When mounted inside the Right Panel, opens directly to this details panel. */
+  initialPanel?: string;
   focused: boolean;
   onSelectSession?: (id: string) => void;
   onPanelChange?: (panel: ActivePanel) => void;
@@ -97,6 +100,7 @@ export function SessionThread({
     presence: target!.cloud.presence,
     appearance,
     insets,
+    initialPanel,
     org,
     user: { id: user.id, name: user.name, email: user.email },
   }));
