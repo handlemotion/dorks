@@ -737,10 +737,10 @@
   scroll-padding-top: var(--phone-top, 0px);
 }
 [data-phone-thread] [data-details-panel] {
-  padding-top: var(--phone-top, 0px);
+  padding-top: 0;
 }
 [data-phone-thread] [data-details-panel] [data-slot='message-scroller-content'] {
-  padding-top: 24px;
+  padding-top: calc(var(--phone-top, 0px) + 12px);
 }
 [data-phone-thread] [data-phone-composer]:not(:empty) {
   margin-bottom: calc(var(--phone-bottom, 0px) + var(--phone-lift-now, var(--phone-lift, 0px)));

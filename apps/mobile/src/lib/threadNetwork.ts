@@ -93,7 +93,7 @@ export function threadNetwork(
       }
       const cached = warm && !warm.abort.signal.aborted ? await warm.response : undefined;
       if (abort.signal.aborted) return;
-      const response = cached ?? (await fetch(url.href, { method: req.method, headers, body, redirect: "error", signal: abort.signal }));
+      const response = cached ?? (await fetchWithRetry(fetch, url.href, { method: req.method, headers, body, redirect: "error", signal: abort.signal }, canRetry(req, url)));
       const text = await forwardResponse(response, req.id, headers.get("accept") === "text/event-stream", send);
       const session = response.ok && text !== undefined ? firstPageOf(url) : undefined;
       if (session !== undefined) onFirstPage?.(session, text!);
@@ -148,4 +148,23 @@ async function forwardResponse(response: Response, id: number, stream: boolean, 
 
 function isStreamUrl(url: URL) {
   return url.protocol === "https:" && url.hostname.endsWith(".s2.dev") && !url.port;
+}
+
+/** Retries once on transient transport errors (e.g. iOS stale HTTP/2 keep-alive drop -1005) for safe/idempotent requests. */
+function canRetry(req: FetchRequest, url: URL): boolean {
+  if (req.method === "GET") return !isStreamUrl(url);
+  if (req.method !== "POST") return false;
+  if (/\/dorks\/[^/]+\/(messages|read|viewing|interrupt)$/.test(url.pathname)) return true;
+  return false;
+}
+
+async function fetchWithRetry(fetchFn: typeof globalThis.fetch, url: string, init: RequestInit, retryable: boolean): Promise<Response> {
+  try {
+    return await fetchFn(url, init);
+  } catch (err) {
+    if (!retryable || init.signal?.aborted) throw err;
+    await new Promise((r) => setTimeout(r, 150));
+    if (init.signal?.aborted) throw err;
+    return await fetchFn(url, init);
+  }
 }

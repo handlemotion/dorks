@@ -152,13 +152,19 @@ export function ChatDetails({
 }) {
   const tabs = useOpenTabs(sessionId, undefined, thread !== undefined)
   const onThread = thread !== undefined && (tabs.selected as string) === 'thread'
-  // On the phone, the right panel's native button menu selects panels (no horizontal tab strip).
+  // On the phone, the right panel hosts details panels (no horizontal tab strip).
+  // When mounted with `initialPanel` (inside the right panel), open straight to it; when mounted as the main chat,
+  // keep the chat on 'thread' and forward any in-chat panel asks (PR/Preview/File/Progress) to the native right panel.
   const phone = usePhoneThread()
+  const initialPanel = phone ? window.__DORKS_PHONE__?.initialPanel : undefined
   usePhoneNewTab(phone, tabs.add)
   usePhoneSelectPanel(phone, (key) => {
     if (!key) tabs.select('thread' as TabKey)
     else tabs.open(key as TabKey)
   })
+  useEffect(() => {
+    if (initialPanel) tabs.open(initialPanel as TabKey)
+  }, [initialPanel, tabs.open])
   const sideChats = useSideChats(sideChatParent)
   const { open } = tabs
   // A turn's card in the thread asks for its work: bring Progress up (also when the card opened this panel).
@@ -300,13 +306,17 @@ export function ChatDetails({
   }
   const openPr = (url: string) => open(`pr:${url}`)
 
-  // Report the active panel to the native iPhone host so the island header and right-panel button menu stay in sync.
+  // Report panel asks to the native iPhone host. In the main chat (`!initialPanel`), keep the chat on 'thread'
+  // so PRs/Progress/Artifacts open on the Right Panel instead of taking over the chat.
   const activePanelKey = onThread ? null : tabs.selected
   const activePanelTitle = activePanelKey ? label(activePanelKey).title : undefined
   useEffect(() => {
     if (!phone || !sessionId) return
-    postToHost({ kind: 'panel', session: sessionId, key: activePanelKey, title: activePanelTitle })
-  }, [phone, sessionId, activePanelKey, activePanelTitle])
+    if (activePanelKey && !initialPanel) {
+      postToHost({ kind: 'panel', session: sessionId, key: activePanelKey, title: activePanelTitle })
+      tabs.select('thread' as TabKey)
+    }
+  }, [phone, sessionId, initialPanel, activePanelKey, activePanelTitle, tabs])
 
   const verifications = data.transcript?.flatMap((block) => (block.kind === 'verificationRun' ? [block.run] : []))
   const prPanel = (url: string) => {

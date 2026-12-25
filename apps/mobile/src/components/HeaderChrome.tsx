@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from "react";
 import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
+import Svg, { Line } from "react-native-svg";
 import { useColors } from "@/lib/theme";
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
@@ -8,6 +9,16 @@ const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 /** Eevee's header button size (44pt circle) and header height below the status bar (60pt). */
 export const HEADER_BUTTON = 44;
 export const HEADER = 60;
+
+/** Minimal 2-line navigation menu icon with a shorter bottom line. */
+export function MenuTwoLines({ size = 20, color }: { size?: number; color: string }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" accessible={false}>
+      <Line x1="4" y1="8.5" x2="20" y2="8.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+      <Line x1="4" y1="15.5" x2="14.5" y2="15.5" stroke={color} strokeWidth="1.8" strokeLinecap="round" />
+    </Svg>
+  );
+}
 
 /** A button that dips gently on touch-down (ported from handlemotion/eevee). */
 export function PressableScale({

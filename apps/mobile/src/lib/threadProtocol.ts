@@ -20,6 +20,8 @@ export type ThreadConfig = {
   appearance: "light" | "dark";
   /** How far the content keeps clear of the native chrome floating over the thread (the bar at the top, the composer at the bottom). */
   insets?: ThreadInsets;
+  /** When mounted inside the Right Panel, open straight to this details panel (never showing the chat transcript). */
+  initialPanel?: string;
 };
 
 /** A chat's newest events, kept on the phone from an earlier visit. */
