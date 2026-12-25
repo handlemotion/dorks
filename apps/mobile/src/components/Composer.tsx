@@ -323,9 +323,10 @@ export function Composer({
 
 function ComposerCard({ children }: { children: React.ReactNode }) {
   const dark = useIsDark();
+  const borderColor = dark ? "rgba(255,255,255,0.08)" : "rgba(0,0,0,0.06)";
   return (
     <View style={s.nativeCardWrap}>
-      <View style={[s.nativeCard, { backgroundColor: dark ? "#1c1c1e" : "#ffffff" }]}>{children}</View>
+      <View style={[s.nativeCard, { backgroundColor: dark ? "#1c1c1e" : "#ffffff", borderColor }]}>{children}</View>
     </View>
   );
 }
@@ -456,12 +457,14 @@ function NativeField({
         </Host>
         {expanded && <ComposerTopFade />}
       </View>
-      <Animated.View pointerEvents={expanded ? "auto" : "none"} accessibilityElementsHidden={!expanded} style={[s.footer, footerAnimStyle]}>
-        <Host matchContents>{addButton}</Host>
-        {modelChip && <ModelChipButton chip={modelChip} />}
-        <View style={s.footerSpacer} />
-        <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
-        <Host matchContents>{sendButton}</Host>
+      <Animated.View pointerEvents={expanded ? "auto" : "none"} accessibilityElementsHidden={!expanded} style={[s.footerWrap, footerAnimStyle]}>
+        <View style={s.footer}>
+          <Host matchContents>{addButton}</Host>
+          {modelChip && <ModelChipButton chip={modelChip} />}
+          <View style={s.footerSpacer} />
+          <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
+          <Host matchContents>{sendButton}</Host>
+        </View>
       </Animated.View>
     </View>
   );
@@ -613,7 +616,7 @@ const s = StyleSheet.create({
   root: { paddingHorizontal: 12, gap: 8 },
   row: { flexDirection: "row", alignItems: "flex-end", gap: 8 },
   nativeCardWrap: { flex: 1, minWidth: 0 },
-  nativeCard: { width: "100%", borderRadius: 24, borderCurve: "continuous", overflow: "hidden" },
+  nativeCard: { width: "100%", borderRadius: 24, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   composer: { flex: 1, minWidth: 0, borderRadius: 22, paddingLeft: 4, paddingRight: 4 },
   line: { flexDirection: "row", alignItems: "flex-end", minHeight: 44 },
   input: { flex: 1, fontSize: size.message, lineHeight: 22, minHeight: 44, maxHeight: INPUT_MAX, paddingHorizontal: 10, paddingVertical: INPUT_PAD + 2, textAlign: "left" },
@@ -632,7 +635,8 @@ const s = StyleSheet.create({
   fieldWrap: { position: "relative", width: "100%" },
   topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },
-  footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4, overflow: "hidden" },
+  footerWrap: { overflow: "hidden" },
+  footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
   footerSpacer: { flex: 1 },
   micConnecting: { width: SLOT, height: SLOT, alignItems: "center", justifyContent: "center" },
   chipSlot: { height: SLOT, paddingHorizontal: 2, justifyContent: "center", flexShrink: 1 },

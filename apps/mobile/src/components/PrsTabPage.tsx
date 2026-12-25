@@ -190,9 +190,8 @@ const s = StyleSheet.create({
   empty: { paddingTop: 96, alignItems: "center" },
   emptyText: { fontSize: 15 },
   card: {
-    borderRadius: 20,
+    borderRadius: 24,
     borderCurve: "continuous",
-    borderWidth: StyleSheet.hairlineWidth,
     paddingHorizontal: 16,
     paddingVertical: 14,
     gap: 8,

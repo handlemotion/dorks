@@ -1,8 +1,11 @@
 import { useEffect, useState, type ReactNode } from 'react'
-import { CircleCheckFilledIcon, CircleDashedIcon, CircleIcon, CircleMinusIcon, CircleXFilledIcon, ExternalLinkIcon, LoaderCircleIcon, RocketIcon } from '@dorks/ui/icons'
+import { createPortal } from 'react-dom'
+import { ChevronRightIcon, CircleCheckFilledIcon, CircleDashedIcon, CircleIcon, CircleMinusIcon, CircleXFilledIcon, ExternalLinkIcon, LoaderCircleIcon, RocketIcon, XIcon } from '@dorks/ui/icons'
 import type { Block, ShipStage, ShipStageState, ShipView } from '@dorks/shared'
 import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { workedFor } from '../lib/duration'
+import { usePhoneThread } from '../phone/context'
+import { postToHost } from '../phone/transport'
 
 // What a merged pull request set off (docs/shipping.md): the workflows on the merge commit, migrations, other apps' checks and
 // deployments, as the server follows them. One card per PR, on the surface fill, where the merge happened in the thread. A card never
@@ -69,8 +72,79 @@ type Shot = (stage: ShipStage & { image: string }) => ReactNode
  * screenshot of the live page under its note (ship_verify); without it the card shows none.
  */
 export function ShipCard({ block, shot }: { block: ShipBlock; shot?: Shot }) {
+  const phone = usePhoneThread()
   if (block.ship.status === 'quiet') return <ShipLine ship={block.ship} />
+  if (phone) return <PhoneShipRow ship={block.ship} shot={shot} />
   return <ShipPanel ship={block.ship} shot={shot} />
+}
+
+function shipSummaryIcon(ship: ShipView): ShipStageState {
+  if (ship.status === 'failed' || ship.status === 'stalled') return 'failed'
+  if (ship.status === 'shipped') return 'passed'
+  return ship.stages.some((s) => s.state === 'running') ? 'running' : 'pending'
+}
+
+/** Single-row compact shipping card on phone that opens a bottom drawer showing all checks. */
+function PhoneShipRow({ ship, shot }: { ship: ShipView; shot?: Shot }) {
+  const [open, setOpen] = useState(false)
+  const watching = ship.endedAt === undefined
+  const now = useNow(watching)
+  const { stages } = ship
+  const time = watching ? workedFor(now - ship.startedAt) : stages.length ? workedFor(lastEnd(stages, ship.endedAt ?? ship.startedAt) - ship.startedAt) : undefined
+  const passed = stages.filter((s) => s.state === 'passed').length
+  const bad = ship.status === 'failed' || ship.status === 'stalled'
+  const iconState = shipSummaryIcon(ship)
+  const Icon = STAGE_ICON[iconState].icon
+
+  const openDrawer = () => {
+    postToHost({ kind: 'haptic', style: 'selection' })
+    setOpen(true)
+  }
+
+  return (
+    <>
+      <button
+        type="button"
+        data-testid="ship"
+        data-status={ship.status}
+        onClick={openDrawer}
+        className="my-1 flex w-full cursor-pointer items-center gap-2.5 rounded-[24px] bg-surface px-4 py-3 text-left transition-transform active:scale-[0.99]"
+      >
+        <Icon aria-label={STAGE_ICON[iconState].label} className={`size-4 shrink-0 ${STAGE_ICON[iconState].className}`} />
+        <span className={`min-w-0 flex-1 truncate text-[14.5px] font-medium ${bad ? 'text-destructive' : 'text-foreground'}`}>{headline(ship)}</span>
+        {stages.length > 0 && (
+          <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+            {passed}/{stages.length}
+          </span>
+        )}
+        {time && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{time}</span>}
+        <ChevronRightIcon aria-hidden className="size-4 shrink-0 text-muted-foreground/70" />
+      </button>
+
+      {open &&
+        createPortal(
+          <div className="fixed inset-0 z-50 flex flex-col justify-end" role="dialog" aria-modal="true" aria-label={headline(ship)}>
+            <div className="absolute inset-0 bg-black/35 backdrop-blur-[2px]" onClick={() => setOpen(false)} />
+            <div className="relative z-10 max-h-[82dvh] overflow-y-auto rounded-t-[28px] bg-surface px-4 pt-3 pb-[max(env(safe-area-inset-bottom,16px),20px)]">
+              <div className="mx-auto mb-3 h-1 w-9 rounded-full bg-border" />
+              <div className="mb-2 flex items-center justify-between gap-2 px-1">
+                <span className={`text-[16px] font-medium ${bad ? 'text-destructive' : 'text-foreground'}`}>{headline(ship)}</span>
+                <button
+                  type="button"
+                  aria-label="Close shipping checks"
+                  onClick={() => setOpen(false)}
+                  className="inline-flex size-8 items-center justify-center rounded-full border border-border bg-surface text-foreground"
+                >
+                  <XIcon className="size-4" />
+                </button>
+              </div>
+              <ShipPanel ship={ship} shot={shot} />
+            </div>
+          </div>,
+          document.body,
+        )}
+    </>
+  )
 }
 
 function ShipLine({ ship }: { ship: ShipView }) {
