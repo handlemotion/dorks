@@ -18,18 +18,19 @@ export const GLASS_CIRCLE = 44;
  * A floating surface: a pill, a circle, the composer. Liquid Glass where iOS has it, else a blurred material in the system's chrome tint,
  * so content always shows through and nothing reads as a filled bar.
  */
-export function GlassSurface({ children, style, interactive }: { children?: ReactNode; style?: StyleProp<ViewStyle>; interactive?: boolean }) {
+export function GlassSurface({ children, style, interactive, tintColor }: { children?: ReactNode; style?: StyleProp<ViewStyle>; interactive?: boolean; tintColor?: string }) {
   const c = useColors();
   const dark = useIsDark();
   if (LIQUID)
     return (
-      <GlassView isInteractive={interactive} style={style}>
+      <GlassView isInteractive={interactive} tintColor={tintColor} style={style}>
         {children}
       </GlassView>
     );
   return (
     <View style={[style, s.clip, { borderColor: c.border }]}>
       <BlurView tint={dark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"} intensity={90} style={s.material} />
+      {tintColor && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: tintColor, opacity: 0.85 }]} />}
       {children}
     </View>
   );
