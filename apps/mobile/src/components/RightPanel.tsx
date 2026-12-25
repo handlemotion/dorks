@@ -25,6 +25,7 @@ type TabDef = {
 };
 
 const NEW_TAB = "__new__";
+const TAB_BAR = 42;
 
 function workerCatalog(chat: Dork | undefined, dorkThread: boolean): TabDef[] {
   if (!chat || dorkThread) return [];
@@ -174,7 +175,8 @@ export function RightPanel({
     setChoosingNewTab((was) => (openKeys.length ? !was : true));
   };
 
-  const topInset = top + HEADER;
+  const hasTabs = tabs.length > 0;
+  const topInset = top + HEADER + (hasTabs ? TAB_BAR : 0);
   return (
     <View style={[s.root, { backgroundColor: c.island }]}>
       {dorkThread ? (
@@ -207,23 +209,32 @@ export function RightPanel({
         />
       )}
 
-      <TopFade height={topInset + 28} />
+      <TopFade height={topInset + 24} />
       <View pointerEvents="box-none" style={[s.floatingHeader, { top }]}>
         <View style={s.header}>
           <HeaderButton label="Back to chat" onPress={onClose}>
             <Icon icon={ChevronLeft} size={20} color={c.text} />
           </HeaderButton>
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={s.tabStrip} style={s.tabScroll}>
-            {tabs.map((tab) => (
-              <TabPill key={tab.key} tab={tab} active={tab.key === activeKey} closable={!dorkThread && tab.key === activeKey} onPress={() => pickTab(tab)} onClose={() => closeTab(tab.key)} />
-            ))}
-          </ScrollView>
-          {!dorkThread && (
+          <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
+            {chat.title || (dorkThread ? "Dork" : "Worker")}
+          </Text>
+          {!dorkThread ? (
             <HeaderButton label="New tab" background={choosingNewTab ? c.selected : undefined} onPress={toggleNewTab}>
               <Icon icon={Plus} size={19} color={c.text} />
             </HeaderButton>
+          ) : (
+            <View style={s.headerSpacer} />
           )}
         </View>
+        {hasTabs && (
+          <View style={[s.tabBar, { borderBottomColor: c.hairline }]}>
+            <ScrollView horizontal showsHorizontalScrollIndicator={false} alwaysBounceHorizontal={false} contentContainerStyle={s.tabStrip} style={s.tabScroll}>
+              {tabs.map((tab) => (
+                <TabPill key={tab.key} tab={tab} active={tab.key === activeKey} closable={!dorkThread && tab.key === activeKey} onPress={() => pickTab(tab)} onClose={() => closeTab(tab.key)} />
+              ))}
+            </ScrollView>
+          </View>
+        )}
       </View>
     </View>
   );
@@ -283,13 +294,8 @@ function WorkerPanelBody({
 function TabPill({ tab, active, closable, onPress, onClose }: { tab: TabDef; active: boolean; closable: boolean; onPress: () => void; onClose: () => void }) {
   const c = useColors();
   return (
-    <Pressable
-      accessibilityRole="tab"
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => [s.tab, active ? { backgroundColor: c.headerButtonBg } : pressed ? { backgroundColor: c.fill } : undefined]}
-    >
-      {tab.prState !== undefined ? <PrIcon state={tab.prState} size={15} /> : tab.icon ? <Icon icon={tab.icon} size={15} color={active ? c.text : c.muted} /> : null}
+    <Pressable accessibilityRole="tab" accessibilityState={{ selected: active }} onPress={onPress} style={({ pressed }) => [s.tab, pressed && !active && { opacity: 0.7 }]}>
+      {tab.prState !== undefined ? <PrIcon state={tab.prState} size={14} /> : tab.icon ? <Icon icon={tab.icon} size={14} color={active ? c.text : c.muted} /> : null}
       <Text numberOfLines={1} style={[s.tabLabel, { color: active ? c.text : c.muted }, active && s.tabActive]}>
         {tab.label}
       </Text>
@@ -299,6 +305,7 @@ function TabPill({ tab, active, closable, onPress, onClose }: { tab: TabDef; act
           <Icon icon={X} size={12} color={c.muted} />
         </Pressable>
       )}
+      {active && <View style={[s.tabIndicator, { backgroundColor: c.text }]} />}
     </Pressable>
   );
 }
@@ -454,19 +461,24 @@ const s = StyleSheet.create({
     height: HEADER,
     flexDirection: "row",
     alignItems: "center",
+    justifyContent: "space-between",
     paddingHorizontal: 14,
-    gap: 8,
+    gap: 10,
   },
+  headerTitle: { flex: 1, minWidth: 0, textAlign: "center", fontSize: 16, lineHeight: 20, fontWeight: "500" },
+  headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
+  tabBar: { height: TAB_BAR, borderBottomWidth: StyleSheet.hairlineWidth },
   tabScroll: { flex: 1 },
-  tabStrip: { alignItems: "center", gap: 6 },
+  tabStrip: { alignItems: "stretch", paddingHorizontal: 14, gap: 4 },
   tab: {
+    position: "relative",
     flexDirection: "row",
     alignItems: "center",
     gap: 6,
-    height: HEADER_BUTTON,
-    paddingHorizontal: 14,
-    borderRadius: HEADER_BUTTON / 2,
+    height: TAB_BAR,
+    paddingHorizontal: 12,
   },
+  tabIndicator: { position: "absolute", left: 10, right: 10, bottom: 0, height: 2, borderRadius: 1 },
   tabLabel: { fontSize: 14.5, lineHeight: 19, fontWeight: "400" },
   tabActive: { fontWeight: "500" },
   tabCount: { fontSize: 13, fontVariant: ["tabular-nums"] },
