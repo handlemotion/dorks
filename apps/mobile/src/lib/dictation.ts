@@ -12,6 +12,13 @@ type NativeAudioCapture = {
 
 const nativeAudio = requireOptionalNativeModule<NativeAudioCapture>("DorksAudioCapture");
 
+function decodeFrame(data: unknown): string {
+  if (typeof data === "string") return data;
+  if (data instanceof ArrayBuffer) return new TextDecoder("utf-8").decode(new Uint8Array(data));
+  if (ArrayBuffer.isView(data)) return new TextDecoder("utf-8").decode(new Uint8Array(data.buffer, data.byteOffset, data.byteLength));
+  return "";
+}
+
 /** Live Gemini Transcribe 1 dictation over WebSocket using the workspace's dictation grant + native 16kHz PCM mic capture. */
 export function useMobileDictation({ text, onChangeText }: { text: string; onChangeText: (next: string) => void }) {
   const client = useOptionalDorksClient();
@@ -88,10 +95,19 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
       const modelPath = grant.model.startsWith("models/") ? grant.model : `models/${grant.model}`;
 
       const ws = new WebSocket(url);
+      ws.binaryType = "arraybuffer";
       wsRef.current = ws;
 
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("Gemini transcription timed out")), 8000);
+        let settled = false;
+        const done = (err?: Error) => {
+          if (settled) return;
+          settled = true;
+          clearTimeout(timer);
+          if (err) reject(err);
+          else resolve();
+        };
+        const timer = setTimeout(() => done(new Error("Gemini transcription timed out")), 8000);
         ws.onopen = () => {
           ws.send(
             JSON.stringify({
@@ -104,7 +120,7 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
           );
         };
         ws.onmessage = (event) => {
-          const raw = typeof event.data === "string" ? event.data : "";
+          const raw = decodeFrame(event.data);
           if (!raw) return;
           try {
             const msg = JSON.parse(raw) as {
@@ -114,10 +130,7 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
                 inputTranscription?: { text?: string };
               };
             };
-            if (msg.setupComplete) {
-              clearTimeout(timer);
-              resolve();
-            }
+            if (msg.setupComplete) done();
             const sc = msg.serverContent;
             if (sc?.interimInputTranscription?.text !== undefined) {
               interimRef.current = sc.interimInputTranscription.text;
@@ -134,11 +147,10 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
           }
         };
         ws.onerror = () => {
-          clearTimeout(timer);
-          reject(new Error("Could not connect to Gemini transcription"));
+          done(new Error("Could not connect to Gemini transcription"));
         };
-        ws.onclose = () => {
-          clearTimeout(timer);
+        ws.onclose = (event) => {
+          if (!settled) done(new Error(event.reason || `Gemini transcription closed (${event.code})`));
           if (wsRef.current === ws) stop();
         };
       });
@@ -160,8 +172,8 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
   }, [client, emitDraft, stop]);
 
   const toggle = useCallback(() => {
+    void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
     if (listening || connecting) {
-      void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
       stop();
     } else {
       void start();

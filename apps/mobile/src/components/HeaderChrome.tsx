@@ -1,9 +1,10 @@
+import { BlurView } from "expo-blur";
 import { useState, type ReactNode } from "react";
-import { Pressable, type PressableProps, type StyleProp, View, type ViewStyle } from "react-native";
+import { Pressable, type PressableProps, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
 import Animated, { cubicBezier } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
 import { GlassSurface, LIQUID } from "@/components/Glass";
-import { useColors } from "@/lib/theme";
+import { useColors, useIsDark } from "@/lib/theme";
 
 const EASE_OUT = cubicBezier(0.23, 1, 0.32, 1);
 
@@ -94,23 +95,45 @@ export function HeaderButton({ label, background, onPress, children }: { label: 
 }
 
 /**
- * Eevee's top fade veil: messages soften and sink into the island surface as they scroll under the header.
- * Paired with the thread's own progressive top blur (`[data-phone-edge="top"]`) when `topInset` is passed.
+ * Soft top blur + fade veil: content softens and sinks into the island surface as it scrolls under the header.
  */
 export function TopFade({ height }: { height: number }) {
   const c = useColors();
+  const dark = useIsDark();
   const tint = (opacity: number) => c.islandClear.replace(/0\)$/, `${opacity})`);
   return (
-    <View
-      pointerEvents="none"
-      style={{
-        position: "absolute",
-        top: 0,
-        left: 0,
-        right: 0,
-        height,
-        experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.96)} 0%, ${tint(0.9)} 32%, ${tint(0.72)} 54%, ${tint(0.38)} 74%, ${tint(0.11)} 90%, ${tint(0)} 100%)`,
-      }}
-    />
+    <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height }}>
+      <BlurView tint={dark ? "dark" : "light"} intensity={14} style={[StyleSheet.absoluteFill, { bottom: Math.round(height * 0.35) }]} />
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.96)} 0%, ${tint(0.9)} 32%, ${tint(0.72)} 54%, ${tint(0.38)} 74%, ${tint(0.11)} 90%, ${tint(0)} 100%)`,
+          },
+        ]}
+      />
+    </View>
+  );
+}
+
+/**
+ * Matching soft bottom blur + fade veil behind the floating composer and bottom tabs on non-chat tabs.
+ */
+export function BottomFade({ height }: { height: number }) {
+  const c = useColors();
+  const dark = useIsDark();
+  const tint = (opacity: number) => c.islandClear.replace(/0\)$/, `${opacity})`);
+  return (
+    <View pointerEvents="none" style={{ position: "absolute", bottom: 0, left: 0, right: 0, height }}>
+      <BlurView tint={dark ? "dark" : "light"} intensity={14} style={[StyleSheet.absoluteFill, { top: Math.round(height * 0.28) }]} />
+      <View
+        style={[
+          StyleSheet.absoluteFill,
+          {
+            experimental_backgroundImage: `linear-gradient(to top, ${tint(0.96)} 0%, ${tint(0.88)} 38%, ${tint(0.66)} 62%, ${tint(0.28)} 82%, ${tint(0)} 100%)`,
+          },
+        ]}
+      />
+    </View>
   );
 }

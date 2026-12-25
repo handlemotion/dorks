@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { Extrapolation, interpolate, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { GlassSurface, LIQUID } from "@/components/Glass";
@@ -32,11 +32,12 @@ export function openPrsOf(list: PrItem[]): PrItem[] {
   return list.filter(isOpenPr).reverse();
 }
 
-/** Sorts a worker's PRs with open PRs first (newest first within each group). */
+/** Sorts a worker's PRs: open on top, closed next, merged at the bottom (newest first within each group). */
 export function sortPrs(list: PrItem[]): PrItem[] {
   const open = list.filter(isOpenPr).reverse();
-  const rest = list.filter((pr) => !isOpenPr(pr)).reverse();
-  return [...open, ...rest];
+  const closed = list.filter((pr) => pr.state === "closed").reverse();
+  const merged = list.filter((pr) => pr.state === "merged").reverse();
+  return [...open, ...closed, ...merged];
 }
 
 /**
@@ -54,14 +55,14 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
   const cardWidth = Math.max(280, screenWidth - 28);
   const [index, setIndex] = useState(0);
   const [sliding, setSliding] = useState(false);
-  const sheetY = useSharedValue(320);
+  const sheetY = useSharedValue(180);
 
   useEffect(() => {
     if (visible) {
       setIndex(0);
       setSliding(false);
-      sheetY.set(320);
-      sheetY.set(withSpring(0, { damping: 28, stiffness: 320 }));
+      sheetY.set(180);
+      sheetY.set(withSpring(0, { duration: 220, dampingRatio: 0.94, reduceMotion: ReduceMotion.System }));
     }
   }, [visible, sheetY]);
 
@@ -77,7 +78,7 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
       if (e.translationY > 70 || e.velocityY > 500) {
         scheduleOnRN(onClose);
       } else {
-        sheetY.set(withSpring(0, { damping: 28, stiffness: 320 }));
+        sheetY.set(withSpring(0, { duration: 220, dampingRatio: 0.94, reduceMotion: ReduceMotion.System }));
       }
     });
 

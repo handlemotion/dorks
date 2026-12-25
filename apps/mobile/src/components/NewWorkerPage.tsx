@@ -191,7 +191,7 @@ export function NewWorkerPage({
 
   const body = (
     <ChatPage
-      background={overlay ? "transparent" : c.island}
+      background="transparent"
       topInset={0}
       gesture={gesture}
       onKeyboard={(k) => setKeyboardLift(k.lift)}
@@ -216,7 +216,12 @@ export function NewWorkerPage({
           <View style={s.center}>
             <Text style={[s.heading, { color: c.text }]}>
               What are we working on in{" "}
-              <Text accessibilityRole="button" accessibilityLabel={`Change workspace: ${targetLabel}`} onPress={openWorkspaceSheet} style={[s.targetWord, { color: c.text }]}>
+              <Text
+                accessibilityRole="button"
+                accessibilityLabel={`Change workspace: ${targetLabel}`}
+                onPress={openWorkspaceSheet}
+                style={[s.targetWord, { color: c.muted, textDecorationColor: c.muted }]}
+              >
                 {targetLabel}
               </Text>
               ?
@@ -321,5 +326,5 @@ const s = StyleSheet.create({
   body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 24 },
   center: { alignItems: "center", paddingBottom: 40 },
   heading: { fontSize: 26, lineHeight: 35, fontWeight: "400", textAlign: "center", letterSpacing: -0.4 },
-  targetWord: { textDecorationLine: "underline", fontWeight: "500" },
+  targetWord: { textDecorationLine: "underline", fontWeight: "400" },
 });

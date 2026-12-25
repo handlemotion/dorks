@@ -3,7 +3,7 @@ type DorkLocation = NonNullable<CreateDorkInput["location"]>;
 import * as Haptics from "expo-haptics";
 import { useEffect } from "react";
 import { Modal, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
-import Animated, { useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
@@ -47,12 +47,12 @@ export function WorkspaceSheet({
 }) {
   const c = useColors();
   const { bottom } = useSafeAreaInsets();
-  const sheetY = useSharedValue(360);
+  const sheetY = useSharedValue(180);
 
   useEffect(() => {
     if (visible) {
-      sheetY.set(360);
-      sheetY.set(withSpring(0, { damping: 28, stiffness: 320 }));
+      sheetY.set(180);
+      sheetY.set(withSpring(0, { duration: 220, dampingRatio: 0.94, reduceMotion: ReduceMotion.System }));
     }
   }, [visible, sheetY]);
 
