@@ -97,7 +97,15 @@ async function setup(
   return { bridge, t, remote, work, state, report, logs, redactor, hostEnv };
 }
 
-const readReport = (path: string) => waitFor(() => existsSync(path) && readFileSync(path, "utf8").endsWith("}") && JSON.parse(readFileSync(path, "utf8")), "child report");
+const readReport = (path: string) =>
+  waitFor(() => {
+    if (!existsSync(path)) return false;
+    try {
+      return JSON.parse(readFileSync(path, "utf8"));
+    } catch {
+      return false;
+    }
+  }, "child report");
 const configure = (t: FakeTransport, cid = "cfg1") => t.emit([{ cid, frame: { t: "fetch_configure" } }]);
 const msg = (id: string, text: string) => ({ cid: id, frame: { t: "user_message" as const, id, text } });
 const rawTypes = (t: FakeTransport) => t.events().map((e) => ((e.raw as any).type === "system" ? `system/${(e.raw as any).subtype}` : (e.raw as any).type));
