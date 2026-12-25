@@ -18,7 +18,8 @@ import {
 } from "@expo/ui/swift-ui/modifiers";
 import { Plus, TriangleAlert, X } from "@/components/icons";
 import { useEffect, useRef, useState, type ComponentRef } from "react";
-import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActionSheetIOS, ActivityIndicator, LayoutAnimation, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import Animated, { FadeIn, FadeOut, LinearTransition, ReduceMotion } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { useKeyboardOpen } from "@/components/ChatPage";
 import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
@@ -57,6 +58,7 @@ const THUMB = 64;
 /** How far an attachment's remove badge hangs past the thumbnail's top and right edges. */
 const BADGE_OUT = 7;
 const BRAND_GREEN = "#1BC859";
+const COMPOSER_LAYOUT = LinearTransition.springify().duration(250).dampingRatio(1).reduceMotion(ReduceMotion.System);
 /** The iOS field's round controls (+ and Send), as in Messages: a 36pt circle in a 44pt tap slot, so each sits 4pt from the pill's edge. */
 const KNOB = 36;
 const SLOT = 44;
@@ -333,6 +335,28 @@ type SendProps = { accent?: string; disabled: boolean; sending: boolean; stoppin
  * last line. The pill is Liquid Glass on iOS 26 (the regular material before it). The draft is the owner's: typing goes out through
  * `setText`, and what the owner writes in (a sent message cleared, a refused one put back) goes in through the field's ref.
  */
+function useExpandedLayout(expanded: boolean) {
+  const prev = useRef(expanded);
+  useEffect(() => {
+    if (prev.current === expanded) return;
+    prev.current = expanded;
+    LayoutAnimation.configureNext({
+      duration: 240,
+      update: { type: LayoutAnimation.Types.spring, springDamping: 0.92 },
+      create: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+      delete: { type: LayoutAnimation.Types.easeInEaseOut, property: LayoutAnimation.Properties.opacity },
+    });
+  }, [expanded]);
+}
+
+function inlineMicElement(listening: boolean, danger: string, muted: string, onPress: () => void) {
+  return (
+    <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
+      <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : muted} modifiers={listening ? knob(danger, 12) : bareKnob(17)} />
+    </Button>
+  );
+}
+
 function NativeField({
   text,
   setText,
@@ -352,7 +376,8 @@ function NativeField({
 }) {
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
-  const expanded = keyboardOpen || !!modelChip;
+  const expanded = keyboardOpen || text.trim().length > 0;
+  useExpandedLayout(expanded);
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
@@ -373,6 +398,7 @@ function NativeField({
       <SwiftImage systemName="plus" color={c.text} modifiers={bareKnob(18)} />
     </Button>
   );
+  const inlineMicButton = inlineMicElement(dictation.listening, c.danger, c.muted, dictation.toggle);
   const sendButton = (
     <Button
       onPress={send.onPress}
@@ -381,9 +407,9 @@ function NativeField({
       <SwiftImage systemName={send.stopping ? "stop.fill" : "arrow.up"} color={sendInk} modifiers={knob(sendFill, send.stopping ? 13 : 16)} />
     </Button>
   );
-  // Keep TextField in the same VStack > HStack slot so transitioning into the stacked keyboard-open state never drops focus.
+  // Keep TextField in the same VStack > HStack slot so transitioning between single-line and stacked never drops focus.
   return (
-    <View style={s.nativeStack}>
+    <Animated.View layout={COMPOSER_LAYOUT} style={s.nativeStack}>
       <View style={s.fieldWrap}>
         <Host matchContents={{ vertical: true }} style={s.host}>
           <VStack spacing={0}>
@@ -406,22 +432,23 @@ function NativeField({
                   accessibilityLabel("Message"),
                 ]}
               />
+              {!expanded && inlineMicButton}
               {!expanded && sendButton}
             </HStack>
           </VStack>
         </Host>
-        <ComposerTopFade />
+        {expanded && <ComposerTopFade />}
       </View>
       {expanded && (
-        <View style={s.footer}>
+        <Animated.View entering={FadeIn.duration(160)} exiting={FadeOut.duration(120)} style={s.footer}>
           <Host matchContents>{addButton}</Host>
           {modelChip && <ModelChipButton chip={modelChip} />}
           <View style={s.footerSpacer} />
           <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
           <Host matchContents>{sendButton}</Host>
-        </View>
+        </Animated.View>
       )}
-    </View>
+    </Animated.View>
   );
 }
 
