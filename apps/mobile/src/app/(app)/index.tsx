@@ -1,5 +1,6 @@
 import type { Dork } from "@dorks/client";
 import { useDorks, useDorksClient } from "@dorks/client/react";
+import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useLocalSearchParams, useRouter } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -27,7 +28,7 @@ import { useCurrentDork } from "@/lib/lastDork";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
 import type { AppPageId } from "@/lib/search";
-import { type as size, useColors } from "@/lib/theme";
+import { type as size, useColors, useIsDark } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
 /** New dork's first message, as on desktop (NewDorkDialog): it says hello and asks what it is for. */
@@ -160,19 +161,29 @@ function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number,
   const panelPan = useMemo(makePan, [makePan]);
   const headerPan = useMemo(makePan, [makePan]);
 
-  const islandStyle = useAnimatedStyle(() => ({
-    transform: [{ translateX: translateX.get() }],
-  }));
+  const islandStyle = useAnimatedStyle(() => {
+    const tx = translateX.get();
+    const radius = interpolate(tx, [0, 24], [0, 38], Extrapolation.CLAMP);
+    return {
+      borderTopLeftRadius: radius,
+      borderBottomLeftRadius: radius,
+      transform: [{ translateX: tx }],
+    };
+  });
 
   const leftLayerStyle = useAnimatedStyle(() => {
     const tx = translateX.get();
     return {
-      opacity: interpolate(tx, [0, drawerWidth * 0.25], [0, 1], Extrapolation.CLAMP),
-      transform: [{ translateX: interpolate(tx, [0, drawerWidth], [-24, 0], Extrapolation.CLAMP) }],
+      opacity: interpolate(tx, [0, drawerWidth], [0.55, 1], Extrapolation.CLAMP),
+      transform: [{ scale: interpolate(tx, [0, drawerWidth], [0.95, 1], Extrapolation.CLAMP) }],
     };
   });
 
-  return { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle };
+  const leftBlurStyle = useAnimatedStyle(() => ({
+    opacity: interpolate(translateX.get(), [0, drawerWidth * 0.9], [0.6, 0], Extrapolation.CLAMP),
+  }));
+
+  return { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle };
 }
 
 function prsOf(chat: Dork | undefined): PrItem[] {
@@ -290,7 +301,7 @@ export default function Home() {
   usePushOnReply(live, token);
 
   const { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, stepTab, handleChatPanelRequest, openPrTab } = useChatTabs(current);
-  const { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle } = useDrawerShell(drawerWidth, safeTabIndex, chatTabs.length, stepTab);
+  const { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftBlurStyle } = useDrawerShell(drawerWidth, safeTabIndex, chatTabs.length, stepTab);
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
@@ -391,6 +402,7 @@ export default function Home() {
       <GestureDetector gesture={leftPan}>
         <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
           <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
+          <LeftBlurVeil style={leftBlurStyle} />
         </DrawerLayer>
       </GestureDetector>
 
@@ -532,6 +544,15 @@ function OpenPrPill({ prs, onPress }: { prs: PrItem[]; onPress: () => void }) {
         <View style={[s.openPrPill, { backgroundColor: c.composerSurface, borderColor: c.border }]}>{inner}</View>
       )}
     </PressableScale>
+  );
+}
+
+function LeftBlurVeil({ style }: { style: object }) {
+  const dark = useIsDark();
+  return (
+    <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, style]}>
+      <BlurView tint={dark ? "dark" : "light"} intensity={16} style={StyleSheet.absoluteFill} />
+    </Animated.View>
   );
 }
 
