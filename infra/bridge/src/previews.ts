@@ -43,6 +43,8 @@ export function previewMethods(
     ended?: (run: EndedRun) => void;
     /** A crew call answered: pr_status's answer is what the Stop hook checks PR claims against (pr-facts.ts). */
     crew?: (result: unknown) => void;
+    /** The agent will sleep until a run ends: this turn stops on purpose, mid-task (hooks.ts). */
+    waiting?: () => void;
   } = {},
 ): RpcMethods {
   const shown = new Map<number, ShownPreview>();
@@ -102,6 +104,12 @@ export function previewMethods(
       const p = (params ?? {}) as Record<string, unknown>;
       if (!SIMULATOR_ACTIONS.includes(p.action as string)) throw new RpcError("invalid", `action must be one of ${SIMULATOR_ACTIONS.join(", ")}`);
       return callBackend(t, log, () => t.simulator(p), true, SIMULATOR_WAIT_MS);
+    },
+    // `run.wait`: the run_wait MCP tool. The Worker keeps the wait and wakes this worker; this only forwards.
+    "run.wait": async (params) => {
+      const r = await callBackend(t, log, () => t.runWait((params ?? {}) as Record<string, unknown>), true);
+      if ((r as { waiting?: boolean }).waiting) on.waiting?.();
+      return r;
     },
     // `feedback`: the feedback_send MCP tool (docs/feedback.md). The server validates, scrubs and files the issue; this only forwards.
     feedback: async (params) => callBackend(t, log, () => t.feedback((params ?? {}) as Record<string, unknown>), true),

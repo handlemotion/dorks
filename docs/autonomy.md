@@ -37,6 +37,15 @@ taken since that change is sent back once to show one: the user reviews visual w
 its answer links none of the running previews the worker opened in the user's Artifacts (`preview_show`, a UI service, or a
 `screenshot_share` page, below): the user also clicks through visual work, and the preview URL is how they reach it.
 
+## Waiting for a run
+
+A worker with nothing left to do but wait for a GitHub Actions run calls `run_wait` with the run's URL and ends its turn (Linux workers;
+`infra/bridge/src/mcp.ts`, `apps/cloud/src/runtime/runWaits.ts`). A command that waits in the background instead keeps the turn, the model
+and the box going for as long as the run takes. The Worker keeps the wait (`runtime_run_waits`), the box sleeps after its usual idle
+minutes, and the App's `workflow_run` webhook wakes the worker with the conclusion and the line it left itself. The minute cron reads
+the waited-for runs too, for a webhook that never came, and wakes the worker after 6 hours whatever happened. A run that has already ended
+is answered at once. The Stop gates let the waiting turn go; they hold for the turn that finishes the work.
+
 ## Stacks
 
 PRs that depend on each other, or that touch the same lines, go in one GitHub stack (`gh stack`), never in a chain made by hand. A hand chain (`gh pr create --base <another PR's branch>`) is invisible to GitHub's stacks: the panel cannot show it as one, and merging its top PR lands only in the branch below. GitHub keeps the stack (`stack` on the PR, `/repos/{o}/{r}/stacks/{n}` for its members), so the panel shows its order, and "Merge stack" merges the PR and every open PR below it at once.

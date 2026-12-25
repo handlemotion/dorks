@@ -26,9 +26,12 @@ workspace package it bundles, and by hand (Actions → **iPhone: ship** → Run 
 A pull request that changes the native side also runs [`.github/workflows/ios-native.yml`](../.github/workflows/ios-native.yml)
 ("iPhone: native compile"): `expo prebuild` and an ad-hoc signed Release `xcodebuild` for the simulator, plus a check that every local module in
 `apps/mobile/modules` is linked. Native code that does not compile is caught before it merges, not in the TestFlight build
-after it. It takes about 35 minutes. It runs when a PR changes `apps/mobile/modules/**`, `app.config.ts`, the app's
-`package.json` or `patches/**`. The app is kept for 14 days as the `ios-simulator-app` artifact. `pnpm ios:simulator-app` downloads it,
-starting the run first when the branch has none, for a Linux worker to install on its Dorks simulator
+after it. It runs when a PR changes `apps/mobile/modules/**`, `app.config.ts`, the app's `package.json` or `patches/**`.
+
+The app is kept for 30 days as the `ios-simulator-app-<key>` artifact. The key ([`ios-simulator-key.mjs`](../scripts/ios-simulator-key.mjs))
+names the native side: Expo's fingerprint without the app's version and npm scripts, pnpm's patches, and the workflow itself. A Linux
+job works it out first, and the macOS job is skipped when that key already has a build. `pnpm ios:simulator-app` takes the build with
+its checkout's key and puts the checkout's JavaScript in, on Linux, in about a minute; it starts a macOS run only for a key with no build
 ([mobile README](../apps/mobile/README.md#try-it-from-a-linux-worker)).
 
 ## Secrets

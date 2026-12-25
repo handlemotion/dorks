@@ -42,6 +42,7 @@ import { InputError, inputOp } from "./inputs";
 import { LocalError, localOp } from "./local";
 import { VaultError, vaultOp } from "./vault";
 import { GithubOpError, sessionGithub, subscribePr, unsubscribePr } from "./github";
+import { runWaitOp } from "./runWaits";
 import { GithubAppError } from "../github/app";
 import { buildOp } from "./buildAgent";
 import { buildVarValues, getBuild } from "./builds";
@@ -587,6 +588,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "subscriptions") return c.json({ result: (await sessionSubscriptions(env, s.id)).map(subscriptionView) });
     if (op === "subscribe_pr") return c.json({ result: await subscribePr(env, s, args) });
     if (op === "unsubscribe_pr") return c.json({ result: await unsubscribePr(env, s, args) });
+    // The agent's run_wait (src/runtime/runWaits.ts): it sleeps until a GitHub Actions run ends.
+    if (op === "run_wait") return c.json({ result: await runWaitOp(env, s, args) });
     if (op === "comment") return c.json({ result: await commentOp(env, s, args) });
     // The agent's machine_* tools (src/runtime/buildAgent.ts): its own session's build only.
     if (op === "build") return c.json({ result: await buildOp(env, s, args) });

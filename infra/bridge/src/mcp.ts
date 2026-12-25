@@ -460,6 +460,34 @@ const TOOLS: Tool[] = [
       return `Showing port ${shown.port} in the user's Artifacts at ${shown.url}. If the page is blank or errors, check that the server answers on that port.`;
     },
   },
+  // Not on a Mac worker (its VM is destroyed when it sleeps) nor locally (nothing sleeps there).
+  {
+    name: "run_wait",
+    title: "Sleep until a GitHub Actions run ends",
+    description:
+      "Wait for a GitHub Actions run (a build, a long workflow) without staying awake: call this with the run's URL, then end your turn. You sleep, which costs nothing, and a <dorks-event> turn " +
+      "wakes you with the run's result as soon as it ends. Use it instead of `gh run watch`, sleep loops or a background command that waits, whenever only the run is left to wait for; stop those first, " +
+      "since they keep you awake. Release a leased simulator before you sleep. Not needed for CI on a pull request you follow: a failure there wakes you anyway. If the run has already ended, it says so and you carry on.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        run: { type: "string", description: "The run's URL: https://github.com/owner/name/actions/runs/123." },
+        next: { type: "string", description: "One line on what you will do when it ends, given back to you then." },
+      },
+      required: ["run"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      const m = typeof args.run === "string" ? /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)/.exec(args.run.trim()) : null;
+      if (!m) throw new ToolError("`run` must be the run's URL: https://github.com/owner/name/actions/runs/123.");
+      const r = await rpcCall<{ waiting: boolean; conclusion?: string }>(sock, "run.wait", { repo: m[1], runId: Number(m[2]), ...(typeof args.next === "string" ? { note: args.next } : {}) });
+      return r.waiting
+        ? "You will be woken when the run ends. End your turn now, with one short line to the user on what you are waiting for; do not poll."
+        : `The run has already ended: ${r.conclusion}. Carry on.`;
+    },
+  },
   // A hosted iOS simulator for a Linux worker (docs/mac-workers.md, "Simulators on Linux"): leased from Run Cloud through the Worker, which
   // holds the team's key and runs every action (simulator.ts). Not on a Mac (it has Xcode's own).
   {

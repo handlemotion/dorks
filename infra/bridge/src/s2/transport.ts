@@ -457,6 +457,7 @@ export class S2Transport implements Transport {
   self = (args: Record<string, unknown>) => this.rpc<unknown>("self", args);
   comment = (args: Record<string, unknown>) => this.rpc<unknown>("comment", args);
   feedback = (args: Record<string, unknown>) => this.rpc<unknown>("feedback", args);
+  runWait = (args: Record<string, unknown>) => this.rpc<unknown>("run_wait", args);
   simulator = (args: Record<string, unknown>) => this.rpc<unknown>("simulator", args, SIMULATOR_WAIT_MS);
   ship = (args: Record<string, unknown>) => this.rpc<unknown>("ship", args);
   telemetry = (args: Record<string, unknown>) => this.rpc<unknown>("telemetry", args);
