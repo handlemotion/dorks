@@ -4,7 +4,7 @@ import * as Haptics from "expo-haptics";
 import { useEffect, useState } from "react";
 import { ActivityIndicator, Alert, Modal, Pressable, ScrollView, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector, GestureHandlerRootView } from "react-native-gesture-handler";
-import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, withTiming } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { GlassSurface, LIQUID } from "@/components/Glass";
@@ -55,16 +55,19 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
   const cardWidth = Math.max(280, screenWidth - 28);
   const [index, setIndex] = useState(0);
   const [sliding, setSliding] = useState(false);
-  const sheetY = useSharedValue(180);
+  const sheetY = useSharedValue(420);
+  const backdropOpacity = useSharedValue(0);
 
   useEffect(() => {
     if (visible) {
       setIndex(0);
       setSliding(false);
-      sheetY.set(180);
-      sheetY.set(withSpring(0, { duration: 220, dampingRatio: 0.94, reduceMotion: ReduceMotion.System }));
+      sheetY.set(420);
+      backdropOpacity.set(0);
+      backdropOpacity.set(withTiming(1, { duration: 180 }));
+      sheetY.set(withSpring(0, { duration: 280, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
     }
-  }, [visible, sheetY]);
+  }, [visible, sheetY, backdropOpacity]);
 
   const dismissPan = Gesture.Pan()
     .activeOffsetY(12)
@@ -78,10 +81,11 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
       if (e.translationY > 70 || e.velocityY > 500) {
         scheduleOnRN(onClose);
       } else {
-        sheetY.set(withSpring(0, { duration: 220, dampingRatio: 0.94, reduceMotion: ReduceMotion.System }));
+        sheetY.set(withSpring(0, { duration: 260, dampingRatio: 0.96, reduceMotion: ReduceMotion.System }));
       }
     });
 
+  const backdropStyle = useAnimatedStyle(() => ({ opacity: backdropOpacity.get() }));
   const sheetStyle = useAnimatedStyle(() => ({
     transform: [{ translateY: sheetY.get() }],
   }));
@@ -120,9 +124,11 @@ export function PrSheet({ visible, chatId, prs, onPick, onClose }: { visible: bo
   );
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="none" statusBarTranslucent onRequestClose={onClose}>
       <GestureHandlerRootView style={s.modalRoot}>
-        <Pressable accessibilityRole="button" accessibilityLabel="Dismiss pull requests" onPress={onClose} style={s.backdrop} />
+        <Animated.View style={[s.backdrop, backdropStyle]}>
+          <Pressable accessibilityRole="button" accessibilityLabel="Dismiss pull requests" onPress={onClose} style={StyleSheet.absoluteFill} />
+        </Animated.View>
         <Animated.View pointerEvents="box-none" style={[s.dock, { paddingBottom: Math.max(bottom - 14, 10) }, sheetStyle]}>
           {LIQUID ? (
             <GlassSurface style={[s.card, { width: cardWidth, borderColor: c.border }]}>{cardBody}</GlassSurface>

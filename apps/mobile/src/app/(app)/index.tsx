@@ -421,9 +421,9 @@ export default function Home() {
       <GestureDetector gesture={leftPan}>
         <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
           <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, leftScrimStyle]} />
         </DrawerLayer>
       </GestureDetector>
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, leftScrimStyle]} />
 
       <Animated.View style={[s.island, { backgroundColor: c.island, borderColor: c.hairline }, islandStyle]}>
         <ChatGradient />
