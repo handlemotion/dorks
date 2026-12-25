@@ -26,7 +26,12 @@ public final class PhotoPickerModule: Module {
 
   public func definition() -> ModuleDefinition {
     Name("DorksPhotoPicker")
-    Events("onPick", "onRemove", "onLoad")
+    Events("onPick", "onRemove", "onLoad", "onHeight")
+
+    Function("close") {
+      self.session?.dismiss()
+    }
+    .runOnQueue(.main)
 
     AsyncFunction("open") { (options: OpenOptions, promise: Promise) in
       guard let presenter = self.appContext?.utilities?.currentViewController() else {
@@ -135,6 +140,7 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
   private var known: Set<String>
   private var continuous = false
   private var finished = false
+  private var trayHeight: CGFloat = 0
   private weak var host: UIViewController?
 
   init(limit: Int, selected: [String], send: @escaping (String, [String: Any?]) -> Void, done: @escaping () -> Void) {
@@ -175,20 +181,42 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
     ])
     picker.didMove(toParent: sheet)
     sheet.modalPresentationStyle = .pageSheet
+    let bottomInset = presenter.view.safeAreaInsets.bottom
+    let visualHeight = min(350, max(280, (presenter.view.bounds.height * 0.41).rounded()))
+    trayHeight = visualHeight
     if let presentation = sheet.sheetPresentationController {
-      presentation.detents = [.medium(), .large()]
+      if #available(iOS 16, *) {
+        let keyboardId = UISheetPresentationController.Detent.Identifier("dorks.keyboard")
+        let detentHeight = max(220, visualHeight - bottomInset)
+        let keyboardDetent = UISheetPresentationController.Detent.custom(identifier: keyboardId) { _ in detentHeight }
+        presentation.detents = [keyboardDetent, .large()]
+        presentation.selectedDetentIdentifier = keyboardId
+        presentation.largestUndimmedDetentIdentifier = keyboardId
+        presentation.prefersScrollingExpandsWhenScrolledToEdge = false
+        presentation.preferredCornerRadius = 24
+      } else {
+        presentation.detents = [.medium(), .large()]
+      }
       presentation.prefersGrabberVisible = true
       presentation.delegate = self
     }
     host = sheet
-    // The keyboard goes, as in Messages, so the sheet has the bottom half to itself.
+    // The keyboard goes, so the photo tray takes the keyboard's place directly under the composer.
     UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+    send("onHeight", ["height": visualHeight, "duration": 280])
     presenter.present(sheet, animated: true)
+  }
+
+  func dismiss() {
+    guard !finished else { return }
+    host?.dismiss(animated: true)
+    finish()
   }
 
   func finish() {
     guard !finished else { return }
     finished = true
+    send("onHeight", ["height": 0, "duration": 250])
     done()
   }
 
@@ -219,6 +247,14 @@ final class PickerSession: NSObject, PHPickerViewControllerDelegate, UISheetPres
 
   func presentationControllerDidDismiss(_ presentationController: UIPresentationController) {
     finish()
+  }
+
+  func sheetPresentationControllerDidChangeSelectedDetentIdentifier(_ sheetPresentationController: UISheetPresentationController) {
+    if #available(iOS 16, *) {
+      let keyboardId = UISheetPresentationController.Detent.Identifier("dorks.keyboard")
+      let h = sheetPresentationController.selectedDetentIdentifier == keyboardId ? trayHeight : 0
+      send("onHeight", ["height": h, "duration": 240])
+    }
   }
 
   // MARK: - Loading

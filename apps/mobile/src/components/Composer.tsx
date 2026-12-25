@@ -27,7 +27,7 @@ import { SendButton } from "@/components/SendButton";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
-import { openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
+import { closePhotoSheet, openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
 import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors } from "@/lib/theme";
 
@@ -220,6 +220,7 @@ export function Composer({
   }
 
   async function deliver(how: Deliver) {
+    closePhotoSheet();
     const sentText = text;
     const sentImages = images;
     const parts = { text: sentText, images: going };

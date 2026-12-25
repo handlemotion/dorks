@@ -10,10 +10,12 @@ type Events = {
   onPick: (e: { session: number; id: string; name: string }) => void;
   onRemove: (e: { session: number; id: string }) => void;
   onLoad: (e: LoadedPhoto & { session: number }) => void;
+  onHeight: (e: { session: number; height: number; duration: number }) => void;
 };
 
 declare class PhotoPicker extends NativeModule<Events> {
   open(options: { session: number; limit: number; selected: string[] }): Promise<void>;
+  close(): void;
   takePhoto(): Promise<Photo | null>;
 }
 
@@ -73,6 +75,18 @@ export function openPhotoSheet({
     open = false;
     end();
   });
+}
+
+/** Dismisses the keyboard-style photo tray if it is currently open. */
+export function closePhotoSheet() {
+  native?.close?.();
+}
+
+/** Subscribes to the photo tray's height changes so the composer lifts smoothly above it like a keyboard. */
+export function subscribePhotoSheetHeight(cb: (height: number, duration: number) => void): () => void {
+  if (!native) return () => {};
+  const sub = native.addListener("onHeight", (e) => cb(e.height, e.duration));
+  return () => sub.remove();
 }
 
 /** The system camera, for one photo (it asks for the camera the first time); null when cancelled. */
