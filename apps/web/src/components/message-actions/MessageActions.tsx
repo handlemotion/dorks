@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import { FoldVerticalIcon, UnfoldVerticalIcon } from '@dorks/ui/icons'
 import { usePhoneThread } from '../../phone/context'
 import { Tip } from '../Tip'
-import type { Delivery } from './Delivery'
+import { DeliveryIcon, type Delivery } from './Delivery'
 import { BadIcon, CopiedIcon, CopyIcon, GoodIcon, ReplyIcon } from './icons'
 
 /**
@@ -184,23 +184,16 @@ export function HoverActions({
   children,
   className,
   sentAt,
-  delivery: _delivery,
+  delivery,
   ...actions
 }: Parameters<typeof MessageActions>[0] & {
   children: ReactNode
   className?: string
-  /** When the message was sent: shown at the end of a final response's action bar. */
+  /** When the message was sent: shown at the end of a final response's action bar, or beside a sent message's delivery icon. */
   sentAt?: Date
-  /** Kept for caller compatibility. */
+  /** A message you sent: where it has got to, shown quietly beside its time. */
   delivery?: Delivery
 }) {
-  if (!actions.rate) {
-    return (
-      <div data-testid="hover-actions" className={cn('relative min-w-0', className)}>
-        {children}
-      </div>
-    )
-  }
   const time = sentAt && (
     <Tip label={formatAbsolute(sentAt)}>
       <time dateTime={sentAt.toISOString()} className="cursor-default text-xs whitespace-nowrap text-muted-foreground tabular-nums">
@@ -208,6 +201,19 @@ export function HoverActions({
       </time>
     </Tip>
   )
+  if (!actions.rate) {
+    return (
+      <div data-testid="hover-actions" className={cn('group/msg relative min-w-0', className)}>
+        {children}
+        {delivery && (
+          <span className="mt-1 flex items-center justify-end gap-1 opacity-0 transition-opacity duration-150 ease-out group-hover/msg:opacity-100 motion-reduce:transition-none">
+            {time}
+            <DeliveryIcon delivery={delivery} />
+          </span>
+        )}
+      </div>
+    )
+  }
   return (
     <div data-testid="hover-actions" className={cn('relative min-w-0', className)}>
       {children}
