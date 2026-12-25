@@ -117,14 +117,6 @@
   border-color: transparent;
 }
 
-/* Settings pages sit on the SettingsKit canvas (--app in light, --background in dark), so the rounded left corners match it. */
-[data-page-area]:has([data-settings-canvas]) {
-  --page-fill: var(--app);
-}
-.dark [data-page-area]:has([data-settings-canvas]) {
-  --page-fill: var(--background);
-}
-
 /* Stacked drawer cards keep the app's soft shadow (--card-shadow, theme.css); full-height page sections stay flat. */
 [data-own-card],
 [data-stack-under] {
