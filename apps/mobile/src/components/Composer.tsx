@@ -615,6 +615,6 @@ const s = StyleSheet.create({
   micConnecting: { width: SLOT, height: SLOT, alignItems: "center", justifyContent: "center" },
   chipSlot: { height: SLOT, paddingHorizontal: 2, justifyContent: "center", flexShrink: 1 },
   chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 },
-  chipLabel: { fontSize: 14, fontWeight: "500", flexShrink: 1 },
-  chipDetail: { fontSize: 14, fontWeight: "500" },
+  chipLabel: { fontSize: 15.5, fontWeight: "500", flexShrink: 1 },
+  chipDetail: { fontSize: 15.5, fontWeight: "500" },
 });

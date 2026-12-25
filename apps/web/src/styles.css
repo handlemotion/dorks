@@ -851,7 +851,7 @@ html[data-phone-thread] {
   --user-bubble: #ffffff;
   --user-bubble-radius: 24px;
   --text-message: 15px;
-  background: transparent;
+  background: linear-gradient(180deg, #f1f2f1 0%, #f1f2f1 50%, #dff4e5 78%, #b9eac9 100%) !important;
 }
 [data-phone-thread] [data-details-panel] {
   --surface: #f1f2f1;
@@ -872,7 +872,7 @@ html.dark[data-phone-thread] {
   --muted: #141414;
   --user-bubble: #1c1c1e;
   --user-bubble-radius: 24px;
-  background: transparent;
+  background: linear-gradient(180deg, #0a0a0a 0%, #0a0a0a 52%, #0c2015 80%, #103420 100%) !important;
 }
 html.dark[data-phone-thread] [data-details-panel] {
   --surface: #0a0a0a;
@@ -882,7 +882,8 @@ html.dark[data-phone-thread] [data-own-bubble] {
   border: 1px solid rgba(255, 255, 255, 0.08);
 }
 html[data-phone-thread] body,
-html[data-phone-thread] #root {
+html[data-phone-thread] #root,
+html[data-phone-thread] main {
   height: 100%;
-  background: transparent;
+  background: transparent !important;
 }
