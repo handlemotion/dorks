@@ -43,6 +43,8 @@ import { deliveryOf } from './message-actions/Delivery'
 import { HoverActions } from './message-actions/MessageActions'
 import { ForwardedBy, ForwardedTo, LooseReaction, ReactionChip, reactionRoom } from './MessageMarks'
 import { BuildDraftCard, BuildRunCard } from './BuildCards'
+import { usePhoneThread } from '../phone/context'
+import { PhoneCardStack } from './PhoneCardStack'
 import { RoutineCard } from './RoutineCard'
 import { LatestVerification, latestVerification, VerificationCard } from './VerificationCard'
 import { PersonAvatar, useTeamView } from './Teammates'
@@ -869,6 +871,7 @@ function resultCard(block: AgentBlock): string | undefined {
  * preview, ran a verification and shipped reads as its answer and one card, not a wall of them.
  */
 function CardDeck({ cards: all, onOpenSteps }: { cards: AgentBlock[]; onOpenSteps?: (keys: string[]) => void }) {
+  const phone = usePhoneThread()
   const [chosen, setChosen] = useState<string>()
   // A preview the session no longer lists has no card (`PreviewCard` draws nothing): no page for it either.
   const { servers } = useContext(ShownPreviews)
@@ -878,8 +881,20 @@ function CardDeck({ cards: all, onOpenSteps }: { cards: AgentBlock[]; onOpenStep
   const card = cards[index]
   if (!card) return null
   const go = (i: number) => setChosen(cards[i]?.id)
-  const view = card.kind === 'tool' ? <PreviewCard input={card.input} /> : agentContent([card], onOpenSteps)
+  const renderCard = (c: AgentBlock) => (c.kind === 'tool' ? <PreviewCard input={c.input} /> : agentContent([c], onOpenSteps))
+  const view = renderCard(card)
   if (cards.length === 1) return <div data-testid="card-deck">{view}</div>
+  if (phone) {
+    return (
+      <PhoneCardStack
+        entries={cards.map((c) => ({
+          id: c.id,
+          label: resultCard(c),
+          node: renderCard(c),
+        }))}
+      />
+    )
+  }
   return (
     <section data-testid="card-deck" aria-label="Cards from this work" className="flex min-w-0 flex-col gap-1">
       <div className="flex items-center justify-between gap-2 text-xs text-muted-foreground">
