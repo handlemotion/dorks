@@ -3,11 +3,12 @@ import { useBuilds, useDorks, useDorksClient, useGithubRepos, useSettings } from
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useEffect, useMemo, useState } from "react";
-import { ActionSheetIOS, Alert, Keyboard, Platform, Pressable, ScrollView, StyleSheet, Text, View } from "react-native";
+import { ActionSheetIOS, Alert, Keyboard, Platform, ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
-import { HeaderButton } from "@/components/HeaderChrome";
+import { GlassSurface, LIQUID } from "@/components/Glass";
+import { HEADER, HEADER_BUTTON, HeaderButton, PressableScale } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
 import { ChevronDown, FolderTree, X } from "@/components/icons";
 import { repoName } from "@/lib/format";
@@ -151,6 +152,44 @@ export function NewWorkerPage({
     }
   };
 
+  const repoPillInner = (
+    <View style={s.repoPillInner}>
+      <Icon icon={FolderTree} size={16} color={c.muted} />
+      <Text numberOfLines={1} style={[s.pillText, { color: c.text }]}>
+        {repo ? repoName(repo) : "No repository"}
+      </Text>
+      <Icon icon={ChevronDown} size={13} color={c.muted} />
+    </View>
+  );
+
+  const topHeader = (
+    <View pointerEvents="box-none" style={[s.topBar, { top: insets.top }]}>
+      <View style={s.headerSpacer} />
+      <PressableScale accessibilityLabel={repo ? `Repository ${repo}` : "No repository"} onPress={chooseRepo} style={s.repoPillHit}>
+        {LIQUID ? (
+          <GlassSurface interactive style={s.repoPillSurface}>
+            {repoPillInner}
+          </GlassSurface>
+        ) : (
+          <View style={[s.repoPillSurface, { backgroundColor: c.headerButtonBg }]}>{repoPillInner}</View>
+        )}
+      </PressableScale>
+      {onClose ? (
+        <HeaderButton
+          label="Close new worker"
+          onPress={() => {
+            Keyboard.dismiss();
+            onClose();
+          }}
+        >
+          <Icon icon={X} size={19} color={c.text} />
+        </HeaderButton>
+      ) : (
+        <View style={s.headerSpacer} />
+      )}
+    </View>
+  );
+
   const body = (
     <ChatPage
       background={overlay ? "transparent" : c.island}
@@ -171,71 +210,66 @@ export function NewWorkerPage({
       {({ bottom }) => (
         <ScrollView
           style={s.scroll}
-          contentContainerStyle={[s.body, { paddingTop: insets.top + 56, paddingBottom: bottom + keyboardLift + 24 }]}
+          contentContainerStyle={[s.body, { paddingTop: insets.top + HEADER, paddingBottom: bottom + keyboardLift + 24 }]}
           keyboardDismissMode="interactive"
           keyboardShouldPersistTaps="handled"
         >
           <View style={s.center}>
             <Text style={[s.heading, { color: c.text }]}>What should we work on?</Text>
-            <View style={s.pills}>
-              <Pressable
-                accessibilityRole="button"
-                accessibilityLabel={repo ? `Repository ${repo}` : "No repository"}
-                onPress={chooseRepo}
-                style={({ pressed }) => [s.pill, { backgroundColor: c.fill, borderColor: c.hairline }, pressed && { backgroundColor: c.selected }]}
-              >
-                <Icon icon={FolderTree} size={15} color={c.muted} />
-                <Text numberOfLines={1} style={[s.pillText, { color: c.text }]}>
-                  {repo ? repoName(repo) : "No repository"}
-                </Text>
-                <Icon icon={ChevronDown} size={12} color={c.muted} />
-              </Pressable>
-            </View>
           </View>
         </ScrollView>
       )}
     </ChatPage>
   );
 
-  if (!overlay) return body;
+  if (!overlay) {
+    return (
+      <View style={s.scroll}>
+        {body}
+        {topHeader}
+      </View>
+    );
+  }
   return (
     <View style={StyleSheet.absoluteFill}>
       <BlurView tint={dark ? "systemUltraThinMaterialDark" : "systemUltraThinMaterialLight"} intensity={88} style={StyleSheet.absoluteFill} />
       <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: dark ? "rgba(10,10,10,0.68)" : "rgba(255,255,255,0.72)" }]} />
       {body}
-      {onClose && (
-        <View pointerEvents="box-none" style={[s.closeWrap, { top: insets.top + 8 }]}>
-          <HeaderButton
-            label="Close new worker"
-            onPress={() => {
-              Keyboard.dismiss();
-              onClose();
-            }}
-          >
-            <Icon icon={X} size={19} color={c.text} />
-          </HeaderButton>
-        </View>
-      )}
+      {topHeader}
     </View>
   );
 }
 
 const s = StyleSheet.create({
   scroll: { flex: 1 },
-  closeWrap: { position: "absolute", right: 14, zIndex: 20 },
-  body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20 },
-  center: { alignItems: "center", gap: 18, paddingBottom: 40 },
-  heading: { fontSize: 26, lineHeight: 34, fontWeight: "400", textAlign: "center", letterSpacing: -0.4 },
-  pills: { flexDirection: "row", flexWrap: "wrap", justifyContent: "center", gap: 8 },
-  pill: {
+  topBar: {
+    position: "absolute",
+    left: 0,
+    right: 0,
+    height: HEADER,
     flexDirection: "row",
     alignItems: "center",
-    gap: 6,
-    height: 34,
-    paddingHorizontal: 12,
-    borderRadius: 17,
-    borderWidth: StyleSheet.hairlineWidth,
-    maxWidth: 220,
+    justifyContent: "space-between",
+    paddingHorizontal: 14,
+    zIndex: 20,
+    gap: 10,
   },
-  pillText: { flexShrink: 1, fontSize: size.small, fontWeight: "500" },
+  headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
+  repoPillHit: { maxWidth: 230, flexShrink: 1 },
+  repoPillSurface: {
+    height: HEADER_BUTTON,
+    borderRadius: HEADER_BUTTON / 2,
+    overflow: "hidden",
+    justifyContent: "center",
+  },
+  repoPillInner: {
+    flexDirection: "row",
+    alignItems: "center",
+    gap: 7,
+    paddingHorizontal: 15,
+  },
+  body: { flexGrow: 1, justifyContent: "center", paddingHorizontal: 20 },
+  center: { alignItems: "center", paddingBottom: 40 },
+  heading: { fontSize: 26, lineHeight: 34, fontWeight: "400", textAlign: "center", letterSpacing: -0.4 },
+  pillText: { flexShrink: 1, fontSize: size.ui, fontWeight: "500" },
 });

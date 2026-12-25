@@ -10,16 +10,16 @@ import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, u
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
+import { BOTTOM_TABS_HEIGHT, ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
 import type { DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
-import { Icon, PrIcon } from "@/components/Icon";
-import { SidebarRight } from "@/components/icons";
+import { PrIcon } from "@/components/Icon";
+import { InlinePanel } from "@/components/InlinePanel";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
-import { openPrsOf, PrSheet, type PrItem } from "@/components/PrSheet";
-import { RightPanel } from "@/components/RightPanel";
+import { openPrsOf, PrSheet, sortPrs, type PrItem } from "@/components/PrSheet";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import type { ActivePanel, SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadPage } from "@/components/ThreadPage";
@@ -27,13 +27,13 @@ import { useCurrentDork } from "@/lib/lastDork";
 import { askForPush, onPendingDork, takePendingDork, useViewingDork } from "@/lib/push";
 import { faceSeedOf, isDork, primaryDorkOf } from "@/lib/screenKind";
 import type { AppPageId } from "@/lib/search";
-import { type as size, useColors, useIsDark } from "@/lib/theme";
+import { type as size, useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
 
 /** New dork's first message, as on desktop (NewDorkDialog): it says hello and asks what it is for. */
 const FIRST_MESSAGE = "Introduce yourself in one short line, then ask me what you should look after.";
 
-type DrawerState = "closed" | "left" | "right";
+type DrawerState = "closed" | "left";
 
 /** Critically-damped spring matching handlemotion/eevee's page/drawer settle. */
 const SETTLE = { duration: 380, dampingRatio: 1, reduceMotion: ReduceMotion.System } as const;
@@ -77,10 +77,11 @@ function usePushOnReply(live: readonly Dork[], token: string) {
 
 /**
  * UI-thread swipe shell:
- * - Swipe right (`translateX > 0`): peeks LeftSidebar (`drawerWidth`) with rounded corners on the main island.
- * - Swipe left (`translateX < 0`): slides RightPanel in as a full-screen page (`screenWidth`, same `c.island` fill).
+ * - On Chat tab (`tabIndex === 0`): swiping right slides LeftSidebar open; swiping left steps to the next inline chat tab.
+ * - On inline tabs (`tabIndex > 0`): swiping right steps back one tab; swiping left advances one tab.
+ * - Top-left menu button always opens LeftSidebar immediately from any tab.
  */
-function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: boolean, dark: boolean) {
+function useDrawerShell(drawerWidth: number, tabIndex: number, tabCount: number, onStepTab: (delta: -1 | 1) => void) {
   const [drawer, setDrawer] = useState<DrawerState>("closed");
   const translateX = useSharedValue(0);
   const startX = useSharedValue(0);
@@ -98,32 +99,28 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
 
   const snapTo = useCallback(
     (next: DrawerState, velocity = 0) => {
-      const target = next === "left" ? drawerWidth : next === "right" ? -screenWidth : 0;
+      const target = next === "left" ? drawerWidth : 0;
       translateX.set(withSpring(target, { ...SETTLE, velocity }));
       commitDrawer(next, true);
     },
-    [drawerWidth, screenWidth, translateX, commitDrawer],
+    [drawerWidth, translateX, commitDrawer],
   );
 
   const openLeft = useCallback(() => snapTo("left"), [snapTo]);
-  const openRight = useCallback(() => {
-    if (hasRight) snapTo("right");
-  }, [hasRight, snapTo]);
   const closeDrawer = useCallback(() => snapTo("closed"), [snapTo]);
 
-  // Only resync translateX if the screen width itself changes (never cancel an active spring on `drawer` change!).
-  const prevWidth = useRef(screenWidth);
+  // Only resync translateX if the drawer width itself changes.
+  const prevWidth = useRef(drawerWidth);
   useEffect(() => {
-    if (prevWidth.current === screenWidth) return;
-    prevWidth.current = screenWidth;
+    if (prevWidth.current === drawerWidth) return;
+    prevWidth.current = drawerWidth;
     if (drawer === "left") translateX.set(drawerWidth);
-    else if (drawer === "right") translateX.set(-screenWidth);
-  }, [screenWidth, drawerWidth, drawer, translateX]);
+  }, [drawerWidth, drawer, translateX]);
 
   const makePan = useCallback(
     () =>
       Gesture.Pan()
-        .activeOffsetX([-10, 10])
+        .activeOffsetX([-12, 12])
         .failOffsetY([-14, 14])
         .onBegin(() => {
           "worklet";
@@ -131,30 +128,37 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
         })
         .onUpdate((e) => {
           "worklet";
-          const minX = hasRight ? -screenWidth : 0;
-          const next = startX.get() + e.translationX;
-          translateX.set(Math.max(minX, Math.min(drawerWidth, next)));
+          // Only slide the LeftSidebar when the sidebar is open or when swiping right from tab 0 (Chat).
+          if (startX.get() > 0 || (tabIndex === 0 && e.translationX > 0)) {
+            const next = startX.get() + e.translationX;
+            translateX.set(Math.max(0, Math.min(drawerWidth, next)));
+          }
         })
         .onEnd((e) => {
           "worklet";
           const pos = translateX.get();
           const vx = e.velocityX;
-          const projected = pos + vx * 0.18;
-          let target: DrawerState = "closed";
-          if (pos > 0 && projected > drawerWidth * 0.45) target = "left";
-          else if (pos < 0 && hasRight && projected < -screenWidth * 0.45) target = "right";
-          const dest = target === "left" ? drawerWidth : target === "right" ? -screenWidth : 0;
-          translateX.set(withSpring(dest, { ...SETTLE, velocity: vx }));
-          scheduleOnRN(commitDrawer, target, true);
+          if (startX.get() > 0 || pos > 0) {
+            const projected = pos + vx * 0.18;
+            const target: DrawerState = projected > drawerWidth * 0.45 ? "left" : "closed";
+            translateX.set(withSpring(target === "left" ? drawerWidth : 0, { ...SETTLE, velocity: vx }));
+            scheduleOnRN(commitDrawer, target, true);
+            return;
+          }
+          // Inline tab swipe inside the chat island.
+          if ((e.translationX < -48 || vx < -320) && tabIndex < tabCount - 1) {
+            scheduleOnRN(onStepTab, 1);
+          } else if ((e.translationX > 48 || vx > 320) && tabIndex > 0) {
+            scheduleOnRN(onStepTab, -1);
+          }
         }),
-    [drawerWidth, screenWidth, hasRight, startX, translateX, commitDrawer],
+    [drawerWidth, tabIndex, tabCount, onStepTab, startX, translateX, commitDrawer],
   );
 
-  // RNGH v3 requires distinct gesture instances per GestureDetector so every layer responds to swipes (including swiping left from full-page nav).
   const leftPan = useMemo(makePan, [makePan]);
   const centerPan = useMemo(makePan, [makePan]);
+  const panelPan = useMemo(makePan, [makePan]);
   const headerPan = useMemo(makePan, [makePan]);
-  const rightPan = useMemo(makePan, [makePan]);
 
   const islandStyle = useAnimatedStyle(() => ({
     transform: [{ translateX: translateX.get() }],
@@ -168,20 +172,85 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
     };
   });
 
-  const rightLayerStyle = useAnimatedStyle(() => {
-    const tx = translateX.get();
-    return {
-      transform: [{ translateX: screenWidth + Math.min(0, tx) }],
-    };
-  });
+  return { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle };
+}
 
-  const scrimStyle = useAnimatedStyle(() => {
-    const tx = translateX.get();
-    const progress = tx > 0 ? Math.min(1, tx / Math.max(1, drawerWidth)) : 0;
-    return { opacity: progress * (dark ? 0.36 : 0.1) };
-  });
+function prsOf(chat: Dork | undefined): PrItem[] {
+  if (!chat || isDork(chat)) return [];
+  const list: PrItem[] = chat.prs?.length ? chat.prs : chat.prUrl ? [{ url: chat.prUrl, number: Number(/\/pull\/(\d+)/.exec(chat.prUrl)?.[1]) || undefined, state: chat.prState }] : [];
+  return sortPrs(list);
+}
 
-  return { drawer, leftPan, centerPan, headerPan, rightPan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle, scrimStyle };
+function chatTabsFor(chat: Dork | undefined, allPrs: PrItem[], selectedPrKey?: string): ChatTabItem[] {
+  if (!chat) return [];
+  if (isDork(chat)) {
+    return [
+      { id: "chat", label: "Chat" },
+      { id: "workers", label: "Workers" },
+      { id: "details", label: "Details" },
+    ];
+  }
+  const leadPr = allPrs[0];
+  const prKey = selectedPrKey ?? (leadPr ? `pr:${leadPr.url ?? 0}` : "progress");
+  return [
+    { id: "chat", label: "Chat" },
+    { id: "prs", label: "Pull requests", panelKey: prKey },
+    { id: "artifacts", label: "Artifacts", panelKey: "artifacts" },
+    { id: "changes", label: "Changes", panelKey: "changes" },
+  ];
+}
+
+function useChatTabs(current: Dork | undefined) {
+  const [tabIndex, setTabIndex] = useState(0);
+  const [selectedPrKey, setSelectedPrKey] = useState<string | undefined>();
+  const prevChatId = useRef(current?.id);
+  useEffect(() => {
+    if (prevChatId.current !== current?.id) {
+      prevChatId.current = current?.id;
+      setTabIndex(0);
+      setSelectedPrKey(undefined);
+    }
+  }, [current?.id]);
+
+  const allPrs = useMemo(() => prsOf(current), [current]);
+  const openPrs = useMemo(() => openPrsOf(allPrs), [allPrs]);
+  const chatTabs = useMemo(() => chatTabsFor(current, allPrs, selectedPrKey), [current, allPrs, selectedPrKey]);
+  const safeTabIndex = Math.min(tabIndex, Math.max(0, chatTabs.length - 1));
+  const activeTab = chatTabs[safeTabIndex];
+
+  const stepTab = useCallback(
+    (delta: -1 | 1) => {
+      setTabIndex((prev) => {
+        const next = Math.max(0, Math.min(chatTabs.length - 1, prev + delta));
+        if (next !== prev) {
+          void Haptics.selectionAsync();
+          Keyboard.dismiss();
+          void KeyboardController.dismiss();
+        }
+        return next;
+      });
+    },
+    [chatTabs.length],
+  );
+
+  const handleChatPanelRequest = useCallback((panel: ActivePanel) => {
+    if (!panel.key) return;
+    if (panel.key.startsWith("pr:")) {
+      setSelectedPrKey(panel.key);
+      setTabIndex(1);
+    } else if (panel.key === "artifacts") {
+      setTabIndex(2);
+    } else if (panel.key === "changes") {
+      setTabIndex(3);
+    }
+  }, []);
+
+  const openPrTab = useCallback((pr: PrItem) => {
+    setSelectedPrKey(`pr:${pr.url ?? 0}`);
+    setTabIndex(1);
+  }, []);
+
+  return { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, stepTab, handleChatPanelRequest, openPrTab };
 }
 
 /**
@@ -192,7 +261,6 @@ function useDrawerShell(screenWidth: number, drawerWidth: number, hasRight: bool
  */
 export default function Home() {
   const c = useColors();
-  const dark = useIsDark();
   const router = useRouter();
   const insets = useSafeAreaInsets();
   const { width: screenWidth } = useWindowDimensions();
@@ -219,20 +287,10 @@ export default function Home() {
   }, [wanted, live, setCurrentId]);
 
   const current = useMemo<Dork | undefined>(() => (currentId ? live.find((d) => d.id === currentId) : undefined) ?? primary ?? live[0], [currentId, live, primary]);
-
-  const [activePanel, setActivePanel] = useState<ActivePanel>({ key: null });
-  const prevChatId = useRef(current?.id);
-  useEffect(() => {
-    if (prevChatId.current !== current?.id) {
-      prevChatId.current = current?.id;
-      setActivePanel({ key: null });
-    }
-  }, [current?.id]);
-
   usePushOnReply(live, token);
 
-  const hasRight = !!current && !creatingWorker;
-  const { drawer, leftPan, centerPan, headerPan, rightPan, openLeft, openRight, closeDrawer, islandStyle, leftLayerStyle, rightLayerStyle } = useDrawerShell(screenWidth, drawerWidth, hasRight, dark);
+  const { openPrs, chatTabs, safeTabIndex, activeTab, setTabIndex, stepTab, handleChatPanelRequest, openPrTab } = useChatTabs(current);
+  const { drawer, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle } = useDrawerShell(drawerWidth, safeTabIndex, chatTabs.length, stepTab);
 
   const [searching, setSearching] = useState(false);
   const openSearch = useCallback(() => {
@@ -293,23 +351,6 @@ export default function Home() {
   );
 
   const threadRef = useRef<SessionThreadHandle>(null);
-
-  // Track the active panel reported by the chat without force-opening the Right Panel.
-  const handleChatPanelRequest = useCallback((panel: ActivePanel) => {
-    if (!panel.key) return;
-    setActivePanel(panel);
-  }, []);
-
-  const openPrs = useMemo<PrItem[]>(() => {
-    if (!current || isDork(current)) return [];
-    const list: PrItem[] = current.prs?.length
-      ? current.prs
-      : current.prUrl
-        ? [{ url: current.prUrl, number: Number(/\/pull\/(\d+)/.exec(current.prUrl)?.[1]) || undefined, state: current.prState }]
-        : [];
-    return openPrsOf(list);
-  }, [current]);
-
   const [prSheetOpen, setPrSheetOpen] = useState(false);
 
   const openPrSheet = useCallback(() => {
@@ -321,17 +362,29 @@ export default function Home() {
   const pickPrFromSheet = useCallback(
     (pr: PrItem) => {
       setPrSheetOpen(false);
-      setActivePanel({ key: `pr:${pr.url ?? 0}`, title: pr.number ? `#${pr.number}` : "PR" });
-      openRight();
+      openPrTab(pr);
     },
-    [openRight],
+    [openPrTab],
   );
 
   const viewingId = drawer === "closed" && !searching && !creatingWorker && current && pushesOnTurn(current) ? current.id : undefined;
   useViewingDork(viewingId, actions.viewing);
   const activeChat = creatingWorker ? undefined : current;
   const leftOpen = drawer === "left";
-  const rightOpen = drawer === "right";
+  const panelRest = Math.max(insets.bottom - 16, 0) + 10;
+
+  const tabsBar =
+    chatTabs.length > 1 && activeTab ? (
+      <ChatBottomTabs
+        tabs={chatTabs}
+        activeId={activeTab.id}
+        onSelect={(_tab, idx) => {
+          Keyboard.dismiss();
+          void KeyboardController.dismiss();
+          setTabIndex(idx);
+        }}
+      />
+    ) : undefined;
 
   return (
     <View style={[s.shell, { backgroundColor: c.shell }]}>
@@ -343,18 +396,34 @@ export default function Home() {
 
       <Animated.View style={[s.island, { backgroundColor: c.island }, islandStyle]}>
         <View style={s.islandBody}>
-          <IslandContent
-            topInset={insets.top + HEADER}
-            dorksLoaded={dorks !== undefined}
-            current={current}
-            pan={centerPan}
-            floatingLeft={openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={openPrSheet} /> : undefined}
-            threadRef={threadRef}
-            onStartNewWorker={startNewWorker}
-            onNewDork={newDork}
-            onSelectSession={selectChat}
-            onPanelChange={handleChatPanelRequest}
-          />
+          <View pointerEvents={safeTabIndex === 0 ? "auto" : "none"} style={[StyleSheet.absoluteFill, safeTabIndex !== 0 && s.hiddenTab]}>
+            <IslandContent
+              topInset={insets.top + HEADER}
+              dorksLoaded={dorks !== undefined}
+              current={current}
+              pan={centerPan}
+              bottomTabs={tabsBar}
+              floatingLeft={openPrs.length > 0 ? <OpenPrPill prs={openPrs} onPress={openPrSheet} /> : undefined}
+              threadRef={threadRef}
+              onStartNewWorker={startNewWorker}
+              onNewDork={newDork}
+              onSelectSession={selectChat}
+              onPanelChange={handleChatPanelRequest}
+            />
+          </View>
+
+          {safeTabIndex > 0 && activeChat && (
+            <PanelTabOverlay
+              chat={activeChat}
+              activeTab={activeTab}
+              pan={panelPan}
+              topInset={insets.top + HEADER}
+              panelRest={panelRest}
+              tabsBar={tabsBar}
+              onSelectSession={selectChat}
+              onArchive={archiveChat}
+            />
+          )}
         </View>
 
         <TopFade height={insets.top + HEADER + 28} />
@@ -364,21 +433,10 @@ export default function Home() {
               <HeaderButton label="Open sidebar" onPress={openLeft}>
                 <MenuTwoLines size={20} color={c.text} />
               </HeaderButton>
-              {activeChat && (
-                <HeaderButton label="Open details panel" onPress={openRight}>
-                  <Icon icon={SidebarRight} size={19} color={c.text} />
-                </HeaderButton>
-              )}
             </View>
           </View>
         </GestureDetector>
       </Animated.View>
-
-      <GestureDetector gesture={rightPan}>
-        <DrawerLayer open={rightOpen} style={[StyleSheet.absoluteFill, rightLayerStyle]}>
-          <RightPanel chat={activeChat} open={rightOpen} activePanel={activePanel} onSelectPanel={setActivePanel} onSelectSession={selectChat} onArchive={archiveChat} onClose={closeDrawer} />
-        </DrawerLayer>
-      </GestureDetector>
 
       {creatingWorker && (
         <NewWorkerPage
@@ -396,6 +454,45 @@ export default function Home() {
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
       <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={openPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
     </View>
+  );
+}
+
+function PanelTabOverlay({
+  chat,
+  activeTab,
+  pan,
+  topInset,
+  panelRest,
+  tabsBar,
+  onSelectSession,
+  onArchive,
+}: {
+  chat: Dork;
+  activeTab?: ChatTabItem;
+  pan: DrawerPanGesture;
+  topInset: number;
+  panelRest: number;
+  tabsBar?: React.ReactNode;
+  onSelectSession: (id: string) => void;
+  onArchive: (dork: Dork) => void;
+}) {
+  const c = useColors();
+  return (
+    <GestureDetector gesture={pan}>
+      <View style={StyleSheet.absoluteFill}>
+        <InlinePanel
+          chat={chat}
+          active
+          panelKey={activeTab?.panelKey}
+          dorkTab={activeTab?.id === "details" ? "details" : "workers"}
+          topInset={topInset}
+          bottomInset={BOTTOM_TABS_HEIGHT + panelRest + 8}
+          onSelectSession={onSelectSession}
+          onArchive={onArchive}
+        />
+        {tabsBar && <View style={[s.panelTabsDock, { backgroundColor: c.island, paddingBottom: panelRest }]}>{tabsBar}</View>}
+      </View>
+    </GestureDetector>
   );
 }
 
@@ -438,6 +535,7 @@ function IslandContent({
   dorksLoaded,
   current,
   pan,
+  bottomTabs,
   floatingLeft,
   threadRef,
   onStartNewWorker,
@@ -449,6 +547,7 @@ function IslandContent({
   dorksLoaded: boolean;
   current?: Dork;
   pan: DrawerPanGesture;
+  bottomTabs?: React.ReactNode;
   floatingLeft?: React.ReactNode;
   threadRef: React.RefObject<SessionThreadHandle | null>;
   onStartNewWorker: (repo?: string) => void;
@@ -475,6 +574,7 @@ function IslandContent({
       id={current.id}
       topInset={topInset}
       gesture={pan}
+      bottomTabs={bottomTabs}
       floatingLeft={floatingLeft}
       background={c.island}
       accent={isDork(current) ? sentBubble(faceSeedOf(current)) : undefined}
@@ -498,6 +598,8 @@ const s = StyleSheet.create({
     shadowOffset: { width: 0, height: 0 },
   },
   islandBody: { flex: 1, minHeight: 0 },
+  hiddenTab: { opacity: 0 },
+  panelTabsDock: { position: "absolute", left: 0, right: 0, bottom: 0, paddingTop: 6 },
   scrim: { backgroundColor: "#000000" },
   floatingHeader: { position: "absolute", left: 0, right: 0 },
   header: {
