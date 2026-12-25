@@ -76,7 +76,7 @@ export function ChatPage({
   composer: ReactNode;
   /** Optional 4-tab bar rendered directly under the composer, hidden when the keyboard or photo tray is open. */
   bottomTabs?: ReactNode;
-  /** Renders a soft native blur+fade veil behind the composer and bottom tabs (used on non-chat tabs). */
+  /** Renders a soft native blur+fade veil behind the composer and bottom tabs. */
   bottomFade?: boolean;
   /** Optional pill floating above the composer on the right (e.g. open PRs indicator), riding with the dock. */
   floatingLeft?: ReactNode;
@@ -271,6 +271,8 @@ export function ChatPage({
   const menu = useMessageMenu();
   const content = children({ top, bottom: settledHeight + (floatingLeft ? 46 : 0) });
 
+  const solidBottomHeight = bottomTabs ? Math.max(rest + GAP + 12, Math.min(settledHeight - 32, rest + GAP + TABS_SLOT_HEIGHT + 16)) : rest + GAP + 14;
+
   return (
     <View style={[s.fill, { backgroundColor: background }]}>
       {gesture ? (
@@ -281,7 +283,11 @@ export function ChatPage({
         content
       )}
       <Animated.View style={[StyleSheet.absoluteFill, dockLiftStyle]} pointerEvents="box-none">
-        {bottomFade && settledHeight > 0 && <BottomFade height={settledHeight + 36} />}
+        {bottomFade && settledHeight > 0 && (
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.fade, { opacity: menu ? 0 : 1 }]}>
+            <BottomFade height={settledHeight + 36} solidHeight={solidBottomHeight} />
+          </Animated.View>
+        )}
         <View style={s.dockColumn} pointerEvents="box-none">
           {(jump || floatingLeft) && (
             <View style={s.aboveComposer} pointerEvents="box-none">
