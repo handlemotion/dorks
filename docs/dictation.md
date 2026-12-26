@@ -4,8 +4,8 @@ A member can say a prompt instead of typing it. The mic in a composer turns the 
 spoken, a waveform of the microphone runs under them, the X on the left cancels and the check on the right accepts. Accepting leaves
 the transcript in the field as ordinary text and does not send it. Cancelling puts back what was there.
 
-It is in the worker and dork chat composer and the New session prompt, on the web and in the Mac app. The iPhone app does not have
-it yet ([what it would take](#iphone)).
+It is in the worker and dork chat composer and the New session prompt, on the web and in the Mac app. The iPhone app has
+its own ([iPhone](#iphone)).
 
 ## Who pays for it
 
@@ -162,6 +162,14 @@ it, so the mic uses the browser's own speech recognition; otherwise there is not
 
 ## iPhone
 
-The iPhone composer is native (`@expo/ui` SwiftUI), so it shares the service but none of the browser code. The grant route works
-for it as it is. It would need a native module that reads the microphone as 16 kHz PCM (an `AVAudioEngine` tap), the microphone
-usage string in `app.config.ts` (a new native build), a socket to Google from React Native and a waveform bar in the composer. `session.ts` could move to a shared package and drive it unchanged.
+The iPhone composer is native (`@expo/ui` SwiftUI), so it shares the grant routes and none of the browser code
+([`lib/dictation.ts`](../apps/mobile/src/lib/dictation.ts)). The `DorksAudioCapture` module reads the microphone as 16 kHz PCM, and a
+WebSocket takes it to Google on the grant. There is no fallback without the plan.
+
+- **The composer** opens as it does for a draft. The words appear in the field, and the row under it shows the waveform in the model
+  picker's place, sliding right to left ([`DictationWaveform.tsx`](../apps/mobile/src/components/DictationWaveform.tsx)). With Reduce
+  Motion it is a level meter.
+- **The draft** is only added to ([`dictationDraft.ts`](../packages/shared/src/dictationDraft.ts)): speech goes after the text that is
+  there, and what is typed while recording stays.
+- **Stop** turns the microphone off and waits up to two seconds for the last words. **Send** sends what is in the field and ends the
+  recording.
