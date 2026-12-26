@@ -52,8 +52,8 @@ the Cloudflare build to finish first) and can also be dispatched manually when c
 It checks the existing names and verifies the keys used to encrypt data and sign requests before synchronizing.
 The workflow requires a successful Cloudflare build for the selected revision.
 
-Dictation included with Dorks Teams needs one more secret, `DICTATION_GOOGLE_API_KEY` (a Gemini API key from a Google project Dorks
-owns): add it to Doppler and run the sync. Until it exists dictation runs on each member's own key only
+Dictation included with Dorks Teams needs `DICTATION_ELEVENLABS_API_KEY` (an ElevenLabs key restricted to Speech to Text) and, for apps
+from before ElevenLabs, `DICTATION_GOOGLE_API_KEY` (a Gemini API key): add them to Doppler and run the sync. Without either there is no dictation on Dorks' account
 ([docs/dictation.md](../../docs/dictation.md#deploying)).
 
 Prepare a new Boat base from a checkout of the public revision with `pnpm --filter @dorks/cloud run snapshot:prepare <output-file>`.

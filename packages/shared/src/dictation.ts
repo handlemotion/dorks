@@ -3,8 +3,10 @@
 // grant and streams the microphone straight to the provider with it. Kept apart from the rest of @dorks/shared so the web app and
 // the Worker can import just this (`@dorks/shared/dictation`).
 
-/** The speech-to-text providers. Another one slots in here and in the two provider maps. */
-export const DICTATION_PROVIDERS = ["google"] as const;
+export * from "./scribe.ts";
+
+/** The speech-to-text providers, the preferred one first. Another one slots in here and in the two provider maps. */
+export const DICTATION_PROVIDERS = ["elevenlabs", "google"] as const;
 export type DictationProviderId = (typeof DICTATION_PROVIDERS)[number];
 /**
  * What a grant can name: a real provider, the mock app's scripted one (no key, no microphone, no network), or the browser's own
@@ -22,6 +24,9 @@ export type DictationProviderInfo = {
 };
 
 export const DICTATION_PROVIDER_INFO: Record<DictationProviderId, DictationProviderInfo> = {
+  // Scribe v3 Live (released 2026-11-10): partial and committed transcripts, punctuation, language detection with switches
+  // mid-sentence, and single-use tokens for a browser. The recording's length is ours: the token is made with it.
+  elevenlabs: { label: "ElevenLabs", model: "scribe_v3_live", modelName: "Scribe v3 Live", sessionMinutes: 10 },
   // Gemini Transcribe Live 1 on the Gemini Live API (released 2026-12-10): interim and final transcripts, punctuation, 88 languages
   // with detection, 10 minutes a session, and ephemeral tokens for a browser (aistudio.google.com/docs/live-api/live-transcribe).
   google: { label: "Google", model: "gemini-transcribe-live-1", modelName: "Gemini Transcribe Live 1", sessionMinutes: 10 },
@@ -41,8 +46,10 @@ export type DictationGrant = {
   model: string;
   /** The provider's short-lived token. Never the key. */
   token: string;
-  /** The provider API version the token was made for. */
+  /** The provider API version the token was made for (Google). */
   apiVersion?: string;
+  /** The WebSocket to open, the token and the transcription settings in it (ElevenLabs). */
+  url?: string;
   /** Epoch ms after which a new stream is refused: the recording has to start before it. */
   startBy: number;
   /** Epoch ms after which the provider stops taking audio. */

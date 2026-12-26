@@ -5,6 +5,7 @@ import * as Haptics from "expo-haptics";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Alert } from "react-native";
 import { useSharedValue } from "react-native-reanimated";
+import { dictationWire, type DictationWire } from "./dictationWire";
 
 type NativeAudioCapture = {
   start: () => Promise<void>;
@@ -26,13 +27,13 @@ const bytesOf = (base64: string) => Uint8Array.from(atob(base64), (ch) => ch.cha
 /** How long the last words may take to come back once the microphone is off. */
 const LAST_WORDS_MS = 2000;
 
-type Recording = { draft: DictationDraft; ws?: WebSocket; mic?: { remove: () => void }; startedAt: number; timer?: ReturnType<typeof setTimeout> };
+type Recording = { draft: DictationDraft; wire?: DictationWire; ws?: WebSocket; mic?: { remove: () => void }; startedAt: number; timer?: ReturnType<typeof setTimeout> };
 
 /** idle; connecting (nothing is heard yet); listening; finishing (the microphone is off and the last words are on their way). */
 export type DictationPhase = "idle" | "connecting" | "listening" | "finishing";
 
 /**
- * Dictation into a draft on Gemini Transcribe Live 1 (docs/dictation.md): the workspace's grant, the native 16 kHz microphone, and
+ * Dictation into a draft (docs/dictation.md): the workspace's grant, the native 16 kHz microphone, and
  * speech added after the text that is there (DictationDraft).
  */
 export function useMobileDictation({ text, onChangeText }: { text: string; onChangeText: (next: string) => void }) {
@@ -81,7 +82,7 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
     if (!rec) return;
     if (!rec.startedAt || rec.ws?.readyState !== WebSocket.OPEN) return cancel();
     closeMic(rec);
-    rec.ws.send(JSON.stringify({ realtimeInput: { audioStreamEnd: true } }));
+    if (rec.wire) rec.ws.send(rec.wire.finish);
     rec.timer = setTimeout(cancel, LAST_WORDS_MS);
     setPhase("finishing");
   }, [cancel, closeMic]);
@@ -91,7 +92,7 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
   const start = useCallback(async () => {
     if (!client || current.current) return;
     if (!nativeAudio) {
-      Alert.alert("Voice dictation", "Update to the latest TestFlight build to enable live Gemini microphone dictation.");
+      Alert.alert("Voice dictation", "Update to the latest TestFlight build to use dictation.");
       return;
     }
     const rec: Recording = { draft: new DictationDraft(latest.current.text), startedAt: 0 };
@@ -102,59 +103,47 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
     try {
       const grant = await client.actions.startDictation([]);
       if (!live()) return;
-      const apiVersion = grant.apiVersion ?? "v1alpha";
-      const ephemeral = grant.token.startsWith("auth_tokens/");
-      const method = ephemeral ? "BidiGenerateContentConstrained" : "BidiGenerateContent";
-      const keyName = ephemeral ? "access_token" : "key";
-      const url = `wss://generativelanguage.googleapis.com/ws/google.ai.generativelanguage.${apiVersion}.GenerativeService.${method}?${keyName}=${encodeURIComponent(grant.token)}`;
-      const modelPath = grant.model.startsWith("models/") ? grant.model : `models/${grant.model}`;
+      const wire = dictationWire(grant);
+      rec.wire = wire;
 
-      const ws = new WebSocket(url);
+      const ws = new WebSocket(wire.url);
       ws.binaryType = "arraybuffer";
       rec.ws = ws;
 
       await new Promise<void>((resolve, reject) => {
-        const timer = setTimeout(() => reject(new Error("Gemini transcription timed out")), 8000);
+        const timer = setTimeout(() => reject(new Error("Dictation took too long to connect. Try again in a moment.")), 8000);
         ws.onopen = () => {
-          ws.send(
-            JSON.stringify({
-              setup: {
-                model: modelPath,
-                generationConfig: { responseModalities: ["TEXT"] },
-                inputAudioTranscription: grant.languages?.length ? { languageCodes: grant.languages } : {},
-              },
-            }),
-          );
+          if (wire.hello) ws.send(wire.hello);
         };
         ws.onmessage = (event) => {
           if (!live()) return;
           const raw = decodeFrame(event.data);
           if (!raw) return;
-          let msg: { setupComplete?: unknown; serverContent?: { interimInputTranscription?: { text?: string }; inputTranscription?: { text?: string } } };
-          try {
-            msg = JSON.parse(raw);
-          } catch {
-            return; // Not a JSON frame.
-          }
-          if (msg.setupComplete) {
+          const heard = wire.read(raw);
+          if (heard.ready) {
             clearTimeout(timer);
             resolve();
           }
-          const { interimInputTranscription: guess, inputTranscription: said } = msg.serverContent ?? {};
           const before = rec.draft.text;
-          if (guess?.text !== undefined) rec.draft.interim(guess.text);
-          if (said) rec.draft.final(said.text ?? "");
+          if (heard.interim !== undefined) rec.draft.interim(heard.interim);
+          if (heard.final !== undefined) rec.draft.final(heard.final);
           if (rec.draft.text !== before) latest.current.onChangeText(rec.draft.text);
           // The microphone is off and words came back: done, unless more follow right away.
-          if (said && rec.timer) {
+          if (heard.final !== undefined && rec.timer) {
             clearTimeout(rec.timer);
             rec.timer = setTimeout(cancel, 400);
           }
+          if (heard.error) {
+            clearTimeout(timer);
+            reject(new Error(heard.error));
+            // Once it listens, the recording ends and keeps the words.
+            if (rec.startedAt || rec.timer) cancel();
+          }
         };
-        ws.onerror = () => reject(new Error("Could not connect to Gemini transcription"));
+        ws.onerror = () => reject(new Error("Could not connect to dictation. Try again in a moment."));
         ws.onclose = (event) => {
           clearTimeout(timer);
-          reject(new Error(event.reason || `Gemini transcription closed (${event.code})`));
+          reject(new Error(event.reason || `Dictation closed (${event.code})`));
           // Once it listens, a closed stream ends the recording and keeps the words.
           if (live() && rec.startedAt) cancel();
         };
@@ -169,7 +158,7 @@ export function useMobileDictation({ text, onChangeText }: { text: string; onCha
           all.push(...heard);
           return all;
         });
-        if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ realtimeInput: { audio: { data, mimeType: "audio/pcm;rate=16000" } } }));
+        if (ws.readyState === WebSocket.OPEN) ws.send(wire.audio(data));
       });
       await nativeAudio.start();
       if (!live()) {

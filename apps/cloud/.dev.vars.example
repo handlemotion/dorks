@@ -64,8 +64,13 @@ GITHUB_APP_CLIENT_SECRET=
 # PRODLIKE_SENTRY_DSN=
 # PRODLIKE_SENTRY_API=https://us.sentry.io
 
-# Dictation included with Dorks Teams (src/runtime/dictation.ts, docs/dictation.md): Dorks' own Google API key, which makes the one-use
-# token of each recording. Unset: no dictation on Dorks' account. Locally, any value with DICTATION_GOOGLE_URL pointing at
+# Dictation included with Dorks Teams (src/runtime/dictation.ts, docs/dictation.md): Dorks' own ElevenLabs API key, which makes the
+# single-use token of each recording. Unset: recordings run on Google. Locally, any value with DICTATION_ELEVENLABS_URL pointing at the
+# stand-in (node scripts/fake-elevenlabs-dictation.mjs) exercises the plan without ElevenLabs.
+# DICTATION_ELEVENLABS_API_KEY=
+# DICTATION_ELEVENLABS_URL=http://127.0.0.1:8794
+# The same with Dorks' own Google API key, for apps from before ElevenLabs, which makes the one-use
+# token of each recording. Neither set: no dictation on Dorks' account. Locally, any value with DICTATION_GOOGLE_URL pointing at
 # the stand-in (node scripts/fake-google-dictation.mjs) exercises the plan without Google.
 # DICTATION_GOOGLE_API_KEY=
 # DICTATION_GOOGLE_URL=http://127.0.0.1:8793

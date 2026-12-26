@@ -1,7 +1,8 @@
 // Dictation in the UI API (src/runtime/dictation.ts, docs/dictation.md), on Dorks' key where the workspace's plan includes it.
 //
-//   POST /v1/orgs/:orgId/api/dictation/session      {languages?}: a grant for one recording: the provider's short-lived token,
-//                                                   never a key
+//   POST /v1/orgs/:orgId/api/dictation/session      {languages?, providers?}: a grant for one recording: the provider's
+//                                                   short-lived token, never a key. `providers`: those the app can stream to
+//                                                   (absent: Google only, an app from before ElevenLabs)
 //   POST /v1/orgs/:orgId/api/dictation/session/end  {seconds}: a recording on the plan is over, after this many seconds of
 //                                                   listening. It is logged, and nothing is stored
 //
@@ -41,9 +42,11 @@ const R = "/v1/orgs/:orgId/api/dictation";
 dictationApi.post(R + "/session", session, member, async (c) => {
   const user = c.get("userId");
   if (!(await rateLimit(c.env.DB, "dictation:" + user, SESSIONS_A_MINUTE))) return fail(429, "rate_limited", "Too many recordings, try again in a minute");
-  const body = (await c.req.json().catch(() => null)) as { languages?: unknown } | null;
+  const body = (await c.req.json().catch(() => null)) as { languages?: unknown; providers?: unknown } | null;
+  const languages = Array.isArray(body?.languages) ? body.languages.slice(0, 8) : [];
+  const providers = Array.isArray(body?.providers) ? body.providers.slice(0, 8) : undefined;
   try {
-    return c.json(await dictationGrant(renv(c), c.req.param("orgId")!, user, Array.isArray(body?.languages) ? body.languages.slice(0, 8) : []), 200, { "cache-control": "no-store" });
+    return c.json(await dictationGrant(renv(c), c.req.param("orgId")!, user, languages, undefined, undefined, providers), 200, { "cache-control": "no-store" });
   } catch (e) {
     return failed(e);
   }

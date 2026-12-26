@@ -4,17 +4,25 @@
 // stops it again. It runs on the workspace's plan (lib/dictation/engine.ts), else on the browser's own
 // speech recognition where there is one, and otherwise the mic says what it needs. One recording at a time in the window.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
+import type { DictationGrant } from '@dorks/shared/dictation'
 import { usePhoneThread } from '../../phone/context'
 import { browserGrant, browserSpeech, browserTransport } from './browser'
+import { elevenlabsTransport } from './elevenlabs'
 import { dictationEngine, NO_ENGINE } from './engine'
 import { useDictationHost } from './host'
 import { browserMicrophone } from './microphone'
-import { startDictation, type DictationControls } from './session'
+import { startDictation, type DictationControls, type DictationTransport } from './session'
 
 /** The shortcut as `Keys` prints it: ⇧ ⌘ D on a Mac, Ctrl ⇧ D elsewhere. Chrome's "bookmark all tabs" on the web, which the page takes over. */
 export const DICTATE_KEYS = ['mod', 'shift', 'D']
 const MAC = typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
 const isShortcut = (e: KeyboardEvent) => e.code === 'KeyD' && e.shiftKey && !e.altKey && (MAC ? e.metaKey && !e.ctrlKey : e.ctrlKey && !e.metaKey)
+
+async function transport({ provider }: DictationGrant): Promise<DictationTransport> {
+  if (provider === 'browser') return browserTransport
+  if (provider === 'elevenlabs') return elevenlabsTransport
+  return provider === 'mock' ? (await import('./mock')).mockTransport : (await import('./google')).googleTransport
+}
 
 /** The one recording in this window, so a second composer never opens the microphone beside it. */
 let recordingIn: object | null = null
@@ -75,7 +83,7 @@ export function useDictation({
       // The mock app's script speaks for itself: no microphone is opened, and no permission asked.
       microphone: browser || host.settings.provider === 'mock' ? null : browserMicrophone(),
       grant: browser ? async () => browserGrant(languages()) : () => host.grant(languages()),
-      transport: async (grant) => (grant.provider === 'browser' ? browserTransport : grant.provider === 'mock' ? (await import('./mock')).mockTransport : (await import('./google')).googleTransport),
+      transport,
       onText: (next) => latest.current.setText(next),
       onListening: () => setPhase((p) => (p === 'starting' ? 'listening' : p)),
       // A recording on the plan (Dorks' key) tells the server how long it listened, for its one log line. One whose stream never

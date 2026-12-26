@@ -35,9 +35,13 @@ export type RuntimeEnv = Env &
     /** Where pushes are sent instead of Expo's push service (a local fake in development). */
     PUSH_URL?: string;
     /**
-     * Secret: Dorks' own Google API key for dictation on a plan that includes it (src/runtime/dictation.ts). It only ever makes
-     * one-use tokens: never sent to a browser, a model, a box or a log. Unset: dictation is on a member's own key only.
+     * Secret: Dorks' own ElevenLabs API key for dictation on a plan that includes it (src/runtime/dictation.ts). It only ever makes
+     * one-use tokens: never sent to a browser, a model, a box or a log. Unset: recordings run on Google.
      */
+    DICTATION_ELEVENLABS_API_KEY?: string;
+    /** DEV=1 only: ElevenLabs' stand-in for tokens and the stream (scripts/fake-elevenlabs-dictation.mjs). */
+    DICTATION_ELEVENLABS_URL?: string;
+    /** Secret: the same with Google, for apps from before ElevenLabs. With neither key there is no dictation on Dorks' account. */
     DICTATION_GOOGLE_API_KEY?: string;
     /** DEV=1 only: where dictation's tokens are made instead of Google (a local fake in development). */
     DICTATION_GOOGLE_URL?: string;

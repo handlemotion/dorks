@@ -1,5 +1,6 @@
 import type { Roster, RosterView } from "@dorks/shared/roster";
 import {
+  DICTATION_PROVIDERS,
   appError,
   decodeCloudOrg,
   decodeCloudOrgs,
@@ -335,8 +336,8 @@ export function createApi(config: ApiConfig) {
     /** The member's own settings, for all their dorks (when finished workers are marked done). */
     getMemberSettings: () => request<MemberSettings>("GET", "/api/member-settings"),
     saveMemberSettings: (patch: Partial<MemberSettings>) => request<MemberSettings>("PUT", "/api/member-settings", patch),
-    /** Dictation (docs/dictation.md): what one recording runs on, the provider's short-lived token and never the key. */
-    startDictation: (languages: readonly string[]) => request<DictationGrant>("POST", "/api/dictation/session", { languages }),
+    /** Dictation (docs/dictation.md): what one recording runs on, the provider's short-lived token and never the key. The server picks among the providers this client can stream to. */
+    startDictation: (languages: readonly string[]) => request<DictationGrant>("POST", "/api/dictation/session", { languages, providers: DICTATION_PROVIDERS }),
     /** A recording on the plan is over, after this many seconds of listening. The server logs it; nothing is counted. */
     endDictation: (seconds: number) => request<{ ok: boolean }>("POST", "/api/dictation/session/end", { seconds }),
     localAccess: () => request<LocalAccess>("GET", "/api/local-access"),
