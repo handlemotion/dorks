@@ -70,8 +70,9 @@ export function closeTab<K extends string>(s: OpenTabs<K>, key: K, fresh: () => 
  * a dork's details pass their own panels (`config`, stable across renders). With `thread` the chat itself is a pinned first tab that
  * every session starts on: `selected` is then `'thread'` (never among `keys`) until another tab is opened.
  */
-export function useOpenTabs<K extends string = TabKey>(sessionId?: string, config: TabsConfig<K> = CHAT_TABS as unknown as TabsConfig<K>, thread = false) {
-  const load = () => (thread ? { ...loadTabs(config, sessionId), selected: 'thread' as K } : loadTabs(config, sessionId))
+export function useOpenTabs<K extends string = TabKey>(sessionId?: string, config: TabsConfig<K> = CHAT_TABS as unknown as TabsConfig<K>, thread = false, initialKey?: K) {
+  const load = (): OpenTabs<K> =>
+    initialKey ? { keys: [initialKey], selected: initialKey, prs: [] } : thread ? { ...loadTabs(config, sessionId), selected: 'thread' as K } : loadTabs(config, sessionId)
   const [state, setState] = useState(load)
   const [loadedFor, setLoadedFor] = useState(sessionId)
   if (loadedFor !== sessionId) {
@@ -79,13 +80,13 @@ export function useOpenTabs<K extends string = TabKey>(sessionId?: string, confi
     setState(load())
   }
   useEffect(() => {
-    if (!sessionId) return
+    if (!sessionId || initialKey) return
     try {
       localStorage.setItem(config.storageKey + sessionId, JSON.stringify(state))
     } catch {
       /* private mode: keep it in memory */
     }
-  }, [config.storageKey, sessionId, state])
+  }, [config.storageKey, sessionId, initialKey, state])
   const open = useCallback((key: K) => setState((s) => openTab(s, key)), [])
   /** Opens a tab for each of the session's PRs that has not had one yet (the last one comes up); a PR's tab the owner closed stays closed. */
   const openNewPrs = useCallback(

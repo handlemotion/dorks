@@ -170,13 +170,13 @@ export function ChatDetails({
   /** An empty state's action: puts a ready request in the composer. */ onAsk?: (text: string) => void
   className?: string
 }) {
-  const tabs = useOpenTabs(sessionId, undefined, thread !== undefined)
+  const phone = usePhoneThread()
+  const initialPanel = phone ? window.__DORKS_PHONE__?.initialPanel : undefined
+  const tabs = useOpenTabs(sessionId, undefined, thread !== undefined, initialPanel as TabKey | undefined)
   const onThread = thread !== undefined && (tabs.selected as string) === 'thread'
   // On the phone, the right panel hosts details panels (no horizontal tab strip).
   // When mounted with `initialPanel` (inside the right panel), open straight to it; when mounted as the main chat,
   // keep the chat on 'thread' and forward any in-chat panel asks (PR/Preview/File/Progress) to the native right panel.
-  const phone = usePhoneThread()
-  const initialPanel = phone ? window.__DORKS_PHONE__?.initialPanel : undefined
   usePhoneNewTab(phone, tabs.add)
   usePhoneSelectPanel(phone, (key) => {
     if (!key) tabs.select('thread' as TabKey)

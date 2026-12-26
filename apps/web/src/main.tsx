@@ -24,8 +24,10 @@ if (import.meta.env.DEV || import.meta.env.VITE_SENTRY_SPOTLIGHT) {
   void import('./lib/sentryLocal').then((m) => m.startSentryLocal(import.meta.env.VITE_SENTRY_SPOTLIGHT))
 }
 
-installDesktopLinkHandler()
-installDesktopContextMenu()
+if (import.meta.env.MODE !== 'phone') {
+  installDesktopLinkHandler()
+  installDesktopContextMenu()
+}
 installInactiveFlag()
 
 const phone = window.__DORKS_PHONE__ && connectPhone(window.__DORKS_PHONE__)
@@ -54,7 +56,7 @@ function Application() {
         ) : (
           app
         )}
-        <ContextMenuHost />
+        {import.meta.env.MODE !== 'phone' && <ContextMenuHost />}
       </TooltipProvider>
     </ThemeProvider>
   )

@@ -130,10 +130,20 @@ export class EventsFeed implements Store<EventsState> {
 
   getSnapshot = () => this.state;
 
+  /** Whether the initial REST page has loaded into this feed at least once. */
+  get hasStarted(): boolean {
+    return this.started;
+  }
+
   subscribe = (listener: () => void) => {
     this.listeners.add(listener);
     this.idleSince = undefined;
     if (this.listeners.size === 1) {
+      // A background prefetch that failed before anyone watched left `error` set with no retry timer; clear it so opening the chat shows loading while retrying.
+      if (!this.started && this.error) {
+        this.error = undefined;
+        this.publish();
+      }
       // A cloud follow can start directly from the first page’s cursor.
       if (this.follow) this.unfollow = this.follow(this);
       else this.requestTail();

@@ -18,10 +18,12 @@ function AppLayout() {
   useEffect(() => {
     if (!phone) setWindowMode('app')
   }, [phone])
+  // The iPhone app's build (`--mode phone`) never shows the desktop frame or dialogs: keeping them behind the compile-time
+  // check lets Rolldown leave AppFrame, OrgSwitcher, UsageMenu and the dialog hosts out of thread.html completely.
+  if (import.meta.env.MODE === 'phone') return <PhonePage />
   return (
     <>
-      {/* The iPhone app's build (`--mode phone`) never shows the frame: the check written out here lets the build leave it out. */}
-      {import.meta.env.MODE === 'phone' || phone ? <PhonePage /> : <AppFrame />}
+      {phone ? <PhonePage /> : <AppFrame />}
       <ChatDialogsHost />
       <NewDorkDialogHost />
       <FinishGithubAuthorization />
