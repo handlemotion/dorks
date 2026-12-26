@@ -1196,7 +1196,11 @@ export function Demo() {
   const send = (message = withReply(reply, text)) => {
     const id = crypto.randomUUID()
     setReply(undefined)
-    setBlocks((current) => [...current, { kind: 'user', id, text: message, at: Date.now() }, { kind: 'notice', id: `${id}-notice`, level: 'info', text: 'Preview only. No agent is connected.' }])
+    setBlocks((current) => [
+      ...current,
+      { kind: 'user', id, text: message, at: Date.now() },
+      { kind: 'assistant', id: `${id}-notice`, text: 'Preview only. No agent is connected.', streaming: false, at: Date.now() },
+    ])
     setText('')
     setShowNew(false)
   }

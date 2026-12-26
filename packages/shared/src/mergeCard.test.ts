@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { Block } from "./client/fold.ts";
-import { livePrOf, mergeCardState, mergeWaits, withLivePrs, withoutFinishedMerges, type MergeAsk } from "./mergeCard.ts";
+import { livePrOf, mergeCardState, mergeWaits, withLivePrs, withoutSettledCards, type MergeAsk } from "./mergeCard.ts";
 import { mergeReadiness } from "./mergeReadiness.ts";
 
 const ask = (over: Partial<MergeAsk> = {}): MergeAsk => ({ status: "pending", ...over });
 
 describe("mergeCardState", () => {
   it("asks while the request waits and the pull request is open, or its record is not known", () => {
-    expect(mergeCardState(ask())).toEqual({ kind: "ask", reopened: false });
-    expect(mergeCardState(ask(), { state: "open" })).toEqual({ kind: "ask", reopened: false });
+    expect(mergeCardState(ask())).toEqual({ kind: "ask" });
+    expect(mergeCardState(ask(), { state: "open" })).toEqual({ kind: "ask" });
   });
 
   it("a pull request merged anywhere settles the card, whatever its own answer was, with who and when", () => {
@@ -35,14 +35,13 @@ describe("mergeCardState", () => {
     expect(mergeCardState(ask({ status: "failed", reason: "Required checks are failing." }))).toEqual({ kind: "failed", reason: "Required checks are failing." });
   });
 
-  it("Not now collapses the card, and it can be opened again", () => {
+  it("Not now dismisses the card", () => {
     expect(mergeCardState(ask({ status: "declined" }))).toEqual({ kind: "dismissed" });
-    expect(mergeCardState(ask({ status: "declined" }), { state: "open" }, { reopened: true })).toEqual({ kind: "ask", reopened: true });
   });
 
   it("an older card for a pull request that has a newer card asks nothing, even once the PR merged", () => {
     expect(mergeCardState(ask({ superseded: true }), { state: "open" })).toEqual({ kind: "superseded" });
-    expect(mergeCardState(ask({ status: "declined", superseded: true }), { state: "open" }, { reopened: true })).toEqual({ kind: "superseded" });
+    expect(mergeCardState(ask({ status: "declined", superseded: true }), { state: "open" })).toEqual({ kind: "superseded" });
     expect(mergeCardState(ask({ status: "replaced" }), { state: "merged" })).toEqual({ kind: "superseded" });
   });
 
@@ -75,9 +74,16 @@ describe("withLivePrs", () => {
     ]);
     expect(live.map((b) => (b.kind === "merge" ? b.pr?.state : null))).toEqual(["merged", null, "open", undefined]);
     expect(live.flatMap((b) => (b.kind === "merge" ? [mergeWaits(b)] : []))).toEqual([false, true, true]);
-    expect(withoutFinishedMerges(live)).toEqual(live.slice(1));
-    expect(withoutFinishedMerges(blocks)).toBe(blocks);
+    expect(withoutSettledCards(live)).toEqual(live.slice(1));
+    expect(withoutSettledCards(blocks)).toBe(blocks);
     expect(live[1]).toBe(note);
+  });
+
+  it("keeps only the cards that still ask", () => {
+    const approval = (id: string, status: string) => ({ kind: "approval", id, requestId: id, request: "model", title: "t", status, at: 0 }) as Block;
+    const asking = [card("a", 1), approval("p", "pending"), note];
+    const settled = (["declined", "queued", "failed", "replaced", "merged"] as const).map((s, i) => card(s, i + 2, s));
+    expect(withoutSettledCards([...settled, ...["allowed", "always", "denied", "failed", "replaced"].map((s) => approval(s, s)), ...asking])).toEqual(asking);
   });
 
   it("returns the same array when there is nothing to lay over", () => {

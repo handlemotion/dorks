@@ -32,7 +32,7 @@ function hasAgentActivity(blocks: readonly AgentBlock[]): boolean {
   return blocks.some((b) => {
     if (b.kind === 'assistant') return Boolean(b.text.trim()) && !SILENT_REPLY.test(b.text)
     if (b.kind === 'tool') return true
-    if (b.kind === 'notice') return !b.hook
+    if (b.kind === 'notice') return !b.hook && b.level === 'error'
     if (b.kind === 'turn') return b.outcome === 'stopped'
     if (b.kind === 'ship') return false
     return true

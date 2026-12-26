@@ -768,8 +768,8 @@ function renderAgentBlock(block: Exclude<AgentBlock, { kind: 'tool' }>, showTool
         </Trace>
       )
     case 'notice':
-      if (block.hook) return null
-      return block.level === 'error' ? <Notice key={block.id} block={block} className="my-1.5" /> : <EventBubble key={block.id} block={block} />
+      // An event never cuts into the agent's work: it is a bubble only where it wakes a new turn (WakeEntry).
+      return block.level === 'error' && !block.hook ? <Notice key={block.id} block={block} className="my-1.5" /> : null
     default:
       return OWNER_CARD_KINDS.has(block.kind) ? (
         <Waiting key={block.id} id={block.id}>
@@ -810,7 +810,7 @@ function Waiting({ id, children }: { id: string; children: ReactNode }) {
   )
 }
 
-/** An error in the thread (the agent stopped, a rate limit). Every other event is an EventBubble. */
+/** An error in the thread (the agent stopped, a rate limit). An event that wakes a turn is a WakeEntry; any other says nothing here. */
 function Notice({ block, className }: { block: Extract<Block, { kind: 'notice' }>; className?: string }) {
   return (
     <Trace role="alert" className={className}>
@@ -826,7 +826,7 @@ function Notice({ block, className }: { block: Extract<Block, { kind: 'notice' }
 
 /**
  * What a group's work left the user to look at, as a card: what a merged PR set off, a Verification run, an image build, a machine
- * change or merge request the owner already answered, a preview the agent showed. A folded group shows them under its answers.
+ * change the owner already answered, a preview the agent showed. A folded group shows them under its answers.
  */
 function resultCard(block: AgentBlock): string | undefined {
   switch (block.kind) {
@@ -838,10 +838,6 @@ function resultCard(block: AgentBlock): string | undefined {
       return block.run.kind === 'image' ? 'Machine build' : undefined
     case 'build':
       return waitsOnOwner(block) ? undefined : 'Machine change'
-    case 'merge':
-      return waitsOnOwner(block) ? undefined : 'Merge request'
-    case 'approval':
-      return waitsOnOwner(block) ? undefined : 'Setup change'
     case 'tool':
       if (!isPreviewShow(block.name) || block.status !== 'ok') return undefined
       return typeof block.input?.title === 'string' && block.input.title ? `Preview: ${block.input.title}` : 'Preview'
@@ -1423,7 +1419,7 @@ const WAKE_BUBBLE = {
   transcript: 'rounded-(--user-bubble-radius,10px) px-(--user-bubble-px,12px) py-2',
 }
 
-/** An automated event's bubble, the same wherever it happens: between turns (WakeEntry) or inside one. */
+/** An automated event's bubble, between two turns (WakeEntry). */
 function EventBubble({ block }: { block: NoticeBlock }) {
   const look = useOwnLook()
   const { title, icon: Icon } = wakeLine(block)

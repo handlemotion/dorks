@@ -89,18 +89,19 @@ const NOTIFY_ICONS: [string, AppIcon][] = [
 function mergeNotifyLine(hook: Extract<NoticeHook, { type: 'notify' }>): HookLine {
   const pr = hook.prs[0] ? `#${hook.prs[0].number}` : 'pull request'
   if (/chose not to merge/i.test(hook.text)) return { title: `Declined merge for ${pr}`, icon: CircleXIcon }
-  if (/did not merge/i.test(hook.text)) return { title: `Merge failed for ${pr}`, icon: CircleXIcon }
+  const failed = /but it did not merge:\s*(.*?)(?:\s*Fix what that names|$)/is.exec(hook.text)
+  if (failed) return { title: `Merge failed for ${pr}${failed[1] ? `: ${failed[1]}` : ''}`, icon: CircleXIcon }
   if (/handed to GitHub to merge/i.test(hook.text)) return { title: `Queued ${pr} to merge`, icon: GitMergeIcon }
   if (/is merged/i.test(hook.text)) return { title: `Merged ${pr}`, icon: GitMergeIcon }
   return { title: `Merge update on ${pr}`, icon: GitMergeIcon }
 }
 
 function approvalNotifyLine(hook: Extract<NoticeHook, { type: 'notify' }>): HookLine {
-  const denied = /^The user denied your request:\s*([^.]+)/i.exec(hook.text)
+  const denied = /^The user denied your request:\s*(.+?)(?:\.\s|\.?$)/im.exec(hook.text)
   if (denied) return { title: `Denied: ${denied[1]!.trim()}`, icon: CircleXIcon }
-  const failed = /^The user allowed "([^"]+)",\s*but it failed/i.exec(hook.text)
-  if (failed) return { title: `Setup change failed: ${failed[1]!.trim()}`, icon: CircleXIcon }
-  const allowed = /^The user allowed:\s*([^.]+)/i.exec(hook.text)
+  const failed = /^The user allowed "(.+?)",\s*but it failed:?\s*(.*?)(?:\s*Fix what that names|$)/is.exec(hook.text)
+  if (failed) return { title: `Setup change failed: ${failed[1]!.trim()}${failed[2] ? ` (${failed[2]})` : ''}`, icon: CircleXIcon }
+  const allowed = /^The user allowed:\s*(.+?)(?:\.\s|\.?$)/im.exec(hook.text)
   if (allowed) return { title: `Allowed: ${allowed[1]!.trim()}`, icon: CircleCheckIcon }
   const first = hook.text.split('\n')[0]?.trim() ?? 'Approval update'
   return { title: first.length > 80 ? `${first.slice(0, 80)}…` : first, icon: CircleCheckIcon }

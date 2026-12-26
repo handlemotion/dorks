@@ -119,8 +119,8 @@ export async function decideMerge(env: RuntimeEnv, s: SessionRow, requestId: str
   if (typeof merge !== "boolean") throw new MergeRequestError("invalid", "merge must be true or false");
   const r = await row(env, requestId);
   if (!r || r.session_id !== s.id) throw new MergeRequestError("not_found", "This request no longer exists.");
-  // Claim it first, so a second click (or a second device) cannot merge twice. Not now is not final: the card collapses and can be
-  // opened again, so a Merge on a declined request is taken as long as no newer card replaced it.
+  // Claim it first, so a second click (or a second device) cannot merge twice. Not now is not final: another
+  // device may still show the card, so a Merge on a declined request is taken as long as no newer card replaced it.
   const now = Date.now();
   const { meta } = await env.DB.prepare(
     "update runtime_merge_requests set status = ?, decided_at = ?, decided_by = ? where id = ? and (status = 'pending' or (? = 1 and status = 'declined') or (status = 'merging' and decided_at < ?))",
