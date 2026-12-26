@@ -894,20 +894,28 @@ export class Bridge {
   // ------------------------------------------------------------------ configure
   /** A transient failure fetching the config (network blip, action timeout) must not strand the command: retry it with backoff. */
   private async configureWithRetry(cid: string) {
+    let retrying = false;
     try {
       await this.configure(cid);
       this.configAttempts.delete(cid);
     } catch (e) {
+      retrying = true;
       const n = (this.configAttempts.get(cid) ?? 0) + 1;
       this.configAttempts.set(cid, n);
       const wait = Math.min(30_000, 500 * 2 ** (n - 1));
       this.log(`configure failed (${this.t.errorCode(e) ?? errTag(e)}), retrying in ${wait}ms`);
-      this.handled.delete(cid);
-      const timer = setTimeout(() => !this.closed && this.process(), wait);
+      // Keep `configuring > 0` across the backoff so queued user messages stay held instead of delivering to the old agent.
+      const timer = setTimeout(() => {
+        this.handled.delete(cid);
+        this.configuring--;
+        if (!this.closed) this.process();
+      }, wait);
       timer.unref();
     } finally {
-      this.configuring--;
-      if (!this.closed) this.process(); // the messages held while it ran
+      if (!retrying) {
+        this.configuring--;
+        if (!this.closed) this.process(); // the messages held while it ran
+      }
     }
   }
 

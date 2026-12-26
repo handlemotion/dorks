@@ -487,7 +487,6 @@ const HANDLERS: Handlers = {
   },
   rate_limited(v, e) {
     v.rateLimitedUntil = e.resetsAt ?? null;
-    notice(v, e, "error", e.resetsAt ? `Rate limited until ${new Date(e.resetsAt).toISOString()}` : "Rate limited");
   },
   agent_exited(v, e) {
     endTasks(v);
@@ -501,6 +500,14 @@ const HANDLERS: Handlers = {
     notice(v, e, "info", e.message);
   },
   error(v, e) {
+    // A failed turn whose error message is already the turn's assistant reply (e.g. a rate-limit notice) needs no duplicate red banner.
+    const msg = e.message.trim();
+    for (let k = v.blocks.length - 1; k >= 0; k--) {
+      const b = v.blocks[k];
+      if (b.kind === "turn") continue;
+      if (b.kind === "assistant" && b.text.trim() === msg) return;
+      break;
+    }
     notice(v, e, "error", e.message);
   },
 };

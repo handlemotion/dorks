@@ -55,6 +55,25 @@ describe("fold", () => {
     const twice = [...events, ...events].reduce(fold, emptyView());
     expect(twice).toEqual(once);
   });
+
+  it("shows only the single assistant reply when a turn hits a rate limit, without duplicate red notices", () => {
+    const msg = "You've hit your 5-hour limit · resets 8:50pm (UTC)";
+    const resetsAt = Date.parse("2026-12-26T20:50:00.000Z");
+    const v = [
+      ev(1, { type: "user_message", text: "Finish shipping this push and merge" }),
+      ev(2, { type: "rate_limited", resetsAt }),
+      ev(3, { type: "assistant_message", messageId: "m1", text: msg }),
+      ev(4, { type: "turn_complete", durationMs: 1200, outcome: "failed", finalMessageId: "m1" }),
+      ev(5, { type: "error", code: "turn_failed", message: msg }),
+    ].reduce(fold, emptyView());
+    expect(v.rateLimitedUntil).toBe(resetsAt);
+    expect(v.blocks.map((b) => b.kind)).toEqual(["user", "assistant", "turn"]);
+    expect(v.blocks[1]).toMatchObject({ kind: "assistant", text: msg });
+
+    // A distinct error message still renders as an error notice.
+    const withError = fold(v, ev(6, { type: "error", code: "turn_failed", message: "Something else went wrong" }));
+    expect(withError.blocks.at(-1)).toMatchObject({ kind: "notice", level: "error", text: "Something else went wrong" });
+  });
 });
 
 describe("calls cut off by a restart", () => {
