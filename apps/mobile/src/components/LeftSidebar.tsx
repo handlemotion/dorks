@@ -2,7 +2,7 @@ import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
 import { useDorks, useOptionalDorksClient } from "@dorks/client/react";
 import { Button as SwiftButton, ContextMenu, Divider, Group, Host, RNHostView } from "@expo/ui/swift-ui";
-import { contentShape, shapes } from "@expo/ui/swift-ui/modifiers";
+import { accessibilityLabel, background, contentShape, onTapGesture, shapes } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
@@ -394,13 +394,14 @@ type ChatRowActions = {
   onDelete?: () => void;
 };
 
-function ChatRowMenu({ actions, children }: { actions: ChatRowActions; children: React.ReactElement }) {
+function ChatRowMenu({ title, backgroundColor, onPress, actions, children }: { title: string; backgroundColor: string; onPress: () => void; actions: ChatRowActions; children: React.ReactElement }) {
   const { onMarkDone, onRename, onMarkRead, onStop, leadPrUrl, onDelete } = actions;
+  const pill = shapes.roundedRectangle({ cornerRadius: 22, roundedCornerStyle: "continuous" });
   return (
     <Host style={s.rowHost}>
       <ContextMenu>
         <ContextMenu.Trigger>
-          <Group modifiers={[contentShape(shapes.roundedRectangle({ cornerRadius: 22 }), "contextMenuPreview")]}>
+          <Group modifiers={[background(backgroundColor, pill), contentShape(pill, ["interaction", "contextMenuPreview"]), accessibilityLabel(title), onTapGesture(onPress)]}>
             <RNHostView>{children}</RNHostView>
           </Group>
         </ContextMenu.Trigger>
@@ -440,17 +441,13 @@ function ChatRow({
   onDelete?: () => void;
 }) {
   const c = useColors();
+  const dark = useIsDark();
   const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
   const title = chat.title || (dorkRow ? "New dork" : "New worker");
   const leadPrUrl = leadPrUrlOf(chat);
-  const row = (
-    <Pressable
-      accessibilityRole="button"
-      accessibilityLabel={title}
-      accessibilityState={{ selected: active }}
-      onPress={onPress}
-      style={({ pressed }) => [s.row, active && { backgroundColor: c.selected }, pressed && !active && { backgroundColor: c.fill }]}
-    >
+  const labelColor = active ? c.text : dark ? "#c8c8c8" : "#3a3a3a";
+  const content = (
+    <>
       <View style={s.rowIcon}>
         {chat.icon ? (
           <Text style={s.emoji}>{chat.icon}</Text>
@@ -460,17 +457,39 @@ function ChatRow({
           <DorkFace seed={faceSeedOf(chat)} state={state} size={22} label="" />
         )}
       </View>
-      <Text numberOfLines={1} style={[s.rowLabel, { color: c.text }, active && s.rowActive]}>
+      <Text numberOfLines={1} style={[s.rowLabel, { color: labelColor }]}>
         {title}
       </Text>
       {!dorkRow && <SidebarPrBadge chat={chat} />}
       {chat.unread && !active && <View style={[s.unreadDot, { backgroundColor: c.brand }]} />}
-    </Pressable>
+    </>
   );
 
   const actions: ChatRowActions = { onMarkDone, onRename, onMarkRead, onStop, leadPrUrl, onDelete };
-  if (Platform.OS !== "ios" || !Object.values(actions).some(Boolean)) return row;
-  return <ChatRowMenu actions={actions}>{row}</ChatRowMenu>;
+  if (Platform.OS === "ios" && Object.values(actions).some(Boolean)) {
+    // Opaque pill fill keeps the lifted context-menu row bright above the dim instead of letting the backdrop and platter shadow bleed through.
+    // Handling tap in SwiftUI (with pointerEvents="none" on the hosted RN row) prevents Pressable from also opening the chat on long-press.
+    const rowBg = active ? (dark ? "#1a1a1a" : "#e0e1e0") : c.shell;
+    return (
+      <ChatRowMenu title={title} backgroundColor={rowBg} onPress={onPress} actions={actions}>
+        <View pointerEvents="none" style={[s.row, { backgroundColor: rowBg }]}>
+          {content}
+        </View>
+      </ChatRowMenu>
+    );
+  }
+
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={title}
+      accessibilityState={{ selected: active }}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, active && { backgroundColor: c.selected }, pressed && !active && { backgroundColor: c.fill }]}
+    >
+      {content}
+    </Pressable>
+  );
 }
 
 function SidebarPrBadge({ chat }: { chat: Dork }) {
@@ -530,7 +549,6 @@ const s = StyleSheet.create({
   row: { flex: 1, flexDirection: "row", alignItems: "center", gap: 11, height: 44, paddingHorizontal: 10, borderRadius: 22, borderCurve: "continuous" },
   rowIcon: { width: 24, alignItems: "center", justifyContent: "center" },
   rowLabel: { flex: 1, minWidth: 0, fontSize: 17.5, lineHeight: 22, fontWeight: "400" },
-  rowActive: { fontWeight: "500" },
   emoji: { fontSize: 19, lineHeight: 23 },
   badge: { flexDirection: "row", alignItems: "center", gap: 3 },
   badgeText: { fontSize: 13.5, fontVariant: ["tabular-nums"] },
