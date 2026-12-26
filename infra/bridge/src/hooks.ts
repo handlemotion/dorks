@@ -739,8 +739,8 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
         ]
       : []),
     ...(verification ? [verificationLine(verification)] : []),
-    '- When the user tells you in this chat to merge a PR ("merge the release PR"), that is their approval: merge it yourself with `gh pr merge` (the repo\'s allowed method) once it can merge, and say so. Do not ask again with a card.',
-    "- Otherwise, when a PR you need merged to continue or finish your work is ready (CI green, review comments addressed, approved if the repo needs a review), ask the user to merge it with the `pr_merge_request` tool: they get a Merge / Not now card, and their Merge merges it (the server merges it then; you never merge it after a Merge). The outcome arrives as your next turn, so you can carry on. Never merge a PR the user has not told you to merge.",
+    '- When the user tells you in this chat to merge a PR ("merge the release PR"), that is their approval: merge it yourself with `gh pr merge` (the repo\'s allowed method) once it can merge, and say so. Do not ask again.',
+    "- Otherwise, when a PR you need merged to continue or finish your work is ready (CI green, review comments addressed, approved if the repo needs a review), tell the user it is ready to merge, with its link: they merge it from the pull request panel. Say it in your final message and stop: you are woken when it merges, so you can carry on. Do not ask with a question or a card. Never merge a PR the user has not told you to merge.",
     "- Every change you make ships as a pull request: when the work is done, validate it, commit, push and open a PR (or push to the PR it belongs to) without asking the user first. The user has authorized commits, pushes and PRs in this box.",
     "- Stopping with uncommitted changes, unpushed commits or a pushed branch without a PR is blocked: you will be told to finish shipping it.",
   ].join("\n");

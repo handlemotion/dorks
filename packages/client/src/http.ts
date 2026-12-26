@@ -68,7 +68,6 @@ import type {
   CloudAccount,
   CloudUser,
   InputAnswer,
-  MergeAnswer,
   ApprovalAnswer,
   VaultAnswer,
   VaultItemInput,
@@ -317,9 +316,6 @@ export function createApi(config: ApiConfig) {
     /** Merges the base branch into the PR's branch (GitHub's "Update branch"). */
     updatePullRequestBranch: (id: string, sha?: string, url?: string) => request<object>("POST", `${dork(id)}/pr/update-branch`, { sha, url }),
     getSettings: () => request<Settings>("GET", "/api/settings"),
-    /** Answers the agent's request to merge: Merge merges the commit it asked about. Says how it ended (`failed` carries GitHub's reason). */
-    decideMerge: (id: string, requestId: string, a: MergeAnswer) =>
-      request<{ status: "merged" | "queued" | "declined" | "failed"; reason?: string }>("POST", `${dork(id)}/merge-requests/${enc(requestId)}`, a),
     /** Allow once, Always allow or Deny on a dork's request to change its own setup (docs/self-config.md). */
     decideApproval: (id: string, requestId: string, a: ApprovalAnswer) => request<{ status: string; reason?: string }>("POST", `${dork(id)}/approvals/${enc(requestId)}`, a),
     decideLocal: (id: string, requestId: string, d: LocalDecision) => request<object>("POST", `${dork(id)}/local/${enc(requestId)}`, d),

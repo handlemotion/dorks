@@ -101,9 +101,9 @@ export interface Me {
   serverOrg: string | null;
 }
 
-/** Why a dork waits on the owner: a secure input, access to their computer, a merge, a machine change to approve, or the agent's own word. */
+/** Why a dork waits on the owner: a secure input, access to their computer, a machine change to approve, or the agent's own word. */
 export interface Attention {
-  kind: "input" | "computer" | "merge" | "build" | "agent";
+  kind: "input" | "computer" | "build" | "agent";
   text: string;
 }
 
@@ -537,8 +537,6 @@ export interface LocalAccess {
 
 /** The owner's answer to a session's first request: `session` allows this session, `always` every session (`localAlwaysAllow`). */
 export type LocalDecision = { decision: "session" | "always" | "deny" };
-/** The owner's answer to the agent's request to merge: Merge (`true`) or Not now. */
-export type MergeAnswer = { merge: boolean };
 /** The owner's answer to a dork's request to change its own setup (docs/self-config.md): Allow once, Always allow or Deny. */
 export type ApprovalAnswer = { decision: "once" | "always" | "deny" };
 

@@ -36,7 +36,7 @@ const INSTRUCTIONS: Record<NotifyKind, string> = {
   base_changed:
     "The PR's base branch changed (for example a stack parent was merged). Rebase onto (or merge) the new base, validate locally, then push; use `git push --force-with-lease` if you rebased.",
   ready:
-    "CI is green and the PR is approved. Ask the user to merge it with the `pr_merge_request` tool (a Merge / Not now card in their chat), unless you already asked for this commit, then stop; their Merge merges it (you never merge after it), and the outcome arrives as your next turn. If the user already told you in the chat to merge it, merge it yourself with `gh pr merge` instead; otherwise never merge it yourself.",
+    "CI is green and the PR is approved. If the user already told you in the chat to merge it, merge it yourself with `gh pr merge`. Otherwise never merge it yourself: tell the user it is ready to merge, with its link: they merge it from the pull request panel. Say it in one short sentence, unless you already did for this commit, then stop. You are woken when it merges.",
   closed:
     "The PR was closed or merged. Merged: don't push to this branch again; follow-ups go in a new PR from main (a new branch from `origin/main`). A merge into the default branch is still followed to production: you are woken again with `deployed` (verify it live) or `ship_failed` (fix forward or revert), so do not tell the user you will stop hearing about it. Closed: the subscription has ended; leave it alone.",
   deployed:
@@ -44,7 +44,7 @@ const INSTRUCTIONS: Record<NotifyKind, string> = {
   pushed_after_merge:
     "Commits were pushed to the branch of a PR that was already merged: they are in no PR and will not reach the base branch. Create a new branch from `origin/<base>`, cherry-pick those commits onto it, validate locally, push it and open a new PR with `gh pr create`. Don't push to the merged branch again.",
   ship_failed:
-    "The merged PR failed to ship. Read the failing logs (`gh run view <id> --log-failed` for workflow runs, the linked log for a deployment), find the cause, then open a fix-forward PR, or a revert PR (`gh pr create` from a branch with `git revert` of the merge commit) when the fix is not obvious or production is broken. When that PR is ready, ask the user to merge it with `pr_merge_request` (merge it yourself with `gh pr merge` only if they told you to). Never deploy, roll back or touch production data yourself. Say in your final answer what failed and which PR fixes it.",
+    "The merged PR failed to ship. Read the failing logs (`gh run view <id> --log-failed` for workflow runs, the linked log for a deployment), find the cause, then open a fix-forward PR, or a revert PR (`gh pr create` from a branch with `git revert` of the merge commit) when the fix is not obvious or production is broken. When that PR is ready, tell the user it is ready to merge, with its link: they merge it from the pull request panel (merge it yourself with `gh pr merge` only if they told you to). Never deploy, roll back or touch production data yourself. Say in your final answer what failed and which PR fixes it.",
 };
 
 const ORDER = notifyKind.options as NotifyKind[];

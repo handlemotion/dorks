@@ -28,7 +28,7 @@ export const PROFILE_ROW = 'flex h-12 w-full min-w-0 items-center gap-3 px-3.5'
 /**
  * A dork's Details, the one panel beside its thread (docs/modes.md, "Dorks"): what it runs on (model, usage; settings live with the
  * dork, not in its composer), its routines and what it set up for itself. Its workers' pull requests are not listed (they reach the
- * owner as ready-to-merge cards in the chat), nor are its workers: the sidebar lists them under the dork's ball. Routines are read-only here (the dork makes and changes them
+ * owner in the chat), nor are its workers: the sidebar lists them under the dork's ball. Routines are read-only here (the dork makes and changes them
  * from chat, docs/automations.md): each can be paused, resumed or deleted.
  */
 export function DorkProfile({ dork, onAsk }: { dork: DorkView; onAsk?: (text: string) => void }) {

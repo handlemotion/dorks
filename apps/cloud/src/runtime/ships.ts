@@ -500,6 +500,6 @@ export async function shipOp(env: RuntimeEnv, s: SessionRow, args: Record<string
         ship.number +
         " failed verification on " +
         verify.env +
-        ". Open a fix-forward PR, or a revert PR when the fix is not obvious, and ask the user to merge it with pr_merge_request once it is ready. Do not deploy or roll back yourself.",
+        ". Open a fix-forward PR, or a revert PR when the fix is not obvious, and tell the user when it is ready to merge (they merge it from the pull request panel). Do not deploy or roll back yourself.",
   };
 }

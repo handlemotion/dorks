@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vite-plus/test'
 import type { Block, ShipView } from '@dorks/shared'
-import { groupWork, QUIET_BEFORE_NEXT_MS, splitEntries, type AgentBlock } from './chatWork'
+import { groupWork, QUIET_BEFORE_NEXT_MS, splitEntries, withoutSettledCards, type AgentBlock } from './chatWork'
 
 const MIN = 60_000
 const tool = (min: number): AgentBlock => ({ kind: 'tool', id: 't' + min, name: 'Bash', summary: 'npx tsc --noEmit', status: 'error', at: min * MIN }) as AgentBlock
@@ -57,6 +57,13 @@ it('a turn that ended as failed keeps the time it recorded', () => {
   const end = { kind: 'turn', id: 'e', outcome: 'failed', durationMs: 4 * MIN, at: 4 * MIN } as AgentBlock
   const g = groupWork([tool(1), end], 0, { at: 600 * MIN })
   expect(g.durationMs).toBe(4 * MIN)
+})
+
+it('keeps only the setup cards that still ask', () => {
+  const card = (status: string) => ({ kind: 'approval', id: status, requestId: status, request: 'model', title: 't', status, at: 0 }) as Block
+  const asking = [card('pending'), user('u1', 'Hi', 1)]
+  expect(withoutSettledCards([...['allowed', 'always', 'denied', 'failed', 'replaced'].map(card), ...asking])).toEqual(asking)
+  expect(withoutSettledCards(asking)).toBe(asking)
 })
 
 describe('splitEntries', () => {

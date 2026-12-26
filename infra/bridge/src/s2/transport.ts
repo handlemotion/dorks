@@ -407,7 +407,6 @@ export class S2Transport implements Transport {
   getImage = (id: string) => this.rpc<{ mime: string; data: string } | null>("get_image", { id });
   build = (args: Record<string, unknown>) => this.rpc<unknown>("build", args);
   local = (args: Record<string, unknown>) => this.rpc<unknown>("local", args);
-  merge = (args: Record<string, unknown>) => this.rpc<unknown>("merge", args);
   vault = (args: Record<string, unknown>) => this.rpc<unknown>("vault", args);
   /**
    * Secure inputs: in a cloud org only the bridge writes the transcript, so the Worker hands back the client event a request or its

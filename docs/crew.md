@@ -195,8 +195,8 @@ bubble shows it as a link to that chat (`splitChatMentions`).
   last ([modes](modes.md)). A worker opens full width in the main area.
 - **The dork's chat** is a normal chat (`SessionChat`); crew reports and sent notes are folded lines ("Report from …") that open on the whole text, a run of them one line that opens to each; notes it receives are messages (above).
 - **Details** (`apps/web/src/components/CrewDetails.tsx`) replace Chat details: one narrow panel in the thread's card, no tabs. Its
-  face and name (each changed in place), what the dork runs on, its routines and setup. Its workers' pull requests are not listed: they
-  reach the owner as ready-to-merge cards in the chat. Workers are not listed either (the sidebar has them).
+  face and name (each changed in place), what the dork runs on, its routines and setup. Its workers' pull requests are not listed: the
+  dork names one that is ready to merge in the chat. Workers are not listed either (the sidebar has them).
 
 ## Checking it
 

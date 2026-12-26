@@ -4,9 +4,10 @@ import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
-import { claudeModelChoices, withLivePrs, withoutSettledCards, type AgentModelChoice } from '@dorks/shared'
+import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
+import { withoutSettledCards } from '../lib/chatWork'
 import { ApiError, type Dork } from '@dorks/client'
-import { errorMessage, useConnection, useDork, useDorkEvents, useDorksClient, useSettings, useSubscriptions } from '@dorks/client/react'
+import { errorMessage, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
 import { useNavigate } from '@tanstack/react-router'
 import { toast } from 'sonner'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
@@ -645,9 +646,7 @@ export function SessionChat({
   const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
-  // Merge cards read their pull request from the chat's subscription list: one read for the thread, kept current by the server's feed.
-  const prs = useSubscriptions(dork.id)
-  const liveBlocks = useMemo(() => withoutSettledCards(withLivePrs(view.blocks, prs)), [view.blocks, prs])
+  const liveBlocks = useMemo(() => withoutSettledCards(view.blocks), [view.blocks])
   const { blocks, problem } = splitProblem(liveBlocks, dork.state)
   const lastBlockId = view.blocks.at(-1)?.id
   // Expanding an answer is a reading action. Keep its header in view until new transcript content arrives.

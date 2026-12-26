@@ -172,7 +172,7 @@ so the work done stays in view.
   a small picker under it with New dork's dice, Cancel and Use; `PATCH /api/dorks/:id` with `title` or `faceSeed`). Then cards of
   48px settings rows, label left and value right in secondary text (`DorkProfile.tsx`): Runs on (the model, a picker with a small
   chevron that offers every connected provider's model; usage as a percentage with a thin bar), Routines,
-  and Setup (what it set up for itself). Its workers' pull requests are not listed: they reach the owner as ready-to-merge cards in the
+  and Setup (what it set up for itself). Its workers' pull requests are not listed: the dork names one that is ready to merge in the
   chat, and a PR opens in the chat of the worker that owns it, on that PR's tab (`requestPullRequest`); a dork's chat never opens PR
   tabs. Its workers are not listed here: the sidebar lists them. A document its brain wrote opens under its
   card in the thread.

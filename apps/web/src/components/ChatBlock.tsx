@@ -62,7 +62,6 @@ import { isTodoTool, taskSnapshots, toolStep } from '../lib/progress'
 import { TaskSnapshots, TodoCard } from './TodoCard'
 import { MessageScrollerItem } from '@dorks/ui/message-scroller'
 import { LocalRequestCard } from './LocalRequest'
-import { MergeRequestCard } from './MergeRequest'
 import { ApprovalRequestCard } from './ApprovalRequest'
 import { InputRequestCard } from './InputRequest'
 import { VaultRequestCard } from './VaultRequest'
@@ -710,11 +709,11 @@ function toolRunContent(run: ToolBlock[], hasCard: (t: ToolBlock) => boolean, on
 }
 
 /** The kinds `ownerCard` draws: each waits on the owner until answered. */
-const OWNER_CARD_KINDS = new Set<AgentBlock['kind']>(['local', 'routine', 'merge', 'approval', 'input', 'vault', 'question'])
+const OWNER_CARD_KINDS = new Set<AgentBlock['kind']>(['local', 'routine', 'approval', 'input', 'vault', 'question'])
 
 /**
  * A card the agent raised for the owner: its computer (the session's one access card, then a line per command), a routine it
- * suggests (Add / Dismiss), a merge (Merge / Not now), a change to its own setup (docs/self-config.md), secure values (a form), vault items (Allow / Deny), or questions.
+ * suggests (Add / Dismiss), a change to its own setup (docs/self-config.md), secure values (a form), vault items (Allow / Deny), or questions.
  */
 function ownerCard(block: AgentBlock): ReactNode {
   switch (block.kind) {
@@ -722,8 +721,6 @@ function ownerCard(block: AgentBlock): ReactNode {
       return <LocalRequestCard block={block} />
     case 'routine':
       return <RoutineCard block={block} />
-    case 'merge':
-      return <MergeRequestCard block={block} />
     case 'approval':
       return <ApprovalRequestCard block={block} />
     case 'input':
@@ -1015,8 +1012,8 @@ function WorkGroup({
  */
 const MessagesLook = createContext(false)
 
-/** What a dork's thread keeps in line: only what it asks of the owner (a decision, a login, a merge). Its deploys, builds and checks are its work. */
-const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'merge', 'approval', 'input', 'vault', 'question', 'routine'])
+/** What a dork's thread keeps in line: only what it asks of the owner (a decision, a login). Its deploys, builds and checks are its work. */
+const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'approval', 'input', 'vault', 'question', 'routine'])
 
 /**
  * One row of a dork's message: text in a bubble; or something sent as an attachment, never inside a bubble: an image on its own (a

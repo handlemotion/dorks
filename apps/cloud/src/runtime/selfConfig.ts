@@ -116,7 +116,7 @@ async function record(env: RuntimeEnv, s: SessionRow, kind: SelfChangeKind, stat
 const allowedAlways = async (env: RuntimeEnv, sessionId: string, kind: ApprovalKind) =>
   !!(await env.DB.prepare("select 1 from runtime_self_rules where session_id = ? and kind = ?").bind(sessionId, kind).first());
 
-/** The answer, as the dork's next turn (held while a turn runs, released at its end), as mergeRequests.ts tells it. */
+/** The answer, as the dork's next turn (held while a turn runs, released at its end). */
 async function tell(env: RuntimeEnv, sessionId: string, body: string) {
   const cid = `approval-${crypto.randomUUID().replaceAll("-", "")}`;
   const text = `<${NOTIFY_TAG} source="approval">${body}</${NOTIFY_TAG}>`;

@@ -24,7 +24,6 @@ import { dispatch, getSession, publishChange, sendCommands, type BoxJob, type Jo
 import { brainOf } from "./brainRef";
 import { deleteSessionInputs } from "./inputs";
 import { deleteSessionLocal } from "./local";
-import { deleteSessionMergeRequests } from "./mergeRequests";
 import { deleteSessionSelfChanges } from "./selfConfig";
 import { deleteSessionVaultRequests } from "./vault";
 import { deleteSessionSubscriptions } from "./github";
@@ -378,7 +377,8 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
   await Promise.all([
     deleteSessionInputs(env, id),
     deleteSessionLocal(env, id),
-    deleteSessionMergeRequests(env, id),
+    // Rows the old merge card left.
+    env.DB.prepare("delete from runtime_merge_requests where session_id = ?").bind(id).run(),
     deleteSessionSelfChanges(env, id),
     deleteSessionVaultRequests(env, id),
     deleteSessionSubscriptions(env, id),

@@ -65,12 +65,6 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
         )
         .run();
       touched.push({ ...row, ...n });
-      // A merge card of this chat still asking about it (or dismissed) is answered: the pull request merged somewhere else.
-      if (n.state === "merged" && row.state !== "merged")
-        await env.DB.prepare("update runtime_merge_requests set status = 'merged', decided_at = ? where session_id = ? and repo = ? and number = ? and status in ('pending', 'declined')")
-          .bind(now, row.session_id, repo, number)
-          .run()
-          .catch((e) => console.error("pr state: could not settle a merge request", e instanceof Error ? e.message.slice(0, 200) : e));
       if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);
       // Conflicts and ready go out below, under their own keys, so a later read can offer them again without telling twice.
       const moved = transitionsOf(row, n, patch).filter((t) => t.kind !== "conflict" && t.kind !== "ready");

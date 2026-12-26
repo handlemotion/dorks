@@ -7,7 +7,6 @@
 //   GET/POST/DELETE /api/dorks/:id/subscriptions, POST .../resume   the PRs a session follows (src/runtime/github.ts)
 //   GET /api/dorks/:id/pr, POST .../pr/merge, .../pr/ready, .../pr/update-branch   Chat details' PR panel (src/runtime/pullRequest.ts)
 //   POST /api/dorks/:id/local/:requestId   the starter's answer to a local_run / local_read card (src/runtime/local.ts)
-//   POST /api/dorks/:id/merge-requests/:requestId   a member's Merge / Not now on a pr_merge_request card (src/runtime/mergeRequests.ts)
 //   POST /api/dorks/:id/approvals/:requestId   Allow once / Always allow / Deny on a dork's self-change card (src/runtime/selfConfig.ts)
 //
 // Same paths and shapes as apps/server (packages/client types.ts: GithubRepos, SnapshotStatus, Usage; SubscriptionView in
@@ -23,7 +22,6 @@ import type { RuntimeEnv } from "./env";
 import { GithubOpError, subscribePr, unsubscribePr } from "./github";
 import { getSession, type SessionRow } from "./lifecycle";
 import { decideLocal, LocalError } from "./local";
-import { decideMerge, MergeRequestError } from "./mergeRequests";
 import { decideSelfChange, SelfConfigError } from "./selfConfig";
 import { getPullRequest, markPullRequestReady, mergePullRequest, PrError, updatePullRequestBranch } from "./pullRequest";
 import { subscriptionView } from "./prState";
@@ -149,7 +147,7 @@ async function claudeUsage(env: RuntimeEnv, orgId: string, f: typeof fetch): Pro
     return { used: Math.min(Math.max(used, 0), 1), ...(Number.isFinite(reset) && reset > 0 ? { resetsAt: reset * 1000 } : {}) };
   };
   const weekly = win("7d");
-  if (!weekly) return void console.error("usage: claude", res.status); // status only, never the body
+  if (!weekly) return console.error("usage: claude", res.status); // status only, never the body
   const sessionW = win("5h");
   return sessionW ? { session: sessionW, weekly } : { weekly };
 }
@@ -201,7 +199,7 @@ async function sandboxUsage(env: RuntimeEnv, orgId: string, f: typeof fetch) {
   const boatOrg = await secret(env, orgId, "BOAT_ORG");
   const base = (env.BOAT_API_URL || "https://boat.dev/api/v1").replace(/\/$/, "");
   const res = await f(`${base}/limits`, { headers: { authorization: `Bearer ${key}`, ...(boatOrg ? { "x-boat-org": boatOrg } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!res.ok) return void console.error("usage: boat", res.status);
+  if (!res.ok) return console.error("usage: boat", res.status);
   return boatUsage((await res.json()) as Limits);
 }
 
@@ -326,20 +324,6 @@ appRoutes.post(`${S}/resume`, session, member, async (c) => {
   if (!s) return fail(404, "not_found", "No such worker");
   if (!(await pr(c))) return fail(400, "invalid", "repo and number are required");
   return c.json({});
-});
-
-// The card a cloud session's pr_merge_request shows (src/runtime/mergeRequests.ts): {merge: true | false}, by any member, as the PR
-// panel's Merge is. Merge merges the commit the agent asked about.
-appRoutes.post(`${A}/dorks/:id/merge-requests/:requestId`, session, member, async (c) => {
-  const s = await sessionOf(c);
-  if (!s) return fail(404, "not_found", "No such worker");
-  const b = (await c.req.json().catch(() => null)) as { merge?: unknown } | null;
-  try {
-    return c.json(await decideMerge(renv(c), s, c.req.param("requestId")!, b?.merge, c.get("userId")));
-  } catch (e) {
-    if (e instanceof MergeRequestError || e instanceof PrError) return fail(e.status, e.code, e.message);
-    throw e;
-  }
 });
 
 // The card a dork's self_update, self_skill or self_connection shows (src/runtime/selfConfig.ts): {decision: once | always | deny}, by

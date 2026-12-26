@@ -1,6 +1,6 @@
 // The bridge this Worker installs in the Boat boxes it starts (packages/core boat.ts refreshBridge, before the bridge starts on a create
 // or a wake). A box otherwise runs the bridge baked into the base snapshot it was made from, which falls behind with every release:
-// its session guidance, its MCP tools (pr_merge_request) and its protocol stay those of the snapshot's revision until someone
+// its session guidance, its MCP tools and its protocol stay those of the snapshot's revision until someone
 // prepares a new one. wrangler.jsonc's build command builds infra/bridge from this revision into .bridge/ before dev and deploy.
 // A box whose bridge already has this sha256 is started as it is; a new snapshot only saves the upload.
 import type { BoatOptions } from "./core";

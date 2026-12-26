@@ -356,7 +356,7 @@ interface Ctx {
 }
 
 /**
- * Like apps/server's `attentionOf`, read from the session's events: a secure input, a request for the owner's computer or a merge not
+ * Like apps/server's `attentionOf`, read from the session's events: a secure input or a request for the owner's computer not
  * answered yet, else the agent's own word (`status_set`). A failed ship is left to the agent.
  */
 const attentionOf = (d: MockDork): Attention | undefined => {
@@ -364,8 +364,7 @@ const attentionOf = (d: MockDork): Attention | undefined => {
   for (const e of d.events) {
     if (e.type === "input_request") open.set(e.requestId, { kind: "input", text: e.title });
     else if (e.type === "local_request") open.set(e.requestId, { kind: "computer", text: e.reason });
-    else if (e.type === "merge_request") open.set(e.requestId, { kind: "merge", text: `Merge #${e.number}: ${e.title}` });
-    else if (e.type === "local_decision" || e.type === "input_response" || e.type === "merge_decision") open.delete(e.requestId);
+    else if (e.type === "local_decision" || e.type === "input_response") open.delete(e.requestId);
   }
   const first = [...open.values()][0];
   return first ?? (d.statusNeedsYou ? { kind: "agent", text: d.statusNote ?? "Needs you" } : undefined);
@@ -696,8 +695,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
   const localAllowed = new Map<string, number>();
   const inputWaiting = new Map<string, { dorkId: string; names: string[]; answer: (names: string[] | null) => void }>();
   const localWaiting = new Map<string, { dorkId: string; answer: (allowed: "session" | "always" | null) => void }>();
-  /** Merge cards not merged yet, by request id: their chat, the PR when it is the session's own, and whether the owner said Not now. */
-  const mergeWaiting = new Map<string, { dorkId: string; url?: string; declined?: boolean }>();
   /** The vault (docs/vault.md): items as the API shows them (no values: the mock keeps none) and agents' requests waiting for Allow / Deny. */
   const vaultItems = new Map<string, VaultItemView>();
   /** The member's model roster (docs/roster.md): null is the default built from what is connected (Claude Code and Codex here). */
@@ -1001,7 +998,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     append(dorkId, { type: "tool_result", toolId, ok: true, preview: `Question card posted (reference ${toolId}).` });
   };
 
-  /** The fake agent's `pr_merge_request` (docs/autonomy.md, "Asking to merge"): a Merge / Not now card, answered by `decideMerge`. */
   /**
    * The fake dork's job_create for "remind me every morning" (docs/automations.md): a suggested routine, with its card in the chat
    * after the dork's reply, named from the ask. It runs only once the owner taps Add; Dismiss deletes it.
@@ -1048,15 +1044,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ],
     });
     ask(ARTIFACT_TOOL, { id: "worst-doc", title: WORST_WORD.slice(0, 120), kind: "doc", summary: WORST_WORD });
-    const merge = (title: string) => {
-      const requestId = `merge-${randomUUID().slice(0, 8)}`;
-      append(dorkId, { type: "merge_request", requestId, repo, number: 123456, url, title, sha: "3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39", note: WORST_WORD });
-      return requestId;
-    };
-    const failed = merge(WORST_WORD);
-    append(dorkId, { type: "merge_decision", requestId: failed, status: "failed", reason: `GitHub said: ${WORST_WORD}` });
-    const pending = merge(`Give every chat a controlled content width so nothing in the thread is wider than the thread itself: ${WORST_WORD}`);
-    mergeWaiting.set(pending, { dorkId });
     const at = Date.now();
     append(dorkId, {
       type: "ship",
@@ -1133,24 +1120,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     }
     if (/\brace\b/i.test(prompt)) racy.add(pr.url);
   }
-
-  const askMerge = (dorkId: string) => {
-    const requestId = `merge-${randomUUID().slice(0, 8)}`;
-    const toolId = `tool-${requestId}`;
-    const note = "Fixes the flaky login test. CI is green and I checked the login page against the dev server.";
-    // The session's latest open PR when it has one, so the card reads its live state (a conflict holds Merge back); else a PR it does not follow.
-    const own = (prs.get(dorkId) ?? []).findLast((p) => p.state === "open");
-    const pr = own
-      ? { repo: own.repo, number: own.number, url: own.url, title: own.title, sha: own.headSha }
-      : { repo: "octocat/hello-world", number: 1, url: "https://github.com/octocat/hello-world/pull/1", title: "Fix the flaky login test", sha: "3f2a9c1e8b7d6a5f4e3d2c1b0a9f8e7d6c5b4a39" };
-    const label = `${pr.repo}#${pr.number}`;
-    append(dorkId, { type: "tool_use", toolId, name: "mcp__dorks__pr_merge_request", summary: label, input: { pr: label, note } });
-    append(dorkId, { type: "merge_request", requestId, ...pr, note });
-    append(dorkId, { type: "tool_result", toolId, ok: true, preview: `Asked the user to merge ${label}.` });
-    // Asked after the scripted reply ended its turn, so this call is a turn of its own.
-    append(dorkId, { type: "turn_complete", durationMs: tick, outcome: "done" });
-    mergeWaiting.set(requestId, { dorkId, ...(own ? { url: own.url } : {}) });
-  };
 
   /**
    * The fake agent's machine change (docs/builds.md): `machine_submit` of a draft that changes the build's services and Verification
@@ -1366,18 +1335,17 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
 
   /**
    * The fake agent: a turn of tool calls and a streamed answer, ending idle. A prompt that mentions "computer" first asks to use it;
-   * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "merge" asks to merge its PR at the end; one that mentions "machine" submits a machine change;
+   * one that mentions "login" or "token" first asks for one (a secure input); one that mentions "machine" submits a machine change;
    * one that mentions "ship" merges a PR itself mid-turn (`gh pr merge`), so its ship starts inside the turn; one that mentions
    * "preview" shows a dev server first.
    */
   /**
    * The cards a prompt's words call up: "question" posts a question card (ask_user), open until answered on the card whatever else is
-   * said; "merge" a merge request; "machine" a machine change; "worst case" every card with data too wide for the thread (worstCase); "remind me" or "every morning", to a dork, a suggested routine
+   * said; "machine" a machine change; "worst case" every card with data too wide for the thread (worstCase); "remind me" or "every morning", to a dork, a suggested routine
    * (docs/automations.md). Returns whether it suggested a routine.
    */
   const scriptedCards = (dorkId: string, d: MockDork, prompt: string): boolean => {
     if (/\bquestion\b/i.test(prompt)) later(tick, () => askQuestion(dorkId));
-    if (/\bmerge\b/i.test(prompt)) later(tick * 6, () => askMerge(dorkId));
     if (/\bmachine\b/i.test(prompt)) later(tick * 2, () => askMachine(dorkId));
     if (/\bworst case\b/i.test(prompt)) later(tick * 2, () => worstCase(dorkId));
     // A routine's card comes after the dork's reply (runTurn), which points at it.
@@ -2382,8 +2350,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const sub = m[2] ?? "";
     const local = /^local\/([^/]+)$/.exec(sub);
     if (local && c.method === "POST") return decideLocal(c, d, decodeURIComponent(local[1]!));
-    const merge = /^merge-requests\/([^/]+)$/.exec(sub);
-    if (merge && c.method === "POST") return decideMerge(c, d, decodeURIComponent(merge[1]!));
     const approval = /^approvals\/([^/]+)$/.exec(sub);
     if (approval && c.method === "POST") return decideApproval(c, d, decodeURIComponent(approval[1]!));
     const input = /^inputs\/([^/]+)$/.exec(sub);
@@ -2599,59 +2565,6 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       return json(res, 200, {});
     }
     return fail(res, "not_found", "No such route.");
-  };
-
-  const mergeRefusal = (pr: ReturnType<typeof prOf>) => {
-    if (!pr) return undefined;
-    if (pr.state !== "open") return `This pull request is ${pr.state === "merged" ? "already merged" : "closed"}.`;
-    if (pr.mergeableState === "dirty") return "Pull Request is not mergeable";
-    return undefined;
-  };
-
-  const applyMockMerge = (d: MockDork, pr: NonNullable<ReturnType<typeof prOf>>) => {
-    Object.assign(pr, { state: "merged", mergedAt: Date.now(), mergedBy: { login: "You" }, mergeableState: "unknown" });
-    if (pr.url === d.prUrl) d.prState = "merged";
-    syncPrs(d.id);
-    append(d.id, { type: "pr_merged", url: pr.url, number: pr.number });
-    broadcast({ t: "subscriptions", dorkId: d.id });
-    broadcast({ t: "dork", dorkId: d.id });
-    broadcast({ t: "dorks" });
-  };
-
-  /** The wake-up the Worker sends the agent once a merge card is answered (the thread shows it as a bubble), and the turn it starts. */
-  const wakeForMerge = (d: MockDork, pr: ReturnType<typeof prOf>, text: (label: string) => string, reply: string) => {
-    const { repo, number } = pr ?? { repo: "octocat/hello-world", number: 1 };
-    append(d.id, { type: "notify", kinds: [], prs: [{ repo, number }], text: text(`${repo}#${number}`), source: "merge" });
-    const messageId = randomUUID();
-    append(d.id, { type: "assistant_message", messageId, text: reply });
-    append(d.id, { type: "turn_complete", durationMs: 2_000, outcome: "done", finalMessageId: messageId });
-  };
-
-  /** `POST /api/dorks/:id/merge-requests/:requestId`: Merge or Not now. The mock always merges cleanly. */
-  const decideMerge = ({ body, res }: Ctx, d: MockDork, requestId: string) => {
-    if (typeof body.merge !== "boolean") return fail(res, "invalid", "merge must be true or false");
-    // Not now is not final: Merge on a dismissed card is still taken (another device may still show it), as on the Worker.
-    const waiting = mergeWaiting.get(requestId);
-    if (!waiting || waiting.dorkId !== d.id || (waiting.declined && !body.merge)) return fail(res, "conflict", "This request was already answered.");
-    const pr = waiting.url ? prOf(d.id, waiting.url) : undefined;
-    if (!body.merge) {
-      waiting.declined = true;
-      append(d.id, { type: "merge_decision", requestId, status: "declined" });
-      wakeForMerge(d, pr, (label) => `The user chose not to merge ${label} for now. Leave it open.`, "Okay, I'll leave it open.");
-      return json(res, 200, { status: "declined" });
-    }
-    mergeWaiting.delete(requestId);
-    // The session's own PR merges as GitHub would have it: its record changes, so the panel, the row and every card for it follow.
-    const refused = mergeRefusal(pr);
-    if (refused && pr?.state !== "merged") {
-      append(d.id, { type: "merge_decision", requestId, status: "failed", method: "squash", reason: refused });
-      wakeForMerge(d, pr, (label) => `The user approved merging ${label}, but it did not merge: ${refused} Fix what that names, push, and ask again.`, "I'll fix that and ask again.");
-      return json(res, 200, { status: "failed", reason: refused });
-    }
-    if (pr?.state === "open") applyMockMerge(d, pr);
-    append(d.id, { type: "merge_decision", requestId, status: "merged", method: "squash" });
-    wakeForMerge(d, pr, (label) => `The user approved: ${label} is merged (squash).`, `#${pr?.number ?? 1} is merged. I'll check it once it is live.`);
-    return json(res, 200, { status: "merged" });
   };
 
   /** `POST /api/dorks/:id/approvals/:requestId`: Allow once, Always allow or Deny on a dork's self-change card. The mock applies nothing. */
@@ -3308,7 +3221,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     const automation = automations(method, path, body);
     if (automation) return "error" in automation ? fail(res, automation.error, automation.message) : json(res, automation.status, automation.body);
     const m =
-      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|merge-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|machine|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch|\/github)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
+      /^\/api\/dorks\/([^/]+)(?:\/(local\/[^/]+|inputs\/[^/]+|vault-requests\/[^/]+|approvals\/[^/]+|messages|queue(?:\/[^/]+(?:\/send)?)?|interrupt|read|desktop|debug-id|machine|archive|primary|mode|model|codex-model|events|files|workspace(?:\/tree|\/file|\/changes)?|pr(?:\/merge|\/ready|\/update-branch|\/github)?|subscriptions(?:\/resume)?|properties|comments(?:\/[^/]+(?:\/replies)?)?))?$/.exec(
         path,
       );
     if (m) return routeDork(c, m);
