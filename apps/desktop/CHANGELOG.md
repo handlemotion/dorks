@@ -1,5 +1,29 @@
 # @dorks/desktop
 
+## 0.65.0
+
+Cloud iPhone builds, attached fix & past fix
+
+### New
+
+- **Linux workers build iPhone apps directly on Run Cloud** <!-- headline: Cloud iPhone builds -->
+
+  Workers on Linux can now compile and rebundle iPhone simulator apps on Run Cloud without a macOS CI workflow or an EAS build profile. JavaScript edits reuse the previous native build so simulator previews start faster, and machine setup agents now prepare mobile apps out of the box. ([#1219](https://github.com/handlemotion/dorks/pull/1219))
+
+### Fixes and polish
+
+- **Attached images stay in your draft after a restart**
+
+  Images you attached to an unsent message used to disappear when the app reloaded. Once uploaded, they now come back with the text. ([#1214](https://github.com/handlemotion/dorks/pull/1214))
+
+- **Past chats load faster on iPhone and never open blank**
+
+  Opening a past or long-running chat on iPhone now shows your prompts and agent messages instead of getting stuck on a lone status line. Switching between chats is faster because the thread skips desktop-only code, keeps recent chats in memory, and stops running unused background panels. ([#1218](https://github.com/handlemotion/dorks/pull/1218))
+
+- **Workers stay quiet on pull request status changes**
+
+  Pull requests turning green, getting a plain approval, closing, or merging no longer wake a worker just to repeat the update in chat. The shipping card attaches straight to the bottom of the worker's reply, and those updates arrive quietly the next time the worker wakes. ([#1217](https://github.com/handlemotion/dorks/pull/1217))
+
 ## 0.64.0
 
 Cleaner turn splits, simpler fix & merge fix
