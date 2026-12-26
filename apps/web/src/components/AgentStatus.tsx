@@ -154,6 +154,7 @@ export function AgentStatus({
   /** The worker's box is changing size (Grow on Demand): its line says so in place of the step. */
   resizing?: Resizing | null
 }) {
+  const phone = usePhoneThread()
   const described = describeDork(name, state, live, outcome, macStage, resizing)
   useErrorToast(described.failed ? problem || described.label : undefined)
   const working = state === 'working' && !!described.moving && live !== 'offline' && live !== 'connecting'
@@ -162,8 +163,13 @@ export function AgentStatus({
   const { moving } = described
   const iconState = dorkIconState(state, { working: moving, live, attention, resizing: !!resizing })
   const canOpen = Boolean(onOpen && working)
-  const now = useSeconds(running.length > 0 || (working && since !== undefined))
+  // On iOS the chat header shows the sleeping/awake/working state, so the bottom status line only appears while working (showing the live command/step).
+  const showLine = !phone || working
+  const showProblem = Boolean(described.failed && problem)
+  const showAgents = running.length > 0
+  const now = useSeconds(showAgents || (working && since !== undefined))
   const time = working && since !== undefined ? workedFor(now - since) : undefined
+  if (!showLine && !showProblem && !showAgents) return null
   const words = (
     <>
       <StatusFace state={iconState} seed={seed} />
@@ -179,28 +185,30 @@ export function AgentStatus({
   )
   return (
     <div className="min-w-0 text-(length:--text-message) text-muted-foreground select-none">
-      <div role="status" aria-live="polite" className="flex min-w-0" data-testid="agent-status">
-        {canOpen ? (
-          <button
-            type="button"
-            onClick={onOpen}
-            title="Show in Progress"
-            className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
-          >
-            {words}
-          </button>
-        ) : (
-          <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
-        )}
-      </div>
+      {showLine && (
+        <div role="status" aria-live="polite" className="flex min-w-0" data-testid="agent-status">
+          {canOpen ? (
+            <button
+              type="button"
+              onClick={onOpen}
+              title="Show in Progress"
+              className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
+            >
+              {words}
+            </button>
+          ) : (
+            <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
+          )}
+        </div>
+      )}
       {/* Why it failed and what to do, kept on screen: a toast alone is gone before a reason like a missing token grant is read, or by
           the time someone opens a worker whose turn died overnight. */}
-      {described.failed && problem && (
-        <p role="alert" data-testid="agent-problem" className="mt-1 max-w-[68ch] pl-[23px] text-sm text-pretty text-destructive select-text">
-          {withNextStep(problem)}
+      {showProblem && (
+        <p role="alert" data-testid="agent-problem" className={`${showLine ? 'mt-1 pl-[23px]' : 'pl-2'} max-w-[68ch] text-sm text-pretty text-destructive select-text`}>
+          {withNextStep(problem!)}
         </p>
       )}
-      {running.length > 0 && <SubagentStatus agents={running} now={now} onOpen={onOpenAgent} />}
+      {showAgents && <SubagentStatus agents={running} now={now} onOpen={onOpenAgent} />}
     </div>
   )
 }

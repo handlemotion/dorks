@@ -5,6 +5,8 @@ import { createMemoryHistory, createRootRoute, createRouter, RouterProvider } fr
 import type { Block } from '@dorks/shared'
 import { MessageScroller, MessageScrollerProvider } from '@dorks/ui/message-scroller'
 import { screenChrome, type ScreenOf } from '../lib/screenKind'
+import { PhoneContext } from '../phone/context'
+import { AgentStatus } from './AgentStatus'
 import { ChatMessages, PeerKinds } from './ChatBlock'
 import { ChatToc } from './ChatToc'
 import { DorkAvatar } from './ChatList'
@@ -157,5 +159,38 @@ describe('trailing tool rows while a worker is working', () => {
     const html = await thread(WORKER, 'working', longWorkingTurn.slice(from))
     expect(html).toContain('clean up the reply and tap and hold feature')
     expect(html).toContain('Claude is working')
+  })
+})
+
+describe('phone thread status line', () => {
+  const renderPhoneStatus = (props: Parameters<typeof AgentStatus>[0]) =>
+    renderToStaticMarkup(
+      <PhoneContext.Provider value={true}>
+        <AgentStatus {...props} />
+      </PhoneContext.Provider>,
+    )
+
+  it('hides the bottom status line when sleeping, idle, waking, or creating', () => {
+    for (const state of ['sleeping', 'idle', 'waking', 'creating'] as const) {
+      expect(renderPhoneStatus({ name: 'Claude', state, live: 'live' })).toBe('')
+    }
+  })
+
+  it('shows the running command status line at the bottom while working', () => {
+    const html = renderPhoneStatus({
+      name: 'Claude',
+      state: 'working',
+      live: 'live',
+      tool: { kind: 'tool', id: 't1', name: 'Bash', summary: 'pnpm test', status: 'running', at },
+    })
+    expect(html).toContain('data-testid="agent-status"')
+    expect(html).toContain('Running pnpm test')
+  })
+
+  it('keeps the error message visible without the status line when failed with a problem', () => {
+    const html = renderPhoneStatus({ name: 'Claude', state: 'error', live: 'live', problem: 'Ran out of memory.' })
+    expect(html).not.toContain('data-testid="agent-status"')
+    expect(html).toContain('data-testid="agent-problem"')
+    expect(html).toContain('Ran out of memory.')
   })
 })
