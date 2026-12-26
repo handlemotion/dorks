@@ -1,5 +1,42 @@
 # @dorks/mobile
 
+## 0.10.0
+
+### Minor Changes
+
+- **Green splash, login face arch, and iPhone sidebar actions** <!-- headline: iPhone sidebar actions -->
+
+  The iPhone app now launches with a full green splash screen and the Dorks face, displays an arching group of Dork faces over the chat gradient with matching sign-in pills on login, and adds a press-and-hold menu in the navigation sidebar to mark chats done, rename, stop workers, open pull requests, or delete. ([#1209](https://github.com/handlemotion/dorks/pull/1209))
+
+### Patch Changes
+
+- **Smooth bottom fade above the single-line iPhone composer**
+
+  Messages scrolling behind the iPhone composer now soften evenly in both the single-line and expanded composer states instead of cutting off along a hard blur line above the input. ([#1204](https://github.com/handlemotion/dorks/pull/1204))
+
+- **iPhone composer stays locked to the keyboard and photo picker**
+
+  Opening or closing the photo picker on iPhone no longer leaves the composer floating or flashes the bottom tabs underneath it. Switching between the keyboard and photos, dragging to dismiss, and attaching images now resize and move together at the same speed. ([#1198](https://github.com/handlemotion/dorks/pull/1198))
+
+- **iPhone remembers your model and shows new chat messages**
+
+  New worker on iPhone keeps the provider, model, and effort you picked last across visits and relaunches. Newly started chats also show your first message at the top while the agent boots. ([#1195](https://github.com/handlemotion/dorks/pull/1195))
+
+- **Clean opaque backdrop behind iPhone bottom tabs**
+
+  The fade and blur below the composer now reach full opacity right behind the lower edge of the composer so blurred messages and cards do not show behind the bottom tab icons. ([#1201](https://github.com/handlemotion/dorks/pull/1201))
+
+- **Top chat gradient with softer motion on iPhone**
+
+  The iPhone chat gradient now sits behind the top header and gently shifts between mint and sky tones in light and dark mode. Swiping between chat and workspace tabs keeps the gradient continuous without a vertical seam. ([#1200](https://github.com/handlemotion/dorks/pull/1200))
+
+- **Native iPhone drawers for PRs, models, workspaces, and checks**
+
+  Fixed blank PR drawers and overlapping headers in the model and workspace sheets, restored full repository lists, and moved shipping checks and PR details onto native iOS sheets above the composer. ([#1197](https://github.com/handlemotion/dorks/pull/1197))
+
+- Updated dependencies [[`0be6ac4`](https://github.com/handlemotion/dorks/commit/0be6ac4b0d7bc3e533112267cde75f1479a622a2)]:
+  - @dorks/shared@0.13.0
+
 ## 0.9.0
 
 ### Minor Changes
