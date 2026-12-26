@@ -23,15 +23,15 @@ export interface MergeAsk {
 }
 
 export type MergeCardState =
-  /** Not now / Merge. `reopened`: the owner said Not now, then opened the card again. */
-  | { kind: "ask"; reopened: boolean }
+  /** Not now / Merge. */
+  | { kind: "ask" }
   /** This device's Merge is on its way to GitHub. */
   | { kind: "merging" }
   /** GitHub has the merge (a merge queue, a stack, auto-merge once checks pass) and has not finished it. */
   | { kind: "queued" }
   | { kind: "merged"; at?: number; by?: string }
   | { kind: "closed" }
-  /** Not now: collapsed, and it can be opened again. */
+  /** Not now. */
   | { kind: "dismissed" }
   /** A newer card asks about this pull request: this one asks nothing. */
   | { kind: "superseded" }
@@ -39,12 +39,12 @@ export type MergeCardState =
 
 /**
  * The card's state. `pr`: the live record, absent when the chat no longer follows the pull request (the transcript's answer stands).
- * `ui`: what only this device knows (its Merge still in flight, a dismissed card opened again).
+ * `ui`: what only this device knows (its Merge still in flight).
  *
  * A newer card for the same PR wins over everything: only one card speaks for a pull request. Then the PR itself: merged is final
  * however it happened, and a closed PR offers nothing until it is reopened, when a request still waiting asks again.
  */
-export function mergeCardState(ask: MergeAsk, pr?: LivePr, ui: { merging?: boolean; reopened?: boolean } = {}): MergeCardState {
+export function mergeCardState(ask: MergeAsk, pr?: LivePr, ui: { merging?: boolean } = {}): MergeCardState {
   if (ask.superseded || ask.status === "replaced") return { kind: "superseded" };
   if (ask.status === "merged" || pr?.state === "merged") {
     const at = pr?.mergedAt ?? ask.decidedAt;
@@ -54,8 +54,8 @@ export function mergeCardState(ask: MergeAsk, pr?: LivePr, ui: { merging?: boole
   if (ui.merging) return { kind: "merging" };
   if (ask.status === "queued") return { kind: "queued" };
   if (ask.status === "failed") return { kind: "failed", ...(ask.reason ? { reason: ask.reason } : {}) };
-  if (ask.status === "declined") return ui.reopened ? { kind: "ask", reopened: true } : { kind: "dismissed" };
-  return { kind: "ask", reopened: false };
+  if (ask.status === "declined") return { kind: "dismissed" };
+  return { kind: "ask" };
 }
 
 /**
@@ -76,10 +76,10 @@ export function withLivePrs(blocks: Block[], prs: readonly (Parameters<typeof li
   return touched ? out : blocks;
 }
 
-/** The thread's blocks without the merge cards whose pull request merged or closed: the event that wakes the agent says it, in its own bubble. */
-export function withoutFinishedMerges(blocks: Block[]): Block[] {
-  const finished = (b: Block) => b.kind === "merge" && ["merged", "closed"].includes(mergeCardState(b, b.pr).kind);
-  return blocks.some(finished) ? blocks.filter((b) => !finished(b)) : blocks;
+/** The thread's blocks without the merge and setup cards that ask nothing any more: the answer wakes the agent, and that event's bubble says it. */
+export function withoutSettledCards(blocks: Block[]): Block[] {
+  const settled = (b: Block) => (b.kind === "merge" && mergeCardState(b, b.pr).kind !== "ask") || (b.kind === "approval" && b.status !== "pending");
+  return blocks.some(settled) ? blocks.filter((b) => !settled(b)) : blocks;
 }
 
 /** Whether a merge card still waits on its owner: it asks, and nobody dismissed it. */

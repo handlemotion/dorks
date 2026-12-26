@@ -1,42 +1,22 @@
 import { useContext } from 'react'
-import { BotIcon, CircleSlashIcon, PlugIcon, RefreshCwIcon, SparklesIcon, TriangleAlertIcon, WrenchIcon } from '@dorks/ui/icons'
+import { BotIcon, PlugIcon, SparklesIcon, WrenchIcon } from '@dorks/ui/icons'
 import { APPROVAL_RULES, type ApprovalDecision, type ApprovalKind, type Block } from '@dorks/shared'
 import { useDork, useDorksClient } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { usePending } from '../lib/pending'
 import { LocalAccessContext } from './LocalRequest'
 import { CARD_FRAME } from './ShipCard'
 
 // A dork asks to change its own setup (docs/self-config.md): a model or effort, the team's skills or MCP servers. While it waits, a card:
 // what it wants, why, then Deny / Always allow / Allow once. Always allow keeps a rule for this dork (shown on the button's tooltip), so
-// it does not ask about that kind again. Once answered, one line in the thread; the change itself shows in the dork's Details.
+// it does not ask about that kind again. Once answered it leaves the thread (withoutSettledCards) and the event's bubble says the answer; the change itself shows in the dork's Details.
 
 type ApprovalBlock = Extract<Block, { kind: 'approval' }>
 
 export const APPROVAL_ICON: Record<ApprovalKind, typeof BotIcon> = { model: SparklesIcon, skill: WrenchIcon, connection: PlugIcon }
 
-function outcome(b: ApprovalBlock) {
-  if (b.status === 'denied') return `You denied: ${b.title}`
-  if (b.status === 'replaced') return `Asked again: ${b.title}`
-  if (b.status === 'failed') return `Could not apply: ${b.title}${b.error ? ` (${b.error})` : ''}`
-  if (b.status === 'always') return `Always allowed: ${b.title}`
-  return `Allowed: ${b.title}`
-}
-
 export function ApprovalRequestCard({ block }: { block: ApprovalBlock }) {
-  if (block.status === 'pending') return <ApprovalPrompt block={block} />
-  const Icon = block.status === 'denied' ? CircleSlashIcon : block.status === 'failed' ? TriangleAlertIcon : block.status === 'replaced' ? RefreshCwIcon : APPROVAL_ICON[block.request]
-  return (
-    <Trace data-testid="approval-request" data-status={block.status} className="my-1.5">
-      <TraceLine role="status" status={block.status === 'failed' ? 'error' : undefined} className="text-(length:--text-message)" title={block.detail}>
-        <TraceIcon>
-          <Icon />
-        </TraceIcon>
-        <TraceTitle>{outcome(block)}</TraceTitle>
-      </TraceLine>
-    </Trace>
-  )
+  return block.status === 'pending' ? <ApprovalPrompt block={block} /> : null
 }
 
 function ApprovalPrompt({ block }: { block: ApprovalBlock }) {

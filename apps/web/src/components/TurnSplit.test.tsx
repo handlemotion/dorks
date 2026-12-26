@@ -114,16 +114,29 @@ describe('ChatMessages turn splitting, interrupted toolbars, and shipping card p
     expect(html.indexOf('data-testid="message-actions"')).toBeGreaterThan(html.indexOf('Grouping works.'))
   })
 
-  it('draws an event in the middle of a turn as the same bubble', () => {
-    const html = render(
+  it('keeps events out of a running turn, and splits on one only once the turn ended and the agent went on', () => {
+    const running = render(
       [
         { kind: 'user', id: 'u1', text: 'Fix it', at: 1_000 },
         { kind: 'tool', id: 'tool1', name: 'Bash', summary: 'pnpm test', status: 'ok', at: 2_000 },
         { kind: 'notice', id: 'n1', level: 'info', text: 'The agent restarted and went on' },
+        wakeBlock('w1'),
+        { kind: 'tool', id: 'tool2', name: 'Bash', summary: 'pnpm lint', status: 'ok', at: 12_000 },
       ],
       { working: true },
     )
-    expect(html).toMatch(/data-testid="wake-event"[\s\S]*The agent restarted and went on/)
+    expect(running).not.toContain('data-testid="wake-event"')
+    expect(running).not.toContain('The agent restarted and went on')
+
+    const after = render([
+      { kind: 'user', id: 'u1', text: 'Fix it', at: 1_000 },
+      { kind: 'assistant', id: 'a1', text: 'Fixed.', streaming: false, final: true, at: 5_000 },
+      { kind: 'turn', id: 't1', outcome: 'done', finalId: 'a1', durationMs: 4_000, at: 5_000 },
+      wakeBlock('w1'),
+      { kind: 'assistant', id: 'a2', text: 'Checking the deploy.', streaming: false, final: true, at: 12_000 },
+      { kind: 'turn', id: 't2', outcome: 'done', finalId: 'a2', durationMs: 1_000, at: 12_000 },
+    ])
+    expect(after).toMatch(/Fixed\.[\s\S]*data-testid="wake-event"[\s\S]*Checking the deploy\./)
   })
 
   it('shows the action toolbar on a stopped turn response', () => {

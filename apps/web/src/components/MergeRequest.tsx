@@ -1,9 +1,8 @@
 import { useCallback, useContext, useRef, useState } from 'react'
-import { CircleSlashIcon, GitMergeIcon, LoaderCircleIcon, RefreshCwIcon, TriangleAlertIcon } from '@dorks/ui/icons'
-import { livePrOf, mergeCardState, mergeReadiness, type Block, type LivePr, type MergeCardState, type MergeFacts, type MergeReadiness, type SubscriptionView } from '@dorks/shared'
+import { GitMergeIcon, LoaderCircleIcon } from '@dorks/ui/icons'
+import { livePrOf, mergeCardState, mergeReadiness, type Block, type MergeCardState, type MergeFacts, type MergeReadiness, type SubscriptionView } from '@dorks/shared'
 import { errorMessage, useDorksClient, usePullRequest, useSubscriptions } from '@dorks/client/react'
 import { Button } from '@dorks/ui/button'
-import { Trace, TraceIcon, TraceLine, TraceTitle } from '@dorks/ui/trace'
 import { LocalAccessContext } from './LocalRequest'
 import { MergeNote, mergeFactsOf, shownStack, useRecheck } from './PullRequestPanel'
 import { CARD_FRAME } from './ShipCard'
@@ -12,7 +11,8 @@ import { CARD_FRAME } from './ShipCard'
 // its own answer: what it shows is mergeCardState over the ask as the transcript has it and the PR's live record, the chat's
 // subscription list (one read for the thread, refreshed by the server's feed when a webhook or a merge changes a PR; no card polls).
 // So a PR merged from the panel, on GitHub, on another device or by a worker settles every card for it, also far up the transcript
-// and after a reload. While it asks, one row: the PR, its title, Not now / Merge. Merge merges the commit the agent asked about, and is
+// and after a reload. A settled card draws nothing (withoutSettledCards takes it out of the thread): the answer wakes the agent, and
+// that event's bubble says it. While it asks, one row: the PR, its title, Not now / Merge. Merge merges the commit the agent asked about, and is
 // offered only while the PR, and every PR below it in its stack, can merge now (mergeReadiness, the PR panel's rule); otherwise the
 // card says which PR is in the way and why.
 
@@ -23,22 +23,19 @@ const sameUrl = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 export function MergeRequestCard({ block }: { block: MergeBlock }) {
   const ctx = useContext(LocalAccessContext)
-  return ctx ? <LiveMergeCard block={block} dorkId={ctx.dorkId} /> : <MergeCard block={block} state={mergeCardState(block, block.pr)} />
+  return ctx ? <LiveMergeCard block={block} dorkId={ctx.dorkId} /> : mergeCardState(block, block.pr).kind === 'ask' ? <MergeRow block={block} /> : null
 }
 
-/** The card over the PR's live record, with what only this device knows: its own Merge in flight, a dismissed card opened again. */
+/** The card over the PR's live record, with what only this device knows: its own Merge in flight. */
 function LiveMergeCard({ block, dorkId }: { block: MergeBlock; dorkId: string }) {
   const { actions } = useDorksClient()
   const sub = useSubscriptions(dorkId)?.find((s) => sameUrl(s.url, block.url))
-  const [reopened, setReopened] = useState(false)
   const [sending, setSending] = useState<'merge' | 'decline'>()
   // How this device's answer ended, until the transcript and the PR's record say it themselves.
   const [answered, setAnswered] = useState<{ requestId: string; status: 'merged' | 'queued' }>()
   const [error, setError] = useState<string>()
   const busy = useRef(false)
   const answer = async (merge: boolean) => {
-    // Not now on a card opened again only folds it back: the agent already heard the first one.
-    if (!merge && block.status === 'declined') return setReopened(false)
     if (busy.current) return
     busy.current = true
     setError(undefined)
@@ -47,7 +44,6 @@ function LiveMergeCard({ block, dorkId }: { block: MergeBlock; dorkId: string })
       const r = await actions.decideMerge(dorkId, block.requestId, { merge })
       if (r.status === 'merged' || r.status === 'queued') setAnswered({ requestId: block.requestId, status: r.status })
       else if (r.status === 'failed') setError(r.reason ?? 'GitHub did not merge it.')
-      else setReopened(false)
     } catch (e) {
       setError(errorMessage(e))
     } finally {
@@ -55,12 +51,11 @@ function LiveMergeCard({ block, dorkId }: { block: MergeBlock; dorkId: string })
       setSending(undefined)
     }
   }
-  const waiting = block.status === 'pending' || block.status === 'declined'
-  const ask = answered?.requestId === block.requestId && waiting ? { ...block, status: answered.status } : block
+  const ask = answered?.requestId === block.requestId && block.status === 'pending' ? { ...block, status: answered.status } : block
   // The thread lays the record over its blocks (withLivePrs); a card drawn outside one reads the same list itself.
-  const state = mergeCardState(ask, block.pr ?? (sub && livePrOf(sub)), { merging: sending === 'merge', reopened })
+  const state = mergeCardState(ask, block.pr ?? (sub && livePrOf(sub)), { merging: sending === 'merge' })
   if (state.kind === 'ask' || state.kind === 'merging') return <LiveAsk block={block} dorkId={dorkId} sub={sub} state={state} busy={!!sending} error={error} onAnswer={answer} />
-  return <MergeCard block={block} state={state} error={state.kind === 'failed' ? undefined : error} onReopen={() => setReopened(true)} />
+  return null
 }
 
 /**
@@ -97,52 +92,8 @@ function LiveAsk({
   const readiness = facts ? mergeReadiness(facts) : undefined
   const refresh = useCallback(() => actions.refreshPullRequest(dorkId, block.url), [actions, dorkId, block.url])
   const waited = useRecheck(readiness?.state === 'checking', `${block.url} ${view?.headSha ?? ''}`, refresh)
-  if (pr && pr.state !== 'open') {
-    const live: LivePr = { state: pr.state, mergedAt: pr.mergedAt, mergedBy: sub?.mergedBy ?? pr.mergedBy?.login }
-    return <MergeCard block={block} state={mergeCardState(block, live)} />
-  }
+  if (pr && pr.state !== 'open') return null
   return <MergeRow block={block} merging={state.kind === 'merging'} busy={busy} readiness={readiness} waited={waited} error={error} onAnswer={onAnswer} />
-}
-
-/** A card that asks nothing now: one quiet line saying what became of the pull request, or the ask itself when there is no live chat around it. */
-function MergeCard({ block, state, error, onReopen }: { block: MergeBlock; state: MergeCardState; error?: string; onReopen?: () => void }) {
-  if (state.kind === 'ask' || state.kind === 'merging') return <MergeRow block={block} merging={state.kind === 'merging'} />
-  // The pull request is done: the event's own bubble says so (withoutFinishedMerges drops the block once the record has it).
-  if (state.kind === 'merged' || state.kind === 'closed') return null
-  const pr = `#${block.number}`
-  const line: Record<Exclude<MergeCardState['kind'], 'ask' | 'merging' | 'merged' | 'closed'>, { text: string; icon: typeof GitMergeIcon; tip?: string }> = {
-    queued: { text: `Merging ${pr} on GitHub`, icon: LoaderCircleIcon, tip: 'GitHub merges it once its queue, its stack or its checks are through' },
-    dismissed: { text: `Not merging ${pr} for now`, icon: CircleSlashIcon },
-    superseded: { text: `Asked again about ${pr} below`, icon: RefreshCwIcon },
-    failed: { text: `Could not merge ${pr}${state.kind === 'failed' && state.reason ? `: ${state.reason}` : ''}`, icon: TriangleAlertIcon },
-  }
-  const { text, icon: Icon, tip } = line[state.kind]
-  return (
-    <Trace data-testid="merge-request" data-status={state.kind} className="my-1.5">
-      <TraceLine
-        role="status"
-        status={state.kind === 'failed' ? 'error' : state.kind === 'queued' ? 'running' : undefined}
-        className="text-(length:--text-message)"
-        title={[tip, `${label(block)} ${block.title}`].filter(Boolean).join('\n')}
-      >
-        <TraceIcon>
-          <Icon className={state.kind === 'queued' ? 'animate-spin motion-reduce:animate-none' : undefined} />
-        </TraceIcon>
-        <TraceTitle>{text}</TraceTitle>
-        {state.kind === 'dismissed' && onReopen && (
-          <button
-            type="button"
-            data-testid="merge-reopen"
-            onClick={onReopen}
-            className="shrink-0 rounded-sm text-foreground underline-offset-2 hover:underline focus-visible:underline focus-visible:outline-none"
-          >
-            Reopen
-          </button>
-        )}
-      </TraceLine>
-      {error && <MergeNote error={error} className="items-start pl-6" />}
-    </Trace>
-  )
 }
 
 function MergeRow({

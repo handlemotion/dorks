@@ -11,6 +11,19 @@ describe('hookLine reads the lines the server writes', () => {
     expect(title('closed', 'Closed without merging')).toBe('#71 was closed')
   })
 
+  it('says how the owner answered a merge or setup card, with the reason it failed', () => {
+    const line = (source: 'merge' | 'approval', text: string) => hookLine({ type: 'notify', kinds: [], prs: source === 'merge' ? [{ repo: 'acme/app', number: 71 }] : [], text, source }).title
+    expect(line('merge', 'The user chose not to merge acme/app#71 for now. Leave it open.')).toBe('Declined merge for #71')
+    expect(line('merge', 'The user approved merging acme/app#71, but it did not merge: Required checks are failing. Fix what that names (pull in the base).')).toBe(
+      'Merge failed for #71: Required checks are failing.',
+    )
+    expect(line('approval', 'The user allowed: Switch to GPT-5.5. It runs from the next turn. Tell them in a few words that it is done.')).toBe('Allowed: Switch to GPT-5.5')
+    expect(line('approval', "The user denied your request: Switch to GPT-5.5. Leave it as it is, and don't ask again.")).toBe('Denied: Switch to GPT-5.5')
+    expect(line('approval', 'The user allowed "Add Linear", but it failed: No such server. Fix what that names and ask again, or tell the user.')).toBe(
+      'Setup change failed: Add Linear (No such server.)',
+    )
+  })
+
   it('names the reviewer and what they decided', () => {
     expect(title('review', '@octocat reviewed PR #71: approved (https://x.test).')).toBe('octocat approved #71')
     expect(title('review', '@octocat reviewed PR #71: changes_requested (https://x.test).')).toBe('octocat requested changes on #71')

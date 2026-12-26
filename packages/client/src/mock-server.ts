@@ -2618,32 +2618,39 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     broadcast({ t: "dorks" });
   };
 
+  /** The wake-up the Worker sends the agent once a merge card is answered (the thread shows it as a bubble), and the turn it starts. */
+  const wakeForMerge = (d: MockDork, pr: ReturnType<typeof prOf>, text: (label: string) => string, reply: string) => {
+    const { repo, number } = pr ?? { repo: "octocat/hello-world", number: 1 };
+    append(d.id, { type: "notify", kinds: [], prs: [{ repo, number }], text: text(`${repo}#${number}`), source: "merge" });
+    const messageId = randomUUID();
+    append(d.id, { type: "assistant_message", messageId, text: reply });
+    append(d.id, { type: "turn_complete", durationMs: 2_000, outcome: "done", finalMessageId: messageId });
+  };
+
   /** `POST /api/dorks/:id/merge-requests/:requestId`: Merge or Not now. The mock always merges cleanly. */
   const decideMerge = ({ body, res }: Ctx, d: MockDork, requestId: string) => {
     if (typeof body.merge !== "boolean") return fail(res, "invalid", "merge must be true or false");
-    // Not now is not final: Merge on a dismissed card (opened again) is still taken, as on the Worker.
+    // Not now is not final: Merge on a dismissed card is still taken (another device may still show it), as on the Worker.
     const waiting = mergeWaiting.get(requestId);
     if (!waiting || waiting.dorkId !== d.id || (waiting.declined && !body.merge)) return fail(res, "conflict", "This request was already answered.");
+    const pr = waiting.url ? prOf(d.id, waiting.url) : undefined;
     if (!body.merge) {
       waiting.declined = true;
       append(d.id, { type: "merge_decision", requestId, status: "declined" });
+      wakeForMerge(d, pr, (label) => `The user chose not to merge ${label} for now. Leave it open.`, "Okay, I'll leave it open.");
       return json(res, 200, { status: "declined" });
     }
     mergeWaiting.delete(requestId);
     // The session's own PR merges as GitHub would have it: its record changes, so the panel, the row and every card for it follow.
-    const pr = waiting.url ? prOf(d.id, waiting.url) : undefined;
     const refused = mergeRefusal(pr);
     if (refused && pr?.state !== "merged") {
       append(d.id, { type: "merge_decision", requestId, status: "failed", method: "squash", reason: refused });
+      wakeForMerge(d, pr, (label) => `The user approved merging ${label}, but it did not merge: ${refused} Fix what that names, push, and ask again.`, "I'll fix that and ask again.");
       return json(res, 200, { status: "failed", reason: refused });
     }
     if (pr?.state === "open") applyMockMerge(d, pr);
     append(d.id, { type: "merge_decision", requestId, status: "merged", method: "squash" });
-    // The wake-up the Worker sends the agent, which the thread shows as its own bubble.
-    if (pr) append(d.id, { type: "notify", kinds: [], prs: [{ repo: pr.repo, number: pr.number }], text: `The user approved: ${pr.repo}#${pr.number} is merged (squash).`, source: "merge" });
-    const messageId = randomUUID();
-    append(d.id, { type: "assistant_message", messageId, text: `#${pr?.number ?? 1} is merged. I'll check it once it is live.` });
-    append(d.id, { type: "turn_complete", durationMs: 2_000, outcome: "done", finalMessageId: messageId });
+    wakeForMerge(d, pr, (label) => `The user approved: ${label} is merged (squash).`, `#${pr?.number ?? 1} is merged. I'll check it once it is live.`);
     return json(res, 200, { status: "merged" });
   };
 

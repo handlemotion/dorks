@@ -18,7 +18,7 @@ belong to [automations](automations.md).
 ## The approval card
 
 A change that asks first shows an approval card in the thread: what the dork wants, its reason, then **Deny**, **Always Allow** and
-**Allow Once**. The owner's answer reaches the dork as its next turn (a `notify` command, as an answer to a merge request does).
+**Allow Once**. The owner's answer reaches the dork as its next turn (a `notify` command, as an answer to a merge request does), and the card gives way to that event's bubble in the thread.
 **Always Allow** keeps a rule for that dork and that kind of change (`runtime_self_rules`): later changes of the kind apply without a
 card and say so. A newer ask of the same kind replaces a card still waiting. Any member can answer a model change; the team's skills
 and MCP servers need an owner or admin, as in Customize. The web answers through
