@@ -812,7 +812,7 @@ html[data-phone-thread] {
    (the bar's row keeps 6px under it, FloatingBar's BAR_ROW), the bottom one at the composer's top. */
 [data-phone-edge='top'] {
   top: 0;
-  height: max(0px, calc(var(--phone-top, 0px) - 6px));
+  height: max(0px, calc(var(--phone-top, 0px) + 8px));
   --edge-to: to bottom;
 }
 [data-phone-edge='bottom'] {
@@ -857,6 +857,7 @@ html[data-phone-thread] {
   --user-bubble: #ffffff;
   --user-bubble-radius: 24px;
   --user-bubble-px: 16px;
+  --user-bubble-py: 10px;
   --chat-image-radius: 24px;
   --chat-card-radius: 24px;
   --card-pt: 14px;
@@ -891,6 +892,7 @@ html.dark[data-phone-thread] {
   --user-bubble: #1c1c1e;
   --user-bubble-radius: 24px;
   --user-bubble-px: 16px;
+  --user-bubble-py: 10px;
   --chat-image-radius: 24px;
   --chat-card-radius: 24px;
   --card-pt: 14px;

@@ -1359,7 +1359,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
                   data-own-bubble
                   data-transcript-anchor={block.id}
                   data-send={block.send}
-                  className={`${OWN_BUBBLE[look]} py-2! whitespace-pre-wrap text-(length:--text-message)!`}
+                  className={`${OWN_BUBBLE[look]} py-(--user-bubble-py,8px)! whitespace-pre-wrap text-(length:--text-message)!`}
                   style={tint}
                 >
                   <MentionedText text={text} />

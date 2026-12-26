@@ -461,6 +461,7 @@ export default function Home() {
           <LeftSidebar
             activeId={activeChat?.id}
             creatingWorker={!!creatingWorker}
+            open={leftOpen}
             onSelect={selectChat}
             onNewWorker={startNewWorker}
             onNewDork={newDork}
@@ -511,7 +512,7 @@ export default function Home() {
           />
         )}
 
-        {!menu && <TopFade height={insets.top + HEADER + 28} blur={safeTabIndex > 0 || !!creatingWorker} />}
+        {!menu && <TopFade height={insets.top + HEADER + 36} blur={safeTabIndex > 0 || !!creatingWorker} />}
         <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} hidden={menu} onOpenLeft={openLeft} />
       </Animated.View>
 

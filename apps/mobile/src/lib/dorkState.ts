@@ -1,4 +1,4 @@
-import type { DorkState, FaceState } from "@dorks/shared";
+import type { DorkState, FaceState, Resizing } from "@dorks/shared";
 
 // A dork's or worker's status as its face shows it (the desktop's apps/web/src/components/DorkIcon.tsx dorkIconState).
 
@@ -21,4 +21,9 @@ export function dorkFaceState(state: DorkState | undefined, opts: { attention?: 
   if (opts.attention) return base === "working" ? "asking" : "attention";
   if (opts.unread && base === "awake") return "unread";
   return base;
+}
+
+/** Whether a dork or worker is actively working (matches desktop AppSidebar's shimmering row rule). */
+export function isChatWorking(chat: { state?: DorkState; resizing?: Resizing | null }): boolean {
+  return chat.state === "creating" || chat.state === "waking" || chat.state === "working" || (Boolean(chat.resizing) && chat.state !== "error");
 }

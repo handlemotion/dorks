@@ -16,7 +16,8 @@ import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome
 import { Icon, PrIcon } from "@/components/Icon";
 import { Blocks, Box, Clock, GitCompareArrows, Plus, Search, X } from "@/components/icons";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
-import { dorkFaceState } from "@/lib/dorkState";
+import { ShimmerTitle } from "@/components/ShimmerTitle";
+import { dorkFaceState, isChatWorking } from "@/lib/dorkState";
 import { faceSeedOf, isDork } from "@/lib/screenKind";
 import { prColor, useColors, useIsDark } from "@/lib/theme";
 
@@ -52,6 +53,7 @@ function repoSections(sessions: Dork[]) {
 export function LeftSidebar({
   activeId,
   creatingWorker,
+  open = true,
   onSelect,
   onNewWorker,
   onArchive,
@@ -62,6 +64,7 @@ export function LeftSidebar({
 }: {
   activeId?: string;
   creatingWorker?: boolean;
+  open?: boolean;
   onSelect: (id: string) => void;
   onNewWorker: (repo?: string) => void;
   onNewDork?: () => void;
@@ -80,6 +83,7 @@ export function LeftSidebar({
           automations={automations}
           activeId={activeId}
           creatingWorker={creatingWorker}
+          open={open}
           onSelect={onSelect}
           onNewWorker={onNewWorker}
           onArchive={onArchive}
@@ -96,6 +100,7 @@ export function LeftSidebar({
       automations={false}
       activeId={activeId}
       creatingWorker={creatingWorker}
+      open={open}
       onSelect={onSelect}
       onNewWorker={onNewWorker}
       onArchive={onArchive}
@@ -112,6 +117,7 @@ function SidebarContent({
   automations,
   activeId,
   creatingWorker,
+  open,
   onSelect,
   onNewWorker,
   onArchive,
@@ -124,6 +130,7 @@ function SidebarContent({
   automations: boolean;
   activeId?: string;
   creatingWorker?: boolean;
+  open: boolean;
   onSelect: (id: string) => void;
   onNewWorker: (repo?: string) => void;
   onArchive?: (chat: Dork) => void;
@@ -152,7 +159,7 @@ function SidebarContent({
   };
 
   const bottomPad = Math.max(bottom, 16);
-  const topFadeHeight = top + HEADER + 28;
+  const topFadeHeight = top + HEADER + 34;
   const dockHeight = 48 + bottomPad + 28;
 
   return (
@@ -186,6 +193,7 @@ function SidebarContent({
                   chat={chat}
                   dorkRow={false}
                   active={chat.id === activeId}
+                  visible={open}
                   onPress={() => {
                     void Haptics.selectionAsync();
                     onSelect(chat.id);
@@ -252,7 +260,7 @@ function SidebarContent({
 
       {/* Top blur + gradient fade sits UNDER the Dorks title and top buttons */}
       <View pointerEvents="none" style={[s.topFade, { height: topFadeHeight }]}>
-        <BlurView tint={dark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"} intensity={24} style={[s.topBlur, { height: top + HEADER }]} />
+        <BlurView tint={dark ? "systemChromeMaterialDark" : "systemChromeMaterialLight"} intensity={24} style={[s.topBlur, { height: top + HEADER + 4 }]} />
         <Svg width="100%" height={topFadeHeight} style={StyleSheet.absoluteFill}>
           <Defs>
             <LinearGradient id="sidebarTopFade" x1="0" y1="0" x2="0" y2="1">
@@ -423,6 +431,7 @@ function ChatRow({
   chat,
   dorkRow,
   active,
+  visible,
   onPress,
   onMarkDone,
   onRename,
@@ -433,6 +442,7 @@ function ChatRow({
   chat: Dork;
   dorkRow: boolean;
   active: boolean;
+  visible: boolean;
   onPress: () => void;
   onMarkDone?: () => void;
   onRename?: () => void;
@@ -443,7 +453,9 @@ function ChatRow({
   const c = useColors();
   const dark = useIsDark();
   const state = dorkFaceState(chat.state, { attention: chat.needsAttention, unread: chat.unread });
+  const working = isChatWorking(chat);
   const title = chat.title || (dorkRow ? "New dork" : "New worker");
+  const veilRgb = dark ? (active ? "26,26,26" : "0,0,0") : active ? "224,225,224" : "241,242,241";
   const leadPrUrl = leadPrUrlOf(chat);
   const labelColor = active ? c.text : dark ? "#c8c8c8" : "#3a3a3a";
   const content = (
@@ -457,9 +469,7 @@ function ChatRow({
           <DorkFace seed={faceSeedOf(chat)} state={state} size={22} label="" />
         )}
       </View>
-      <Text numberOfLines={1} style={[s.rowLabel, { color: labelColor }]}>
-        {title}
-      </Text>
+      <ShimmerTitle id={chat.id} text={title} working={working} veilRgb={veilRgb} visible={visible} style={[s.rowLabel, { color: labelColor }]} />
       {!dorkRow && <SidebarPrBadge chat={chat} />}
       {chat.unread && !active && <View style={[s.unreadDot, { backgroundColor: c.brand }]} />}
     </>
