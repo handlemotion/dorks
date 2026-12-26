@@ -177,8 +177,8 @@ const styles = StyleSheet.create({
   apple: { height: 48, alignSelf: "stretch" },
   dimmed: { opacity: 0.5 },
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
-  // The arch and title sit on the screen's optical centre, a little above the middle.
-  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingBottom: 24 },
+  // The arch sits high in the top gradient glow, with the title nestled beneath it.
+  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18, paddingBottom: 112 },
   arch: { width: 0, height: 112, position: "relative", overflow: "visible" },
   archFace: { position: "absolute" },
   title: { fontFamily: fonts.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.5, textAlign: "center" },
