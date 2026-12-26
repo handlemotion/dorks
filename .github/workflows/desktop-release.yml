@@ -60,7 +60,7 @@ jobs:
           # No store cache on macOS: the 1.2 GB store takes ~100 s to restore (mostly untarring), longer than a fresh install
           # from the registry, and it crowds the Rust cache out of the repository's 10 GB.
           cache: false
-      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -161,7 +161,7 @@ jobs:
         # macOS runners sometimes hold the new disk image open while it is being made ("hdiutil: create failed - Resource
         # busy"), which fails a build that has already been signed and notarized. One retry below, with the same inputs.
         continue-on-error: true
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env: &build-env
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Signing and notarization: tauri-action imports the certificate into a temporary keychain.
@@ -200,7 +200,7 @@ jobs:
       - name: Retry the build once
         # The Rust build is still in target/, so this mostly re-signs, re-notarizes and bundles again. It reuses the draft.
         if: env.UNSIGNED != 'true' && steps.build.outcome == 'failure'
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env: *build-env
         with: *build-with
 
@@ -255,7 +255,7 @@ jobs:
       - name: Build an unsigned test app and draft a test release
         # No signing variables at all: Tauri takes an empty APPLE_CERTIFICATE as "sign with this" and fails to import it.
         if: env.UNSIGNED == 'true'
-        uses: tauri-apps/tauri-action@1deb371b0cd8bd54025b384f1cd735e725c4060f # action-v1.0.0
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # action-v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
