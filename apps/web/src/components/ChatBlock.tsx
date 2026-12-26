@@ -1327,6 +1327,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
   // Wait for the viewer's identity so their own message cannot flash on the left on a returning transcript. Pending messages and
   // older unattributed ones have no `by`.
   const teammate = team && identityKnown && block.by?.name && block.by.name !== 'Owner' && !isSelf(block.by.id) ? block.by : undefined
+  const enteredOnSend = useRef(block.send === 'sending')
   if (block.from || teammate) {
     return (
       <OtherMessage id={block.id} at={block.at} text={text} from={block.from} person={teammate}>
@@ -1339,7 +1340,7 @@ const UserEntry = memo(function UserEntry({ block, imageUrl }: { block: Extract<
     // Not a scroll anchor: an anchored message is pinned to the top of the view when sent, and the thread should stay at the bottom
     // with the latest content instead.
     <MessageScrollerItem messageId={block.id} data-own-row className={OWN_ROW[look]}>
-      <Message align="end" className={sendLook(block.send)}>
+      <Message align="end" data-own-entering={enteredOnSend.current ? '' : undefined} className={sendLook(block.send)}>
         <MessageContent className="items-end">
           <ForwardedBy forwarded={block.forwarded} />
           {quoted && <ReplyQuote reply={quoted.kind === 'image' && quoted.ref ? { ...quoted, src: resolveRef(quoted.ref, imageUrl) } : quoted} />}

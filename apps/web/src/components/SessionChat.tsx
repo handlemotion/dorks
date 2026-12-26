@@ -28,6 +28,7 @@ import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
 import { PhoneJump } from '../phone/jump'
 import { PhonePull } from '../phone/pull'
+import { glideSend } from '../phone/viewport'
 import { usePending } from '../lib/pending'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { localImageUrl, showLocally, uploadOnce } from '../lib/localImages'
@@ -500,12 +501,21 @@ const shownState = (state: DorkView['state'], awaitingReply: boolean): DorkView[
  * still uploading show from their local copies and the message goes once they are up. A refused message stays in the thread,
  * marked, with Retry and Delete; the composer is free all along. `/btw` takes the side chat's way (`sendWith`).
  */
-function useInstantSend(dork: DorkView, canReply: boolean, reply: Reply | undefined, setReply: (reply: Reply | undefined) => void, setText: (text: string) => void, sendWith: SendWith) {
+function useInstantSend(
+  dork: DorkView,
+  canReply: boolean,
+  reply: Reply | undefined,
+  setReply: (reply: Reply | undefined) => void,
+  setText: (text: string) => void,
+  sendWith: SendWith,
+  onBeforeSend?: () => void,
+) {
   const { actions } = useDorksClient()
   const { send, retry, discard } = useDorkEvents(dork.id)
   const sendNow = (images: AttachedImage[]): Promise<boolean> | undefined => {
     const sent = getDraft(dork.id)
     if (dork.provider !== 'devin' && sideChatPrompt(sent) !== undefined) return sendWith(send)(images)
+    onBeforeSend?.()
     const quoted = reply
     setText('')
     setReply(undefined)
@@ -679,7 +689,12 @@ export function SessionChat({
     }
     if (words) setText((current) => [current.trimEnd(), words].filter(Boolean).join('\n\n'))
   }
-  const { sendNow, sendControls } = useInstantSend(dork, canReply, reply, setReply, setText, sendWith)
+  const viewport = useRef<HTMLDivElement>(null)
+  const pendingSendTop = useRef<number | undefined>(undefined)
+  const captureSendScroll = useCallback(() => {
+    if (viewport.current) pendingSendTop.current = viewport.current.scrollTop
+  }, [])
+  const { sendNow, sendControls } = useInstantSend(dork, canReply, reply, setReply, setText, sendWith, captureSendScroll)
   const queueing = useQueueControls(dork, canReply, awaitingReply, sendWith, restoreQueued)
   const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
@@ -690,11 +705,17 @@ export function SessionChat({
   // Expanding an answer is a reading action. Keep its header in view until new transcript content arrives.
   const [followPausedAt, setFollowPausedAt] = useState<string>()
   const pauseAnswerFollow = useCallback(() => setFollowPausedAt(lastBlockId), [lastBlockId])
-  const viewport = useRef<HTMLDivElement>(null)
   const { fade: topFade } = useSlidingFade(viewport)
   const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone, state === 'working')
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   const waitingForVisible = blocks.length > 0 && !transcript.hasVisible && canLoadMore && !eventsError
+  // Smoothly glide the transcript up when a sent message commits, composing cleanly with any in-flight keyboard animation.
+  useLayoutEffect(() => {
+    const beforeTop = pendingSendTop.current
+    if (beforeTop === undefined) return
+    pendingSendTop.current = undefined
+    glideSend(viewport.current, beforeTop)
+  }, [lastBlockId])
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
   const previews = useMemo(
