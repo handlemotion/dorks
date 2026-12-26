@@ -9,13 +9,17 @@ import Animated, { cancelAnimation, Easing, interpolate, useAnimatedStyle, useSh
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { NativeCircleButton } from "@/components/NativeControls";
-import { radius, type as size, useColors } from "@/lib/theme";
+import { radius, type as size, useColors, useIsDark } from "@/lib/theme";
 
 /** One image in the viewer: where it loads from (with the workspace's credentials when it is the workspace's), an optional smaller copy shown until it does, and its pixel size when known. */
 export type ViewerImage = { source: ImageSource & { uri: string }; placeholder?: ImageSource; alt: string; width?: number; height?: number };
 export type Rect = { x: number; y: number; width: number; height: number };
 
 const GAP = 20;
+/** Space reserved beyond the safe area for the top controls (Close, counter, Share), bottom caption, and side breathing room so full-screen phone screenshots never collide with the viewer's chrome. */
+const TOP_MARGIN = 68;
+const BOTTOM_MARGIN = 68;
+const SIDE_MARGIN = 16;
 const MAX_SCALE = 5;
 const DOUBLE_TAP_SCALE = 2.5;
 /** How far a pull travels, or how fast, before letting go closes the viewer. */
@@ -25,8 +29,8 @@ const SPRING = { damping: 30, stiffness: 320, mass: 1 };
 const PAGE_SPRING = { damping: 38, stiffness: 360, mass: 1, overshootClamping: true };
 const MORPH = { duration: 340, easing: Easing.bezier(0.22, 1, 0.36, 1) };
 const FADE = { duration: 220, easing: Easing.out(Easing.quad) };
-/** The rounding of a thumbnail in the thread, which the image sheds as it grows to full screen. */
-const THUMB_RADIUS = radius.control;
+/** The rounding shared by thread thumbnails and the framed image in the viewer. */
+const FRAME_RADIUS = radius.control;
 
 /**
  * The iPhone app's full-screen image viewer, over everything (the tab bar and status bar included). It grows out of the thumbnail
@@ -54,15 +58,25 @@ export function ImageViewer({
 }) {
   const { width: W, height: H } = useWindowDimensions();
   const c = useColors();
+  const dark = useIsDark();
   const insets = useSafeAreaInsets();
   const count = images.length;
   const step = W + GAP;
+  const stage: Rect = {
+    x: insets.left + SIDE_MARGIN,
+    y: insets.top + TOP_MARGIN,
+    width: Math.max(1, W - insets.left - insets.right - SIDE_MARGIN * 2),
+    height: Math.max(1, H - insets.top - insets.bottom - TOP_MARGIN - BOTTOM_MARGIN),
+  };
+  const cx = stage.x + stage.width / 2;
+  const cy = stage.y + stage.height / 2;
+  const outlineColor = dark ? "rgba(255,255,255,0.1)" : "rgba(0,0,0,0.1)";
   const [index, setIndex] = useState(start);
   const [chrome, setChrome] = useState(true);
   const [sizes, setSizes] = useState<Record<number, { width: number; height: number; type?: string }>>(() =>
     Object.fromEntries(images.flatMap((image, i) => (image.width && image.height ? [[i, { width: image.width, height: image.height }]] : []))),
   );
-  const fitOf = (i: number) => fit(sizes[i], W, H);
+  const fitOf = (i: number) => fit(sizes[i], stage);
   // The open (and close) morph needs the image's shape; without it, the viewer fades.
   const morphs = !!origin && !!sizes[start];
 
@@ -137,7 +151,10 @@ export function ImageViewer({
 
   const bounds = (s: number) => {
     "worklet";
-    return { x: Math.max(0, (fitW.value * s - W) / 2), y: Math.max(0, (fitH.value * s - H) / 2) };
+    return {
+      x: span((fitW.value * s) / 2, cx, W),
+      y: span((fitH.value * s) / 2, cy, H),
+    };
   };
 
   const pan = usePanGesture({
@@ -160,8 +177,8 @@ export function ImageViewer({
       if (closing.value || pinching.value) return;
       if (mode.value === 1) {
         const b = bounds(scale.value);
-        tx.value = rubber(from.value.x + e.translationX, b.x);
-        ty.value = rubber(from.value.y + e.translationY, b.y);
+        tx.value = rubber(from.value.x + e.translationX, b.x.min, b.x.max);
+        ty.value = rubber(from.value.y + e.translationY, b.y.min, b.y.max);
       } else if (mode.value === 2) {
         const x = from.value.pager + e.translationX;
         const min = -(count - 1) * step;
@@ -178,8 +195,8 @@ export function ImageViewer({
       if (closing.value) return;
       if (was === 1) {
         const b = bounds(scale.value);
-        tx.value = withDecay({ velocity: e.velocityX, clamp: [-b.x, b.x], rubberBandEffect: true });
-        ty.value = withDecay({ velocity: e.velocityY, clamp: [-b.y, b.y], rubberBandEffect: true });
+        tx.value = withDecay({ velocity: e.velocityX, clamp: [b.x.min, b.x.max], rubberBandEffect: true });
+        ty.value = withDecay({ velocity: e.velocityY, clamp: [b.y.min, b.y.max], rubberBandEffect: true });
       } else if (was === 2) {
         const at = current.value;
         const moved = -pager.value / step - at;
@@ -225,11 +242,11 @@ export function ImageViewer({
       const f = from.value;
       const s = Math.max(0.5, Math.min(MAX_SCALE * 1.5, f.scale * e.scale));
       // The point of the image under the fingers when the pinch began stays under them.
-      const px = (f.fx - W / 2 - f.x) / f.scale;
-      const py = (f.fy - H / 2 - f.y) / f.scale;
+      const px = (f.fx - cx - f.x) / f.scale;
+      const py = (f.fy - cy - f.y) / f.scale;
       scale.value = s;
-      tx.value = e.focalX - W / 2 - px * s;
-      ty.value = e.focalY - H / 2 - py * s;
+      tx.value = e.focalX - cx - px * s;
+      ty.value = e.focalY - cy - py * s;
     },
     onFinalize: () => {
       "worklet";
@@ -240,8 +257,8 @@ export function ImageViewer({
       const k = s / scale.value;
       const b = bounds(s);
       scale.value = withSpring(s, SPRING);
-      tx.value = withSpring(clamp(tx.value * k, b.x), SPRING);
-      ty.value = withSpring(clamp(ty.value * k, b.y), SPRING);
+      tx.value = withSpring(clamp(tx.value * k, b.x.min, b.x.max), SPRING);
+      ty.value = withSpring(clamp(ty.value * k, b.y.min, b.y.max), SPRING);
     },
   });
 
@@ -260,8 +277,8 @@ export function ImageViewer({
       const s = DOUBLE_TAP_SCALE;
       const b = bounds(s);
       scale.value = withSpring(s, SPRING);
-      tx.value = withSpring(clamp((W / 2 - e.x) * (s - 1), b.x), SPRING);
-      ty.value = withSpring(clamp((H / 2 - e.y) * (s - 1), b.y), SPRING);
+      tx.value = withSpring(clamp((cx - e.x) * (s - 1), b.x.min, b.x.max), SPRING);
+      ty.value = withSpring(clamp((cy - e.y) * (s - 1), b.y.min, b.y.max), SPRING);
     },
   });
 
@@ -301,6 +318,7 @@ export function ImageViewer({
                     fitted={fitOf(i)}
                     known={!!sizes[i]}
                     active={i === index}
+                    outlineColor={outlineColor}
                     origin={morphs && i === start ? origin : undefined}
                     preview={i === start ? preview : undefined}
                     values={{ scale, tx, ty, dragX, dragY, shown, lift, H }}
@@ -323,7 +341,7 @@ export function ImageViewer({
           <BarButton icon="square.and.arrow.up" label="Share" onPress={() => void share(images[index]!, sizes[index]?.type)} />
         </Animated.View>
         {!!caption && (
-          <Animated.View pointerEvents="none" style={[s.bottom, { paddingBottom: insets.bottom + 12 }, bar]}>
+          <Animated.View pointerEvents="none" style={[s.bottom, { paddingBottom: insets.bottom + 12, paddingLeft: insets.left + 24, paddingRight: insets.right + 24 }, bar]}>
             <Text numberOfLines={2} style={[s.caption, { color: c.muted }]}>
               {caption}
             </Text>
@@ -354,6 +372,7 @@ function Page({
   fitted,
   known,
   active,
+  outlineColor,
   origin,
   preview,
   values,
@@ -363,6 +382,7 @@ function Page({
   fitted: Rect;
   known: boolean;
   active: boolean;
+  outlineColor: string;
   origin?: Rect;
   preview?: ImageSource;
   values: Values;
@@ -379,7 +399,7 @@ function Page({
       top: interpolate(p, [0, 1], [o.y, fitted.y]),
       width: interpolate(p, [0, 1], [o.width, fitted.width]),
       height: interpolate(p, [0, 1], [o.height, fitted.height]),
-      borderRadius: origin ? interpolate(p, [0, 1], [THUMB_RADIUS, 0]) : 0,
+      borderRadius: FRAME_RADIUS,
       opacity: origin ? 1 : shown.value,
       transform: active ? [{ translateX: tx.value + dragX.value }, { translateY: ty.value + dragY.value }, { scale: zoom }] : [{ translateX: 0 }, { translateY: 0 }, { scale: 1 }],
     };
@@ -401,6 +421,7 @@ function Page({
         style={StyleSheet.absoluteFill}
         onLoad={(e) => onSize(e.source.width, e.source.height, e.source.mediaType ?? undefined)}
       />
+      {known && <View pointerEvents="none" style={[StyleSheet.absoluteFill, s.outline, { borderColor: outlineColor }]} />}
     </Animated.View>
   );
 }
@@ -416,25 +437,33 @@ function BarButton({ icon, label, onPress }: { icon: SFSymbol; label: string; on
   );
 }
 
-/** The largest box with the image's shape that fits the screen, centred; the whole screen while the shape is unknown. */
-function fit(size: { width: number; height: number } | undefined, W: number, H: number): Rect {
-  if (!size) return { x: 0, y: 0, width: W, height: H };
-  const k = Math.min(W / size.width, H / size.height);
+/** The largest box with the image's shape that fits inside the viewer's stage, centred; the whole stage while the shape is unknown. */
+function fit(size: { width: number; height: number } | undefined, stage: Rect): Rect {
+  if (!size) return stage;
+  const k = Math.min(stage.width / size.width, stage.height / size.height);
   const width = size.width * k;
   const height = size.height * k;
-  return { x: (W - width) / 2, y: (H - height) / 2, width, height };
+  return { x: stage.x + (stage.width - width) / 2, y: stage.y + (stage.height - height) / 2, width, height };
 }
 
-function clamp(v: number, max: number) {
+/** Pan limits along one axis for an image centered at `center` with half-size `half` inside a viewport of `total`. */
+function span(half: number, center: number, total: number) {
   "worklet";
-  return Math.max(-max, Math.min(max, v));
+  if (half > total / 2) return { min: total - center - half, max: half - center };
+  const shift = Math.min(0, total - center - half) + Math.max(0, half - center);
+  return { min: shift, max: shift };
+}
+
+function clamp(v: number, min: number, max: number) {
+  "worklet";
+  return Math.max(min, Math.min(max, v));
 }
 
 /** Past the edge, the image follows the finger at a third of the pace. */
-function rubber(v: number, max: number) {
+function rubber(v: number, min: number, max: number) {
   "worklet";
   if (v > max) return max + (v - max) / 3;
-  if (v < -max) return -max + (v + max) / 3;
+  if (v < min) return min + (v - min) / 3;
   return v;
 }
 
@@ -469,8 +498,9 @@ async function share(image: ViewerImage, type?: string) {
 const s = StyleSheet.create({
   page: { position: "absolute", top: 0 },
   frame: { position: "absolute", overflow: "hidden" },
+  outline: { borderRadius: FRAME_RADIUS, borderWidth: StyleSheet.hairlineWidth },
   top: { position: "absolute", top: 0, left: 0, right: 0, flexDirection: "row", alignItems: "center", gap: 12 },
-  bottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: 24, alignItems: "center" },
+  bottom: { position: "absolute", left: 0, right: 0, bottom: 0, alignItems: "center" },
   button: { width: 36, height: 36, borderRadius: 18, alignItems: "center", justifyContent: "center" },
   counter: { flex: 1, textAlign: "center", fontSize: size.small, fontVariant: ["tabular-nums"] },
   caption: { fontSize: size.small, textAlign: "center" },
