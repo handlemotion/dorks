@@ -5,7 +5,6 @@ import { Mail } from "@/components/icons";
 import { useState, type ReactNode } from "react";
 import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import Svg, { Circle, Path, Rect } from "react-native-svg";
 import { Button, Spinner } from "@/components/Button";
 import { ChatGradient } from "@/components/ChatGradient";
 import { DorkFace, type FaceTraits } from "@/components/DorkFace";
@@ -19,12 +18,13 @@ type Social = "google" | "github" | "apple";
 
 const google = require("../../assets/sign-in/google.png");
 
-/** Four colourful dorks flanking the bare green Dorks face in a playful arch across the upper login canvas. */
-const ARCH_FLANKS: { key: string; dx: number; top: number; size: number; rotate: string; traits: Partial<FaceTraits> }[] = [
-  { key: "violet", dx: -138, top: 52, size: 48, rotate: "-14deg", traits: { palette: 0, glasses: "round", gap: "mid", eyes: "mid", mood: "happy" } },
-  { key: "sunset", dx: -74, top: 20, size: 56, rotate: "-7deg", traits: { palette: 2, glasses: "none", gap: "close", eyes: "mid", mood: "delighted" } },
-  { key: "lagoon", dx: 74, top: 20, size: 56, rotate: "7deg", traits: { palette: 3, glasses: "big", gap: "mid", eyes: "mid", mood: "happy" } },
-  { key: "citrus", dx: 138, top: 52, size: 48, rotate: "14deg", traits: { palette: 5, glasses: "none", gap: "wide", eyes: "mid", mood: "delighted" } },
+/** Five real Dork faces in a sweeping full-bleed arch across the top of the login screen, crowned by Mint green. */
+const ARCH_FACES: { key: string; dx: number; top: number; size: number; rotate: string; traits: Partial<FaceTraits> }[] = [
+  { key: "violet", dx: -184, top: 64, size: 72, rotate: "-18deg", traits: { palette: 0, glasses: "round", gap: "mid", eyes: "mid", mood: "happy" } },
+  { key: "sunset", dx: -94, top: 18, size: 74, rotate: "-8deg", traits: { palette: 2, glasses: "none", gap: "close", eyes: "mid", mood: "delighted" } },
+  { key: "mint", dx: 0, top: 0, size: 84, rotate: "0deg", traits: { palette: 1, glasses: "none", gap: "close", eyes: "mid", mood: "happy" } },
+  { key: "lagoon", dx: 94, top: 18, size: 74, rotate: "8deg", traits: { palette: 3, glasses: "big", gap: "mid", eyes: "mid", mood: "happy" } },
+  { key: "citrus", dx: 184, top: 64, size: 72, rotate: "18deg", traits: { palette: 5, glasses: "none", gap: "wide", eyes: "mid", mood: "delighted" } },
 ];
 
 /** Sign-in: Apple first, then Google, GitHub and email styled to match Apple's centered inline-icon pill; email pushes the email and code pages. */
@@ -94,30 +94,17 @@ export default function SignIn() {
   );
 }
 
-/** Bare flat green Dorks face (no square tile background), matching the icon and splash proportions. */
-function BrandDorkFace({ size }: { size: number }) {
-  return (
-    <Svg width={size} height={size} viewBox="0 0 100 100" accessible={false}>
-      <Circle cx={50} cy={50} r={50} fill="#1bc859" />
-      <Rect x={35} y={31.1} width={9.1} height={13.9} rx={4.55} fill="#0a0a0b" />
-      <Rect x={55.9} y={31.1} width={9.1} height={13.9} rx={4.55} fill="#0a0a0b" />
-      <Path d="M 22.3 48.7 C 27 78 73 78 77.7 48.7" fill="none" stroke="#0a0a0b" strokeWidth={7.1} strokeLinecap="round" />
-    </Svg>
-  );
-}
-
-/** Five Dork faces arching across the upper login canvas, crowned by the bare green Dorks face. */
+/** Five real Dork faces arching edge to edge across the upper login canvas, overflowing the sides gently. */
 function LoginFacesArch() {
-  const center = 164;
   return (
     <View style={styles.arch} accessible={false}>
-      {ARCH_FLANKS.map((f) => (
+      {ARCH_FACES.map((f) => (
         <View
           key={f.key}
           style={[
             styles.archFace,
             {
-              left: center + f.dx - f.size / 2,
+              left: f.dx - f.size / 2,
               top: f.top,
               transform: [{ rotate: f.rotate }],
             },
@@ -126,9 +113,6 @@ function LoginFacesArch() {
           <DorkFace seed={`login-${f.key}`} traits={f.traits} size={f.size} label="" />
         </View>
       ))}
-      <View style={[styles.archFace, { left: center - 35, top: 0 }]}>
-        <BrandDorkFace size={70} />
-      </View>
     </View>
   );
 }
@@ -189,13 +173,13 @@ function AppleButton({ pending, disabled, onPress }: { pending: boolean; disable
 }
 
 const styles = StyleSheet.create({
-  root: { flex: 1 },
+  root: { flex: 1, overflow: "hidden" },
   apple: { height: 48, alignSelf: "stretch" },
   dimmed: { opacity: 0.5 },
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   // The arch and title sit on the screen's optical centre, a little above the middle.
-  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18, paddingBottom: 24 },
-  arch: { width: 328, height: 108, position: "relative" },
+  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 14, paddingBottom: 24 },
+  arch: { width: 0, height: 112, position: "relative", overflow: "visible" },
   archFace: { position: "absolute" },
   title: { fontFamily: fonts.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.5, textAlign: "center" },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, textAlign: "center" },
