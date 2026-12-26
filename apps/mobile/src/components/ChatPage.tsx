@@ -18,6 +18,12 @@ export type DrawerPanGesture = ReturnType<typeof Gesture.Pan>;
 
 const KeyboardOpenContext = createContext(false);
 const DockProgressContext = createContext<SharedValue<number> | null>(null);
+const DockLiftContext = createContext<SharedValue<number> | null>(null);
+type ComposerExpandContextValue = {
+  progress: SharedValue<number>;
+  setPinnedOpen: (pinned: boolean) => void;
+};
+const ComposerExpandContext = createContext<ComposerExpandContextValue | null>(null);
 
 /** Whether either the software keyboard or the docked photo tray is currently open over the active ChatPage. */
 export function useKeyboardOpen(): boolean {
@@ -29,8 +35,25 @@ export function useDockProgress(): SharedValue<number> | null {
   return useContext(DockProgressContext);
 }
 
+/** UI-thread upward lift (pt >= 0) of the active bottom dock, for native pages that glide content alongside the keyboard. */
+export function useDockLift(): SharedValue<number> | null {
+  return useContext(DockLiftContext);
+}
+
+/** Unified UI-thread 0..1 expansion of the composer pill (max of dockProgress and pinned draft/attachments). */
+export function useComposerExpand(): ComposerExpandContextValue | null {
+  return useContext(ComposerExpandContext);
+}
+
 /** Matches UIKit's native iOS keyboard animation curve. */
 export const IOS_KEYBOARD_EASING = Easing.bezier(0.38, 0.7, 0.125, 1);
+
+/** Collapsed single-line composer pill height (pt). */
+export const COMPOSER_COLLAPSED_HEIGHT = 48;
+/** Vertical travel (pt) between the collapsed 1-line pill and the expanded 2-row composer card. */
+export const COMPOSER_COLLAPSE_SHIFT = 46;
+/** Expanded 1-line composer card height (pt). */
+const COMPOSER_EXPANDED_HEIGHT = COMPOSER_COLLAPSED_HEIGHT + COMPOSER_COLLAPSE_SHIFT;
 
 /** The composer's clearance over the home indicator: the bottom inset less what the indicator itself leaves free. */
 const INDICATOR_SLACK = 16;
@@ -90,33 +113,14 @@ export function ChatPage({
   // The one source of the bottom safe area: the composer keeps `rest` under it with the dock down and gives it back as it rises.
   const { bottom } = useSafeAreaInsets();
   const rest = Math.max(bottom - INDICATOR_SLACK, 0);
+  const tabsH = bottomTabs ? TABS_SLOT_HEIGHT : 0;
+  const baseBottom = rest + tabsH;
+  // Constant resting bottom inset (collapsed single-line pill + tabs + safe area): never shifts during keyboard/tray animations.
+  const restingBottom = baseBottom + GAP + COMPOSER_COLLAPSED_HEIGHT;
 
-  // Settled height of the composer+tabs area, used for WebView bottom inset and BottomFade without per-frame React re-renders.
-  const [settledHeight, setSettledHeight] = useState(0);
-  const settledHeightRef = useRef(0);
-  const heightTimer = useRef<ReturnType<typeof setTimeout> | null>(null);
-  const handleComposerLayout = useCallback((nextRaw: number) => {
-    const next = Math.round(nextRaw);
-    if (next <= 0 || next === settledHeightRef.current) return;
-    if (settledHeightRef.current === 0) {
-      settledHeightRef.current = next;
-      setSettledHeight(next);
-      return;
-    }
-    if (heightTimer.current) clearTimeout(heightTimer.current);
-    heightTimer.current = setTimeout(() => {
-      heightTimer.current = null;
-      if (next !== settledHeightRef.current) {
-        settledHeightRef.current = next;
-        setSettledHeight(next);
-      }
-    }, 160);
-  }, []);
-  useEffect(() => {
-    return () => {
-      if (heightTimer.current) clearTimeout(heightTimer.current);
-    };
-  }, []);
+  // Measured height of the expanded composer container (text field + attachments + footer) without triggering React re-renders.
+  const composerHeightRef = useRef(COMPOSER_EXPANDED_HEIGHT);
+  const pinnedOpenRef = useRef(false);
 
   // Unified UI-thread dock values: native keyboard (from KeyboardProvider) + native photo tray (from PhotoPickerModule).
   const { height: kbNegHeight, progress: kbProgress } = useReanimatedKeyboardAnimation();
@@ -124,18 +128,26 @@ export function ChatPage({
   const trayProgress = useSharedValue(0);
   // Holds dockProgress at 1 during the brief photo-tray → keyboard handoff so bottom tabs never peek mid-transition.
   const handoffHold = useSharedValue(0);
+  const pinnedOpenSV = useSharedValue(0);
 
   const dockProgress = useDerivedValue(() => Math.max(kbProgress.get(), trayProgress.get(), handoffHold.get()));
-  const dockLiftStyle = useAnimatedStyle(() => {
+  const composerExpand = useDerivedValue(() => Math.max(dockProgress.get(), pinnedOpenSV.get()));
+  const dockLift = useDerivedValue(() => {
     const kbH = Math.max(0, -kbNegHeight.get());
     const tH = Math.max(0, trayHeight.get());
     const h = Math.max(kbH, tH);
     const p = dockProgress.get();
-    const offset = interpolate(p, [0, 1], [0, rest], Extrapolation.CLAMP);
-    return {
-      transform: [{ translateY: -(h - offset) }],
-    };
-  }, [rest]);
+    const offset = interpolate(p, [0, 1], [0, baseBottom], Extrapolation.CLAMP);
+    return Math.max(0, h - offset);
+  });
+
+  const dockLiftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -dockLift.get() }],
+  }));
+
+  const expandOffsetStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(composerExpand.get(), [0, 1], [COMPOSER_COLLAPSE_SHIFT, 0], Extrapolation.CLAMP) }],
+  }));
 
   // Independent JS state refs for keyboard and photo tray so one closing never clobbers the other.
   const kbOpenRef = useRef(Keyboard.isVisible());
@@ -155,13 +167,43 @@ export function ChatPage({
       const open = kbOpenRef.current || trayOpenRef.current;
       for (const notify of dockOpenListeners.current) notify(open);
       const effectiveHeight = Math.max(kbTargetHeightRef.current, trayTargetHeightRef.current);
-      const effectiveLift = Math.max(0, effectiveHeight - rest);
+      const expanded = open || pinnedOpenRef.current;
+      const composerExtra = expanded ? Math.max(0, composerHeightRef.current - COMPOSER_COLLAPSED_HEIGHT) : 0;
+      const effectiveLift = Math.max(0, effectiveHeight - baseBottom) + composerExtra;
       if (reconcileOnly && Math.abs(effectiveLift - lastSentLiftRef.current) <= 1) return;
       lastSentLiftRef.current = effectiveLift;
       handler.current?.({ height: effectiveHeight, lift: effectiveLift, duration });
     },
-    [rest],
+    [baseBottom],
   );
+
+  const setPinnedOpen = useCallback(
+    (pinned: boolean) => {
+      if (pinnedOpenRef.current === pinned) return;
+      pinnedOpenRef.current = pinned;
+      pinnedOpenSV.set(withTiming(pinned ? 1 : 0, { duration: 250, easing: IOS_KEYBOARD_EASING }));
+      // When the dock is closed, toggling draft/attachments expands or collapses the composer pill in place.
+      if (!kbOpenRef.current && !trayOpenRef.current) {
+        emitDockState(250, false);
+      }
+    },
+    [pinnedOpenSV, emitDockState],
+  );
+
+  const handleComposerLayout = useCallback(
+    (nextRaw: number) => {
+      const next = Math.round(nextRaw);
+      if (next <= 0 || Math.abs(next - composerHeightRef.current) <= 1) return;
+      composerHeightRef.current = next;
+      // Only glide the transcript if the composer is currently expanded (multiline text or attachments growing/shrinking).
+      if (kbOpenRef.current || trayOpenRef.current || pinnedOpenRef.current) {
+        emitDockState(180, true);
+      }
+    },
+    [emitDockState],
+  );
+
+  const composerExpandContext = useMemo<ComposerExpandContextValue>(() => ({ progress: composerExpand, setPinnedOpen }), [composerExpand, setPinnedOpen]);
 
   const onKeyboardStart = useCallback(
     (nextHeight: number, duration: number) => {
@@ -269,51 +311,54 @@ export function ChatPage({
 
   // A message's focus menu covers the thread: the composer fades so the thread's blur reaches the screen's edge.
   const menu = useMessageMenu();
-  const content = children({ top, bottom: settledHeight + (floatingLeft ? 46 : 0), edgeBottom: settledHeight });
+  const content = children({ top, bottom: restingBottom + (floatingLeft ? 46 : 0), edgeBottom: restingBottom });
 
   return (
-    <View style={[s.fill, { backgroundColor: background }]}>
-      {gesture ? (
-        <GestureDetector gesture={gesture}>
-          <View style={s.fill}>{content}</View>
-        </GestureDetector>
-      ) : (
-        content
-      )}
-      <Animated.View style={[StyleSheet.absoluteFill, dockLiftStyle]} pointerEvents="box-none">
-        <View style={s.dockColumn} pointerEvents="box-none">
-          {(jump || floatingLeft) && (
-            <View style={s.aboveComposer} pointerEvents="box-none">
-              <JumpOverlay jump={jump} menu={menu} color={c.text} />
-              {floatingLeft && (
-                <Animated.View
-                  pointerEvents={!menu ? "box-none" : "none"}
-                  accessibilityElementsHidden={menu}
-                  importantForAccessibility={!menu ? "auto" : "no-hide-descendants"}
-                  style={[s.floatingLeft, s.fade, { opacity: menu ? 0 : 1 }]}
-                >
-                  {floatingLeft}
-                </Animated.View>
-              )}
-            </View>
-          )}
-          <KeyboardOpenScope listeners={dockOpenListeners} onDismiss={dismiss} bottomTabs={bottomTabs} dockProgress={dockProgress}>
-            <Animated.View
-              pointerEvents={menu ? "none" : "auto"}
-              accessibilityElementsHidden={menu}
-              importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
-              style={[s.fade, { paddingBottom: rest + GAP, opacity: menu ? 0 : 1 }]}
-              onLayout={(e) => handleComposerLayout(e.nativeEvent.layout.height)}
-            >
-              {bottomFade && <BottomFade />}
-              {composer}
-              <BottomTabsSlot />
-            </Animated.View>
-          </KeyboardOpenScope>
-        </View>
-      </Animated.View>
-      {bar}
-    </View>
+    <DockLiftContext value={dockLift}>
+      <View style={[s.fill, { backgroundColor: background }]}>
+        {gesture ? (
+          <GestureDetector gesture={gesture}>
+            <View style={s.fill}>{content}</View>
+          </GestureDetector>
+        ) : (
+          content
+        )}
+        <Animated.View style={[StyleSheet.absoluteFill, dockLiftStyle]} pointerEvents="box-none">
+          <View style={s.dockColumn} pointerEvents="box-none">
+            {(jump || floatingLeft) && (
+              <Animated.View style={[s.aboveComposer, expandOffsetStyle]} pointerEvents="box-none">
+                <JumpOverlay jump={jump} menu={menu} color={c.text} />
+                {floatingLeft && (
+                  <Animated.View
+                    pointerEvents={!menu ? "box-none" : "none"}
+                    accessibilityElementsHidden={menu}
+                    importantForAccessibility={!menu ? "auto" : "no-hide-descendants"}
+                    style={[s.floatingLeft, s.fade, { opacity: menu ? 0 : 1 }]}
+                  >
+                    {floatingLeft}
+                  </Animated.View>
+                )}
+              </Animated.View>
+            )}
+            <KeyboardOpenScope listeners={dockOpenListeners} onDismiss={dismiss} dockProgress={dockProgress} composerExpand={composerExpandContext}>
+              <Animated.View
+                pointerEvents={menu ? "none" : "box-none"}
+                accessibilityElementsHidden={menu}
+                importantForAccessibility={menu ? "no-hide-descendants" : "auto"}
+                style={[s.fade, { paddingBottom: baseBottom + GAP, opacity: menu ? 0 : 1 }]}
+              >
+                {bottomFade && <BottomFade style={expandOffsetStyle} />}
+                <View pointerEvents="box-none" onLayout={(e) => handleComposerLayout(e.nativeEvent.layout.height)}>
+                  {composer}
+                </View>
+              </Animated.View>
+            </KeyboardOpenScope>
+          </View>
+        </Animated.View>
+        {bottomTabs && <BottomTabsOverlay listeners={dockOpenListeners} dockProgress={dockProgress} bottom={rest + GAP} hidden={menu} tabs={bottomTabs} />}
+        {bar}
+      </View>
+    </DockLiftContext>
   );
 }
 
@@ -347,24 +392,51 @@ function JumpOverlay({ jump, menu, color }: { jump?: { shown: boolean; onPress: 
   );
 }
 
-const BottomTabsContext = createContext<ReactNode>(null);
 const TABS_SLOT_HEIGHT = BOTTOM_TABS_HEIGHT + 6;
 
-function BottomTabsSlot() {
-  const open = useContext(KeyboardOpenContext);
-  const tabs = useContext(BottomTabsContext);
-  const progress = useContext(DockProgressContext);
+/**
+ * Out-of-flow bottom tabs overlay: fixed height at the bottom edge, animated strictly with GPU opacity + translateY so opening or
+ * closing the keyboard/photo tray never runs a Yoga layout pass on the composer or tabs.
+ */
+function BottomTabsOverlay({
+  listeners,
+  dockProgress,
+  bottom,
+  hidden,
+  tabs,
+}: {
+  listeners: React.RefObject<Set<(open: boolean) => void>>;
+  dockProgress: SharedValue<number>;
+  bottom: number;
+  hidden: boolean;
+  tabs: ReactNode;
+}) {
+  const [open, setOpen] = useState(() => Keyboard.isVisible());
+  useEffect(() => {
+    const set = listeners.current;
+    set.add(setOpen);
+    return () => {
+      set.delete(setOpen);
+    };
+  }, [listeners]);
+
   const animStyle = useAnimatedStyle(() => {
-    const p = progress ? progress.get() : 0;
+    const p = dockProgress.get();
     return {
-      height: interpolate(p, [0, 1], [TABS_SLOT_HEIGHT, 0], Extrapolation.CLAMP),
-      opacity: interpolate(p, [0, 0.35], [1, 0], Extrapolation.CLAMP),
+      opacity: interpolate(p, [0, 0.3], [1, 0], Extrapolation.CLAMP),
+      transform: [{ translateY: interpolate(p, [0, 1], [0, 18], Extrapolation.CLAMP) }],
     };
   });
-  if (!tabs) return null;
+
+  const interactive = !open && !hidden;
   return (
-    <Animated.View pointerEvents={open ? "none" : "auto"} accessibilityElementsHidden={open} style={[s.bottomTabsWrap, animStyle]}>
-      <View style={s.bottomTabsInner}>{tabs}</View>
+    <Animated.View
+      pointerEvents={interactive ? "auto" : "none"}
+      accessibilityElementsHidden={!interactive}
+      importantForAccessibility={interactive ? "auto" : "no-hide-descendants"}
+      style={[s.bottomTabsOverlay, s.fade, { bottom, opacity: hidden ? 0 : 1 }]}
+    >
+      <Animated.View style={animStyle}>{tabs}</Animated.View>
     </Animated.View>
   );
 }
@@ -376,14 +448,14 @@ function BottomTabsSlot() {
 function KeyboardOpenScope({
   listeners,
   onDismiss,
-  bottomTabs,
   dockProgress,
+  composerExpand,
   children,
 }: {
   listeners: React.RefObject<Set<(open: boolean) => void>>;
   onDismiss: () => void;
-  bottomTabs?: ReactNode;
   dockProgress: SharedValue<number>;
+  composerExpand: ComposerExpandContextValue;
   children: ReactNode;
 }) {
   const [open, setOpen] = useState(() => Keyboard.isVisible());
@@ -410,9 +482,9 @@ function KeyboardOpenScope({
   return (
     <KeyboardOpenContext value={open}>
       <DockProgressContext value={dockProgress}>
-        <BottomTabsContext value={bottomTabs}>
+        <ComposerExpandContext value={composerExpand}>
           <GestureDetector gesture={dragDown}>{children}</GestureDetector>
-        </BottomTabsContext>
+        </ComposerExpandContext>
       </DockProgressContext>
     </KeyboardOpenContext>
   );
@@ -422,8 +494,7 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   dockColumn: { position: "absolute", left: 0, right: 0, bottom: 0 },
   aboveComposer: { position: "relative", zIndex: 1, minHeight: JUMP_SIZE, marginBottom: JUMP_GAP, justifyContent: "flex-end", alignItems: "center" },
-  bottomTabsWrap: { overflow: "hidden" },
-  bottomTabsInner: { paddingTop: 6 },
+  bottomTabsOverlay: { position: "absolute", left: 0, right: 0, height: BOTTOM_TABS_HEIGHT },
   floatingLeft: { position: "absolute", right: 12, bottom: 0 },
   jump: { alignSelf: "center" },
   // A CSS transition (Reanimated): the button fades on the UI thread as it shows or hides, never per frame from React.

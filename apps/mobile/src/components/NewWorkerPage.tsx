@@ -5,8 +5,10 @@ import { claudeModelChoices } from "@dorks/shared";
 import { BlurView } from "expo-blur";
 import { useEffect, useMemo, useState } from "react";
 import { Alert, Keyboard, ScrollView, StyleSheet, Text, View } from "react-native";
+import { KeyboardController } from "react-native-keyboard-controller";
+import Animated, { useAnimatedStyle } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
-import { ChatPage, type DrawerPanGesture } from "@/components/ChatPage";
+import { ChatPage, useDockLift, type DrawerPanGesture } from "@/components/ChatPage";
 import { Composer } from "@/components/Composer";
 import { HEADER, HEADER_BUTTON, HeaderButton } from "@/components/HeaderChrome";
 import { Icon } from "@/components/Icon";
@@ -129,11 +131,9 @@ export function NewWorkerPage({
   onClose?: () => void;
   onCreated: (id: string) => void;
 }) {
-  const c = useColors();
   const dark = useIsDark();
   const insets = useSafeAreaInsets();
   const [focusKey, setFocusKey] = useState<number>();
-  const [keyboardLift, setKeyboardLift] = useState(0);
   useEffect(() => {
     if (!overlay) return;
     const timer = setTimeout(() => setFocusKey(Date.now()), 80);
@@ -170,12 +170,14 @@ export function NewWorkerPage({
 
   const openWorkspaceSheet = () => {
     Keyboard.dismiss();
+    void KeyboardController.dismiss();
     closePhotoSheet();
     setWorkspaceOpen(true);
   };
 
   const openModelSheet = () => {
     Keyboard.dismiss();
+    void KeyboardController.dismiss();
     closePhotoSheet();
     setModelSheetOpen(true);
   };
@@ -225,7 +227,6 @@ export function NewWorkerPage({
       background="transparent"
       topInset={0}
       gesture={gesture}
-      onKeyboard={(k) => setKeyboardLift(k.lift)}
       composer={
         <Composer
           // Per workspace: an uploaded image belongs to the one it went to.
@@ -239,29 +240,7 @@ export function NewWorkerPage({
         />
       }
     >
-      {({ bottom }) => (
-        <ScrollView
-          style={s.scroll}
-          contentContainerStyle={[s.body, { paddingTop: insets.top + HEADER, paddingBottom: bottom + keyboardLift + 24 }]}
-          keyboardDismissMode="interactive"
-          keyboardShouldPersistTaps="handled"
-        >
-          <View style={s.center}>
-            <Text style={[s.heading, { color: c.text }]}>
-              What are we working on in{" "}
-              <Text
-                accessibilityRole="button"
-                accessibilityLabel={`Change workspace: ${targetLabel}`}
-                onPress={openWorkspaceSheet}
-                style={[s.targetWord, { color: c.muted, textDecorationColor: c.muted }]}
-              >
-                {targetLabel}
-              </Text>
-              ?
-            </Text>
-          </View>
-        </ScrollView>
-      )}
+      {({ bottom }) => <NewWorkerPrompt topInset={insets.top + HEADER} bottomInset={bottom} targetLabel={targetLabel} onPressWorkspace={openWorkspaceSheet} />}
     </ChatPage>
   );
 
@@ -315,6 +294,27 @@ export function NewWorkerPage({
   );
 }
 
+function NewWorkerPrompt({ topInset, bottomInset, targetLabel, onPressWorkspace }: { topInset: number; bottomInset: number; targetLabel: string; onPressWorkspace: () => void }) {
+  const c = useColors();
+  const dockLift = useDockLift();
+  const liftStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: -(dockLift ? dockLift.get() * 0.5 : 0) }],
+  }));
+  return (
+    <ScrollView style={s.scroll} contentContainerStyle={[s.body, { paddingTop: topInset, paddingBottom: bottomInset + 24 }]} keyboardDismissMode="interactive" keyboardShouldPersistTaps="handled">
+      <Animated.View style={[s.center, liftStyle]}>
+        <Text style={[s.heading, { color: c.text }]}>
+          What are we working on in{" "}
+          <Text accessibilityRole="button" accessibilityLabel={`Change workspace: ${targetLabel}`} onPress={onPressWorkspace} style={[s.targetWord, { color: c.muted, textDecorationColor: c.muted }]}>
+            {targetLabel}
+          </Text>
+          ?
+        </Text>
+      </Animated.View>
+    </ScrollView>
+  );
+}
+
 function NewWorkerHeader({ top, onClose }: { top: number; onClose?: () => void }) {
   const c = useColors();
   return (
@@ -328,6 +328,7 @@ function NewWorkerHeader({ top, onClose }: { top: number; onClose?: () => void }
           label="Close new worker"
           onPress={() => {
             Keyboard.dismiss();
+            void KeyboardController.dismiss();
             closePhotoSheet();
             onClose();
           }}

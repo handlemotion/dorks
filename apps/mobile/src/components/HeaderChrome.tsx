@@ -1,7 +1,7 @@
 import { BlurView } from "expo-blur";
 import { useState, type ReactNode } from "react";
 import { Pressable, type PressableProps, type StyleProp, StyleSheet, View, type ViewStyle } from "react-native";
-import Animated, { cubicBezier } from "react-native-reanimated";
+import Animated, { cubicBezier, type AnimatedStyle } from "react-native-reanimated";
 import Svg, { Line } from "react-native-svg";
 import { useColors, useIsDark } from "@/lib/theme";
 
@@ -122,11 +122,11 @@ const BOTTOM_FADE_RAMP = 50;
  * never show a hard horizontal cut line, while reaching 100% opaque island fill behind the lower
  * composer and bottom tabs. On WebView tabs, PhoneScrollEdges adds the true progressive masked blur beneath it.
  */
-export function BottomFade() {
+export function BottomFade({ style }: { style?: StyleProp<AnimatedStyle<ViewStyle>> } = {}) {
   const c = useColors();
   const tint = (opacity: number) => c.islandClear.replace(/0\)$/, `${opacity})`);
   return (
-    <View pointerEvents="none" style={bottomFadeStyles.root}>
+    <Animated.View pointerEvents="none" style={[bottomFadeStyles.root, style]}>
       <View
         style={[
           bottomFadeStyles.ramp,
@@ -136,12 +136,12 @@ export function BottomFade() {
         ]}
       />
       <View style={[bottomFadeStyles.solid, { backgroundColor: c.island }]} />
-    </View>
+    </Animated.View>
   );
 }
 
 const bottomFadeStyles = StyleSheet.create({
-  root: { position: "absolute", top: -BOTTOM_FADE_ABOVE, left: 0, right: 0, bottom: 0 },
+  root: { position: "absolute", top: -BOTTOM_FADE_ABOVE, left: 0, right: 0, bottom: -400 },
   ramp: { position: "absolute", top: 0, left: 0, right: 0, height: BOTTOM_FADE_RAMP },
   solid: { position: "absolute", top: BOTTOM_FADE_RAMP - 1, left: 0, right: 0, bottom: 0 },
 });

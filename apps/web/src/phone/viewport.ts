@@ -6,10 +6,71 @@
 
 /** Matches UIKit's native iOS keyboard animation curve (`UIView.AnimationOptions.curveKeyboard`). */
 const KEYBOARD_EASING = 'cubic-bezier(0.38, 0.7, 0.125, 1)'
+/** Strong ease-out curve for sent-message transcript glide. */
+const SEND_EASING = 'cubic-bezier(0.23, 1, 0.32, 1)'
 
 let lift = 0
-let running: Animation[] = []
-let finishTimer: number | undefined
+let insetsReady = false
+let lastBottom = 0
+const activeAnimations = new Map<HTMLElement, Animation>()
+
+function prefersReducedMotion(): boolean {
+  return typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches
+}
+
+/** Reads an element's live GPU-composited Y translation so retargeted animations continue seamlessly from the current frame. */
+function currentTranslateY(el: HTMLElement): number {
+  const transform = getComputedStyle(el).transform
+  if (!transform || transform === 'none') return 0
+  try {
+    return new DOMMatrix(transform).m42
+  } catch {
+    return 0
+  }
+}
+
+/** Glides an element on the GPU compositor from `fromY` to `0`, cleanly replacing any in-flight animation on that element. */
+function glideElement(el: HTMLElement, fromY: number, duration: number, easing: string) {
+  const prev = activeAnimations.get(el)
+  if (prev) {
+    prev.cancel()
+    activeAnimations.delete(el)
+  }
+  if (Math.abs(fromY) <= 0.5 || duration <= 0 || prefersReducedMotion()) return
+  const anim = el.animate([{ transform: `translate3d(0, ${fromY}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration, easing })
+  activeAnimations.set(el, anim)
+  const cleanup = () => {
+    if (activeAnimations.get(el) === anim) activeAnimations.delete(el)
+  }
+  anim.addEventListener('finish', cleanup, { once: true })
+  anim.addEventListener('cancel', cleanup, { once: true })
+}
+
+type ScrollerSnapshot = {
+  v: HTMLElement
+  content: HTMLElement | null
+  beforeTop: number
+  pinned: boolean
+  gap: number
+  visualY: number
+}
+
+function visibleScrollers(): ScrollerSnapshot[] {
+  return [...document.querySelectorAll<HTMLElement>('[data-slot="message-scroller-viewport"]')]
+    .filter((v) => v.getClientRects().length > 0)
+    .map((v) => {
+      const content = v.querySelector<HTMLElement>('[data-slot="message-scroller-content"]')
+      const scrollable = (v.getAttribute('data-scrollable') ?? '').split(' ')
+      return {
+        v,
+        content,
+        beforeTop: v.scrollTop,
+        pinned: !scrollable.includes('end'),
+        gap: Math.max(0, v.scrollHeight - v.scrollTop - v.clientHeight),
+        visualY: content ? currentTranslateY(content) : 0,
+      }
+    })
+}
 
 /**
  * The app's chrome floats over the thread (apps/mobile ChatPage): a bar of glass buttons at the top and the composer at the bottom. The
@@ -18,11 +79,20 @@ let finishTimer: number | undefined
  */
 export function setInsets({ top, bottom, edgeBottom }: { top: number; bottom: number; edgeBottom?: number }) {
   const style = document.documentElement.style
-  const pinned = pinnedScrollers()
+  const nextBottom = Math.max(0, bottom)
+  const scrollers = visibleScrollers()
   style.setProperty('--phone-top', `${Math.max(0, top)}px`)
-  style.setProperty('--phone-bottom', `${Math.max(0, bottom)}px`)
-  style.setProperty('--phone-edge-bottom', `${Math.max(0, edgeBottom ?? bottom)}px`)
-  for (const { v, gap } of pinned) v.scrollTop = Math.max(0, v.scrollHeight - v.clientHeight - gap)
+  style.setProperty('--phone-bottom', `${nextBottom}px`)
+  style.setProperty('--phone-edge-bottom', `${Math.max(0, edgeBottom ?? nextBottom)}px`)
+  const animate = insetsReady && Math.abs(nextBottom - lastBottom) > 1
+  insetsReady = true
+  lastBottom = nextBottom
+  for (const { v, content, beforeTop, pinned, gap, visualY } of scrollers) {
+    if (pinned) v.scrollTop = Math.max(0, v.scrollHeight - v.clientHeight - gap)
+    if (!animate || !content) continue
+    const shift = v.scrollTop - beforeTop + visualY
+    if (Math.abs(shift) > 0.5) glideElement(content, shift, 180, KEYBOARD_EASING)
+  }
 }
 
 export function pinDocument() {
@@ -37,9 +107,29 @@ export function pinDocument() {
 }
 
 /**
- * The keyboard, as the app tells it once per change (the web view is never resized). Runs as a single layout pass plus a GPU
- * compositor `translate3d` WAAPI animation — zero per-frame layout reflows or `scrollHeight` thrashing — so the transcript glides at
- * 120fps alongside the native composer.
+ * Smoothly glides the transcript content up when the user sends a new message, composing cleanly with any in-flight keyboard glide
+ * so sending a message while the keyboard docks never snaps or jumps.
+ */
+export function glideSend(viewport: HTMLElement | null, beforeScrollTop: number) {
+  if (!viewport) return
+  const content = viewport.querySelector<HTMLElement>('[data-slot="message-scroller-content"]')
+  const visualY = content ? currentTranslateY(content) : 0
+  const targetTop = Math.max(0, viewport.scrollHeight - viewport.clientHeight)
+  if (targetTop - beforeScrollTop > viewport.clientHeight * 1.5) {
+    viewport.scrollTop = Math.max(0, targetTop - viewport.clientHeight)
+    viewport.scrollTo({ top: targetTop, behavior: prefersReducedMotion() ? 'auto' : 'smooth' })
+    return
+  }
+  viewport.scrollTop = targetTop
+  if (!content) return
+  const shift = viewport.scrollTop - beforeScrollTop + visualY
+  if (Math.abs(shift) > 0.5) glideElement(content, shift, 260, SEND_EASING)
+}
+
+/**
+ * The keyboard, as the app tells it once per change (the web view is never resized). Commits `--phone-lift` immediately in both
+ * directions (no deferred timer or `fill: 'forwards'`) and glides content and floaters from their live visual position purely on the
+ * GPU compositor — 100% interruptible and immune to races when sending a message while the keyboard docks.
  */
 export function setKeyboard({ height, lift: nextLift, duration }: { height: number; lift: number; duration: number }) {
   const web = height > 0 && editable(document.activeElement)
@@ -47,89 +137,39 @@ export function setKeyboard({ height, lift: nextLift, duration }: { height: numb
   animateLift(web ? 0 : nextLift, duration)
 }
 
-function pinnedScrollers() {
-  return [...document.querySelectorAll<HTMLElement>('[data-slot="message-scroller-viewport"]')]
-    .filter((v) => v.getClientRects().length > 0 && !(v.getAttribute('data-scrollable') ?? '').split(' ').includes('end'))
-    .map((v) => ({
-      v,
-      content: v.querySelector<HTMLElement>('[data-slot="message-scroller-content"]'),
-      beforeTop: v.scrollTop,
-      gap: v.scrollHeight - v.scrollTop - v.clientHeight,
-    }))
-}
-
-function stopRunning() {
-  if (finishTimer !== undefined) {
-    window.clearTimeout(finishTimer)
-    finishTimer = undefined
-    // Commit the pending `--phone-lift` so an interrupted lower can never leave the bottom blur stuck up.
-    document.documentElement.style.setProperty('--phone-lift', `${lift}px`)
-  }
-  for (const anim of running) anim.cancel()
-  running = []
-}
-
 function animateLift(to: number, duration: number) {
   if (to === lift) return
-  stopRunning()
   const from = lift
   lift = to
   const root = document.documentElement.style
-  const pinned = pinnedScrollers()
-  const floaters = [...document.querySelectorAll<HTMLElement>('[data-phone-composer], [data-attention-pill], [data-phone-edge="bottom"]')].filter((el) => el.getClientRects().length > 0)
+  const scrollers = visibleScrollers()
+  const floaters = [...document.querySelectorAll<HTMLElement>('[data-phone-composer], [data-attention-pill], [data-phone-edge="bottom"]')]
+    .filter((el) => el.getClientRects().length > 0)
+    .map((el) => ({ el, visualY: currentTranslateY(el) }))
 
-  if (duration <= 0) {
-    root.setProperty('--phone-lift', `${to}px`)
-    for (const { v, gap } of pinned) v.scrollTop = v.scrollHeight - v.clientHeight - gap
-    return
-  }
+  // Commit the target bottom room once up front so the DOM is already in its settled state from frame 0.
+  root.setProperty('--phone-lift', `${to}px`)
+  const delta = to - from
 
-  if (to > from) {
-    // Rising: apply the new bottom padding once, snap pinned scrollers to the end, then glide the content up from its old position
-    // purely on the GPU compositor.
-    root.setProperty('--phone-lift', `${to}px`)
-    const delta = to - from
-    for (const { v, content, beforeTop, gap } of pinned) {
-      const nextTop = Math.max(0, v.scrollHeight - v.clientHeight - gap)
-      v.scrollTop = nextTop
-      const shift = nextTop - beforeTop
-      if (content && shift > 0.5) {
-        running.push(content.animate([{ transform: `translate3d(0, ${shift}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration, easing: KEYBOARD_EASING }))
-      }
+  for (const { v, content, beforeTop, pinned, gap, visualY } of scrollers) {
+    if (pinned) v.scrollTop = Math.max(0, v.scrollHeight - v.clientHeight - gap)
+    if (!content) continue
+    if (duration <= 0) {
+      glideElement(content, 0, 0, KEYBOARD_EASING)
+      continue
     }
-    for (const el of floaters) {
-      running.push(el.animate([{ transform: `translate3d(0, ${delta}px, 0)` }, { transform: 'translate3d(0, 0, 0)' }], { duration, easing: KEYBOARD_EASING }))
+    const shift = v.scrollTop - beforeTop + visualY
+    if (Math.abs(shift) > 0.5) glideElement(content, shift, duration, KEYBOARD_EASING)
+  }
+
+  for (const { el, visualY } of floaters) {
+    if (duration <= 0) {
+      glideElement(el, 0, 0, KEYBOARD_EASING)
+      continue
     }
-    return
+    const startY = delta + visualY
+    if (Math.abs(startY) > 0.5) glideElement(el, startY, duration, KEYBOARD_EASING)
   }
-
-  // Lowering: glide down on the GPU compositor first, then commit the smaller `--phone-lift` once the animation lands.
-  const delta = from - to
-  const drops: { v: HTMLElement; drop: number }[] = []
-  for (const { v, content, beforeTop } of pinned) {
-    const maxAfter = Math.max(0, v.scrollHeight - delta - v.clientHeight)
-    const drop = Math.max(0, beforeTop - maxAfter)
-    if (content && drop > 0.5) {
-      drops.push({ v, drop })
-      running.push(content.animate([{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(0, ${drop}px, 0)` }], { duration, easing: KEYBOARD_EASING, fill: 'forwards' }))
-    }
-  }
-  for (const el of floaters) {
-    running.push(el.animate([{ transform: 'translate3d(0, 0, 0)' }, { transform: `translate3d(0, ${delta}px, 0)` }], { duration, easing: KEYBOARD_EASING, fill: 'forwards' }))
-  }
-
-  if (!running.length) {
-    root.setProperty('--phone-lift', `${to}px`)
-    return
-  }
-
-  finishTimer = window.setTimeout(() => {
-    finishTimer = undefined
-    root.setProperty('--phone-lift', `${to}px`)
-    for (const { v, drop } of drops) v.scrollTop = Math.max(0, v.scrollTop - drop)
-    for (const anim of running) anim.cancel()
-    running = []
-  }, duration)
 }
 
 function editable(el: Element | null): boolean {
