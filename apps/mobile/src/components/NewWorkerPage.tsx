@@ -139,7 +139,7 @@ export function NewWorkerPage({
     const timer = setTimeout(() => setFocusKey(Date.now()), 80);
     return () => clearTimeout(timer);
   }, [overlay]);
-  const { user } = useWorkspace();
+  const { user, org } = useWorkspace();
   const { actions } = useDorksClient();
   const dorks = useDorks(false);
   const builds = useBuilds();
@@ -228,6 +228,8 @@ export function NewWorkerPage({
       onKeyboard={(k) => setKeyboardLift(k.lift)}
       composer={
         <Composer
+          // Per workspace: an uploaded image belongs to the one it went to.
+          draftKey={`new.${org?.id ?? ""}`}
           busy={false}
           focusKey={focusKey}
           placeholder="Ask anything, or start a worker…"

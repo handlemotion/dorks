@@ -29,13 +29,10 @@ import { SendButton } from "@/components/SendButton";
 import { useMobileDictation } from "@/lib/dictation";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
-import { dropLaunchCache, readLaunchCache, writeLaunchCache } from "@/lib/launchCache";
+import { getDraft, putBack, saveDraft, updateDraft, useDraft, type DraftImage as Attachment } from "@/lib/drafts";
 import { closePhotoSheet, isPhotoSheetOpen, openPhotoSheet, takePhoto as shoot } from "@/lib/photos";
 import { useWorkspace } from "@/lib/workspaces";
 import { type as size, useColors, useIsDark } from "@/lib/theme";
-
-/** An attached image: `uri` once its file is ready (a photo ticked in the sheet shows at once, before it), `asset` its library id when picked there. */
-type Attachment = { key: string; uri?: string; name: string; mime: string; asset?: string; id?: string; failed?: boolean };
 
 /** An image of the message, uploaded: the id its markdown names. */
 export type SentImage = { id: string; name: string };
@@ -51,6 +48,8 @@ type Deliver = (message: string, parts: ComposerParts) => Promise<unknown>;
 
 const INPUT_MAX = 160;
 const INPUT_PAD = 9;
+/** Each attached image's upload, by its key, kept across screens: one that ends after its chat closed still marks that chat's draft. */
+const uploads = new Map<string, Promise<string>>();
 /** The most photos one pick attaches. */
 const PICK_LIMIT = 6;
 /** An attached image's thumbnail, square. */
@@ -87,8 +86,8 @@ export function Composer({
   accent,
   modelChip,
 }: {
-  /** Persists attached images across chat switches and app restarts for this chat id. */
-  draftKey?: string;
+  /** Names the draft (lib/drafts): its text and images stay when the box closes, another chat opens or the app restarts. */
+  draftKey: string;
   busy: boolean;
   onSend: Deliver;
   onQueue?: Deliver;
@@ -96,7 +95,7 @@ export function Composer({
   placeholder?: string;
   /** Focuses the field whenever it changes (after the first render). */
   focusKey?: unknown;
-  /** The draft, when its owner keeps it (a chat's lives in its thread, which also writes into it). The owner puts back a refused one. */
+  /** The draft's text, when its owner follows its edits (a chat's thread keeps a copy and writes into it). The owner puts back a refused one. */
   text?: string;
   onChangeText?: (text: string) => void;
   /** The owner's own error (a refused message, a failed stop), shown where the box's are. */
@@ -114,41 +113,22 @@ export function Composer({
 }) {
   const c = useColors();
   const { target, token, user } = useWorkspace();
-  const [localText, setLocalText] = useState("");
-  const owned = ownedText !== undefined;
-  const text = owned ? ownedText : localText;
-  const setText = (next: string) => (onChangeText ? onChangeText(next) : setLocalText(next));
+  const { owned, text, images, setText, setImages } = useComposerDraft(user.id, draftKey, ownedText, onChangeText);
   const input = useRef<ComponentRef<typeof TextInput>>(null);
   useEffect(() => {
     if (focusKey !== undefined) input.current?.focus();
   }, [focusKey]);
-  const [images, setImages] = useState<Attachment[]>(() => readDraftImages(user.id, draftKey));
   const [sending, setSending] = useState(false);
   const [localError, setLocalError] = useState<string>();
-  const uploads = useRef(new Map<string, Promise<string>>());
-  /** The attachment key of each photo ticked in the sheet, by its library id. */
-  const assets = useRef(new Map<string, string>());
 
-  // Restore persisted draft attachments when switching chats, and re-upload any that hadn't finished yet.
-  const loadedDraft = useRef(draftKey);
+  // Images of a restored draft that had not finished uploading, or failed to, upload again.
+  const baseUrl = target?.baseUrl;
   useEffect(() => {
-    if (loadedDraft.current === draftKey) return;
-    loadedDraft.current = draftKey;
-    const restored = readDraftImages(user.id, draftKey);
-    assets.current.clear();
-    for (const item of restored) if (item.asset) assets.current.set(item.asset, item.key);
-    setImages(restored);
-    for (const item of restored) {
-      if (!item.id && !item.failed && item.uri && !uploads.current.has(item.key)) upload(item.key, item.uri, item.mime);
-    }
-  }, [draftKey, user.id]);
-
-  // Persist non-failed attachments for this chat so closing the app or switching chats never loses them.
-  useEffect(() => {
-    writeDraftImages(user.id, draftKey, images);
-  }, [user.id, draftKey, images]);
+    if (!baseUrl) return;
+    for (const i of getDraft(user.id, draftKey).images) if (!i.id && i.uri && !uploads.has(i.key)) upload(i.key, i.uri, i.mime);
+  }, [user.id, draftKey, baseUrl]);
   const uploaded = images.filter((i): i is Attachment & SentImage => !!i.id).map(({ id, name }) => ({ id, name }));
-  const { going, waiting } = sendable(images, uploads.current, !!sendsWhileUploading);
+  const { going, waiting } = sendable(images, !!sendsWhileUploading);
   const ready = (text.trim().length > 0 || going.length > 0 || canSendEmpty) && !waiting && !sending && !disabled;
   // The fallback field's height: React Native for web keeps a textarea's height, so it follows the draft's lines (one, up to INPUT_MAX).
   const fieldHeight = Math.min(INPUT_MAX, Math.max(44, text.split("\n").length * 22 + 2 * (INPUT_PAD + 2)));
@@ -156,7 +136,8 @@ export function Composer({
   /** Starts an attached image's upload and follows it. */
   function upload(key: string, uri: string, mime: string) {
     if (!target) return;
-    uploads.current.set(key, uploadImage(target.baseUrl, token, uri, mime));
+    uploads.set(key, uploadImage(target.baseUrl, token, uri, mime));
+    if (getDraft(user.id, draftKey).images.some((x) => x.key === key && x.failed)) setImages((xs) => xs.map((x) => (x.key === key ? { ...x, failed: false } : x)));
     follow(key);
   }
 
@@ -170,7 +151,8 @@ export function Composer({
       closePhotoSheet();
       return;
     }
-    const keys = assets.current;
+    // The attachment key of each photo ticked now, by its library id.
+    const keys = new Map<string, string>();
     const fail = (key: string) => setImages((xs) => xs.map((x) => (x.key === key ? { ...x, failed: true } : x)));
     try {
       await openPhotoSheet({
@@ -188,7 +170,7 @@ export function Composer({
         },
         load: (photo) => {
           const key = keys.get(photo.id);
-          if (!key) return;
+          if (!key || !getDraft(user.id, draftKey).images.some((x) => x.key === key)) return;
           if ("error" in photo) {
             setLocalError(photo.error);
             return fail(key);
@@ -218,14 +200,14 @@ export function Composer({
 
   function detach(key: string) {
     setImages((xs) => xs.filter((x) => x.key !== key));
-    for (const [asset, k] of assets.current) if (k === key) assets.current.delete(asset);
   }
 
   /** Marks the image done or failed when its upload settles, if it is still attached then. */
   function follow(key: string) {
-    uploads.current.get(key)?.then(
+    uploads.get(key)?.then(
       (id) => setImages((xs) => xs.map((x) => (x.key === key ? { ...x, id } : x))),
       (e) => {
+        uploads.delete(key);
         setLocalError(errorText(e));
         setImages((xs) => xs.map((x) => (x.key === key ? { ...x, failed: true } : x)));
       },
@@ -239,14 +221,20 @@ export function Composer({
     const parts = { text: sentText, images: going };
     setSending(true);
     setLocalError(undefined);
-    setText("");
-    setImages([]);
+    if (owned) {
+      setText("");
+      setImages(() => []);
+    } else updateDraft(user.id, draftKey, () => ({ text: "", images: [] }), true);
     // Put the images back without dropping any attached while it was sending; the text too, unless its owner does.
     const restore = () => {
       setImages((now) => [...sentImages, ...now]);
-      // Those still uploading when it went are marked when they finish.
-      for (const x of sentImages) if (!x.id && !x.failed) follow(x.key);
-      if (!owned) setLocalText((now) => (now.trim() ? `${sentText}\n${now}` : sentText));
+      // Those still uploading when it went are marked when they finish; one that failed meanwhile uploads again.
+      for (const x of sentImages) {
+        if (x.id || x.failed) continue;
+        if (uploads.has(x.key)) follow(x.key);
+        else if (x.uri) upload(x.key, x.uri, x.mime);
+      }
+      if (!owned) updateDraft(user.id, draftKey, (now) => ({ text: putBack(sentText, now.text) }));
     };
     try {
       if ((await how(withImages(sentText, uploaded), parts)) === false) restore();
@@ -255,6 +243,7 @@ export function Composer({
       restore();
       setLocalError(errorText(e));
     } finally {
+      if (!owned) saveDraft(user.id, draftKey);
       setSending(false);
     }
   }
@@ -283,6 +272,8 @@ export function Composer({
           <ComposerCard>
             <Attachments images={images} onRemove={detach} />
             <NativeField
+              // A box of its own per draft: a late edit or dictated word never lands in the chat opened next.
+              key={draftKey}
               text={text}
               setText={setText}
               placeholder={placeholder}
@@ -323,6 +314,19 @@ export function Composer({
       </View>
     </View>
   );
+}
+
+/** The box's draft: its images always from lib/drafts, its text too unless the owner passes it. */
+function useComposerDraft(userId: string, draftKey: string, ownedText?: string, onChangeText?: (text: string) => void) {
+  const draft = useDraft(userId, draftKey);
+  const owned = ownedText !== undefined;
+  return {
+    owned,
+    text: owned ? ownedText : draft.text,
+    images: draft.images,
+    setText: (next: string) => (onChangeText ? onChangeText(next) : updateDraft(userId, draftKey, () => ({ text: next }))),
+    setImages: (next: (now: Attachment[]) => Attachment[]) => updateDraft(userId, draftKey, (now) => ({ images: next(now.images) })),
+  };
 }
 
 function ComposerCard({ children }: { children: React.ReactNode }) {
@@ -548,7 +552,7 @@ function knob(fill: string, glyph: number) {
  * What a send takes: the uploaded images, and with `whileUploading` those on their way too (never the ones that failed); `waiting`
  * while Send has to wait for uploads, or for a ticked photo's file.
  */
-function sendable(images: Attachment[], uploads: Map<string, Promise<string>>, whileUploading: boolean) {
+function sendable(images: Attachment[], whileUploading: boolean) {
   const going: ComposerParts["images"] = [];
   for (const { key, uri, name, mime, id, failed } of images) {
     const upload = uploads.get(key);
@@ -611,24 +615,6 @@ function Attachments({ images, onRemove }: { images: Attachment[]; onRemove: (ke
       </ScrollView>
     </Animated.View>
   );
-}
-
-function draftImagesKey(draftKey: string) {
-  return `draft-images-${draftKey}`;
-}
-
-function readDraftImages(userId: string, draftKey: string | undefined): Attachment[] {
-  if (!draftKey) return [];
-  const raw = readLaunchCache(userId, draftImagesKey(draftKey));
-  if (!Array.isArray(raw)) return [];
-  return raw.filter((x): x is Attachment => typeof x === "object" && x !== null && typeof x.key === "string" && typeof x.name === "string" && typeof x.mime === "string");
-}
-
-function writeDraftImages(userId: string, draftKey: string | undefined, images: Attachment[]) {
-  if (!draftKey) return;
-  const keep = images.filter((i) => !i.failed && (i.id || i.uri)).map(({ key, uri, name, mime, asset, id }) => ({ key, uri, name, mime, asset, id }));
-  if (keep.length) writeLaunchCache(userId, draftImagesKey(draftKey), keep);
-  else dropLaunchCache(userId, draftImagesKey(draftKey));
 }
 
 const s = StyleSheet.create({

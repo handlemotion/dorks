@@ -45,6 +45,9 @@ export function setDraft(key: string, next: SetStateAction<string>) {
   for (const listener of draft.listeners) listener()
 }
 
+/** A message that did not go, back in its box above anything written since. */
+export const putBack = (sent: string) => (now: string) => (now.trim() && now !== sent ? [sent, now].filter(Boolean).join('\n') : sent)
+
 /** Writes the draft without reading it: the component does not redraw as it changes. */
 export function useDraftSetter(key: string): Dispatch<SetStateAction<string>> {
   return useCallback((next) => setDraft(key, next), [key])

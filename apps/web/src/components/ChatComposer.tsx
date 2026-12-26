@@ -19,6 +19,7 @@ import { Link } from '@tanstack/react-router'
 import { KNOWN_CLAUDE_MODELS, LOCATION_NAMES, modelLabel, PREFERRED_CLAUDE_MODEL, PREFERRED_CODEX_MODEL, type AgentModelChoice, type DorkLocation } from '@dorks/shared'
 import { machineBar, type MachineNow } from '../lib/machineBar'
 import { useCallback, useEffect, useId, useMemo, useRef, useState, useSyncExternalStore, type KeyboardEvent, type RefObject, type ReactNode, type UIEvent } from 'react'
+import { useOptionalDorksClient } from '@dorks/client/react'
 import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { Command, CommandEmpty, CommandGroup, CommandItem, CommandMenuInput, CommandList } from '@dorks/ui/command'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
@@ -123,8 +124,8 @@ function modelName(choices: AgentModelChoice[], id: string | undefined): string 
   return named ? modelLabel(named) : id === DEFAULT ? undefined : id
 }
 
-/** An attached image: shown at once from a local object URL while it uploads; `imageId` is the server's once it has. */
-type Pending = { key: string; name: string; preview: string; state: 'uploading' | 'done' | 'error'; imageId?: string }
+/** An attached image: shown at once from a local object URL while it uploads; `imageId` is the server's once it has, and `url` its address there. */
+type Pending = { key: string; name: string; preview: string; state: 'uploading' | 'done' | 'error'; imageId?: string; url?: string }
 /**
  * What a sent message names: the server ids of its attached images. From a composer that `sendsWhileUploading`, an image still on its
  * way has a stand-in `id` and `ready`, which resolves its server id; `preview` is its local copy.
@@ -138,7 +139,7 @@ const MAX_IMAGE = 8 * 1024 * 1024
 /**
  * The images attached to each composer's next message, by draft key (a chat's id, `new` for the new session form): kept outside the
  * component like the text draft, so they are still attached after visiting another chat, and an upload that ends meanwhile still lands
- * in its own draft. In memory only: a reload drops them (their previews are local object URLs).
+ * in its own draft. The uploaded ones are saved too, so a reload keeps them (shown from the server: local previews end with the page).
  */
 const attachmentDrafts = new Map<string, Pending[]>()
 /** Each attached image's upload, by its key, while it may still be sent. */
@@ -149,10 +150,45 @@ const subscribeDrafts = (listener: () => void) => {
   draftListeners.add(listener)
   return () => void draftListeners.delete(listener)
 }
+const IMAGES_PREFIX = 'dorks.draft-images.'
+/** Starts the key of a composer without a draft: its images are never saved. */
+const OWN = 'own:'
+
+function savedImages(key: string): Pending[] {
+  if (key.startsWith(OWN)) return NO_FILES
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(IMAGES_PREFIX + key) ?? '[]')
+    if (!Array.isArray(saved)) return NO_FILES
+    return (saved as Partial<Pending>[]).flatMap((f) =>
+      f && f.key && f.imageId && f.url ? [{ key: f.key, name: f.name ?? 'Image', preview: f.url, url: f.url, imageId: f.imageId, state: 'done' as const }] : [],
+    )
+  } catch {
+    return NO_FILES
+  }
+}
+
+function saveImages(key: string, files: Pending[]) {
+  if (key.startsWith(OWN)) return
+  try {
+    const done = files.filter((f) => f.imageId && f.url).map(({ key, name, imageId, url }) => ({ key, name, imageId, url }))
+    if (done.length) localStorage.setItem(IMAGES_PREFIX + key, JSON.stringify(done))
+    else localStorage.removeItem(IMAGES_PREFIX + key)
+  } catch {
+    // Storage full or disabled: they still hold for as long as the app runs.
+  }
+}
+
+/** The images of a draft, read from storage the first time. */
+export function draftFiles(key: string): Pending[] {
+  let files = attachmentDrafts.get(key)
+  if (!files) attachmentDrafts.set(key, (files = savedImages(key)))
+  return files
+}
+
 function updateDraft(key: string, next: (current: Pending[]) => Pending[]) {
-  const files = next(attachmentDrafts.get(key) ?? NO_FILES)
-  if (files.length) attachmentDrafts.set(key, files)
-  else attachmentDrafts.delete(key)
+  const files = next(draftFiles(key))
+  attachmentDrafts.set(key, files)
+  saveImages(key, files)
   draftListeners.forEach((listener) => listener())
 }
 
@@ -162,14 +198,15 @@ function updateDraft(key: string, next: (current: Pending[]) => Pending[]) {
  */
 export function restoreAttachments(draftKey: string, images: { id: string; name: string; preview: string }[]) {
   if (!images.length) return
-  updateDraft(draftKey, (current) => [...current, ...images.map((i) => ({ key: crypto.randomUUID(), name: i.name, preview: i.preview, state: 'done' as const, imageId: i.id }))])
+  updateDraft(draftKey, (current) => [...current, ...images.map((i) => ({ key: crypto.randomUUID(), name: i.name, preview: i.preview, url: i.preview, state: 'done' as const, imageId: i.id }))])
 }
 
 /** Images attached to the next message: added, uploaded at once, removed, and cleared once sent. Kept per `draftKey` across visits. */
 export function useAttachments(upload: ((file: File) => Promise<string>) | undefined, draftKey: string | undefined) {
-  const ownKey = useId()
+  const ownKey = OWN + useId()
   const key = draftKey ?? ownKey
-  const files = useSyncExternalStore(subscribeDrafts, () => attachmentDrafts.get(key) ?? NO_FILES)
+  const client = useOptionalDorksClient()
+  const files = useSyncExternalStore(subscribeDrafts, () => draftFiles(key))
   const setFiles = (next: (current: Pending[]) => Pending[]) => updateDraft(key, next)
   // Without a draft key nothing outlives the composer.
   useEffect(
@@ -195,7 +232,7 @@ export function useAttachments(upload: ((file: File) => Promise<string>) | undef
       const uploading = upload(file)
       uploads.set(key, uploading)
       uploading.then(
-        (imageId) => setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'done', imageId } : f))),
+        (imageId) => setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'done', imageId, url: client?.actions.imageUrl(imageId, 160) } : f))),
         () => {
           toast.error('Could not upload the image')
           setFiles((current) => current.map((f) => (f.key === key ? { ...f, state: 'error' } : f)))
