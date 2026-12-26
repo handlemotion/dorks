@@ -88,7 +88,7 @@ export const PLAN_CONFIG = {
     memberLimit: 50, // fair use
     trialDays: 14, // free trial through Checkout (card required), converts automatically
     prodlike: { spans: 1_000_000, errors: 1_000, hostedStorageGb: 2, hostedComputeCuHours: 20 } satisfies ProdlikeAllowance,
-    /** Dictation on Dorks' Google account: included, not metered. A recording runs five minutes at most, and a member starts 200 a day at most. */
+    /** Dictation on Dorks' account with the provider: included, not metered. A recording runs five minutes at most, and a member starts 200 a day at most. */
     dictation: { recordingMinutes: 5, recordingsPerDay: 200 } satisfies DictationPlan,
   },
 } as const;

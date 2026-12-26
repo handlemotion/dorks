@@ -104,6 +104,58 @@ test("with no listed language the token carries no hints, so the model detects t
   assert.deepEqual(grant.languages, []);
 });
 
+// ---------------------------------------------------------------- ElevenLabs
+
+const ELEVEN_KEY = "dorks-elevenlabs-key-0123456789";
+const SPEAKS = ["elevenlabs", "google"];
+/** A server with both keys, as production is while apps from before ElevenLabs are around. */
+const withBothKeys = () => ({ ...(env as object), DICTATION_GOOGLE_API_KEY: DORKS_KEY, DICTATION_ELEVENLABS_API_KEY: ELEVEN_KEY }) as never;
+
+test("an app that can stream to ElevenLabs gets a single-use token and the whole stream address, never the key", async () => {
+  subscribe("team");
+  const eleven = fakeGoogle(() => Response.json({ token: "sutkn_1" }));
+  const grant = await dictationGrant(withBothKeys(), "team", "alice", ["es-MX"], eleven.f, NOW, SPEAKS);
+  const [call] = eleven.calls;
+  // ElevenLabs ends the session itself, a minute after the plan's five.
+  assert.equal(call!.url, "https://api.elevenlabs.io/v1/single-use-token/realtime_scribe?max_session_duration_seconds=360");
+  assert.equal(call!.method, "POST");
+  assert.equal(call!.headers["xi-api-key"], ELEVEN_KEY);
+  assert.deepEqual(grant, {
+    provider: "elevenlabs",
+    model: "scribe_v3_live",
+    token: "sutkn_1",
+    url: "wss://api.elevenlabs.io/v1/speech-to-text/realtime?model_id=scribe_v3_live&audio_format=pcm_16000&commit_strategy=vad&token=sutkn_1",
+    startBy: NOW + 60_000,
+    expiresAt: NOW + 300_000,
+    languages: [],
+    maxSeconds: 300,
+    via: "plan",
+  });
+  assert.deepEqual(await dictationSettings(withBothKeys(), "team"), { provider: "elevenlabs", via: "plan" });
+});
+
+test("an app from before ElevenLabs stays on Google, and is told to update once Google's key is gone", async () => {
+  subscribe("team");
+  assert.equal((await dictationGrant(withBothKeys(), "team", "alice", [], fakeGoogle(token).f, NOW)).provider, "google");
+  const none = fakeGoogle(token);
+  const e = await refuses(dictationGrant({ ...(env as object), DICTATION_ELEVENLABS_API_KEY: ELEVEN_KEY } as never, "team", "alice", [], none.f, NOW), "provider");
+  assert.match(e.message, /Update Dorks/);
+  assert.equal(none.calls.length, 0);
+});
+
+test("until the server has ElevenLabs' key, an app that knows both runs on Google", async () => {
+  subscribe("team");
+  assert.equal((await dictationGrant(withDorksKey(), "team", "alice", [], fakeGoogle(token).f, NOW, SPEAKS)).provider, "google");
+});
+
+test("ElevenLabs refusing the key, busy or down is a line that never shows the key", async () => {
+  subscribe("team");
+  for (const answer of [() => new Response("", { status: 401 }), () => new Response("", { status: 429 }), () => new Response("", { status: 500 }), () => Response.json({})]) {
+    const e = await refuses(dictationGrant(withBothKeys(), "team", "alice", [], fakeGoogle(answer).f, NOW, SPEAKS), "provider");
+    assert.ok(!e.message.includes(ELEVEN_KEY) && !/api key/i.test(e.message), e.message);
+  }
+});
+
 // ---------------------------------------------------------------- the plan's dictation
 
 /** What the Worker logged while `run` ran. */
@@ -126,7 +178,7 @@ test("Teams includes dictation on Dorks' key; Free does not, and neither does a 
   assert.deepEqual(await dictationSettings(dorks, "solo"), { provider: "google", via: "none" });
   await refuses(dictationGrant(dorks, "solo", "alice", [], fakeGoogle(token).f, NOW), "not_included");
   // Teams, but this server has no key of its own yet: the same.
-  assert.deepEqual(await dictationSettings(env, "team"), { provider: "google", via: "none" });
+  assert.deepEqual(await dictationSettings(env, "team"), { provider: "elevenlabs", via: "none" });
   await refuses(dictationGrant(env, "team", "alice", [], fakeGoogle(token).f, NOW), "not_included");
   // Teams with the key.
   assert.deepEqual(await dictationSettings(dorks, "team"), { provider: "google", via: "plan" });

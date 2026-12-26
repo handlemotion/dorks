@@ -1,6 +1,6 @@
 // Dictation (docs/dictation.md): a member says a prompt instead of typing it. It runs on Dorks' own account with the speech-to-text
-// provider, where the workspace's plan includes it (PLAN_CONFIG.dictation in src/entitlements.ts): the Worker secret
-// DICTATION_GOOGLE_API_KEY. It is a courtesy and is not metered. Three things keep the key from being abused: one recording has a
+// provider, where the workspace's plan includes it (PLAN_CONFIG.dictation in src/entitlements.ts): the Worker secrets
+// DICTATION_ELEVENLABS_API_KEY and, for apps from before ElevenLabs, DICTATION_GOOGLE_API_KEY. It is a courtesy and is not metered. Three things keep the key from being abused: one recording has a
 // length, a member starts only so many a minute and a day, and each recording leaves one log line (the member and its seconds), so
 // a bill that jumps can be traced.
 // The key never reaches a model, a transcript, a box, a log or a browser. For each recording the browser asks for a grant: the
@@ -99,48 +99,104 @@ const google: DictationProvider = {
   },
 };
 
-export const PROVIDERS: Record<DictationProviderId, DictationProvider> = { google };
-/** The provider recordings run on. */
-const OFFERED: DictationProviderId = DICTATION_PROVIDERS[0];
+const ELEVENLABS = "https://api.elevenlabs.io";
 
-/** Dorks' own key with the provider. Read only to make a token: never returned, logged or put in a message. */
-const dorksKey = (env: RuntimeEnv) => env.DICTATION_GOOGLE_API_KEY?.trim() || null;
-/** Development only: a stand-in for Google's API (scripts/fake-google-dictation.mjs). */
-const origin = (env: RuntimeEnv) => (env.DEV === "1" && env.DICTATION_GOOGLE_URL ? env.DICTATION_GOOGLE_URL.replace(/\/+$/, "") : undefined);
+/**
+ * Scribe v3 Live on ElevenLabs' realtime WebSocket. The grant is a single-use token (`POST /v1/single-use-token/realtime_scribe`)
+ * whose session ElevenLabs ends after the recording's length and a minute. The token does not lock the model or the settings: those
+ * are in the `url` made here, so they change without an app release.
+ */
+const elevenlabs: DictationProvider = {
+  async grant(key, { now = Date.now(), seconds, origin = ELEVENLABS }, f = fetch) {
+    const info = DICTATION_PROVIDER_INFO.elevenlabs;
+    const length = Math.min(seconds ?? Infinity, info.sessionMinutes * 60);
+    let res: Response;
+    try {
+      res = await f(`${origin}/v1/single-use-token/realtime_scribe?max_session_duration_seconds=${length + START_MS / 1000}`, {
+        method: "POST",
+        headers: { "xi-api-key": key },
+        signal: AbortSignal.timeout(10_000),
+      });
+    } catch {
+      throw new DictationError("provider", "ElevenLabs did not answer. Try again in a moment.");
+    }
+    if (res.status === 401 || res.status === 403) throw new DictationError("key_refused", "ElevenLabs did not accept the API key.");
+    if (res.status === 429) throw new DictationError("limit", "The ElevenLabs API key is over its rate limit.");
+    const token = res.ok ? ((await res.json().catch(() => null)) as { token?: unknown } | null)?.token : undefined;
+    if (typeof token !== "string" || !token) {
+      // The status only: a provider's error body is not ours to log.
+      console.error("dictation: ElevenLabs made no token", res.status);
+      throw new DictationError("provider", "ElevenLabs could not start dictation. Try again in a moment.");
+    }
+    // No language: the model detects it, and follows a speaker who switches. A pause makes what was said final.
+    const query = new URLSearchParams({ model_id: info.model, audio_format: "pcm_16000", commit_strategy: "vad", token });
+    return {
+      provider: "elevenlabs",
+      model: info.model,
+      token,
+      url: `${origin.replace(/^http/, "ws")}/v1/speech-to-text/realtime?${query.toString()}`,
+      startBy: now + START_MS,
+      expiresAt: now + length * 1000,
+      languages: [],
+      maxSeconds: length,
+    };
+  },
+};
+
+export const PROVIDERS: Record<DictationProviderId, DictationProvider> = { elevenlabs, google };
+
+/** Dorks' own key with a provider. Read only to make a token: never returned, logged or put in a message. */
+const dorksKey = (env: RuntimeEnv, provider: DictationProviderId) => (provider === "elevenlabs" ? env.DICTATION_ELEVENLABS_API_KEY : env.DICTATION_GOOGLE_API_KEY)?.trim() || null;
+/** The providers this server has a key for, the preferred one first. */
+const offered = (env: RuntimeEnv) => DICTATION_PROVIDERS.filter((p) => dorksKey(env, p));
+/** Development only: a stand-in for the provider's API (scripts/fake-*-dictation.mjs). */
+const origin = (env: RuntimeEnv, provider: DictationProviderId) =>
+  (env.DEV === "1" && (provider === "elevenlabs" ? env.DICTATION_ELEVENLABS_URL : env.DICTATION_GOOGLE_URL)?.replace(/\/+$/, "")) || undefined;
 
 const DAY_MS = 86_400_000;
 
-/** What the workspace's plan includes of dictation on this server: null without Dorks' key, and on a plan that includes none. */
-const orgDictation = async (env: RuntimeEnv, orgId: string): Promise<DictationPlan | null> => (dorksKey(env) ? PLAN_CONFIG[await planForOrg(env, orgId)].dictation : null);
+/** What the workspace's plan includes of dictation on this server: null without a key of Dorks', and on a plan that includes none. */
+const orgDictation = async (env: RuntimeEnv, orgId: string): Promise<DictationPlan | null> => (offered(env).length ? PLAN_CONFIG[await planForOrg(env, orgId)].dictation : null);
 
 /** What Settings and the composer read, for this workspace: the provider and what the next recording runs on. */
 export async function dictationSettings(env: RuntimeEnv, orgId: string): Promise<DictationSettings> {
-  return { provider: OFFERED, via: (await orgDictation(env, orgId)) ? "plan" : "none" };
+  return { provider: offered(env)[0] ?? DICTATION_PROVIDERS[0], via: (await orgDictation(env, orgId)) ? "plan" : "none" };
 }
 
 /** A grant on Dorks' key for a member of a workspace whose plan includes dictation: one recording of the plan's length. */
-async function planGrant(env: RuntimeEnv, plan: DictationPlan, userId: string, languages: string[], f: typeof fetch, now: number): Promise<DictationGrant> {
+async function planGrant(env: RuntimeEnv, plan: DictationPlan, provider: DictationProviderId, userId: string, languages: string[], f: typeof fetch, now: number): Promise<DictationGrant> {
   if (!(await rateLimit(env.DB, "dictation-day:" + userId, plan.recordingsPerDay, DAY_MS)))
     throw new DictationError("limit", `That's ${plan.recordingsPerDay} recordings today, the most a day on the included dictation. It starts again tomorrow.`);
   const seconds = plan.recordingMinutes * 60;
   try {
-    return { ...(await PROVIDERS[OFFERED].grant(dorksKey(env)!, { languages, now, seconds, origin: origin(env) }, f)), via: "plan", maxSeconds: seconds };
+    return { ...(await PROVIDERS[provider].grant(dorksKey(env, provider)!, { languages, now, seconds, origin: origin(env, provider) }, f)), via: "plan", maxSeconds: seconds };
   } catch (e) {
     if (!(e instanceof DictationError) || e.code === "provider") throw e;
     // Dorks' own key refused or over its limit is ours to fix, not the member's: the status only, never the key.
-    console.error("dictation: Google turned the plan's key down", e.code);
+    console.error(`dictation: ${DICTATION_PROVIDER_INFO[provider].label} turned the plan's key down`, e.code);
     throw new DictationError("provider", e.code === "limit" ? "Dictation is busy right now. Try again in a minute." : "Dictation is not available right now. Try again later.");
   }
 }
 
 /**
  * A grant for one recording, on Dorks' key where the workspace's plan includes dictation. `languages` is what the browser prefers
- * (`navigator.languages`); only locales the model lists become hints. Throws DictationError: "not_included" on any other plan.
+ * (`navigator.languages`); only locales the model lists become hints. `speaks` is the providers the app can stream to: one from
+ * before ElevenLabs names none and only knows Google. Throws DictationError: "not_included" on any other plan.
  */
-export async function dictationGrant(env: RuntimeEnv, orgId: string, userId: string, languages: readonly unknown[], f: typeof fetch = fetch, now = Date.now()): Promise<DictationGrant> {
+export async function dictationGrant(
+  env: RuntimeEnv,
+  orgId: string,
+  userId: string,
+  languages: readonly unknown[],
+  f: typeof fetch = fetch,
+  now = Date.now(),
+  speaks: readonly unknown[] = ["google"],
+): Promise<DictationGrant> {
   const plan = await orgDictation(env, orgId);
   if (!plan) throw new DictationError("not_included", "Dictation is included with Dorks Teams.");
-  return planGrant(env, plan, userId, dictationLanguages(languages), f, now);
+  const provider = offered(env).find((p) => speaks.includes(p));
+  if (!provider) throw new DictationError("provider", "Update Dorks to use dictation.");
+  return planGrant(env, plan, provider, userId, dictationLanguages(languages), f, now);
 }
 
 /**

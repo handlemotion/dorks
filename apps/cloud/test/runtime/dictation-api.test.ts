@@ -55,6 +55,16 @@ test("POST session: a Teams member gets a one-use token on Dorks' key, and the k
   assert.deepEqual(google, [{ url: "https://generativelanguage.googleapis.com/v1beta/auth_tokens", key: DORKS_KEY }]);
 });
 
+test("POST session: an app that names ElevenLabs gets it once the server has that key", async () => {
+  env = { ...(env as object), DICTATION_ELEVENLABS_API_KEY: "eleven-key" } as never;
+  answer = () => Response.json({ token: "sutkn_1" });
+  const named = (await (await call("alice", "team/api/dictation/session", { providers: ["elevenlabs", "google"] })).json()) as { provider: string; url: string };
+  assert.equal(named.provider, "elevenlabs");
+  assert.ok(named.url.startsWith("wss://api.elevenlabs.io/"));
+  answer = () => Response.json({ name: "auth_tokens/abc123" });
+  assert.equal(((await (await call("alice", "team/api/dictation/session", {})).json()) as { provider: string }).provider, "google");
+});
+
 test("POST session/end: the recording's one log line, with the member and its seconds", async () => {
   const lines: string[] = [];
   const log = vi.spyOn(console, "log").mockImplementation((...args: unknown[]) => void lines.push(args.join(" ")));
