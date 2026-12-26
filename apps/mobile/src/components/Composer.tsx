@@ -22,11 +22,12 @@ import { ActionSheetIOS, ActivityIndicator, Platform, Pressable, ScrollView, Sty
 import Animated, { Extrapolation, FadeIn, FadeOut, LinearTransition, interpolate, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { IOS_KEYBOARD_EASING, useDockProgress, useKeyboardOpen } from "@/components/ChatPage";
+import { DictationWaveform } from "@/components/DictationWaveform";
 import { GlassSurface, Glyph } from "@/components/Glass";
 import { GlassMenu } from "@/components/GlassMenu";
 import { PressableScale } from "@/components/HeaderChrome";
 import { SendButton } from "@/components/SendButton";
-import { useMobileDictation } from "@/lib/dictation";
+import { useMobileDictation, type DictationPhase } from "@/lib/dictation";
 import { errorText } from "@/lib/format";
 import { uploadImage } from "@/lib/images";
 import { getDraft, putBack, saveDraft, updateDraft, useDraft, type DraftImage as Attachment } from "@/lib/drafts";
@@ -370,10 +371,10 @@ function addButtonElement(expanded: boolean, color: string, onPress: () => void)
   );
 }
 
-function inlineMicElement(listening: boolean, danger: string, muted: string, onPress: () => void) {
+function inlineMicElement(muted: string, onPress: () => void) {
   return (
-    <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel(listening ? "Stop dictation" : "Dictate")]}>
-      <SwiftImage systemName={listening ? "stop.fill" : "mic.fill"} color={listening ? "#ffffff" : muted} modifiers={listening ? knob(danger, 12) : compactBareKnob(17, 36)} />
+    <Button onPress={onPress} modifiers={[buttonStyle("plain"), accessibilityLabel("Dictate")]}>
+      <SwiftImage systemName="mic.fill" color={muted} modifiers={compactBareKnob(17, 36)} />
     </Button>
   );
 }
@@ -415,24 +416,38 @@ function NativeField({
 }) {
   const c = useColors();
   const keyboardOpen = useKeyboardOpen();
-  const pinnedOpen = text.trim().length > 0 || !!hasAttachments;
+  const dictation = useMobileDictation({ text, onChangeText: setText });
+  const dictating = dictation.phase !== "idle";
+  // Dictating opens the box as a draft does: the words go in the field, the waveform in the row under it.
+  const pinnedOpen = text.trim().length > 0 || !!hasAttachments || dictating;
   const expanded = keyboardOpen || pinnedOpen;
   const footerAnimStyle = useFooterExpandStyle(pinnedOpen);
   const state = useNativeState(text);
   const field = useRef<TextFieldRef>(null);
   const typed = useRef(text);
+  const { cancel, wrote } = dictation;
   useEffect(() => {
     if (text === typed.current) return;
     typed.current = text;
+    // The owner put other text in (a sent message cleared, another draft): the recording must not write into that.
+    if (!wrote(text)) cancel();
     void field.current?.setText(text);
-  }, [text]);
+  }, [text, cancel, wrote]);
   useEffect(() => {
     if (focusKey !== undefined) void field.current?.focus();
   }, [focusKey]);
-  const dictation = useMobileDictation({ text, onChangeText: setText });
   const addButton = addButtonElement(expanded, c.text, add.photos);
-  const inlineMicButton = inlineMicElement(dictation.listening, c.danger, c.muted, dictation.toggle);
-  const sendButton = sendButtonElement(send, c);
+  const inlineMicButton = inlineMicElement(c.muted, dictation.toggle);
+  const sendButton = sendButtonElement(
+    {
+      ...send,
+      onPress: () => {
+        if (!send.stopping) cancel();
+        send.onPress();
+      },
+    },
+    c,
+  );
   // Keep TextField in the same VStack > HStack slot so transitioning between single-line and stacked never drops focus.
   return (
     <View style={[s.nativeStack, !expanded && s.collapsedStack]}>
@@ -447,6 +462,7 @@ function NativeField({
                 text={state}
                 placeholder={placeholder}
                 onTextChange={(t) => {
+                  if (!dictation.typed(t)) return;
                   typed.current = t;
                   setText(t);
                 }}
@@ -468,9 +484,16 @@ function NativeField({
       <Animated.View pointerEvents={expanded ? "auto" : "none"} accessibilityElementsHidden={!expanded} style={[s.footerWrap, footerAnimStyle]}>
         <View style={s.footer}>
           <Host matchContents>{addButton}</Host>
-          {modelChip && <ModelChipButton chip={modelChip} />}
-          <View style={s.footerSpacer} />
-          <MicButton listening={dictation.listening} connecting={dictation.connecting} onPress={dictation.toggle} />
+          {dictating ? (
+            <Animated.View key="waveform" entering={FadeIn.duration(180)} style={s.waveform}>
+              <DictationWaveform levels={dictation.levels} />
+            </Animated.View>
+          ) : (
+            <Animated.View key="model" entering={FadeIn.duration(180)} style={s.footerModel}>
+              {modelChip && <ModelChipButton chip={modelChip} />}
+            </Animated.View>
+          )}
+          <MicButton phase={dictation.phase} onPress={dictation.toggle} />
           <Host matchContents>{sendButton}</Host>
         </View>
       </Animated.View>
@@ -515,11 +538,12 @@ function ModelChipButton({ chip }: { chip: { label: string; detail?: string; onP
   );
 }
 
-function MicButton({ listening, connecting, onPress }: { listening: boolean; connecting: boolean; onPress: () => void }) {
+function MicButton({ phase, onPress }: { phase: DictationPhase; onPress: () => void }) {
   const c = useColors();
-  if (connecting) {
+  const listening = phase === "listening";
+  if (phase === "connecting" || phase === "finishing") {
     return (
-      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel="Connecting dictation" style={s.micConnecting}>
+      <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={phase === "finishing" ? "Finishing dictation" : "Connecting dictation"} style={s.micConnecting}>
         <ActivityIndicator size="small" color={c.muted} />
       </Pressable>
     );
@@ -643,7 +667,8 @@ const s = StyleSheet.create({
   host: { width: "100%" },
   footerWrap: { overflow: "hidden" },
   footer: { flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
-  footerSpacer: { flex: 1 },
+  footerModel: { flex: 1, minWidth: 0, flexDirection: "row" },
+  waveform: { flex: 1, minWidth: 0, flexDirection: "row", alignItems: "center", paddingHorizontal: 4 },
   micConnecting: { width: SLOT, height: SLOT, alignItems: "center", justifyContent: "center" },
   chipSlot: { height: SLOT, paddingHorizontal: 2, justifyContent: "center", flexShrink: 1 },
   chipPill: { height: KNOB, borderRadius: KNOB / 2, paddingHorizontal: 6, flexDirection: "row", alignItems: "center", gap: 4 },
