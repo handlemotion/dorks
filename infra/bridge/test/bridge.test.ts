@@ -764,6 +764,17 @@ describe("autonomy: notify frames", () => {
     expect(s.t.of("ack").filter((a) => a.id === "n1")).toHaveLength(1);
   });
 
+  it("appends held context on a notify frame so silent updates reach the agent with the wake", async () => {
+    const s = await setup();
+    await s.bridge.start();
+    configure(s.t);
+    await waitFor(() => s.t.of("ready").length, "ready");
+    const held = '<dorks-event source="github">\n## A pull request update while you were idle\n\n- acme/demo#12: PR #12 was merged.\n</dorks-event>';
+    s.t.emit([{ cid: "n-held", frame: { t: "notify" as const, id: "n-held", text: ENVELOPE, kinds: ["ci_failed" as const], prs: [{ repo: "acme/demo", number: 12 }], held } }]);
+    await waitFor(() => rawTypes(s.t).includes("result"), "turn");
+    expect(lastResult(s.t)).toBe(`Done: ${ENVELOPE}\n\n${held}`);
+  });
+
   it("logs the kinds and PRs, never the text", async () => {
     const s = await setup();
     await s.bridge.start();

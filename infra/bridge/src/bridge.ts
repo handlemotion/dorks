@@ -551,7 +551,7 @@ export class Bridge {
       if (f.t === "user_message" || f.t === "notify") {
         if (this.acked.has(f.id) || this.resize.holding) continue; // held for a resize: left unacked, walked again at restore
         this.deliveries = this.deliveries
-          .then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined, f.t === "user_message" ? f.context : undefined, f.t === "user_message" ? f.held : undefined))
+          .then(() => this.deliver(f.id, f.text, f.t === "notify" ? f : undefined, f.t === "user_message" ? f.context : undefined, f.held))
           .catch((e) => this.log("delivery failed:", errTag(e)));
         continue;
       }

@@ -5,6 +5,7 @@
 import { deleteSessionFiles } from "./files";
 import { deleteSessionArtifacts } from "./brainArtifacts";
 import { clearOtherPreviews, deleteSessionPreviews } from "./previews";
+import { deleteSessionHeldEvents } from "./heldEvents";
 import { deleteSessionShips } from "./ships";
 import { deleteSessionRunWaits } from "./runWaits";
 import { creditCredentials, CreditError, hasCloudCredit } from "../cloud-credit/accounts";
@@ -392,6 +393,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     deleteSessionArtifacts(env, id),
     deleteSessionPreviews(env, id),
     deleteSessionShips(env, id),
+    deleteSessionHeldEvents(env, id),
     deleteSessionRunWaits(env, id),
     env.DB.prepare("delete from runtime_queued_messages where session_id = ?").bind(id),
     env.DB.prepare("delete from runtime_machine_spans where session_id = ?").bind(id),

@@ -36,7 +36,7 @@ const INSTRUCTIONS: Record<NotifyKind, string> = {
   base_changed:
     "The PR's base branch changed (for example a stack parent was merged). Rebase onto (or merge) the new base, validate locally, then push; use `git push --force-with-lease` if you rebased.",
   ready:
-    "CI is green and the PR is approved. If the user already told you in the chat to merge it, merge it yourself with `gh pr merge`. Otherwise never merge it yourself: tell the user it is ready to merge, with its link: they merge it from the pull request panel. Say it in one short sentence, unless you already did for this commit, then stop. You are woken when it merges.",
+    "CI is green and the PR is approved. If the user already told you in the chat to merge it, merge it yourself with `gh pr merge`. Otherwise never merge it yourself: tell the user it is ready to merge, with its link: they merge it from the pull request panel. Say it in one short sentence, unless you already did for this commit, then stop.",
   closed:
     "The PR was closed or merged. Merged: don't push to this branch again; follow-ups go in a new PR from main (a new branch from `origin/main`). A merge into the default branch is still followed to production: you are woken again with `deployed` (verify it live) or `ship_failed` (fix forward or revert), so do not tell the user you will stop hearing about it. Closed: the subscription has ended; leave it alone.",
   deployed:

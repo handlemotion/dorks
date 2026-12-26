@@ -632,8 +632,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     // The agent's job_* tools (src/automations/jobTools.ts): its own standing jobs, the automations that wake it.
     if (op === "job") return c.json({ result: await jobOp(env, s, args) });
     // The merge card is gone, but a box started from an older bridge still has its pr_merge_request tool: tell that agent what to do instead.
-    if (op === "merge")
-      return fail(409, "conflict", "Dorks has no merge card any more. Tell the user it is ready to merge, with its link: they merge it from the pull request panel. You are woken when it merges.");
+    if (op === "merge") return fail(409, "conflict", "Dorks has no merge card any more. Tell the user it is ready to merge, with its link: they merge it from the pull request panel.");
     // The agent's self_* tools (src/runtime/selfConfig.ts): its own name, face, model and instructions, and the team's skills and MCP
     // servers behind an approval card.
     if (op === "self") return c.json({ result: await selfOp(env, s, args) });
