@@ -6,6 +6,7 @@ import { useEffect } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { authClient } from "@/lib/auth";
+import { clearDrafts } from "@/lib/drafts";
 import { clearLaunchCache } from "@/lib/launchCache";
 import { holdSplash } from "@/lib/splash";
 import { useColors, useIsDark } from "@/lib/theme";
@@ -28,7 +29,9 @@ export default function RootLayout() {
   useLaunchUpdate();
   const signedOut = !isPending && !session;
   useEffect(() => {
-    if (signedOut) clearLaunchCache();
+    if (!signedOut) return;
+    clearLaunchCache();
+    clearDrafts();
   }, [signedOut]);
   const base = dark ? DarkTheme : DefaultTheme;
   const theme = { ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.hairline, primary: c.brand } };

@@ -27,7 +27,7 @@ import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
 import { MODE_HINTS } from './ModeMenu'
 import { SEND_KEY } from './Reply'
-import { getDraft, useDraft, useDraftSetter } from '../lib/draft'
+import { getDraft, putBack, useDraft, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
 import { useModelSwitch } from './dorkModel'
 import { usePhoneThread } from '../phone/context'
@@ -609,13 +609,13 @@ export function SessionChat({
             if (images.length || quoted) throw new SideChatRefusal('/btw takes text only', 'Remove the attached images and the quoted reply, then send again.')
             await onSendSideChat(prompt)
           } catch (e) {
-            setText(sent)
+            setText(putBack(sent))
             setReply(quoted)
             toastSideChatError(e)
           }
         }
       } catch (e) {
-        setText(sent)
+        setText(putBack(sent))
         setReply(quoted)
         throw e
       }

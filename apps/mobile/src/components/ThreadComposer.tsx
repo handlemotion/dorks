@@ -3,6 +3,7 @@ import { Keyboard, StyleSheet, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { Composer, type ComposerParts } from "@/components/Composer";
 import { ModelSheet, splitModelLabel } from "@/components/ModelSheet";
+import { getDraft, putBack, setDraftText, useDraft } from "@/lib/drafts";
 import { imageDataUrl } from "@/lib/images";
 import { isRememberableProvider, writeLastModel } from "@/lib/lastModel";
 import { closePhotoSheet } from "@/lib/photos";
@@ -17,30 +18,30 @@ export type ThreadComposerLink = { receive: (message: ThreadComposerRequest) => 
 
 /**
  * The chat's composer state. The box is native; the chat's session logic stays in its thread (SessionChat: replies, `/btw`, the queue,
- * steering), which says what the box offers (`composer`) and keeps a copy of the draft. The draft goes both ways:
+ * steering), which says what the box offers (`composer`) and keeps a copy of the draft (lib/drafts has the saved one). It goes both ways:
  * each edit here goes to the thread, and what the thread writes into it (Chat details' "Ask for…", a queued message taken back, a
  * refused message put back) comes here.
  */
 export function useThreadComposer(id: string, thread: RefObject<SessionThreadHandle | null>) {
   const [state, setState] = useState<ThreadComposerState | null>(null);
-  const [text, setShownText] = useState("");
+  const { user } = useWorkspace();
+  const { text } = useDraft(user.id, id);
   const [focusKey, setFocusKey] = useState<number>();
   // The chat's transcript is far from its end: the scroll-to-end button shows (ChatPage's `jump`).
   const [away, setAway] = useState(false);
-  const live = useRef({ text: "", connected: false });
+  // The chat whose composer the thread has connected.
+  const connected = useRef<string>(undefined);
   useEffect(() => {
-    live.current = { text: "", connected: false };
-    setShownText("");
+    connected.current = undefined;
     setState(null);
     setAway(false);
   }, [id]);
-  const sends = useRef(new Map<number, (ok: boolean) => void>());
+  const sends = useRef(new Map<number, { settle: (ok: boolean) => void; lost: () => void }>());
   const sequence = useRef(0);
   const emit = (message: ThreadResponse) => thread.current?.send(message);
   const setText = (next: string) => {
-    live.current.text = next;
-    setShownText(next);
-    if (live.current.connected) emit({ kind: "draft", text: next });
+    setDraftText(user.id, id, next);
+    if (connected.current === id) emit({ kind: "draft", text: next });
   };
 
   const link = useMemo<ThreadComposerLink>(() => {
@@ -50,21 +51,19 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
         switch (message.kind) {
           case "composer": {
             const next = message.state?.session === id ? message.state : null;
-            live.current.connected = !!next;
+            connected.current = next?.session;
             setState(next);
             break;
           }
-          case "draft":
-            if (message.session !== id) break;
-            // The chat opened with no saved draft: what was typed while the thread loaded stays, and the thread takes it.
-            if (message.initial && !message.text && live.current.text) send({ kind: "draft", text: live.current.text });
-            else {
-              live.current.text = message.text;
-              setShownText(message.text);
-            }
+          case "draft": {
+            // As the chat opens, what the phone kept wins over the thread's copy. Later writes go to their own chat's draft, open or not.
+            const kept = message.initial ? getDraft(user.id, message.session).text : "";
+            if (!kept) setDraftText(user.id, message.session, message.text);
+            else if (message.session === id && kept !== message.text) send({ kind: "draft", text: kept });
             break;
+          }
           case "sent":
-            sends.current.get(message.id)?.(message.ok);
+            sends.current.get(message.id)?.settle(message.ok);
             sends.current.delete(message.id);
             break;
           case "focusComposer":
@@ -76,14 +75,17 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
         }
       },
       reset: () => {
-        live.current.connected = false;
+        connected.current = undefined;
         setState(null);
         setAway(false);
-        for (const settle of sends.current.values()) settle(false);
+        for (const { settle, lost } of sends.current.values()) {
+          lost();
+          settle(false);
+        }
         sends.current.clear();
       },
     };
-  }, [id, thread]);
+  }, [id, thread, user.id]);
 
   /**
    * Resolves false when the thread did not send it; it puts the text back itself, and the box keeps the images. An image still
@@ -91,14 +93,18 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
    * waits for its upload).
    */
   const send = async (parts: ComposerParts, queue: boolean) => {
-    const images = await Promise.all(parts.images.map(handOver));
+    const restore = () => setText(putBack(parts.text, getDraft(user.id, id).text));
+    const images = await Promise.all(parts.images.map(handOver)).catch((e: unknown) => {
+      restore();
+      throw e;
+    });
     return new Promise<boolean>((resolve) => {
-      if (!live.current.connected) {
-        setText(parts.text);
+      if (connected.current !== id) {
+        restore();
         return resolve(false);
       }
       const sendId = ++sequence.current;
-      sends.current.set(sendId, resolve);
+      sends.current.set(sendId, { settle: resolve, lost: restore });
       emit({ kind: "send", id: sendId, text: parts.text, images, queue });
       for (const i of parts.images) {
         if (!("upload" in i) || !images.some((a) => "key" in a && a.key === i.key)) continue;
@@ -112,13 +118,13 @@ export function useThreadComposer(id: string, thread: RefObject<SessionThreadHan
 
   // Shown while the chat's tab is the open one (Chat details' other tabs hide the composer, and this with it).
   const jump = { shown: away && !!state?.visible, onPress: () => emit({ kind: "scrollToEnd", session: id }) };
-  return { link, state, text, setText, focusKey, send, emit, jump };
+  return { id, link, state, text, setText, focusKey, send, emit, jump };
 }
 
 /** The chat's composer, under its thread: the home page's box, sending through the thread. Hidden while another tab covers the chat. */
 export function ThreadComposer({ composer, accent }: { composer: ReturnType<typeof useThreadComposer>; accent?: string }) {
   const { user } = useWorkspace();
-  const { state, text, setText, focusKey, send, emit } = composer;
+  const { id, state, text, setText, focusKey, send, emit } = composer;
   const [modelOpen, setModelOpen] = useState(false);
   const hidden = !!state && !state.visible;
   useEffect(() => {
@@ -147,7 +153,7 @@ export function ThreadComposer({ composer, accent }: { composer: ReturnType<type
   return (
     <View style={hidden ? s.hidden : undefined}>
       <Composer
-        draftKey={state?.session}
+        draftKey={id}
         busy={!!state?.busy}
         text={text}
         onChangeText={setText}
