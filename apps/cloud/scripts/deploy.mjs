@@ -58,16 +58,23 @@ async function applyRemoteMigrations(useConfig) {
 }
 
 /**
- * Cloudflare refuses an upload whose startup takes over a second of CPU (code 10021), and its measure is noisy: near-identical
- * bundles have taken from 340 to 930 ms. A refused upload changes nothing live, so it is tried again; any other failure stops the deploy.
+ * Failures that pass by themselves and leave the live Worker as it was, so the deploy is tried again; any other one stops it.
+ * - Cloudflare refuses an upload whose startup takes over a second of CPU (code 10021), and its measure is noisy: near-identical
+ *   bundles have taken from 340 to 930 ms.
+ * - The container image is pushed before the Worker is uploaded, and Cloudflare's registry sometimes does not answer in time.
  */
+const RETRIED = [
+  ["code: 10021", "The Worker's startup went over the CPU limit"],
+  ["Docker command exited with code", "The container image was not built or pushed"],
+];
 async function deployWorker(args) {
   for (let attempt = 1; ; attempt++) {
     const { status, stderr, error } = spawnSync("pnpm", ["exec", "wrangler", ...args], { cwd, encoding: "utf8", stdio: ["inherit", "inherit", "pipe"], maxBuffer: 64 * 1024 * 1024 });
     process.stderr.write(stderr ?? "");
     if (status === 0) return;
-    if (attempt >= 3 || !stderr?.includes("code: 10021")) throw error ?? new Error(`wrangler deploy failed (${status})`);
-    console.warn(`The Worker's startup went over the CPU limit on attempt ${attempt}; retrying in ${attempt * 10}s...`);
+    const why = RETRIED.find(([sign]) => stderr?.includes(sign))?.[1];
+    if (attempt >= 3 || !why) throw error ?? new Error(`wrangler deploy failed (${status})`);
+    console.warn(`${why} on attempt ${attempt}; retrying in ${attempt * 10}s...`);
     await sleep(attempt * 10_000);
   }
 }
