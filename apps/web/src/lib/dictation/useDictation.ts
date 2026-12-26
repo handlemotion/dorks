@@ -84,7 +84,11 @@ export function useDictation({
       microphone: browser || host.settings.provider === 'mock' ? null : browserMicrophone(),
       grant: browser ? async () => browserGrant(languages()) : () => host.grant(languages()),
       transport,
-      onText: (next) => latest.current.setText(next),
+      onText: (next) => {
+        latest.current.setText(next)
+        // A long prompt scrolls: the words being said stay in view when they go at its end.
+        if (to === text.length) requestAnimationFrame(() => textRef.current?.scrollTo({ top: textRef.current.scrollHeight }))
+      },
       onListening: () => setPhase((p) => (p === 'starting' ? 'listening' : p)),
       // A recording on the plan (Dorks' key) tells the server how long it listened, for its one log line. One whose stream never
       // opened sent no audio, so there is nothing to tell.

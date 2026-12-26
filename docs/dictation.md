@@ -112,6 +112,8 @@ end without a real key (it makes tokens; it transcribes nothing).
 
 ## In the composer
 
+- **The mic** is the main button while the box is empty. With text in it, or while the agent works, it sits beside Send or Stop.
+- **The transcript** shows in the field as it is spoken, with the waveform under it, and a long one scrolls to the newest words.
 - **Start and stop:** the mic, or `⇧⌘D` (`Ctrl Shift D` elsewhere), which starts in the focused composer, or the page's main one, and
   accepts when one is recording. `Enter` accepts and `Escape` cancels. One composer records at a time.
 - **What it runs on** is in the mic's tooltip, under the shortcut: "Included with your plan" or "This browser's speech recognition".
