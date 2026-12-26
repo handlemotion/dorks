@@ -1,5 +1,45 @@
 # @dorks/desktop
 
+## 0.64.0
+
+Cleaner turn splits, simpler fix & merge fix
+
+### New
+
+- **Automated events split turns and shipping cards stay at the end** <!-- headline: Cleaner turn splits -->
+
+  When a pull request merges, fails checks, or receives comments, the event that woke the agent appears as an outlined trigger bubble so each turn reads separately. Interrupted responses now show their copy and rating toolbar at the bottom, and shipping cards appear strictly after a finished response toolbar. ([#1196](https://github.com/handlemotion/dorks/pull/1196))
+
+### Fixes and polish
+
+- **Simpler settings navigation and wider pages**
+
+  Merged Account and This computer into General, combined Machine into Workers, replaced the two local-access controls with one selector, and widened the settings column from 540px to 640px. ([#1193](https://github.com/handlemotion/dorks/pull/1193))
+
+- **Merge answers show only as event bubbles**
+
+  When you answer a merge or setup request, its card now goes away and the bubble that wakes the worker says what you chose, with the reason if it failed. Bubbles no longer cut into a response that is still running. To merge a pull request after choosing Not now, use its panel. ([#1210](https://github.com/handlemotion/dorks/pull/1210))
+
+- **Messages sent in a row sit together**
+
+  Your messages and the automated events between them now form one tight group in a chat, and events in the middle of a response use the same bubble. Each response has one copy and rating toolbar at its end, and a merged pull request says merged where it used to say closed. ([#1199](https://github.com/handlemotion/dorks/pull/1199))
+
+- **Merge requests no longer show a card in the chat**
+
+  When a pull request is ready, the worker says so and links it, and you merge it from the pull request panel. ([#1211](https://github.com/handlemotion/dorks/pull/1211))
+
+- **Settings pages now use the white island backdrop**
+
+  Settings pages now sit on the same white page surface as chat views in light mode and the same raised dark surface in dark mode, instead of a grey canvas. ([#1191](https://github.com/handlemotion/dorks/pull/1191))
+
+- **Workers sleep while a long build runs**
+
+  A worker that only has a GitHub Actions run left to wait for can now go to sleep, and it wakes up when the run ends. Before, it stayed awake and kept using its machine and your plan until the build was done. ([#1207](https://github.com/handlemotion/dorks/pull/1207))
+
+- **Workers can test iPhone apps on Dorks simulators**
+
+  Linux workers could start a Dorks simulator, but installing an app, taking screenshots and tapping were refused. Those now work. Workers also look for the app your repository's own macOS build makes before they spend one of Expo's limited cloud builds. ([#1202](https://github.com/handlemotion/dorks/pull/1202))
+
 ## 0.63.0
 
 New icons, Faster workers & Redesigned settings

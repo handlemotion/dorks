@@ -1,5 +1,13 @@
 # @dorks/shared
 
+## 0.13.0
+
+### Minor Changes
+
+- **Automated events split turns and shipping cards stay at the end** <!-- headline: Cleaner turn splits -->
+
+  When a pull request merges, fails checks, or receives comments, the event that woke the agent appears as an outlined trigger bubble so each turn reads separately. Interrupted responses now show their copy and rating toolbar at the bottom, and shipping cards appear strictly after a finished response toolbar. ([#1196](https://github.com/handlemotion/dorks/pull/1196))
+
 ## 0.12.4
 
 ### Patch Changes
