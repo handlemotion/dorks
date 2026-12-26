@@ -100,20 +100,25 @@ What has not run against real Namespace is in [Verification](#verification).
 
 ## Simulators on Linux workers
 
-A Linux worker's MCP server lists `simulator_lease`, `simulator_install`, `simulator_screenshot`, `simulator_use`, `simulator_logs` and
+A Linux worker's MCP server lists `simulator_build`, `simulator_lease`, `simulator_install`, `simulator_screenshot`, `simulator_use`, `simulator_logs` and
 `simulator_release` (`infra/bridge/src/simulator.ts`). Mac and local workers do not get them.
 
 - **Why the Worker does every call.** Run Cloud has no credential scoped to one session: the session link only opens its viewer, its REST
   API and SDKs take the account's API key, and its hosted MCP server (`https://mcp.run.cloud/mcp`) signs in with OAuth and takes no key.
-  So the key never leaves the Worker, and the bridge asks the Worker's `simulator` op for each look, tap and install. (An MCP connection
+  So the key never leaves the Worker, and the bridge asks the Worker's `simulator` op for each build, look, tap and install. (An MCP connection
   would also act as one person's OAuth login, not the team's key, so it does not fit a shared, bring-your-own account.)
+- **Build.** `simulator_build` packs the repository's source tree (respecting `.gitignore` and skipping `node_modules` and Xcode caches),
+  uploads it straight to Run Cloud's signed source-upload URL, and starts an unsigned `iphonesimulator` Xcode build (`arm64`) for free on Run
+  Cloud. Expo and React Native projects (including monorepos like `apps/mobile`) are detected automatically, and subsequent runs reuse the
+  latest compatible Run Cloud build's native shell (`reuse.basisBuildId`) for fast JavaScript-only rebundles, falling back to a full compile
+  when native code changes. It returns `buildId`, `assetId` and `zone` as soon as the staged artifact is installable.
 - **Lease.** The `simulator` op (dorks-cloud `simulators.ts`, over core `runcloud.ts`) creates one Run Cloud iOS session for the worker
   with a 10-minute idle timeout and the cap's hard timeout, and a viewer link that cannot end the session (`tokenCanEndSession: false`).
+  Passing `assetId` (and optionally `zone`) from `simulator_build` places the simulator near the build artifact and installs the app on boot.
   Asking again returns the same lease. The box gets the session id and the viewer link, never the key. Run Cloud's MCP server runs 3
   simulators per connection; the REST API used here has no such limit, and an account with no card allows 10 running at once.
-- **Install.** `simulator_install` packs a `.app` directory (or takes a `.zip`, `.tar.gz` or `.ipa`), hashes it, and asks the Worker for a
-  signed upload URL (an asset, checked by size and MD5). The box PUTs the file straight to it, then the Worker finalizes the asset and
-  installs it on the session.
+- **Install.** `simulator_install` accepts either an existing Run Cloud `assetId` (from `simulator_build`, skipping upload) or a local `.app`
+  directory / `.zip` / `.tar.gz` / `.ipa` (which it hashes, uploads straight to a signed Run Cloud URL, finalizes, and installs).
 - **Drive.** `simulator_screenshot` returns the PNG and the accessibility tree; `simulator_use` runs up to 20 actions (tap, swipe, scroll,
   typeText, pressKey, pressButton, rotate, reload, openUrl, wait) with coordinates as 0 to 1 fractions of the screen; `simulator_logs`
   reads the device log. Each call is one Worker request, so a batch is the cheap way to act.

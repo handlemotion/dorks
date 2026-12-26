@@ -23,6 +23,50 @@ export class RunCloudError extends Error {
 
 export type IosModel = "iphone" | "ipad";
 
+export type XcodeBuildStatus = "uploading" | "queued" | "running" | "staged" | "succeeded" | "failed" | "cancelled";
+
+export interface XcodeBuildArtifact {
+  kind: "simulator-app" | "device-app" | "signed-ipa" | "watch-app" | "mac-app";
+  filename: string;
+  contentType: string;
+  byteSize: number | null;
+  available: boolean;
+  installable?: boolean;
+  assetId: string | null;
+  downloadUrl: string | null;
+}
+
+export interface XcodeBuild {
+  id: string;
+  idempotencyKey?: string;
+  status: XcodeBuildStatus;
+  zone?: string;
+  options?: Record<string, unknown>;
+  artifact: XcodeBuildArtifact;
+  reuse?: { mode: "full" | "rebundle"; basisBuildId: string | null; nativeFingerprint: string | null };
+  logs?: { available: boolean; url?: string; retained?: boolean };
+  failure?: { reason: string; category?: string; stage?: string | null; action?: string } | null;
+  timings?: { createdAt?: string; startedAt?: string | null; completedAt?: string | null };
+}
+
+export interface XcodeSourceUpload {
+  filename: string;
+  byteSize: number;
+  sha256: string;
+}
+
+export interface XcodeBuildSubmit {
+  request: Record<string, unknown>;
+  sourceUpload: XcodeSourceUpload;
+}
+
+export interface XcodeBuildLogChunk {
+  text: string;
+  nextOffset: number;
+  complete: boolean;
+  source?: "live" | "retained";
+}
+
 export interface IosSession {
   id: string;
   /** The signed viewer URL: a secret, shown only to the user who may watch. */
@@ -106,8 +150,25 @@ export function runcloudClient(opts: RunCloudOptions) {
      * A new simulator session. The timeouts are Run Cloud's own clocks: idle (no activity) and a hard cap. The viewer URL cannot end the
      * session (tokenCanEndSession: false), so only this key does; a host that cannot enforce that is retried without it.
      */
-    async createIos(o: { model?: IosModel; displayName: string; inactivityTimeout: string; hardTimeout: string; idempotencyKey?: string }): Promise<IosSession> {
-      const body = { model: o.model ?? "iphone", displayName: o.displayName, inactivityTimeout: o.inactivityTimeout, hardTimeout: o.hardTimeout };
+    async createIos(o: {
+      model?: IosModel;
+      displayName: string;
+      inactivityTimeout: string;
+      hardTimeout: string;
+      idempotencyKey?: string;
+      placementAssetId?: string;
+      zone?: string;
+      installAssets?: string[];
+    }): Promise<IosSession> {
+      const body = {
+        model: o.model ?? "iphone",
+        displayName: o.displayName,
+        inactivityTimeout: o.inactivityTimeout,
+        hardTimeout: o.hardTimeout,
+        ...(o.placementAssetId ? { placementAssetId: o.placementAssetId } : {}),
+        ...(o.zone ? { zone: o.zone } : {}),
+        ...(o.installAssets?.length ? { installAssets: o.installAssets } : {}),
+      };
       const headers = o.idempotencyKey ? { "Idempotency-Key": o.idempotencyKey } : undefined;
       try {
         return await call<IosSession>("POST", "/run-cloud/ios", { ...body, tokenCanEndSession: false }, { headers, timeoutMs: 180_000 });
@@ -158,6 +219,22 @@ export function runcloudClient(opts: RunCloudOptions) {
         checksum: { algorithm: "md5", value: md5 },
         retries: 0,
       }),
+    /** Reserves a signed URL to PUT a source tarball for a remote Xcode build (free on Run Cloud). */
+    prepareXcodeSourceUpload: (body: XcodeBuildSubmit, idempotencyKey: string) =>
+      call<{ url: string; headers?: Record<string, string> }>("POST", "/run-cloud/xcode/builds/source-upload", body, {
+        headers: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: 60_000,
+      }),
+    /** Submits a remote Xcode build referencing an already-uploaded source tarball. */
+    createXcodeBuild: (body: XcodeBuildSubmit, idempotencyKey: string) =>
+      call<XcodeBuild>("POST", "/run-cloud/xcode/builds", body, {
+        headers: { "Idempotency-Key": idempotencyKey },
+        timeoutMs: 60_000,
+      }),
+    getXcodeBuild: (id: string) => call<XcodeBuild>("GET", `/run-cloud/xcode/builds/${encodeURIComponent(id)}`),
+    listXcodeBuilds: (limit = 20) => call<{ items: XcodeBuild[] }>("GET", `/run-cloud/xcode/builds?limit=${limit}`),
+    xcodeBuildLogs: (id: string, offset = 0, source?: "live" | "retained") =>
+      call<XcodeBuildLogChunk>("GET", `/run-cloud/xcode/builds/${encodeURIComponent(id)}/logs?offset=${offset}${source ? `&source=${source}` : ""}`),
   };
 }
 

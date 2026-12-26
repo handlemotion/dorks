@@ -328,19 +328,51 @@ describe("MAC_BOOTSTRAP", () => {
 });
 
 describe("runcloudClient", () => {
+  function xcodeResponse(url: string, method: string): Response | null {
+    if (url.endsWith("/run-cloud/xcode/builds/source-upload")) return Response.json({ url: "https://up/src", headers: { "x-src": "1" } });
+    if (url.endsWith("/run-cloud/xcode/builds") && method === "POST")
+      return Response.json({
+        id: "xcb_1",
+        status: "queued",
+        artifact: { kind: "simulator-app", filename: "App.tar.gz", contentType: "application/gzip", byteSize: null, available: false, assetId: null, downloadUrl: null },
+      });
+    if (url.endsWith("/run-cloud/xcode/builds/xcb_1"))
+      return Response.json({
+        id: "xcb_1",
+        status: "staged",
+        zone: "us-east-1",
+        artifact: { kind: "simulator-app", filename: "App.tar.gz", contentType: "application/gzip", byteSize: 100, available: false, installable: true, assetId: "ast_1", downloadUrl: null },
+      });
+    if (url.includes("/run-cloud/xcode/builds/xcb_1/logs")) return Response.json({ text: "BUILD SUCCEEDED\n", nextOffset: 16, complete: true, source: "live" });
+    if (url.includes("/run-cloud/xcode/builds?limit="))
+      return Response.json({
+        items: [
+          {
+            id: "xcb_1",
+            status: "succeeded",
+            artifact: { kind: "simulator-app", filename: "App.tar.gz", contentType: "application/gzip", byteSize: 100, available: true, assetId: "ast_1", downloadUrl: null },
+          },
+        ],
+      });
+    return null;
+  }
+
   function fakeRunCloud() {
     const calls: Call[] = [];
     const fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = String(input);
-      calls.push({ url, method: init?.method ?? "GET", headers: Object.fromEntries(new Headers(init?.headers).entries()), body: init?.body ? JSON.parse(String(init.body)) : undefined });
-      if (url.endsWith("/run-cloud/ios/gone") && init?.method === "DELETE") return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
-      if (url.endsWith("/run-cloud/ios") && init?.method === "POST") {
-        const body = JSON.parse(String(init.body));
+      const method = init?.method ?? "GET";
+      calls.push({ url, method, headers: Object.fromEntries(new Headers(init?.headers).entries()), body: init?.body ? JSON.parse(String(init.body)) : undefined });
+      const xcode = xcodeResponse(url, method);
+      if (xcode) return xcode;
+      if (url.endsWith("/run-cloud/ios/gone") && method === "DELETE") return new Response(JSON.stringify({ message: "not found" }), { status: 404 });
+      if (url.endsWith("/run-cloud/ios") && method === "POST") {
+        const body = JSON.parse(String(init?.body));
         if (body.tokenCanEndSession === false && url.includes("old")) return new Response(JSON.stringify({ code: "token_can_end_session_unsupported", message: "no" }), { status: 400 });
         return Response.json({ id: "ios_1", status: "active", url: "https://run.cloud/viewer#t" });
       }
       if (url.endsWith("/run-cloud/assets/uploads")) return Response.json({ asset: { id: "a1" }, upload: { url: "https://up", headers: {} } });
-      if (init?.method === "DELETE") return Response.json({});
+      if (method === "DELETE") return Response.json({});
       return new Response(JSON.stringify({ message: "nope" }), { status: 400 });
     }) as typeof globalThis.fetch;
     return { fetch, calls };
@@ -375,5 +407,28 @@ describe("runcloudClient", () => {
     expect(asset.upload?.url).toBe("https://up");
     expect(f.calls.at(-1)!.body).toMatchObject({ filename: "app.tar.gz", byteSize: 3, checksum: { algorithm: "md5", value: "d41d8cd98f00b204e9800998ecf8427e" } });
     await expect(rc.getIos("x")).rejects.toBeInstanceOf(RunCloudError);
+  });
+
+  it("prepares, starts, polls, lists and reads logs for remote Xcode simulator builds and places sessions near them", async () => {
+    const f = fakeRunCloud();
+    const rc = runcloudClient({ apiKey: "k", fetch: f.fetch });
+    const submit = {
+      request: { sdk: "iphonesimulator", simulatorArchitecture: "arm64", reactNative: { expoAppDir: "apps/mobile" } },
+      sourceUpload: { filename: "source.tar.gz", byteSize: 123, sha256: "a".repeat(64) },
+    };
+    const prep = await rc.prepareXcodeSourceUpload(submit, "idem-1");
+    expect(prep).toEqual({ url: "https://up/src", headers: { "x-src": "1" } });
+    expect(f.calls[0]!.headers["idempotency-key"]).toBe("idem-1");
+    const created = await rc.createXcodeBuild(submit, "idem-1");
+    expect(created.id).toBe("xcb_1");
+    const got = await rc.getXcodeBuild("xcb_1");
+    expect(got.artifact.installable).toBe(true);
+    expect(got.artifact.assetId).toBe("ast_1");
+    const logs = await rc.xcodeBuildLogs("xcb_1");
+    expect(logs.text).toContain("BUILD SUCCEEDED");
+    const listed = await rc.listXcodeBuilds(10);
+    expect(listed.items).toHaveLength(1);
+    await rc.createIos({ displayName: "d", inactivityTimeout: "10m", hardTimeout: "60m", placementAssetId: "ast_1", zone: "us-east-1", installAssets: ["ast_1"] });
+    expect(f.calls.at(-1)!.body).toMatchObject({ placementAssetId: "ast_1", zone: "us-east-1", installAssets: ["ast_1"] });
   });
 });

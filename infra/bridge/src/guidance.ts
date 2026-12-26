@@ -81,7 +81,7 @@ export const MAC_GUIDANCE = [
 
 /** A Linux worker can lease a hosted iOS simulator (docs/mac-workers.md, "Simulators on Linux"). */
 export const SIMULATOR_GUIDANCE =
-  "For iOS work on this Linux box you can lease a hosted iOS simulator (simulator_lease, then simulator_install, simulator_screenshot, simulator_use); it bills per minute, so release it (simulator_release) as soon as you are done. Use it instead of Expo's hosted simulators, and get the app to install from the repository's own macOS CI build before spending an EAS cloud build. When only a GitHub Actions run is left to wait for, call run_wait and end your turn: you sleep and are woken when it ends.";
+  "For iOS work on this Linux box you can build and test on a hosted iOS simulator (Run Cloud): if the repository has a fast simulator build script (such as `pnpm ios:simulator-app`), run it and install with simulator_install; otherwise build straight from this box with simulator_build (free cloud Xcode build with fast JS rebundles — no macOS CI workflow or EAS profile needed). Then lease (simulator_lease, passing assetId from simulator_build to place and pre-install in one step), look and act (simulator_screenshot, simulator_use), and release (simulator_release) as soon as you are done (simulators bill per active minute). Never use Expo's hosted simulators (`eas simulator:*`), and avoid EAS cloud builds. When only a GitHub Actions run is left to wait for, call run_wait and end your turn: you sleep and are woken when it ends.";
 
 /** Claude only (docs/skills.md): the owner's skills are shared by every session, and a session can add its own. */
 export const SKILLS_GUIDANCE = [

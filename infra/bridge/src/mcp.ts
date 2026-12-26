@@ -36,7 +36,23 @@ import { captureWithCdp, PageError, type CdpShot, type ShotStep, warmChrome } fr
 import { describeTelemetry, verificationBuild } from "./verification";
 import { CandidateVerification, type CandidateExtras } from "./candidate-verification";
 import { PlanError } from "./verification-service";
-import { fingerprint, packApp, removeTemp, SIMULATOR_WAIT_MS, uploadApp, type Lease } from "./simulator";
+import {
+  clearBasisBuild,
+  detectIosProject,
+  fingerprint,
+  isInstallableBuild,
+  isTerminalBuild,
+  packApp,
+  packSource,
+  readBasisBuild,
+  removeTemp,
+  SIMULATOR_WAIT_MS,
+  uploadApp,
+  uploadSource,
+  writeBasisBuild,
+  type Lease,
+  type XcodeBuildInfo,
+} from "./simulator";
 
 const candidateVerification = new CandidateVerification();
 
@@ -464,30 +480,79 @@ const TOOLS: Tool[] = [
   // A hosted iOS simulator for a Linux worker (docs/mac-workers.md, "Simulators on Linux"): leased from Run Cloud through the Worker, which
   // holds the team's key and runs every action (simulator.ts). Not on a Mac (it has Xcode's own).
   {
+    name: "simulator_build",
+    title: "Build an iOS simulator app on Run Cloud",
+    description:
+      "Compile an unsigned iOS simulator .app on Run Cloud straight from this Linux box (free cloud Xcode build: no macOS CI workflow or EAS credits needed). " +
+      "Auto-detects Expo / React Native apps (including monorepos like apps/mobile) and automatically reuses a previous Run Cloud build's native shell for fast " +
+      "JavaScript-only rebundles when possible, falling back to a full native compile when needed. Returns a buildId, assetId and zone you pass straight to " +
+      "simulator_lease (or simulator_install) with no download or re-upload. Pass `buildId` to keep waiting on a build that is still running.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "Repo or project root directory to pack. Defaults to the current working directory." },
+        expoAppDir: { type: "string", description: "Relative path to the Expo or React Native app inside a monorepo (e.g. apps/mobile). Auto-detected if omitted." },
+        scheme: { type: "string", description: "Xcode scheme (native Xcode projects; optional when one shared scheme exists)." },
+        workspace: { type: "string", description: "Relative path to an .xcworkspace (native Xcode projects)." },
+        project: { type: "string", description: "Relative path to an .xcodeproj (native Xcode projects)." },
+        configuration: { type: "string", enum: ["Debug", "Release"], description: "Build configuration. Omitted lets Run Cloud pick Release for Expo/RN and Debug for native." },
+        basisBuildId: { type: "string", description: "Previous Run Cloud build id (xcb_...) to rebundle JavaScript onto. Omit to auto-reuse the latest compatible build." },
+        full: { type: "boolean", description: "Force a full native compile instead of rebundling an earlier build." },
+        ignore: { type: "array", items: { type: "string" }, description: "Extra relative paths to omit from the source upload (e.g. unrelated web/server apps in a monorepo)." },
+        buildId: { type: "string", description: "Check or continue waiting on an already-started Run Cloud build instead of starting a new one." },
+        waitSeconds: { type: "number", description: "Seconds to wait for the build to become installable before returning its status (default 120, max 240)." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      return runSimulatorBuild(args, sock);
+    },
+  },
+  {
     name: "simulator_lease",
     title: "Lease an iOS simulator",
     description:
-      "Lease a hosted iOS simulator (Run Cloud) to run and test an iOS app from this Linux box: install a simulator build (simulator_install), then look and act " +
-      "(simulator_screenshot, simulator_use). One per worker; asking again returns the one you hold. It is billed per active minute to the team's Run Cloud account, so lease " +
-      "it when you are ready to test and release it (simulator_release) as soon as you are done; it is also released when you go to sleep, after 10 idle minutes, " +
-      "and at its time cap. Have the app built for the simulator first. This box has no Xcode, so get the .app from macOS: the repository's own script or CI job that builds one " +
-      "(look for it first; an Expo or React Native app needs a Release build, with its JavaScript inside). Use `eas build` only when the repository has no other way: it " +
-      "spends the Expo account's limited cloud builds. Do not use Expo's hosted simulators (`eas simulator:*`): this one replaces them.",
+      "Lease a hosted iOS simulator (Run Cloud) to run and test an iOS app from this Linux box: install a simulator build (simulator_install or pass `assetId` here), " +
+      "then look and act (simulator_screenshot, simulator_use). One per worker; asking again returns the one you hold. It is billed per active minute to the team's " +
+      "Run Cloud account, so lease it when you are ready to test and release it (simulator_release) as soon as you are done; it is also released when you go to sleep, " +
+      "after 10 idle minutes, and at its time cap. Have the app built for the simulator first: use the repository's fast simulator script if it has one (e.g. `pnpm ios:simulator-app`), " +
+      "or call `simulator_build` to compile/rebundle it for free on Run Cloud straight from this box (no macOS CI or EAS credits needed). Do not use Expo's hosted simulators (`eas simulator:*`): this one replaces them.",
     inputSchema: {
       type: "object",
-      properties: { model: { type: "string", enum: ["iphone", "ipad"], description: "Default iphone." } },
+      properties: {
+        model: { type: "string", enum: ["iphone", "ipad"], description: "Default iphone." },
+        assetId: { type: "string", description: "Optional Run Cloud assetId from simulator_build: places the simulator near the build and installs it on boot." },
+        zone: { type: "string", description: "Optional Run Cloud zone from simulator_build to place the simulator near the build artifact." },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
     runtimes: ["linux"],
     async run(args, sock) {
-      const r = await rpcCall<{ lease: Lease; reused: boolean }>(sock, "simulator", { action: "lease", ...(args.model === "ipad" ? { model: "ipad" } : {}) }, SIMULATOR_WAIT_MS);
+      const assetId = typeof args.assetId === "string" && args.assetId.trim() ? args.assetId.trim() : undefined;
+      const zone = typeof args.zone === "string" && args.zone.trim() ? args.zone.trim() : undefined;
+      const r = await rpcCall<{ lease: Lease; reused: boolean }>(
+        sock,
+        "simulator",
+        {
+          action: "lease",
+          ...(args.model === "ipad" ? { model: "ipad" } : {}),
+          ...(assetId ? { placementAssetId: assetId, installAssets: [assetId] } : {}),
+          ...(zone ? { zone } : {}),
+        },
+        SIMULATOR_WAIT_MS,
+      );
       heldLease = r.lease;
+      if (r.reused && assetId) {
+        await rpcCall(sock, "simulator", { action: "install", assetId }, SIMULATOR_WAIT_MS);
+      }
       const until = new Date(r.lease.expiresAt).toISOString().slice(11, 16);
       return (
         `${r.reused ? "You already hold" : "Leased"} an ${r.lease.model === "ipad" ? "iPad" : "iPhone"} simulator (${r.lease.instanceId}), billed per active minute until you release it (simulator_release), at the latest ${until} UTC.` +
         (r.lease.streamUrl ? ` The user can watch it live: ${r.lease.streamUrl}` : "") +
-        " Next: simulator_install with your build, then simulator_screenshot and simulator_use."
+        (assetId ? ` Installed asset ${assetId}. Next: simulator_screenshot and simulator_use.` : " Next: simulator_install with your build, then simulator_screenshot and simulator_use.")
       );
     },
   },
@@ -495,22 +560,33 @@ const TOOLS: Tool[] = [
     name: "simulator_install",
     title: "Install an app on the simulator",
     description:
-      "Upload a simulator build from this box and install and open it on your leased simulator. `path`: an .app folder built for the iOS simulator, or a .zip, " +
-      ".tar.gz or .ipa of one (a CI artifact, for example).",
+      "Install and open a simulator app on your leased simulator. Pass either `assetId` (an asset already on Run Cloud from `simulator_build`, zero upload) or `path` " +
+      "(an .app folder built for the iOS simulator, or a .zip, .tar.gz or .ipa of one on this box).",
     inputSchema: {
       type: "object",
-      properties: { path: { type: "string", description: "Absolute path of the .app folder or archive." } },
-      required: ["path"],
+      properties: {
+        path: { type: "string", description: "Absolute path of the .app folder or archive on this box." },
+        assetId: { type: "string", description: "Run Cloud asset id returned by simulator_build (skips packing and uploading)." },
+      },
       additionalProperties: false,
     },
     annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
     runtimes: ["linux"],
     async run(args, sock) {
-      if (typeof args.path !== "string" || !args.path.startsWith("/")) throw new ToolError("`path` must be an absolute path.");
+      const assetId = typeof args.assetId === "string" && args.assetId.trim() ? args.assetId.trim() : undefined;
+      if (!assetId && (typeof args.path !== "string" || !args.path.startsWith("/"))) throw new ToolError("Pass either `assetId` or an absolute `path`.");
       await currentLease(sock);
+      if (assetId) {
+        try {
+          await rpcCall(sock, "simulator", { action: "install", assetId }, SIMULATOR_WAIT_MS);
+          return `Installed asset ${assetId} on the simulator. Look at it with simulator_screenshot.`;
+        } catch (e) {
+          throw new ToolError(`Could not install the app: ${e instanceof Error ? e.message : String(e)}`);
+        }
+      }
       let packed: Awaited<ReturnType<typeof packApp>>;
       try {
-        packed = await packApp(args.path);
+        packed = await packApp(args.path as string);
       } catch (e) {
         throw new ToolError(e instanceof Error ? e.message : String(e));
       }
@@ -2437,6 +2513,155 @@ async function simulatorCall<T>(sock: string, args: Record<string, unknown>): Pr
     heldLease = null;
     throw e;
   }
+}
+
+async function findBasisBuild(sock: string, applicationId: string): Promise<string | null> {
+  const cached = readBasisBuild(applicationId);
+  if (cached) return cached;
+  try {
+    const list = await rpcCall<{ items?: XcodeBuildInfo[] }>(sock, "simulator", { action: "build_list", limit: 20 });
+    const match = (list.items ?? []).find((b) => b.status === "succeeded" && b.artifact?.kind === "simulator-app" && b.options?.applicationId === applicationId && /^xcb_[A-Za-z0-9]+$/.test(b.id));
+    return match?.id ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function buildXcodeBaseRequest(args: Record<string, unknown>, project: Awaited<ReturnType<typeof detectIosProject>>): Record<string, unknown> {
+  const req: Record<string, unknown> = { sdk: "iphonesimulator", simulatorArchitecture: "arm64", applicationId: project.applicationId };
+  if (project.isReactNative) req.reactNative = project.expoAppDir ? { expoAppDir: project.expoAppDir } : {};
+  for (const key of ["configuration", "scheme", "workspace", "project"] as const) {
+    if (typeof args[key] === "string") req[key] = args[key];
+  }
+  return req;
+}
+
+async function submitXcodeBuild(sock: string, packed: Awaited<ReturnType<typeof packSource>>, req: Record<string, unknown>): Promise<XcodeBuildInfo> {
+  const prep = await rpcCall<{ idempotencyKey: string; request: Record<string, unknown>; sourceUpload: Record<string, unknown>; upload: { url: string; headers: Record<string, string> } }>(
+    sock,
+    "simulator",
+    { action: "build_prepare", request: req, sourceUpload: { filename: packed.name, byteSize: packed.byteSize, sha256: packed.sha256 } },
+    SIMULATOR_WAIT_MS,
+  );
+  await uploadSource(prep.upload, packed.file);
+  const started = await rpcCall<{ build: XcodeBuildInfo }>(
+    sock,
+    "simulator",
+    { action: "build_start", idempotencyKey: prep.idempotencyKey, request: prep.request, sourceUpload: prep.sourceUpload },
+    SIMULATOR_WAIT_MS,
+  );
+  return started.build;
+}
+
+async function executeXcodeBuild(
+  sock: string,
+  packed: Awaited<ReturnType<typeof packSource>>,
+  project: Awaited<ReturnType<typeof detectIosProject>>,
+  baseRequest: Record<string, unknown>,
+  basis: { id: string; auto: boolean } | null,
+  waitSeconds: number,
+): Promise<{ build: XcodeBuildInfo; logTail: string | null }> {
+  if (!basis) {
+    const started = await submitXcodeBuild(sock, packed, baseRequest);
+    return pollXcodeBuild(sock, started.id, waitSeconds, started);
+  }
+  const rebundleReq: Record<string, unknown> = {
+    sdk: "iphonesimulator",
+    simulatorArchitecture: "arm64",
+    configuration: "Release",
+    applicationId: project.applicationId,
+    reactNative: project.expoAppDir ? { expoAppDir: project.expoAppDir } : {},
+    reuse: { basisBuildId: basis.id },
+  };
+  try {
+    const started = await submitXcodeBuild(sock, packed, rebundleReq);
+    const res = await pollXcodeBuild(sock, started.id, waitSeconds, started);
+    if (!basis.auto || res.build.status !== "failed") return res;
+    clearBasisBuild(project.applicationId);
+    const fallback = await submitXcodeBuild(sock, packed, baseRequest);
+    return pollXcodeBuild(sock, fallback.id, Math.max(30, Math.floor(waitSeconds / 2)), fallback);
+  } catch (e) {
+    if (!basis.auto) throw e;
+    clearBasisBuild(project.applicationId);
+    const fallback = await submitXcodeBuild(sock, packed, baseRequest);
+    return pollXcodeBuild(sock, fallback.id, waitSeconds, fallback);
+  }
+}
+
+const trimmed = (v: unknown) => (typeof v === "string" && v.trim() ? v.trim() : null);
+
+async function resolveBasisBuild(args: Record<string, unknown>, sock: string, project: Awaited<ReturnType<typeof detectIosProject>>): Promise<{ id: string; auto: boolean } | null> {
+  const explicit = trimmed(args.basisBuildId);
+  if (explicit) return { id: explicit, auto: false };
+  if (args.full || !project.isReactNative) return null;
+  const auto = await findBasisBuild(sock, project.applicationId);
+  return auto ? { id: auto, auto: true } : null;
+}
+
+async function runSimulatorBuild(args: Record<string, unknown>, sock: string): Promise<string> {
+  const waitSeconds = typeof args.waitSeconds === "number" && args.waitSeconds >= 0 ? Math.min(240, args.waitSeconds) : 120;
+  const existing = trimmed(args.buildId);
+  if (existing) {
+    const { build, logTail } = await pollXcodeBuild(sock, existing, waitSeconds);
+    return formatXcodeBuild(build, logTail);
+  }
+  const root = trimmed(args.path) ?? process.cwd();
+  const ignore = Array.isArray(args.ignore) ? args.ignore.filter((v): v is string => typeof v === "string") : [];
+  const project = await detectIosProject(root, typeof args.expoAppDir === "string" ? args.expoAppDir : undefined);
+  let packed: Awaited<ReturnType<typeof packSource>>;
+  try {
+    packed = await packSource(root, ignore);
+  } catch (e) {
+    throw new ToolError(e instanceof Error ? e.message : String(e));
+  }
+  try {
+    const baseRequest = buildXcodeBaseRequest(args, project);
+    const basis = await resolveBasisBuild(args, sock, project);
+    const { build, logTail } = await executeXcodeBuild(sock, packed, project, baseRequest, basis, waitSeconds);
+    if (isInstallableBuild(build) || build.status === "succeeded") writeBasisBuild(project.applicationId, build.id);
+    return formatXcodeBuild(build, logTail);
+  } catch (e) {
+    if (e instanceof ToolError) throw e;
+    throw new ToolError(`Could not build the simulator app on Run Cloud: ${e instanceof Error ? e.message : String(e)}`);
+  } finally {
+    removeTemp(packed.temp);
+  }
+}
+
+async function pollXcodeBuild(sock: string, buildId: string, waitSeconds: number, initial?: XcodeBuildInfo): Promise<{ build: XcodeBuildInfo; logTail: string | null }> {
+  const deadline = Date.now() + waitSeconds * 1000;
+  let build = initial;
+  let logTail: string | null = null;
+  if (build && (isInstallableBuild(build) || isTerminalBuild(build))) {
+    if (build.status === "failed") {
+      const r = await rpcCall<{ build: XcodeBuildInfo; logTail: string | null }>(sock, "simulator", { action: "build_get", buildId, logs: true });
+      return r;
+    }
+    return { build, logTail };
+  }
+  for (;;) {
+    const r = await rpcCall<{ build: XcodeBuildInfo; logTail: string | null }>(sock, "simulator", { action: "build_get", buildId });
+    build = r.build;
+    logTail = r.logTail;
+    if (isInstallableBuild(build) || isTerminalBuild(build) || Date.now() >= deadline) return { build, logTail };
+    await new Promise((resolve) => setTimeout(resolve, Math.min(3_000, Math.max(250, deadline - Date.now()))));
+  }
+}
+
+function formatXcodeBuild(b: XcodeBuildInfo, logTail: string | null): string {
+  if (isInstallableBuild(b)) {
+    const assetId = b.artifact!.assetId!;
+    const mode = b.reuse?.mode ?? "full";
+    return (
+      `Built simulator app (${b.id}, ${mode}, assetId: ${assetId}${b.zone ? `, zone: ${b.zone}` : ""}). ` +
+      `Next: call simulator_lease with assetId "${assetId}"${b.zone ? ` and zone "${b.zone}"` : ""} to place and install it on boot (or simulator_install with assetId "${assetId}" if you already hold a simulator).`
+    );
+  }
+  if (b.status === "failed" || b.status === "cancelled") {
+    const detail = [b.failure?.reason, b.failure?.stage ? `stage: ${b.failure.stage}` : "", b.failure?.action].filter(Boolean).join(" — ");
+    throw new ToolError(`Run Cloud build ${b.id} ${b.status}${detail ? `: ${detail}` : ""}${logTail ? `\n\nBuild log tail:\n${logTail}` : ""}`);
+  }
+  return `Run Cloud build ${b.id} is still ${b.status}${b.reuse?.mode === "rebundle" ? " (rebundle)" : ""}. Call simulator_build with buildId "${b.id}" to keep waiting.`;
 }
 
 // ---------------------------------------------------------------- crew tools (docs/crew.md)

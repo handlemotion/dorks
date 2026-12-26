@@ -46,6 +46,7 @@ describe("simulator tools", () => {
     ] as const) {
       const b = await fakeBridge({ "crew.role": () => ({ role: null, provider: "claude", runtime }) });
       const names = await listed(new McpServer(b.env));
+      expect(names.includes("simulator_build"), runtime).toBe(has);
       expect(names.includes("simulator_lease"), runtime).toBe(has);
       expect(names.includes("simulator_use"), runtime).toBe(has);
     }
@@ -125,10 +126,85 @@ describe("simulator tools", () => {
   it("passes every action the tools use through the real bridge to the Worker", async () => {
     const t = new FakeTransport();
     const simulator = previewMethods(t, () => {}).simulator!;
-    const actions = ["status", "lease", "upload", "finalize", "install", "screenshot", "use", "logs", "release"];
+    const actions = ["status", "lease", "upload", "finalize", "install", "screenshot", "use", "logs", "release", "build_prepare", "build_start", "build_get", "build_list"];
     for (const action of actions) await simulator({ action });
     expect(t.simulatorCalls.map((c) => c.action)).toEqual(actions);
     await expect(simulator({ action: "erase" })).rejects.toThrow("action must be one of");
+  });
+
+  it("builds on Run Cloud, installs directly by assetId, auto-rebundles, and falls back to full build if rebundle fails", async () => {
+    const root = mkdtempSync(join(tmpdir(), "sim-proj-"));
+    const cacheDir = mkdtempSync(join(tmpdir(), "sim-cache-"));
+    const prevCache = process.env.XDG_CACHE_HOME;
+    process.env.XDG_CACHE_HOME = cacheDir;
+    const mobileDir = join(root, "apps", "mobile");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(mobileDir, { recursive: true });
+    writeFileSync(join(mobileDir, "package.json"), JSON.stringify({ name: "@demo/mobile", dependencies: { expo: "58.0.0" } }));
+    writeFileSync(join(mobileDir, "app.json"), JSON.stringify({ expo: { name: "Demo" } }));
+    const lease: Lease = { instanceId: "ios_1", model: "iphone", streamUrl: null, expiresAt: Date.now() + 3_600_000 };
+    const sent: any[] = [];
+    const puts: number[] = [];
+    let buildSeq = 0;
+    const realFetch = globalThis.fetch;
+    globalThis.fetch = (async (url: any, init?: any) => {
+      if (String(url).startsWith("https://up.test/src")) {
+        puts.push(init.body.length);
+        // Second upload gets 412 (already uploaded immutable source) — treated as success.
+        return new Response(null, { status: puts.length === 2 ? 412 : 200 });
+      }
+      return realFetch(url, init);
+    }) as typeof fetch;
+    try {
+      const b = await fakeBridge({
+        "crew.role": () => ({ role: null, provider: "claude", runtime: "linux" }),
+        simulator: (p: any) => {
+          sent.push(p);
+          if (p.action === "build_list") return { items: [] };
+          if (p.action === "build_prepare")
+            return { idempotencyKey: `idem_${++buildSeq}`, request: p.request, sourceUpload: p.sourceUpload, upload: { url: `https://up.test/src/${buildSeq}`, headers: {} } };
+          if (p.action === "build_start") {
+            const isRebundle = !!p.request?.reuse?.basisBuildId;
+            return { build: { id: `xcb_${buildSeq}`, status: "running", reuse: { mode: isRebundle ? "rebundle" : "full", basisBuildId: p.request?.reuse?.basisBuildId ?? null } } };
+          }
+          if (p.action === "build_get") {
+            // Make build #2 (auto-rebundle) fail so we verify automatic fallback to build #3 (full).
+            if (p.buildId === "xcb_2") return { build: { id: "xcb_2", status: "failed", reuse: { mode: "rebundle" }, failure: { reason: "native fingerprint changed" } }, logTail: "native mismatch" };
+            return {
+              build: { id: p.buildId, status: "staged", zone: "us-east-1", reuse: { mode: "full" }, artifact: { kind: "simulator-app", installable: true, assetId: `ast_${p.buildId}` } },
+              logTail: null,
+            };
+          }
+          if (p.action === "lease") return { lease, reused: sent.filter((x) => x.action === "lease").length > 1 };
+          return {};
+        },
+      });
+      const s = new McpServer(b.env);
+      const first = await call(s, "simulator_build", { path: root, waitSeconds: 5 });
+      expect(first.result.isError).toBe(false);
+      expect(first.result.content[0].text).toContain("assetId: ast_xcb_1");
+      expect(first.result.content[0].text).toContain("zone: us-east-1");
+      // Lease with assetId + zone pre-installs on boot.
+      const leased = await call(s, "simulator_lease", { assetId: "ast_xcb_1", zone: "us-east-1" });
+      expect(leased.result.content[0].text).toContain("Installed asset ast_xcb_1");
+      // Direct install by assetId skips upload.
+      const inst = await call(s, "simulator_install", { assetId: "ast_xcb_1" });
+      expect(inst.result.isError).toBe(false);
+      expect(inst.result.content[0].text).toContain("Installed asset ast_xcb_1");
+      // Second build auto-tries rebundle against xcb_1, sees failure, and falls back to full build xcb_3!
+      const second = await call(s, "simulator_build", { path: root, waitSeconds: 5 });
+      expect(second.result.isError).toBe(false);
+      expect(second.result.content[0].text).toContain("xcb_3");
+      expect(second.result.content[0].text).toContain("assetId: ast_xcb_3");
+      const starts = sent.filter((x) => x.action === "build_start");
+      expect(starts.map((x) => x.request?.reuse?.basisBuildId ?? null)).toEqual([null, "xcb_1", null]);
+      expect(starts[0].request.reactNative).toEqual({ expoAppDir: "apps/mobile" });
+      await call(s, "simulator_release", {});
+    } finally {
+      globalThis.fetch = realFetch;
+      if (prevCache === undefined) delete process.env.XDG_CACHE_HOME;
+      else process.env.XDG_CACHE_HOME = prevCache;
+    }
   });
 
   it("says to lease first when none is held", async () => {
