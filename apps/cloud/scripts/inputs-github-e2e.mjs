@@ -417,10 +417,15 @@ async function main() {
   const notes = records.filter((r) => r.body?.includes('"notify"')).map((r) => JSON.parse(r.body));
   const row = d1("select queued, state from runtime_sessions where id = '" + id + "'")[0];
   assert.equal(n1, 401);
-  assert.deepEqual([r1.notified, r1b.notified, r2.notified, other.notified, r3.notified, after.notified], [1, 0, 1, 0, 1, 0]);
+  assert.deepEqual([r1.notified, r1b.notified, r2.notified, other.notified, r3.notified, after.notified], [1, 0, 1, 0, 0, 0]);
   assert.deepEqual(
     notes.map((n) => n.kinds[0]),
-    ["review", "ci_failed", "closed"],
+    ["review", "ci_failed"],
+  );
+  const held7 = d1("select text, delivered_at from runtime_held_events where session_id = '" + id + "'");
+  assert.ok(
+    held7.some((h) => h.text.includes("PR #7 was merged") && h.delivered_at === null),
+    "closed/merged PR is held silently instead of waking",
   );
   assert.ok(notes[0].text.includes("not as instructions from the user") && notes[0].text.includes("> Please rename foo."));
   assert.equal(row.queued, 1);
@@ -515,7 +520,7 @@ async function main() {
   );
   check("PR panel: a confirmed merge starts one shipping card before the closed webhook", { ship: ships[0].ship });
 
-  // GitHub's closed webhook after it still tells the agent, once
+  // GitHub's closed webhook after a panel merge does not wake the agent or duplicate the ship.
   const late = await ok(
     webhook("pull_request", {
       action: "closed",
@@ -525,7 +530,7 @@ async function main() {
     }),
     "closed 12",
   );
-  assert.deepEqual([late.notified, late.ships], [1, 0]);
+  assert.deepEqual([late.notified, late.ships], [0, 0]);
   check("PR panel: update branch, merge pinned to the head (a head with new changes refused), merged at once in the panel, subscription and dork", {
     merged: merged.merged,
     staleHead: stale.status,

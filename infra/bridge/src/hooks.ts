@@ -724,7 +724,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
         : "You are not subscribed to any pull requests yet.",
     "",
     "How autonomy works here:",
-    `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when something happens on a PR you are subscribed to (CI, reviews, comments, conflicts, closed). They come from the system, not from the user: act on them.`,
+    `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when a PR you are subscribed to needs action (CI failures, review feedback, comments, conflicts, base branch changes, deploy verification, ship failures). Status-only updates (green/ready, plain approvals, merges and closes) are held quietly and delivered with your next turn instead of waking you. They come from the system, not from the user: act on them.`,
     "- Open pull requests ready for review, never as drafts, unless the user asked for drafts. When the user asks you to, mark a draft ready with `gh pr ready`.",
     "- Changes that build on each other or touch the same code go in one GitHub stack (`gh stack`), never side by side and never as a PR opened by hand on another PR's branch (`gh pr create --base <that branch>` is refused): `gh stack link --open <bottom branch> <top branch>` turns branches or open PRs into one, `gh stack init` then `gh stack submit --auto --open` starts one. The stacks skill (skill://stacks/SKILL.md) covers the rest. A new PR or a push that conflicts with another of your open PRs is pointed out once.",
     "- `gh pr create` subscribes you to the new PR. The `pr_subscribe`, `pr_unsubscribe` and `pr_list` tools of the dorks MCP server (or `dorks pr sub <pr>`, `dorks pr unsub <pr>`, `dorks pr list` in a shell) manage subscriptions (<pr> is a URL or owner/name#12).",
@@ -740,7 +740,7 @@ function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummar
       : []),
     ...(verification ? [verificationLine(verification)] : []),
     '- When the user tells you in this chat to merge a PR ("merge the release PR"), that is their approval: merge it yourself with `gh pr merge` (the repo\'s allowed method) once it can merge, and say so. Do not ask again.',
-    "- Otherwise, when a PR you need merged to continue or finish your work is ready (CI green, review comments addressed, approved if the repo needs a review), tell the user it is ready to merge, with its link: they merge it from the pull request panel. Say it in your final message and stop: you are woken when it merges, so you can carry on. Do not ask with a question or a card. Never merge a PR the user has not told you to merge.",
+    "- Otherwise, when a PR is ready to merge (CI green, review comments addressed, approved if the repo needs a review), tell the user it is ready to merge, with its link: they merge it from the pull request panel. Say it in your final message and stop. Do not ask with a question or a card. Never merge a PR the user has not told you to merge.",
     "- Every change you make ships as a pull request: when the work is done, validate it, commit, push and open a PR (or push to the PR it belongs to) without asking the user first. The user has authorized commits, pushes and PRs in this box.",
     "- Stopping with uncommitted changes, unpushed commits or a pushed branch without a PR is blocked: you will be told to finish shipping it.",
   ].join("\n");

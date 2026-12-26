@@ -10,8 +10,8 @@ import { workspaceRole } from "../teams";
 import type { RuntimeEnv } from "./env";
 import { sendCommands, type SessionRow } from "./lifecycle";
 import { realtimeFromEnv } from "../realtime/index.ts";
-import { prPatchOf, refreshOf, type PrPayload, type Refresh, type SubRow } from "./prState";
-import { applyPrPatch, notifySession, publishPrActivity } from "./prStore";
+import { prPatchOf, prUrl, refreshOf, type PrPayload, type Refresh, type SubRow } from "./prState";
+import { applyPrPatch, holdPrEvent, notifySession, publishPrActivity } from "./prStore";
 import { PrError, refreshPr } from "./pullRequest";
 
 export class GithubOpError extends Error {}
@@ -202,7 +202,7 @@ type Payload = {
   check_suite?: { conclusion?: string | null; head_branch?: string; pull_requests?: { number: number }[] };
 };
 
-export type PrEvent = { repo: string; numbers: number[]; kind: "review" | "comment" | "ci_failed" | "closed"; line: string; body?: string; author?: string };
+export type PrEvent = { repo: string; numbers: number[]; kind: "review" | "comment" | "ci_failed"; line: string; body?: string; author?: string; silent?: boolean };
 
 const QUOTE = 1200;
 const quote = (s: string) =>
@@ -214,24 +214,33 @@ const quote = (s: string) =>
 
 /**
  * What a webhook says about subscribed PRs, as a notification kind (shared notifyKind) and a line for the agent; or null. Reviews
- * and comments by the App's bot wake nobody. Personal author logins are checked per workspace. A passing suite is not news on its own: CI
- * passing reaches the agent as `ready` once the PR is also approved (transitionsOf), as on the Mac.
+ * and comments by the App's bot wake nobody. Personal author logins are checked per workspace. Status-only events (passing CI,
+ * merges/closes, body-less approvals) do not wake the agent: merges/closes and ready are held in applyPrPatch, and body-less
+ * approvals are marked `silent` here so notifyOf holds them for the next wake.
  */
 export function prEventOf(name: string, p: Payload, self?: string): PrEvent | null {
   const repo = p.repository?.full_name?.toLowerCase();
   if (!repo) return null;
   const mine = (u: User) => !!self && u?.login?.toLowerCase() === self.toLowerCase();
-  if (name === "pull_request" && p.action === "closed" && p.pull_request)
-    return { repo, numbers: [p.pull_request.number], kind: "closed", line: "PR #" + p.pull_request.number + " was " + (p.pull_request.merged ? "merged" : "closed") + "." };
-  if (name === "pull_request_review" && p.action === "submitted" && p.pull_request && p.review && !mine(p.review.user))
+  if (name === "pull_request_review" && p.action === "submitted" && p.pull_request && p.review && !mine(p.review.user)) {
+    const state = (p.review.state ?? "commented").toLowerCase();
+    const body = p.review.body?.trim() ? p.review.body : undefined;
+    // A body-less "commented" review wrapper arrives alongside individual inline review comments, which already wake the agent.
+    if (state === "commented" && !body) return null;
+    const login = p.review.user?.login ?? "someone";
+    const silent = state === "approved" && !body;
     return {
       repo,
       numbers: [p.pull_request.number],
       kind: "review",
-      line: "@" + (p.review.user?.login ?? "someone") + " reviewed PR #" + p.pull_request.number + ": " + (p.review.state ?? "commented").toLowerCase() + " (" + (p.review.html_url ?? "") + ").",
-      body: p.review.body ?? undefined,
+      line: silent
+        ? "@" + login + " approved PR #" + p.pull_request.number + (p.review.html_url ? " (" + p.review.html_url + ")." : ".")
+        : "@" + login + " reviewed PR #" + p.pull_request.number + ": " + state + " (" + (p.review.html_url ?? "") + ").",
+      body,
       author: p.review.user?.login,
+      ...(silent ? { silent: true } : {}),
     };
+  }
   if ((name === "issue_comment" && p.action === "created" && p.issue?.pull_request) || (name === "pull_request_review_comment" && p.action === "created")) {
     const number = p.issue?.number ?? p.pull_request?.number;
     if (!number || !p.comment || mine(p.comment.user)) return null;
@@ -337,14 +346,18 @@ async function notifyOf(env: RuntimeEnv, name: string, payload: Payload, install
        where s.repo = ? and s.number = ? and r.deleting = 0
          -- The session's own GitHub account: a personal workspace's owner, or the member a team session commits as.
          and not exists (select 1 from github_member_auth a where (a.org_id = s.org_id or (r.github_user_id is not null and a.user_id = r.account_user_id)) and lower(a.login) = lower(?))
-         -- An ended subscription hears nothing more, except the closing itself (a merge from the panel ends it before the webhook).
-         and (s.status != 'ended' or ? = 'closed')
+         -- An ended subscription hears nothing more.
+         and s.status != 'ended'
          and exists (select 1 from github_installations g where g.installation_id = ? and g.org_id = s.org_id and g.suspended_at is null)`,
     )
-      .bind(e.repo, number, e.author ?? null, e.kind, installation)
+      .bind(e.repo, number, e.author ?? null, installation)
       .all<SubRow>();
     const summary = e.line + (e.body?.trim() ? "\n" + quote(e.body.trim()) : "");
-    for (const sub of results) if (await notifySession(env, sub, [{ kind: e.kind, summary }], "delivery:" + (delivery ?? crypto.randomUUID()))) sent++;
+    const key = "delivery:" + (delivery ?? crypto.randomUUID());
+    for (const sub of results) {
+      if (e.silent) await holdPrEvent(env, sub, `${sub.repo}#${sub.number} (${prUrl(sub.repo, sub.number)}): ${e.line}`, key);
+      else if (await notifySession(env, sub, [{ kind: e.kind, summary }], key)) sent++;
+    }
   }
   return sent;
 }

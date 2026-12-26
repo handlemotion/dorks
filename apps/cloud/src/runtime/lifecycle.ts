@@ -14,6 +14,7 @@ import { TITLE_MAX, titleFromMessage, type MessageContext } from "@dorks/shared"
 import { waitUntil } from "cloudflare:workers";
 import type { Laps } from "./serverTiming";
 import { brainOf } from "./brainRef";
+import { attachHeldToCommand, heldEventsDigest, heldSessionEvents } from "./heldEvents";
 import { indexMessage, userMessageText } from "./messageSearch";
 
 export type SessionRow = {
@@ -148,10 +149,26 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     const r = reduce({ state: row.state as never, archived: !!row.archived, hasBox: !!row.box_id, queued, waiting: !!next && !row.queue_hold }, input);
     if (r.rejected) return r;
     const released = r.effects.includes("release_queue") && next ? next : null;
-    const commands = patch.command ? [patch.command] : [];
+    const commands = patch.command ? [{ ...patch.command }] : [];
     if (released) {
       commands.push(messageCommand(released.text, released.by_id ? { id: released.by_id, name: released.by_name ?? "" } : null));
       queued = true; // the released message is in flight until the bridge acks it
+    }
+    // Status-only PR updates held while idle ride along on the next turn-starting command (`frame.held`, invisible in the transcript),
+    // marked delivered atomically if this transition lands.
+    let heldDelivered: { cid: string }[] = [];
+    if (commands.length) {
+      const target = commands.findIndex((c) => attachHeldToCommand(c.body, "") !== null);
+      if (target >= 0) {
+        const held = await heldSessionEvents(env, id);
+        if (held.length) {
+          const body = attachHeldToCommand(commands[target]!.body, heldEventsDigest(held.map((h) => h.text)));
+          if (body) {
+            commands[target] = { ...commands[target]!, body };
+            heldDelivered = held;
+          }
+        }
+      }
     }
     // A Stop with messages queued holds them for the turn it stopped; that turn's end lets them go again. Send now's Stop holds
     // nothing: the message it put first goes out as soon as the turn ends.
@@ -223,6 +240,7 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
           .bind(cmd.cid, id, row.org_id, cmd.body, cmd.by, now, id, op),
       );
     if (released) stmts.push(db.prepare(`delete from runtime_queued_messages where id = ? and ${mine}`).bind(released.id, id, op));
+    for (const h of heldDelivered) stmts.push(db.prepare(`update runtime_held_events set delivered_at = ? where cid = ? and ${mine}`).bind(now, h.cid, id, op));
     // Search (messageSearch.ts): what was sent, and the reply a turn ended on, indexed only if this transition lands.
     const landed = { sql: mine, binds: [id, op] };
     for (const cmd of commands) {

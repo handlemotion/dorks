@@ -12,7 +12,7 @@ Claude Code stays stock. Autonomy is built from the bridge, plus hooks, a `gh` s
 | 2 | **Comment authors:** reviews and comments by the App's bot, and in a personal workspace by the owner's authorized login, are the agent's own and wake nobody. Every other author wakes it (`commentPolicy` is `all`; the allowlist in `packages/shared/src/autonomy.ts` is not applied by the Worker). |
 | 3 | **Identity:** the dork pushes and comments as the owner's GitHub account in a personal workspace, as the App's bot in a team ([GitHub](github.md)). |
 | 4 | **Subscriptions:** a dork auto-subscribes to PRs it creates, and subscribes on its own to other PRs the conversation is about when they relate to its work (the user asks about one or whether to merge it, it checks one's CI). The user can subscribe it to any other PR. Several dorks may follow one PR; each is notified. |
-| 5 | **When a PR is ready, the agent says so** and the owner merges it from the PR panel (see "Ready to merge"). When the owner told it in the chat to merge a PR, it merges it itself. |
+| 5 | **Status-only PR updates stay silent.** Ready-to-merge, plain approvals, merges and closes are held quietly for the agent's next wake instead of starting a turn (see "Ready to merge"). When the owner told it in the chat to merge a PR, it merges it itself. |
 | 6 | **Workflows:** the token needs workflow write access, so the agent may fix CI configuration. |
 | 7 | **CI fixes:** `CI_FIX_MAX_ATTEMPTS = 2` (`packages/shared/src/autonomy.ts`) is the budget the shared types and the notification text carry. The Worker does not count attempts or stall a subscription yet: every CI failure on a followed PR is delivered. |
 | 8 | **Validate locally before pushing.** The Stop hook and every CI-failure notification tell the agent to reproduce the failure and run the repo's checks locally before it pushes. |
@@ -22,7 +22,7 @@ Claude Code stays stock. Autonomy is built from the bridge, plus hooks, a `gh` s
 
 ## Ready to merge
 
-When a PR is ready the agent says so in its answer, with the link, and stops. There is no merge card in the chat: the owner merges from the PR panel (`POST /api/dorks/:id/pr/merge`, `apps/cloud/src/runtime/pullRequest.ts`, pinned to the head commit shown), and the `closed` event wakes the agent. When the owner says in the chat to merge a PR, the agent merges it itself with `gh pr merge`; it never merges a PR the owner has not told it to merge.
+There is no merge card in the chat: the owner merges from the PR panel (`POST /api/dorks/:id/pr/merge`, `apps/cloud/src/runtime/pullRequest.ts`, pinned to the head commit shown). Status-only PR updates (`ready`, plain approvals with no body, merges and closes) are held in `runtime_held_events` instead of waking the agent to acknowledge them, and ride along on `frame.held` the next time the worker wakes (a user message or an actionable event like `deployed` or `ship_failed`). After a merge, the shipping card appends directly to the bottom of the worker's reply. When the owner says in the chat to merge a PR, the agent merges it itself with `gh pr merge`; it never merges a PR the owner has not told it to merge.
 
 A box started from an older bridge still has the `pr_merge_request` tool; the Worker refuses its `merge` op and tells the agent the above. Old transcripts keep `merge_request` and `merge_decision` events, which clients skip. In the thread, an event's bubble only ever sits between two turns; an event that arrives while the agent works shows after that turn, if the agent goes on because of it.
 

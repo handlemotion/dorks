@@ -4,6 +4,7 @@ import { renderNotification } from "@dorks/core/notifyRender";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { sessionCard } from "./chatCards";
 import type { RuntimeEnv } from "./env";
+import { holdSessionEvent } from "./heldEvents";
 import { dispatch } from "./lifecycle";
 import { changed, nextState, prUrl, standingConflict, standingReady, transitionsOf, type PrPatch, type SubRow } from "./prState";
 import { startShip } from "./ships";
@@ -23,11 +24,30 @@ export async function leads(env: RuntimeEnv, sessionId: string, repo: string, nu
   return !!(await env.DB.prepare(`select 1 from runtime_pr_subscriptions s where s.session_id = ? and s.repo = ? and s.number = ? and ${LEADS}`).bind(sessionId, repo, number).first());
 }
 
+async function recordPrEnd(env: RuntimeEnv, prev: SubRow, next: SubRow, now: number) {
+  if (next.state === prev.state || (next.state !== "merged" && next.state !== "closed")) return;
+  const url = prUrl(next.repo, next.number);
+  if (next.state === "merged") {
+    await sessionCard(env, next.session_id, [{ type: "pr_merged", url, number: next.number }], `pr_merged|${next.repo}#${next.number}`);
+    const base = next.base_ref ? ` into ${next.base_ref}` : "";
+    await holdPrEvent(
+      env,
+      next,
+      `${next.repo}#${next.number} (${url}): PR #${next.number} was merged${base}. Don't push to this branch again; follow-ups go in a new PR from the default branch.`,
+      "closed:merged",
+      now,
+    );
+    return;
+  }
+  await holdPrEvent(env, next, `${next.repo}#${next.number} (${url}): PR #${next.number} was closed without merging.`, `closed:closed:${next.head_sha?.slice(0, 12) ?? ""}`, now);
+}
+
 /**
  * Applies a patch to the subscriptions of one PR: those of `orgId`'s sessions, or of the orgs linked to `installation` (a
  * webhook). Each session whose view changed gets its invalidations; one that sees the PR merge for the first time gets the
- * transcript's pr_merged card (once: the card's id is the PR's), and one whose PR started to conflict, changed base or became ready
- * wakes its agent (transitionsOf). Returns the sessions that changed.
+ * transcript's pr_merged card (once: the card's id is the PR's), and status-only moves (ready, merged, closed) are held quietly for
+ * the agent's next wake instead of starting a turn. Actionable moves (conflict, base_changed) wake the agent. Returns the sessions
+ * that changed.
  */
 export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number, patch: PrPatch, scope: { orgId: string } | { installation: number }, now = Date.now()) {
   const { results } = await (
@@ -40,6 +60,7 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
   const touched: SubRow[] = [];
   for (const row of results) {
     const n = nextState(row, patch, now);
+    const merged = { ...row, ...n };
     if (changed(row, n)) {
       await env.DB.prepare(
         "update runtime_pr_subscriptions set status = ?, state = ?, ci = ?, review = ?, mergeable = ?, title = ?, head_ref = ?, base_ref = ?, head_sha = ?, merged_at = ?, merged_by = ?, stack_number = ?, stack_position = ?, updated_at = ? where session_id = ? and repo = ? and number = ?",
@@ -64,17 +85,18 @@ export async function applyPrPatch(env: RuntimeEnv, repo: string, number: number
           number,
         )
         .run();
-      touched.push({ ...row, ...n });
-      if (n.state === "merged" && row.state !== "merged") await sessionCard(env, row.session_id, [{ type: "pr_merged", url: prUrl(repo, number), number }], `pr_merged|${repo}#${number}`);
+      touched.push(merged);
+      await recordPrEnd(env, row, merged, now);
       // Conflicts and ready go out below, under their own keys, so a later read can offer them again without telling twice.
       const moved = transitionsOf(row, n, patch).filter((t) => t.kind !== "conflict" && t.kind !== "ready");
-      if (moved.length) await notifySession(env, { ...row, ...n }, moved, moved.map((t) => t.key).join(","));
+      if (moved.length) await notifySession(env, merged, moved, moved.map((t) => t.key).join(","));
     }
-    // Told until heard: a conflict or ready-to-merge state whose first notification did not reach the chat that leads the PR is offered on every read.
+    // Told until heard: a conflict whose first notification did not reach the chat that leads the PR is offered on every read.
     const conflict = standingConflict(n);
-    if (conflict) await notifySession(env, { ...row, ...n }, [conflict], conflict.key);
+    if (conflict) await notifySession(env, merged, [conflict], conflict.key);
+    // Ready to merge is status-only: hold it quietly for the next wake instead of waking the agent to acknowledge it.
     const ready = standingReady(n, patch);
-    if (ready) await notifySession(env, { ...row, ...n }, [ready], ready.key);
+    if (ready) await holdPrEvent(env, merged, `${repo}#${number} (${prUrl(repo, number)}): ${ready.summary}`, ready.key, now);
     // A REST read can supply the merge SHA even after the panel has recorded the merge. The webhook uses the same insert.
     if ("orgId" in scope && patch.mergeSha && patch.baseRef) {
       await startShip(env, { sessionId: row.session_id, repo, number, title: n.title, baseRef: patch.baseRef, sha: patch.mergeSha, mergedAt: patch.mergedAt });
@@ -172,6 +194,22 @@ export async function notifySession(env: RuntimeEnv, row: SubRow, items: { kind:
     return !!r && !r.rejected;
   } catch (e) {
     console.error("pr: could not notify the agent", e instanceof Error ? e.message.slice(0, 200) : e);
+    return false;
+  }
+}
+
+/**
+ * Records a status-only PR update for the leading session so it rides along on the next wake (`frame.held`) without waking an idle
+ * worker to acknowledge it. Idempotent on `key`, including after delivery.
+ */
+export async function holdPrEvent(env: RuntimeEnv, row: SubRow, line: string, key: string, now = Date.now()) {
+  const live = await env.DB.prepare("select 1 from runtime_sessions where id = ? and archived = 0 and deleting = 0").bind(row.session_id).first();
+  if (!live || !(await leads(env, row.session_id, row.repo, row.number))) return false;
+  const cid = "pr-" + (await digest(`${row.session_id}|${row.repo}#${row.number}|${key}`));
+  try {
+    return await holdSessionEvent(env, row.session_id, cid, line, now);
+  } catch (e) {
+    console.error("pr: could not hold PR update", e instanceof Error ? e.message.slice(0, 200) : e);
     return false;
   }
 }
