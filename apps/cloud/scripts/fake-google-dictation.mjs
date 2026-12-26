@@ -1,4 +1,4 @@
-// A stand-in for the two Gemini API calls dictation makes (src/runtime/dictation.ts): GET /v1beta/models (is the key taken) and
+// A stand-in for the Gemini API call dictation makes (src/runtime/dictation.ts):
 // POST /v1beta/auth_tokens (a one-use token for a recording), kept in memory. It makes tokens, it transcribes nothing. Point a local
 // Worker at it with DEV=1, DICTATION_GOOGLE_URL=http://127.0.0.1:8793 and any DICTATION_GOOGLE_API_KEY (.dev.vars.example).
 //   node scripts/fake-google-dictation.mjs [port]     GET /calls lists what it was asked, without the keys
@@ -18,7 +18,6 @@ export function fakeGoogleDictation(port = 8793) {
     // The key is never kept: only whether one came, and how long it was.
     calls.push({ method: req.method, path, keyLength: typeof key === "string" ? key.length : 0, body });
     if (!key || key === "refused") return json(400, { error: { status: "INVALID_ARGUMENT", details: [{ reason: "API_KEY_INVALID" }] } });
-    if (req.method === "GET" && path === "/v1beta/models") return json(200, { models: [] });
     if (req.method === "POST" && path === "/v1beta/auth_tokens") return json(200, { name: `auth_tokens/fake-${++n}`, expireTime: body?.expireTime });
     json(404, { error: { status: "NOT_FOUND" } });
   });

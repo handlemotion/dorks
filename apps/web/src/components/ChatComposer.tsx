@@ -43,7 +43,7 @@ import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
 import { PROSE_INPUT } from '@/lib/proseInput'
 import { useDictation } from '../lib/dictation/useDictation'
-import { DictateHint, DictationBar, DictationConnect, DictationNotice } from './Dictation'
+import { DictateHint, DictationBar, DictationNotice } from './Dictation'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin' | 'pi'
 
@@ -1447,7 +1447,6 @@ export function Composer({
           showRepo={showRepo}
         />
         <DictationNotice dictation={dictation} className="px-3.5 pt-2" />
-        <DictationConnect dictation={dictation} />
       </form>
     </div>
   )

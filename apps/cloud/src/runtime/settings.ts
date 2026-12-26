@@ -147,7 +147,7 @@ export async function cloudSettings(env: RuntimeEnv, orgId: string, userId?: str
     claudeCodeMode(env, orgId),
     personalOwner(env, orgId),
     // Dictation (src/runtime/dictation.ts): whether the reader saved their own key (never the key) and what a recording runs on.
-    userId ? dictationSettings(env, orgId, userId) : undefined,
+    userId ? dictationSettings(env, orgId) : undefined,
     // Boat's sign-in: the last refresh that failed and, once Boat refused the grant, why and when (src/runtime/boatAuth.ts).
     boatAuthStatus(env as BoatAuthEnv, orgId),
   ]);

@@ -1,10 +1,9 @@
 // Dictation: a member says a prompt instead of typing it (docs/dictation.md). The speech-to-text runs with a provider, on Dorks'
-// account where the workspace's plan includes it or on the member's own (their key, their bill), which wins when both are there.
-// The key stays in the Worker either way: for each recording the browser gets a short-lived grant and streams the microphone
-// straight to the provider with it. Kept apart from the rest of @dorks/shared so the web app and the Worker can import just this
-// (`@dorks/shared/dictation`).
+// account where the workspace's plan includes it. The key stays in the Worker: for each recording the browser gets a short-lived
+// grant and streams the microphone straight to the provider with it. Kept apart from the rest of @dorks/shared so the web app and
+// the Worker can import just this (`@dorks/shared/dictation`).
 
-/** The providers a member can connect, in the order Settings lists them. Another one slots in here and in the two provider maps. */
+/** The speech-to-text providers. Another one slots in here and in the two provider maps. */
 export const DICTATION_PROVIDERS = ["google"] as const;
 export type DictationProviderId = (typeof DICTATION_PROVIDERS)[number];
 /**
@@ -14,12 +13,7 @@ export type DictationProviderId = (typeof DICTATION_PROVIDERS)[number];
 export type DictationSource = DictationProviderId | "mock" | "browser";
 
 export type DictationProviderInfo = {
-  /** Whose account the key is. */
   label: string;
-  /** What the Connect dialog calls the key. */
-  keyLabel: string;
-  /** Where the member makes one. */
-  keyUrl: string;
   /** The provider's id of the streaming transcription model, and its name. */
   model: string;
   modelName: string;
@@ -30,25 +24,22 @@ export type DictationProviderInfo = {
 export const DICTATION_PROVIDER_INFO: Record<DictationProviderId, DictationProviderInfo> = {
   // Gemini Transcribe Live 1 on the Gemini Live API (released 2026-12-10): interim and final transcripts, punctuation, 88 languages
   // with detection, 10 minutes a session, and ephemeral tokens for a browser (aistudio.google.com/docs/live-api/live-transcribe).
-  google: { label: "Google", keyLabel: "Gemini API Key", keyUrl: "https://aistudio.google.com/apikey", model: "gemini-transcribe-live-1", modelName: "Gemini Transcribe Live 1", sessionMinutes: 10 },
+  google: { label: "Google", model: "gemini-transcribe-live-1", modelName: "Gemini Transcribe Live 1", sessionMinutes: 10 },
 };
 
 export const isDictationProvider = (p: unknown): p is DictationProviderId => typeof p === "string" && (DICTATION_PROVIDERS as readonly string[]).includes(p);
 
-/** What a recording runs on: the workspace's plan (Dorks' account with the provider), the member's own key, or neither. */
-export type DictationVia = "plan" | "key" | "none";
+/** What a recording runs on: the workspace's plan (Dorks' account with the provider), or nothing of Dorks'. */
+export type DictationVia = "plan" | "none";
 
-/**
- * Settings' view of dictation for the reader: the provider on offer and whether their own key is saved (`connected`), never a
- * value. `via` is what their next recording runs on; it is absent from a Worker older than the plan's dictation.
- */
-export type DictationSettings = { provider: DictationSource; connected: boolean; via?: DictationVia };
+/** Settings' view of dictation: the provider, and what the next recording runs on (absent from an older Worker). */
+export type DictationSettings = { provider: DictationSource; via?: DictationVia };
 
 /** What one recording runs on: a token the provider takes instead of the key, good for one session and only for transcription. */
 export type DictationGrant = {
   provider: DictationSource;
   model: string;
-  /** The provider's short-lived token. Never the member's key. */
+  /** The provider's short-lived token. Never the key. */
   token: string;
   /** The provider API version the token was made for. */
   apiVersion?: string;
@@ -58,14 +49,14 @@ export type DictationGrant = {
   expiresAt: number;
   /** The language hints the token carries (BCP-47); empty: the model detects the language. */
   languages: string[];
-  /** Whose account it is on: the plan's (the browser reports its end, `POST /api/dictation/session/end`) or the member's own key. */
-  via?: "plan" | "key";
+  /** On the plan: the browser reports its end (`POST /api/dictation/session/end`). */
+  via?: "plan";
   /** How long this recording may run, when that is shorter than the provider's own session. */
   maxSeconds?: number;
 };
 
 /** The Worker's error codes on the dictation routes, which the composer turns into its own lines. */
-export type DictationFailure = "no_key" | "key_refused" | "limit" | "provider";
+export type DictationFailure = "not_included" | "key_refused" | "limit" | "provider";
 
 /**
  * The locales Gemini Transcribe Live 1 lists (aistudio.google.com/docs/models/gemini-transcribe-live-1), a language's usual one

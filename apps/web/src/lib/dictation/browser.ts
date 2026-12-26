@@ -1,5 +1,5 @@
-// Dictation on the browser's own speech recognition (the Web Speech API), for a member with neither a plan that includes dictation
-// nor a key of their own (docs/dictation.md). The browser opens the microphone and does the listening itself, through whatever
+// Dictation on the browser's own speech recognition (the Web Speech API), for a member whose plan does not include
+// dictation (docs/dictation.md). The browser opens the microphone and does the listening itself, through whatever
 // service it uses (Chrome and Edge send the audio to their maker's servers; Safari uses Apple's), so no grant comes from Dorks'
 // server and no audio passes through this code: the stream below only turns the recognizer's results into the session's events.
 import type { DictationGrant } from '@dorks/shared/dictation'
@@ -72,8 +72,8 @@ export const browserGrant = (languages: readonly string[], now = Date.now()): Di
 
 const BLOCKED = "Dorks can't hear you: microphone access is blocked. Allow it for this site in your browser, then try again."
 const NO_MICROPHONE = 'No microphone found. Connect one and try again.'
-const NOT_HERE = "This browser's speech recognition is not available here. Connect a Google API key to dictate."
-const NO_SERVICE = "This browser's speech recognition could not reach its service. Try again, or connect a Google API key to dictate."
+const NOT_HERE = "This browser's speech recognition is not available here. Dictation is included with Dorks Teams."
+const NO_SERVICE = "This browser's speech recognition could not reach its service. Try again in a moment."
 
 /** How long the recognizer has to start once the microphone is allowed... */
 export const SPEECH_START_MS = 8000
@@ -97,15 +97,15 @@ async function promptPending(): Promise<boolean> {
   }
 }
 
-/** The recognizer's refusal to start, as the composer's line. `not-connected` opens the Connect dialog: the key is what is left. */
+/** The recognizer's refusal to start, as the composer's line. */
 function startProblem(code: string): DictationFailed {
   if (code === 'not-allowed') return new DictationFailed('denied', BLOCKED)
   if (code === 'audio-capture') return new DictationFailed('no-microphone', NO_MICROPHONE)
   // The service could not be reached, or the recognizer stopped as soon as it started: this time, perhaps not the next.
-  if (code === 'network' || code === 'dropped') return new DictationFailed('not-connected', NO_SERVICE)
+  if (code === 'network' || code === 'dropped') return new DictationFailed('unavailable', NO_SERVICE)
   // The browser has the API and no service behind it (a policy, a webview, a language it does not do): not worth trying again.
   remember('off')
-  return new DictationFailed('not-connected', NOT_HERE)
+  return new DictationFailed('unavailable', NOT_HERE)
 }
 
 /**

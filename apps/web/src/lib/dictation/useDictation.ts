@@ -1,12 +1,12 @@
 // A composer's dictation (docs/dictation.md): the mic starts a recording that writes into the composer's own text, at the caret, and
 // ends with Accept (the transcript stays, as ordinary text; nothing is sent) or Cancel (the text is as it was). While it records the
 // keyboard is its own: Enter accepts, Escape cancels. ⇧⌘D (Ctrl ⇧ D) starts it in the focused composer, or the page's main one, and
-// stops it again. It runs on the workspace's plan or the member's own key (lib/dictation/engine.ts); with neither, on the browser's
-// own speech recognition where there is one, and otherwise the mic opens the Connect dialog. One recording at a time in the window.
+// stops it again. It runs on the workspace's plan (lib/dictation/engine.ts), else on the browser's own
+// speech recognition where there is one, and otherwise the mic says what it needs. One recording at a time in the window.
 import { useCallback, useEffect, useRef, useState, type RefObject } from 'react'
 import { usePhoneThread } from '../../phone/context'
 import { browserGrant, browserSpeech, browserTransport } from './browser'
-import { dictationEngine } from './engine'
+import { dictationEngine, NO_ENGINE } from './engine'
 import { useDictationHost } from './host'
 import { browserMicrophone } from './microphone'
 import { startDictation, type DictationControls } from './session'
@@ -47,7 +47,6 @@ export function useDictation({
   const phone = usePhoneThread()
   const [phase, setPhase] = useState<DictationPhase>('idle')
   const [notice, setNotice] = useState<string>()
-  const [connecting, setConnecting] = useState(false)
   const controls = useRef<DictationControls | undefined>(undefined)
   const self = useRef({})
   const latest = useRef({ text, setText, host, disabled, main })
@@ -59,7 +58,7 @@ export function useDictation({
     const { host, text, disabled } = latest.current
     if (!host || controls.current || recordingIn || disabled) return
     const engine = dictationEngine(host.settings, browserSpeech())
-    if (engine === 'none') return setConnecting(true)
+    if (engine === 'none') return setNotice(NO_ENGINE)
     // The browser's own recognition opens the microphone itself, and its grant is made here: no server is asked.
     const browser = engine === 'browser'
     const languages = () => (navigator.languages?.length ? navigator.languages : [navigator.language])
@@ -88,10 +87,8 @@ export function useDictation({
         controls.current = undefined
         if (recordingIn === self.current) recordingIn = null
         setPhase('idle')
-        if (outcome.kind === 'failed') {
-          setNotice(outcome.message)
-          if (outcome.problem === 'not-connected') setConnecting(true)
-        } else if (outcome.kind === 'accepted' && outcome.notice) setNotice(outcome.notice)
+        if (outcome.kind === 'failed') setNotice(outcome.message)
+        else if (outcome.kind === 'accepted' && outcome.notice) setNotice(outcome.notice)
         // The cursor goes back in the box, after what was said, once the text has rendered.
         const caret = outcome.kind === 'accepted' ? outcome.caret : from
         requestAnimationFrame(() => {
@@ -140,8 +137,6 @@ export function useDictation({
 
   return {
     offered,
-    /** The member's own key is saved. */
-    connected: !!host?.settings.connected,
     /** What the next recording runs on. */
     engine: host ? dictationEngine(host.settings, browserSpeech()) : 'none',
     phase,
@@ -153,9 +148,5 @@ export function useDictation({
     /** A line to show under the box: why the last recording failed or stopped by itself. */
     notice,
     dismissNotice: useCallback(() => setNotice(undefined), []),
-    /** The Connect dialog is open. */
-    connecting,
-    setConnecting,
-    saveKey: host?.saveKey,
   }
 }

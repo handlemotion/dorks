@@ -84,7 +84,6 @@ import type {
   BuildProductionView,
   MemberSettings,
   DictationGrant,
-  DictationSettings,
   DorkMachine,
   Provider,
 } from "./types.ts";
@@ -336,9 +335,7 @@ export function createApi(config: ApiConfig) {
     /** The member's own settings, for all their dorks (when finished workers are marked done). */
     getMemberSettings: () => request<MemberSettings>("GET", "/api/member-settings"),
     saveMemberSettings: (patch: Partial<MemberSettings>) => request<MemberSettings>("PUT", "/api/member-settings", patch),
-    /** Dictation (docs/dictation.md): saves the member's own speech-to-text key ("" forgets it). Write-only: it never comes back. */
-    setDictationKey: (key: string) => request<DictationSettings>("PUT", "/api/dictation/key", { key }),
-    /** A grant for one recording: the provider's short-lived token, with the member's languages as hints. */
+    /** Dictation (docs/dictation.md): what one recording runs on, the provider's short-lived token and never the key. */
     startDictation: (languages: readonly string[]) => request<DictationGrant>("POST", "/api/dictation/session", { languages }),
     /** A recording on the plan is over, after this many seconds of listening. The server logs it; nothing is counted. */
     endDictation: (seconds: number) => request<{ ok: boolean }>("POST", "/api/dictation/session/end", { seconds }),

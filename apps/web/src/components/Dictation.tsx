@@ -1,21 +1,14 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
 import { CheckIcon, LoaderCircleIcon, MicIcon, MicOffIcon, XIcon } from '@dorks/ui/icons'
-import { DICTATION_PROVIDER_INFO } from '@dorks/shared'
-import { Button } from '@dorks/ui/button'
-import { Dialog, DialogContent } from '@dorks/ui/dialog'
-import { Field, FieldLabel } from '@dorks/ui/field'
-import { Input } from '@dorks/ui/input'
 import { InputGroupButton } from '@dorks/ui/input-group'
 import { ENGINE_LABELS } from '../lib/dictation/engine'
 import { DICTATE_KEYS, type Dictation } from '../lib/dictation/useDictation'
-import { usePending } from '../lib/pending'
 import { KeyHints } from './Keys'
-import { SettingsDialogHeader } from './settings/kit/dialog'
 import { Tip } from './Tip'
 
 const ROUND = 'size-7 shrink-0 rounded-full!'
 
-/** The mic's tooltip: the shortcut, and under it what the recording runs on (the plan, or the member's own key). */
+/** The mic's tooltip: the shortcut, and under it what the recording runs on (the plan, or the browser). */
 export function DictateHint({ dictation }: { dictation: Dictation }) {
   const engine = dictation.engine === 'none' ? undefined : ENGINE_LABELS[dictation.engine]
   return (
@@ -31,7 +24,7 @@ export function DictateHint({ dictation }: { dictation: Dictation }) {
 }
 
 /**
- * The composer's mic: starts dictation (or opens the Connect dialog while there is nothing to run it on). Its tooltip carries the
+ * The composer's mic: starts dictation (or says what it needs while there is nothing to run it on). Its tooltip carries the
  * shortcut and what it runs on.
  */
 export function DictationButton({ dictation, disabled, className }: { dictation: Dictation; disabled?: boolean; className?: string }) {
@@ -103,84 +96,6 @@ export function DictationNotice({ dictation, className }: { dictation: Dictation
         <XIcon className="size-3.5" />
       </button>
     </p>
-  )
-}
-
-/** The Connect dialog a composer's mic opens while there is nothing to run dictation on. */
-export function DictationConnect({ dictation }: { dictation: Dictation }) {
-  if (!dictation.saveKey) return null
-  return <DictationKeyDialog open={dictation.connecting} onOpenChange={dictation.setConnecting} connected={dictation.connected} included={dictation.engine === 'plan'} saveKey={dictation.saveKey} />
-}
-
-/**
- * Settings › Connections' Dictation entry and the composer's Connect dialog: the member's own Google API key. Write-only: the
- * server keeps it encrypted and only ever says whether one is saved. `included`: the workspace's plan includes dictation, so the
- * key is a choice (their own Google account instead of Dorks'), not what turns it on.
- */
-export function DictationKeyDialog({
-  open,
-  onOpenChange,
-  connected,
-  included,
-  saveKey,
-}: {
-  open: boolean
-  onOpenChange: (open: boolean) => void
-  connected: boolean
-  included?: boolean
-  saveKey: (key: string) => Promise<void>
-}) {
-  const info = DICTATION_PROVIDER_INFO.google
-  const [key, setKey] = useState('')
-  const { run, pending } = usePending()
-  const save = (value: string) =>
-    void run(async () => {
-      await saveKey(value)
-      setKey('')
-      onOpenChange(false)
-    })
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent>
-        <SettingsDialogHeader title="Dictation" description={connected ? ENGINE_LABELS.key : included ? ENGINE_LABELS.plan : 'Say a prompt instead of typing it'} />
-        {open && (
-          <form
-            data-slot="dialog-body"
-            data-testid="dictation-connect"
-            className="flex flex-col gap-4"
-            onSubmit={(event) => {
-              event.preventDefault()
-              if (key.trim()) save(key.trim())
-            }}
-          >
-            <p className="text-sm text-muted-foreground">
-              {included
-                ? `Dictation is included with your plan and runs on Google's ${info.modelName}. With your own API key it runs on your Google account instead, and usage shows there.`
-                : `Dictation runs on Google's ${info.modelName} with your own API key, so usage shows in your Google account.`}{' '}
-              Dorks keeps the key encrypted and stores no audio. Create a key in{' '}
-              <a href={info.keyUrl} target="_blank" rel="noreferrer" className="text-foreground underline underline-offset-2">
-                Google AI Studio
-              </a>
-              .
-            </p>
-            <Field>
-              <FieldLabel htmlFor="dictation-key">{info.keyLabel}</FieldLabel>
-              <Input id="dictation-key" type="password" autoComplete="off" value={key} onChange={(event) => setKey(event.target.value)} />
-            </Field>
-            <div className="flex justify-end gap-2">
-              {connected && (
-                <Button type="button" size="sm" variant="destructive" disabled={pending} onClick={() => save('')}>
-                  Disconnect
-                </Button>
-              )}
-              <Button type="submit" size="sm" variant="outline" disabled={!key.trim() || pending}>
-                {connected ? 'Replace' : 'Connect'}
-              </Button>
-            </div>
-          </form>
-        )}
-      </DialogContent>
-    </Dialog>
   )
 }
 

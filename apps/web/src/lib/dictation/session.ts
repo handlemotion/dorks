@@ -39,7 +39,7 @@ export interface Microphone {
   stop(): void
 }
 
-export type DictationProblem = 'denied' | 'no-microphone' | 'unsupported' | 'not-connected' | 'unavailable'
+export type DictationProblem = 'denied' | 'no-microphone' | 'unsupported' | 'unavailable'
 
 /** Why a dictation could not run, with the line to show. */
 export class DictationFailed extends Error {

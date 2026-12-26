@@ -1210,11 +1210,6 @@ export class DorksClient {
       this.invalidate("roster");
       return r;
     },
-    /** The member's own speech-to-text key for dictation ("" disconnects); Settings then says whether one is saved. */
-    setDictationKey: async (key: string) => {
-      await this.api.setDictationKey(key);
-      this.invalidate("settings");
-    },
     /** What one recording runs on: the provider's short-lived token, never the key. */
     startDictation: (languages: readonly string[]) => this.api.startDictation(languages),
     /** Reports the end of a recording on the plan, which the server logs. A report that fails is nobody's problem to see. */

@@ -2,7 +2,7 @@ import { useEffect, useState, type ReactNode } from 'react'
 import type { AccountScope, AgentAccounts, AgentSource, ConnectFlow, ConnectProvider, Settings } from '@dorks/client'
 import { useDorksClient, useUsage } from '@dorks/client/react'
 import { nscTokenCreateCommand } from '@dorks/shared'
-import { MicFilledIcon, SmartphoneIcon } from '@dorks/ui/icons'
+import { SmartphoneIcon } from '@dorks/ui/icons'
 import { AppleLogo } from '../OsLogos'
 import { Button } from '@dorks/ui/button'
 import { Dialog, DialogContent } from '@dorks/ui/dialog'
@@ -10,9 +10,6 @@ import { Field, FieldLabel } from '@dorks/ui/field'
 import { Input } from '@dorks/ui/input'
 import { LOGOS, Logo } from '@dorks/ui/logo'
 import { AntigravitySignIn, CliSignIn, CodexSignIn } from '../AntigravitySignIn'
-import { DictationKeyDialog } from '../Dictation'
-import { browserSpeech } from '../../lib/dictation/browser'
-import { dictationEngine, ENGINE_LABELS } from '../../lib/dictation/engine'
 import { usePending } from '../../lib/pending'
 import { SettingsActionRow, SettingsGroup, SettingsSection, SettingsSections, SettingsSelectRow, type SettingsOption } from './kit'
 import { SettingsDialogHeader } from './kit/dialog'
@@ -29,7 +26,6 @@ export function ConnectionsPage({ settings }: { settings: Settings }) {
       <SettingsSection title="Providers">
         <SettingsGroup label="Provider connections">
           <OwnAccounts settings={settings} own={settings} />
-          <DictationAccount settings={settings} />
         </SettingsGroup>
       </SettingsSection>
       <Machines settings={settings} />
@@ -277,7 +273,6 @@ function TeamConnections({ settings, accounts }: { settings: Settings; accounts:
       <SettingsSection title="Your subscriptions" description="Your own, the same in every workspace. Only your workers use them.">
         <SettingsGroup>
           <OwnAccounts settings={settings} own={own} account="personal" />
-          <DictationAccount settings={settings} />
         </SettingsGroup>
       </SettingsSection>
       <Machines settings={settings} />
@@ -306,41 +301,6 @@ function OwnAccounts({ settings, own, account }: { settings: Settings; own: Agen
           <DevinSignIn connected={!!own.devinReady} account={account} />
         </Account>
       )}
-    </>
-  )
-}
-
-/**
- * Dictation (docs/dictation.md): what the reader's recordings run on. Included with the workspace's plan, their own Google API key
- * (which wins, and is theirs in every workspace), or not set up. Shown where the server offers dictation
- * (`Settings.dictation`).
- */
-function DictationAccount({ settings }: { settings: Settings }) {
-  const { actions } = useDorksClient()
-  const [open, setOpen] = useState(false)
-  const dictation = settings.dictation
-  if (!dictation) return null
-  const engine = dictationEngine(dictation)
-  const action = engine === 'key' ? 'Manage' : engine === 'plan' ? 'Use your key' : 'Connect'
-  const ready = engine === 'key' || engine === 'plan'
-  return (
-    <>
-      <SettingsActionRow
-        icon={MicFilledIcon}
-        status={ready ? 'connected' : 'idle'}
-        statusLabel={ready ? 'Ready' : 'Not set up'}
-        label="Dictation"
-        description={
-          <span data-testid="dictation-status" data-state={engine}>
-            {ENGINE_LABELS[engine]}
-            {dictationEngine(dictation, browserSpeech()) === 'browser' && ` · Uses ${ENGINE_LABELS.browser.replace(/^T/, 't')}`}
-          </span>
-        }
-        actionLabel={action}
-        actionAriaLabel={`${action} for Dictation`}
-        onAction={() => setOpen(true)}
-      />
-      <DictationKeyDialog open={open} onOpenChange={setOpen} connected={dictation.connected} included={engine === 'plan'} saveKey={actions.setDictationKey} />
     </>
   )
 }

@@ -155,11 +155,11 @@ describe("the browser's own speech recognition", () => {
     expect((await refused((f) => f.rec.onerror!({ error: 'audio-capture' }))).problem).toBe('no-microphone')
   })
 
-  it('a browser with the API and no service behind it opens the Connect dialog, from then on straight away', async () => {
+  it('a browser with the API and no service behind it is not tried again', async () => {
     vi.stubGlobal('webkitSpeechRecognition', class {})
     const e = await refused((f) => f.rec.onerror!({ error: 'service-not-allowed' }))
-    expect(e.problem).toBe('not-connected')
-    expect(e.message).toBe("This browser's speech recognition is not available here. Connect a Google API key to dictate.")
+    expect(e.problem).toBe('unavailable')
+    expect(e.message).toBe("This browser's speech recognition is not available here. Dictation is included with Dorks Teams.")
     expect(store.get(BROWSER_SPEECH_KEY)).toBe('off')
     expect(browserSpeech()).toBe(false)
   })
@@ -171,7 +171,7 @@ describe("the browser's own speech recognition", () => {
       await vi.advanceTimersByTimeAsync(1)
       expect(f.calls).toEqual(['start', 'abort'])
     })
-    expect(e.problem).toBe('not-connected')
+    expect(e.problem).toBe('unavailable')
     expect(store.get(BROWSER_SPEECH_KEY)).toBe('off')
   })
 
@@ -183,22 +183,22 @@ describe("the browser's own speech recognition", () => {
       f.rec.onerror!({ error: 'audio-capture' })
     })
     expect(none.problem).toBe('no-microphone')
-    // A browser whose speech service cannot be reached, and one that just stops: the Connect dialog, and another try next time.
+    // A browser whose speech service cannot be reached, and one that just stops: a line, and another try next time.
     for (const drop of [(f: ReturnType<typeof fakeRecognizer>) => f.rec.onerror!({ error: 'network' }), (f: ReturnType<typeof fakeRecognizer>) => f.rec.onend!()]) {
       const e = await refused(async (f) => {
         f.rec.onstart!()
         await vi.advanceTimersByTimeAsync(300)
         drop(f)
       })
-      expect(e.problem).toBe('not-connected')
+      expect(e.problem).toBe('unavailable')
       expect(e.message).toMatch(/could not reach its service/)
     }
     expect(store.get(BROWSER_SPEECH_KEY)).toBeUndefined()
   })
 
-  it('a service that cannot be reached opens the Connect dialog this once', async () => {
+  it('a service that cannot be reached is tried again next time', async () => {
     const e = await refused((f) => f.rec.onerror!({ error: 'network' }))
-    expect(e.problem).toBe('not-connected')
+    expect(e.problem).toBe('unavailable')
     expect(e.message).toMatch(/could not reach its service/)
     expect(store.get(BROWSER_SPEECH_KEY)).toBeUndefined()
   })

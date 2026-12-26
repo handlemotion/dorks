@@ -241,10 +241,10 @@ describe('when it goes wrong', () => {
     expect(d.state.grants).toBe(0)
   })
 
-  it("no key is the server's line, and the microphone is let go", async () => {
-    const d = dictate({ grant: async () => Promise.reject(new DictationFailed('not-connected', 'Connect a Google API key.')) })
+  it("a refused grant is the server's line, and the microphone is let go", async () => {
+    const d = dictate({ grant: async () => Promise.reject(new DictationFailed('unavailable', 'Try again later.')) })
     await settled()
-    expect(d.state.outcome).toEqual({ kind: 'failed', problem: 'not-connected', message: 'Connect a Google API key.' })
+    expect(d.state.outcome).toEqual({ kind: 'failed', problem: 'unavailable', message: 'Try again later.' })
     expect(d.mic.stops).toBe(1)
     expect(d.provider.opened).toEqual([])
   })
