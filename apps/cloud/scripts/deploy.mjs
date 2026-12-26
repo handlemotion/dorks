@@ -1,4 +1,4 @@
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
 import { mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createHash } from "node:crypto";
 import { tmpdir } from "node:os";
@@ -57,13 +57,29 @@ async function applyRemoteMigrations(useConfig) {
   }
 }
 
+/**
+ * Cloudflare refuses an upload whose startup takes over a second of CPU (code 10021), and its measure is noisy: near-identical
+ * bundles have taken from 340 to 930 ms. A refused upload changes nothing live, so it is tried again; any other failure stops the deploy.
+ */
+async function deployWorker(args) {
+  for (let attempt = 1; ; attempt++) {
+    const { status, stderr, error } = spawnSync("pnpm", ["exec", "wrangler", ...args], { cwd, encoding: "utf8", stdio: ["inherit", "inherit", "pipe"], maxBuffer: 64 * 1024 * 1024 });
+    process.stderr.write(stderr ?? "");
+    if (status === 0) return;
+    if (attempt >= 3 || !stderr?.includes("code: 10021")) throw error ?? new Error(`wrangler deploy failed (${status})`);
+    console.warn(`The Worker's startup went over the CPU limit on attempt ${attempt}; retrying in ${attempt * 10}s...`);
+    await sleep(attempt * 10_000);
+  }
+}
+
 const file = new URL(`../${configPath}`, import.meta.url);
 writeFileSync(file, JSON.stringify(config, null, 2), { mode: 0o600, flag: "wx" });
 try {
   const useConfig = ["--config", configPath];
   if (!dryRun) await applyRemoteMigrations(useConfig);
   if (verify) await serveReleaseBundle(useConfig);
-  else wrangler(["deploy", ...useConfig, ...(dryRun ? ["--dry-run", "--containers-rollout=none"] : [])]);
+  else if (dryRun) wrangler(["deploy", ...useConfig, "--dry-run", "--containers-rollout=none"]);
+  else await deployWorker(["deploy", ...useConfig]);
 } finally {
   rmSync(file);
 }
