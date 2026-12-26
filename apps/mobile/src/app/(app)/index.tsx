@@ -6,7 +6,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Alert, AppState, Keyboard, Platform, StyleSheet, Text, useWindowDimensions, View } from "react-native";
 import { Gesture, GestureDetector } from "react-native-gesture-handler";
 import { KeyboardController } from "react-native-keyboard-controller";
-import Animated, { cancelAnimation, Easing, Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useReducedMotion, useSharedValue, withRepeat, withSpring, withTiming, type SharedValue } from "react-native-reanimated";
+import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
 import { Button as ActionButton } from "@/components/Button";
@@ -24,7 +24,6 @@ import { PrsTabPage } from "@/components/PrsTabPage";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import { SessionThread, type SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
-import { dorkFaceState, headerStatusOf } from "@/lib/dorkState";
 import { useCurrentDork } from "@/lib/lastDork";
 import { useMessageMenu } from "@/lib/messageMenu";
 import { recordPendingMessage } from "@/lib/pendingMessages";
@@ -462,6 +461,7 @@ export default function Home() {
           <LeftSidebar
             activeId={activeChat?.id}
             creatingWorker={!!creatingWorker}
+            open={leftOpen}
             onSelect={selectChat}
             onNewWorker={startNewWorker}
             onNewDork={newDork}
@@ -512,48 +512,12 @@ export default function Home() {
           />
         )}
 
-        {!menu && <TopFade height={insets.top + HEADER + 28} blur={safeTabIndex > 0 || !!creatingWorker} />}
+        {!menu && <TopFade height={insets.top + HEADER + 36} blur={safeTabIndex > 0 || !!creatingWorker} />}
         <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} hidden={menu} onOpenLeft={openLeft} />
       </Animated.View>
 
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
       <PrSheet visible={prSheetOpen} chatId={activeChat?.id} prs={openPrs} onPick={pickPrFromSheet} onClose={() => setPrSheetOpen(false)} />
-    </View>
-  );
-}
-
-const STATUS_PULSE_EASING = Easing.inOut(Easing.sin);
-
-function HeaderStatus({ chat, label, moving, failed }: { chat: Dork; label: string; moving?: boolean; failed?: boolean }) {
-  const c = useColors();
-  const reducedMotion = useReducedMotion();
-  const [active, setActive] = useState(() => AppState.currentState === "active");
-  useEffect(() => {
-    const sub = AppState.addEventListener("change", (next) => setActive(next === "active"));
-    return () => sub.remove();
-  }, []);
-
-  const pulse = useSharedValue(1);
-  useEffect(() => {
-    if (!moving || reducedMotion || !active) {
-      cancelAnimation(pulse);
-      pulse.set(1);
-      return;
-    }
-    pulse.set(withRepeat(withTiming(0.55, { duration: 1300, easing: STATUS_PULSE_EASING }), -1, true));
-    return () => {
-      cancelAnimation(pulse);
-    };
-  }, [moving, reducedMotion, active, pulse]);
-
-  const pulseStyle = useAnimatedStyle(() => ({ opacity: pulse.get() }));
-  const faceState = dorkFaceState(chat.state, { attention: chat.needsAttention });
-  return (
-    <View style={s.headerStatus}>
-      <DorkFace seed={faceSeedOf(chat)} state={faceState} size={15} fill={isDork(chat) ? "none" : "ball"} label="" />
-      <Animated.Text numberOfLines={1} style={[s.headerStatusText, { color: failed ? c.danger : c.muted }, moving && pulseStyle]}>
-        {label}
-      </Animated.Text>
     </View>
   );
 }
@@ -575,7 +539,6 @@ function IslandHeader({
 }) {
   const c = useColors();
   const title = creatingWorker ? "New worker" : activeChat ? activeChat.title || (isDork(activeChat) ? "Dork" : "Worker") : undefined;
-  const status = activeChat && !creatingWorker ? headerStatusOf(activeChat) : undefined;
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -589,18 +552,9 @@ function IslandHeader({
             <MenuTwoLines size={20} color={c.text} />
           </HeaderButton>
           {title && (
-            <View
-              pointerEvents="none"
-              accessible
-              accessibilityRole="header"
-              accessibilityLabel={status ? `${title}, ${status.label}` : title}
-              style={s.headerCenter}
-            >
-              <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
-                {title}
-              </Text>
-              {activeChat && status && <HeaderStatus chat={activeChat} label={status.label} moving={status.moving} failed={status.failed} />}
-            </View>
+            <Text numberOfLines={1} style={[s.headerTitle, { color: c.text }]}>
+              {title}
+            </Text>
           )}
           <View style={s.headerSpacer} />
         </View>
@@ -850,10 +804,7 @@ const s = StyleSheet.create({
     paddingHorizontal: 14,
     gap: 10,
   },
-  headerCenter: { flex: 1, minWidth: 0, alignItems: "center", justifyContent: "center", gap: 2 },
-  headerTitle: { maxWidth: "100%", fontSize: 16, lineHeight: 20, fontWeight: "500", textAlign: "center", letterSpacing: -0.2 },
-  headerStatus: { maxWidth: "100%", flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 5 },
-  headerStatusText: { flexShrink: 1, fontSize: 12.5, lineHeight: 16, fontWeight: "400" },
+  headerTitle: { flex: 1, fontSize: 16.5, lineHeight: 21, fontWeight: "500", textAlign: "center", letterSpacing: -0.2 },
   headerSpacer: { width: HEADER_BUTTON, height: HEADER_BUTTON },
   openPrPill: {
     height: 36,

@@ -98,12 +98,12 @@ export function TopFade({ height, blur = false }: { height: number; blur?: boole
   const tint = (opacity: number) => (dark ? `rgba(14,45,36,${opacity})` : `rgba(200,240,218,${opacity})`);
   return (
     <View pointerEvents="none" style={{ position: "absolute", top: 0, left: 0, right: 0, height }}>
-      {blur && <BlurView tint={dark ? "dark" : "light"} intensity={10} style={[StyleSheet.absoluteFill, { bottom: Math.round(height * 0.42) }]} />}
+      {blur && <BlurView tint={dark ? "dark" : "light"} intensity={10} style={[StyleSheet.absoluteFill, { bottom: Math.round(height * 0.28) }]} />}
       <View
         style={[
           StyleSheet.absoluteFill,
           {
-            experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.56)} 0%, ${tint(0.38)} 34%, ${tint(0.16)} 64%, ${tint(0)} 100%)`,
+            experimental_backgroundImage: `linear-gradient(to bottom, ${tint(0.56)} 0%, ${tint(0.38)} 40%, ${tint(0.16)} 70%, ${tint(0)} 100%)`,
           },
         ]}
       />

@@ -812,7 +812,7 @@ html[data-phone-thread] {
    (the bar's row keeps 6px under it, FloatingBar's BAR_ROW), the bottom one at the composer's top. */
 [data-phone-edge='top'] {
   top: 0;
-  height: max(0px, calc(var(--phone-top, 0px) - 6px));
+  height: max(0px, calc(var(--phone-top, 0px) + 8px));
   --edge-to: to bottom;
 }
 [data-phone-edge='bottom'] {

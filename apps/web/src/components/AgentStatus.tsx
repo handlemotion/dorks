@@ -118,6 +118,54 @@ function StatusFace({ state, seed }: { state: ReturnType<typeof dorkIconState>; 
   return <DorkFace state={state} seed={seed} size={phone ? 19 : 15} />
 }
 
+const isLiveWorking = (state: DorkState | undefined, moving: boolean | undefined, live: Live | undefined) => state === 'working' && !!moving && live !== 'offline' && live !== 'connecting'
+
+function StatusLine({
+  iconState,
+  seed,
+  label,
+  moving,
+  time,
+  onOpen,
+}: {
+  iconState: ReturnType<typeof dorkIconState>
+  seed?: string
+  label: string
+  moving?: boolean
+  time?: string
+  onOpen?: () => void
+}) {
+  const words = (
+    <>
+      <StatusFace state={iconState} seed={seed} />
+      {moving ? <ShimmerStatus text={label} className="min-w-0 truncate" /> : <span className="min-w-0 truncate">{label}</span>}
+      {/* Hidden from screen readers: a clock ticking every second would be read out each time. */}
+      {time && (
+        <span aria-hidden className="shrink-0 text-muted-foreground/75 tabular-nums">
+          {time}
+        </span>
+      )}
+      {onOpen && <ChevronRightIcon aria-hidden className="-ml-1 size-3.5 shrink-0 text-muted-foreground/75" />}
+    </>
+  )
+  return (
+    <div role="status" aria-live="polite" className="flex min-w-0" data-testid="agent-status">
+      {onOpen ? (
+        <button
+          type="button"
+          onClick={onOpen}
+          title="Show in Progress"
+          className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
+        >
+          {words}
+        </button>
+      ) : (
+        <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
+      )}
+    </div>
+  )
+}
+
 export function AgentStatus({
   state,
   live,
@@ -157,50 +205,20 @@ export function AgentStatus({
   const phone = usePhoneThread()
   const described = describeDork(name, state, live, outcome, macStage, resizing)
   useErrorToast(described.failed ? problem || described.label : undefined)
-  const working = state === 'working' && !!described.moving && live !== 'offline' && live !== 'connecting'
+  const working = isLiveWorking(state, described.moving, live)
   const running = agents.filter((agent) => agent.status === 'running')
   const label = statusLabel({ working, resizing, tool, running: running.length, fallback: described.label })
-  const { moving } = described
-  const iconState = dorkIconState(state, { working: moving, live, attention, resizing: !!resizing })
-  const canOpen = Boolean(onOpen && working)
-  // On iOS the chat header shows the sleeping/awake/working state, so the bottom status line only appears while working (showing the live command/step).
+  const iconState = dorkIconState(state, { working: described.moving, live, attention, resizing: !!resizing })
+  // On iOS, the bottom status line only appears while working (showing the live command/step).
   const showLine = !phone || working
   const showProblem = Boolean(described.failed && problem)
   const showAgents = running.length > 0
   const now = useSeconds(showAgents || (working && since !== undefined))
   const time = working && since !== undefined ? workedFor(now - since) : undefined
   if (!showLine && !showProblem && !showAgents) return null
-  const words = (
-    <>
-      <StatusFace state={iconState} seed={seed} />
-      {moving ? <ShimmerStatus text={label} className="min-w-0 truncate" /> : <span className="min-w-0 truncate">{label}</span>}
-      {/* Hidden from screen readers: a clock ticking every second would be read out each time. */}
-      {time && (
-        <span aria-hidden className="shrink-0 text-muted-foreground/75 tabular-nums">
-          {time}
-        </span>
-      )}
-      {canOpen && <ChevronRightIcon aria-hidden className="-ml-1 size-3.5 shrink-0 text-muted-foreground/75" />}
-    </>
-  )
   return (
     <div className="min-w-0 text-(length:--text-message) text-muted-foreground select-none">
-      {showLine && (
-        <div role="status" aria-live="polite" className="flex min-w-0" data-testid="agent-status">
-          {canOpen ? (
-            <button
-              type="button"
-              onClick={onOpen}
-              title="Show in Progress"
-              className="flex max-w-full min-w-0 items-center gap-2 rounded-(--control-radius) text-left outline-none hover:text-foreground hover:[&>svg]:text-foreground focus-visible:ring-3 focus-visible:ring-ring/30"
-            >
-              {words}
-            </button>
-          ) : (
-            <p className="flex max-w-full min-w-0 items-center gap-2">{words}</p>
-          )}
-        </div>
-      )}
+      {showLine && <StatusLine iconState={iconState} seed={seed} label={label} moving={described.moving} time={time} onOpen={working ? onOpen : undefined} />}
       {/* Why it failed and what to do, kept on screen: a toast alone is gone before a reason like a missing token grant is read, or by
           the time someone opens a worker whose turn died overnight. */}
       {showProblem && (
