@@ -503,8 +503,10 @@ function NativeField({
               />
             </VStack>
           </Host>
-          <Animated.View pointerEvents="none" style={[s.topFade, topFadeStyle]}>
-            <ComposerTopFade />
+          <Animated.View pointerEvents="none" style={[s.topFadeClip, topFadeStyle]}>
+            <View style={s.topFade}>
+              <ComposerTopFade />
+            </View>
           </Animated.View>
         </Animated.View>
         <Animated.View pointerEvents="box-none" style={[s.footer, footerStyle]}>
@@ -712,7 +714,18 @@ const s = StyleSheet.create({
   webInput: { outlineStyle: "none" } as object,
   nativeStack: { position: "relative", width: "100%" },
   fieldWrap: { position: "relative", width: "100%" },
-  topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14, borderTopLeftRadius: 24, borderTopRightRadius: 24, borderCurve: "continuous", overflow: "hidden" },
+  topFadeClip: {
+    position: "absolute",
+    top: StyleSheet.hairlineWidth,
+    left: StyleSheet.hairlineWidth,
+    right: StyleSheet.hairlineWidth,
+    bottom: 0,
+    borderTopLeftRadius: 24 - StyleSheet.hairlineWidth,
+    borderTopRightRadius: 24 - StyleSheet.hairlineWidth,
+    borderCurve: "continuous",
+    overflow: "hidden",
+  },
+  topFade: { position: "absolute", top: 0, left: 0, right: 0, height: 14 },
   host: { width: "100%" },
   footer: { height: FOOTER_HEIGHT, flexDirection: "row", alignItems: "center", paddingHorizontal: 4, paddingBottom: 4 },
   footerSpacer: { flex: 1 },
