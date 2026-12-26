@@ -420,7 +420,10 @@ function NativeField({
   const fieldTransformStyle = useAnimatedStyle(() => {
     const p = progress.get();
     return {
-      transform: [{ translateX: interpolate(p, [0, 1], [32, 0], Extrapolation.CLAMP) }, { translateY: interpolate(p, [0, 1], [COMPOSER_COLLAPSE_SHIFT - COLLAPSED_TEXT_NUDGE, 0], Extrapolation.CLAMP) }],
+      transform: [
+        { translateX: interpolate(p, [0, 1], [32, 0], Extrapolation.CLAMP) },
+        { translateY: interpolate(p, [0, 1], [COMPOSER_COLLAPSE_SHIFT - COLLAPSED_TEXT_NUDGE, 0], Extrapolation.CLAMP) },
+      ],
     };
   });
 
