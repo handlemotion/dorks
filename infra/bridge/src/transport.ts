@@ -37,7 +37,6 @@ export interface Transport {
   build(args: Record<string, unknown>): Promise<unknown>;
   /** Local access (docs/local-access.md): `action` request asks to run a command or read a file on the owner's computer, wait waits for the answer. */
   local(args: Record<string, unknown>): Promise<unknown>;
-  merge(args: Record<string, unknown>): Promise<unknown>;
   /** Secure inputs (docs/secure-inputs.md): `action` request asks the owner for values, wait waits for the answer, values fetches them. */
   input(args: Record<string, unknown>): Promise<unknown>;
   /** The vault (docs/vault.md): `action` list lists items (never values); use, save and delete ask the owner (an Allow / Deny card); wait waits for the answer. */

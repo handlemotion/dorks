@@ -63,7 +63,6 @@ import { jobOp } from "../automations/jobTools";
 import { requestResize, resizeConfigOf, resizeFrame } from "./resize";
 import { AutomationError } from "../automations/store";
 import { SimulatorError, simulatorOp } from "./simulators";
-import { MergeRequestError, mergeOp } from "./mergeRequests";
 import { SelfConfigError, selfOp } from "./selfConfig";
 import { PrError } from "./pullRequest";
 import { subscriptionView } from "./prState";
@@ -632,8 +631,9 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "crew") return c.json({ result: await crewOp(env, s, args) });
     // The agent's job_* tools (src/automations/jobTools.ts): its own standing jobs, the automations that wake it.
     if (op === "job") return c.json({ result: await jobOp(env, s, args) });
-    // The agent's pr_merge_request (src/runtime/mergeRequests.ts): a Merge / Not now card in the chat.
-    if (op === "merge") return c.json({ result: await mergeOp(env, s, args) });
+    // The merge card is gone, but a box started from an older bridge still has its pr_merge_request tool: tell that agent what to do instead.
+    if (op === "merge")
+      return fail(409, "conflict", "Dorks has no merge card any more. Tell the user it is ready to merge, with its link: they merge it from the pull request panel. You are woken when it merges.");
     // The agent's self_* tools (src/runtime/selfConfig.ts): its own name, face, model and instructions, and the team's skills and MCP
     // servers behind an approval card.
     if (op === "self") return c.json({ result: await selfOp(env, s, args) });
@@ -647,7 +647,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof CommentError) return fail(e.status, e.code, e.message);
     if (e instanceof TelemetryError || e instanceof GateError) return fail(e.status, e.code, e.message);
     if (e instanceof ImageError || e instanceof LinkError) return fail(e.status, e.code, e.message);
-    if (e instanceof MergeRequestError || e instanceof PrError || e instanceof SelfConfigError) return fail(e.status, e.code, e.message);
+    if (e instanceof PrError || e instanceof SelfConfigError) return fail(e.status, e.code, e.message);
     if (e instanceof AutomationError) return fail(e.status, e.code, e.message);
     if (e instanceof SimulatorError) return fail(e.status, e.code, e.message);
     if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)

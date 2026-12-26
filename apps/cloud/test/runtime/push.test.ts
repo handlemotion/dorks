@@ -189,32 +189,14 @@ describe("what it says", () => {
   beforeEach(() => registerDevice(env as never, "ada", "device-ada-1", TOKEN));
   const base = { dorkId: "dork1", ts: T0, seq: 0 };
 
-  test("a card it showed: Ready to merge as the body when it said nothing else, as the subtitle when it did", async () => {
-    const card = { ...base, type: "merge_request", requestId: "r1", repo: "handlemotion/dorks", number: 940, url: "u", title: "Push notifications", sha: "abc" } as ClientEvent;
+  test("a card it showed is the body when it said nothing else, the subtitle when it did", async () => {
+    const card = { ...base, type: "build_draft", buildName: "web" } as ClientEvent;
     events = turn(10, "(pass)", [card]);
     await pushTurn(env as never, "dork1", { quiet: true }, deps());
-    assert.equal(sent[0]![0]!.body, "Ready to merge: Push notifications (dorks#940)");
-    events = turn(20, "CI is green.", [card]);
+    assert.equal(sent[0]![0]!.body, "A build to approve: web");
+    events = turn(20, "The build is ready.", [card]);
     await pushTurn(env as never, "dork1", {}, deps());
-    assert.deepEqual([sent[1]![0]!.subtitle, sent[1]![0]!.body], ["Ready to merge: Push notifications (dorks#940)", "CI is green."]);
-  });
-
-  test("no Ready to merge for a card that asks nothing any more: answered, or its pull request merged or closed elsewhere", async () => {
-    const url = "https://github.com/handlemotion/dorks/pull/940";
-    const card = { ...base, type: "merge_request", requestId: "r1", repo: "handlemotion/dorks", number: 940, url, title: "Push notifications", sha: "abc" } as ClientEvent;
-    // Merged before the turn ended, as the transcript saw it.
-    events = turn(10, "(pass)", [card, { ...base, type: "pr_merged", url, number: 940 } as ClientEvent]);
-    assert.deepEqual(await pushTurn(env as never, "dork1", { quiet: true }, deps()), { skipped: "nothing said" });
-    // Answered in the card.
-    events = turn(20, "(pass)", [card, { ...base, type: "merge_decision", requestId: "r1", status: "declined" } as ClientEvent]);
-    assert.deepEqual(await pushTurn(env as never, "dork1", { quiet: true }, deps()), { skipped: "nothing said" });
-    // Merged on GitHub while the box slept: nothing in the transcript, only the PR's record.
-    db.prepare(
-      "insert into runtime_pr_subscriptions (session_id, org_id, repo, number, source, status, state, ci, review, created_at, updated_at) values ('dork1', 'org1', 'handlemotion/dorks', 940, 'agent', 'ended', 'merged', 'passing', 'approved', 0, 0)",
-    ).run();
-    events = turn(30, "CI is green.", [card]);
-    await pushTurn(env as never, "dork1", {}, deps());
-    assert.deepEqual([sent.at(-1)![0]!.subtitle, sent.at(-1)![0]!.body], [undefined, "CI is green."]);
+    assert.deepEqual([sent[1]![0]!.subtitle, sent[1]![0]!.body], ["A build to approve: web", "The build is ready."]);
   });
 
   test("a question card leads with its first question", async () => {

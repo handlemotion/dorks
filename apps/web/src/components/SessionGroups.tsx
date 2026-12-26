@@ -14,7 +14,7 @@ export const SESSION_GROUPS: { id: SessionGroup; label: string }[] = [
 const MOVING = new Set(['creating', 'working', 'waking'])
 
 /**
- * Where a session sits in Sessions: waiting on the owner (a secure input, their computer, a merge, a machine change, or the agent's own
+ * Where a session sits in Sessions: waiting on the owner (a secure input, their computer, a machine change, or the agent's own
  * `status_set` saying it needs them) first, then failed, working, holding an open pull request, and done.
  */
 export function sessionGroup(session: Pick<Dork, 'state' | 'needsAttention' | 'prUrl' | 'prState' | 'resizing'>): SessionGroup {

@@ -246,33 +246,6 @@ const TOOLS: Tool[] = [
     },
   },
   {
-    name: "pr_merge_request",
-    title: "Ask the user to merge a pull request",
-    description:
-      "Ask the user to merge one of your pull requests: they get a Merge / Not now card in this chat, and their Merge merges it (the server does the merge: never merge it yourself after a Merge). Use it as soon as a PR is ready (CI green, " +
-      "review comments addressed, approved if the repo needs a review), instead of stopping and waiting. Merge merges the commit the PR is at now, " +
-      "so push everything first; asking again after a push replaces the earlier card. Their answer arrives as your next turn: then carry on " +
-      "(a merge is followed to production and wakes you with deployed or ship_failed; if GitHub refused, fix what it names and ask again). " +
-      "Only for a PR the user has not already told you to merge: when they tell you in the chat to merge one, merge it yourself with `gh pr merge` instead of asking. " +
-      "Never merge a pull request they have not told you to merge (gh pr merge, the API).",
-    inputSchema: {
-      type: "object",
-      properties: {
-        pr: PR_PARAM,
-        note: { type: "string", description: "One or two sentences for the user: what the PR does and why it is ready (checks you ran, what you verified)." },
-      },
-      required: ["pr", "note"],
-      additionalProperties: false,
-    },
-    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: true },
-    async run(args, sock) {
-      const ref = prArg(args);
-      if (typeof args.note !== "string" || !args.note.trim()) throw new ToolError("`note` must tell the user what the PR does and why it is ready.");
-      await rpcCall(sock, "merge", { action: "request", url: `https://github.com/${ref.repo}/pull/${ref.number}`, note: args.note });
-      return `Asked the user to merge ${prLabel(ref)}. Their answer arrives as your next turn; do not poll for it. Carry on with other work, or stop if there is none.`;
-    },
-  },
-  {
     name: "ios_simulator_list",
     title: "List local Xcode iOS Simulators",
     description: "List available and booted Xcode iPhone simulators on this Mac. Use this before booting or showing a simulator.",

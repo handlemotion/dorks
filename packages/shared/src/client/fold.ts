@@ -1,4 +1,3 @@
-import type { LivePr } from "../mergeCard.ts";
 import { INTERRUPTED_CALL, type DorkState, type ClientEvent, type ForwardedFrom, type LocalKind, type TurnOutcome, type TurnUsage } from "../events.ts";
 import type { NotifyKind, PrRef } from "../autonomy.ts";
 import type { InputField, InputLink } from "../inputs.ts";
@@ -92,28 +91,6 @@ export type Block =
   | { kind: "buildRun"; id: string; run: ChatRun; at: number }
   /** A candidate verification (docs/services.md): kept at the place of its first event and updated in place. */
   | { kind: "verificationRun"; id: string; run: VerificationRun; at: number }
-  /** The agent asked the owner to merge one of its PRs (docs/autonomy.md, "Asking to merge"). `status` is `pending` until answered. */
-  | {
-      kind: "merge";
-      id: string;
-      requestId: string;
-      repo: string;
-      number: number;
-      url: string;
-      title: string;
-      sha: string;
-      note?: string;
-      status: "pending" | "merged" | "queued" | "declined" | "failed" | "replaced";
-      method?: "squash" | "merge" | "rebase";
-      reason?: string;
-      /** A newer card in the thread asks about the same pull request: this one asks nothing any more. */
-      superseded?: true;
-      /** When it was answered, or when the transcript saw the pull request merge. */
-      decidedAt?: number;
-      /** The pull request's live record, laid over the transcript by the client (withLivePrs); the fold never sets it. */
-      pr?: LivePr;
-      at: number;
-    }
   /** A dork asked to change its own setup (docs/self-config.md): Allow once / Always allow / Deny while `pending`. */
   | {
       kind: "approval";
@@ -375,13 +352,6 @@ const HANDLERS: Handlers = {
   },
   pr_merged(v, e) {
     v.prUrl = e.url;
-    const url = e.url.toLowerCase();
-    for (const [i, block] of v.blocks.entries()) {
-      // Merged is final however it happened: every card for the PR says so, also one the owner dismissed or whose own merge failed.
-      if (block.kind === "merge" && block.status !== "merged" && block.status !== "replaced" && block.url.toLowerCase() === url) {
-        v.blocks[i] = { ...block, status: "merged", decidedAt: e.ts };
-      }
-    }
     notice(v, e, "info", `PR merged: ${e.url}`, { type: "pr_merged", url: e.url, number: e.number });
   },
   ship(v, e) {
@@ -451,22 +421,9 @@ const HANDLERS: Handlers = {
     if (i >= 0) v.blocks[i] = { ...(v.blocks[i] as Extract<Block, { kind: "build" }>), approved: e.approved, reason: e.reason };
     else notice(v, e, "info", `${e.approved ? "Approved" : "Rejected"} the machine draft for ${e.buildName}${e.reason ? `: ${e.reason}` : ""}`);
   },
-  merge_request(v, e) {
-    // One card speaks for a pull request: an older one for the same PR, whatever became of it, is not a second ask.
-    const url = e.url.toLowerCase();
-    for (const [i, block] of v.blocks.entries()) {
-      if (block.kind === "merge" && !block.superseded && block.requestId !== e.requestId && block.url.toLowerCase() === url) v.blocks[i] = { ...block, superseded: true };
-    }
-    v.blocks.push({ kind: "merge", id: `m${e.seq}`, requestId: e.requestId, repo: e.repo, number: e.number, url: e.url, title: e.title, sha: e.sha, note: e.note, status: "pending", at: e.ts });
-  },
-  merge_decision(v, e) {
-    const i = findLast(v.blocks, (b) => b.kind === "merge" && b.requestId === e.requestId);
-    if (i < 0) return;
-    const block = v.blocks[i] as Extract<Block, { kind: "merge" }>;
-    // GitHub may confirm the merge before the card receives the result of its own merge attempt.
-    if (block.status === "merged" && e.status !== "merged") return;
-    v.blocks[i] = { ...block, status: e.status, method: e.method, reason: e.reason, decidedAt: e.ts };
-  },
+  // The merge card is gone; old transcripts still hold its events.
+  merge_request() {},
+  merge_decision() {},
   approval_request(v, e) {
     v.blocks.push({ kind: "approval", id: `a${e.seq}`, requestId: e.requestId, request: e.kind, title: e.title, detail: e.detail, reason: e.reason, status: "pending", at: e.ts });
   },

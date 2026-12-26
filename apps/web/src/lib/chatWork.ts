@@ -1,4 +1,4 @@
-import { mergeWaits, SILENT_REPLY, sumUsage, type Block, type TurnUsage } from '@dorks/shared'
+import { SILENT_REPLY, sumUsage, type Block, type TurnUsage } from '@dorks/shared'
 
 export type AgentBlock = Exclude<Block, { kind: 'user' }>
 export type UserBlock = Extract<Block, { kind: 'user' }>
@@ -137,9 +137,13 @@ export function splitEntries(blocks: readonly Block[], { workerNote, working }: 
   return pruneInactiveWakes(raw, working)
 }
 
+/** The thread's blocks without the setup cards that were answered: the answer wakes the agent, and that event's bubble says it. */
+export function withoutSettledCards(blocks: Block[]): Block[] {
+  const settled = (b: Block) => b.kind === 'approval' && b.status !== 'pending'
+  return blocks.some(settled) ? blocks.filter((b) => !settled(b)) : blocks
+}
+
 export function waitsOnOwner(block: Block): boolean {
-  // A merge card waits only while it still asks: not once its pull request merged or closed somewhere else, or a newer card replaced it.
-  if (block.kind === 'merge') return mergeWaits(block)
   if (block.kind === 'local' || block.kind === 'input' || block.kind === 'approval' || block.kind === 'vault' || block.kind === 'question' || block.kind === 'routine')
     return block.status === 'pending'
   return block.kind === 'build' && block.approved === null && !block.withdrawn

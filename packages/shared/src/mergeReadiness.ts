@@ -1,5 +1,5 @@
 // Whether a merge can go through now, decided before the click: for one pull request, or for every PR a stack merge takes along.
-// The panel's merge button, the stack's and the chat's merge card all read this, so none shows green over a PR GitHub would refuse.
+// The panel's merge button and the stack's both read this, so neither shows green over a PR GitHub would refuse.
 import type { MergeableState, PullRequestState } from "./pullRequest.ts";
 
 /** What GitHub says about one PR that decides whether it can merge. */
@@ -12,12 +12,9 @@ export interface MergeFacts {
   mergeable?: boolean | null;
   mergeableState?: MergeableState;
   checks?: { failed: number; pending: number; failing?: string[] };
-  /** The PR's head now, and the commit an ask to merge was made at (a merge card pins its merge to it). Absent: nothing is pinned. */
-  headSha?: string;
-  askedSha?: string;
 }
 
-export type MergeBlockReason = "conflict" | "checks_failing" | "checks_running" | "behind" | "blocked" | "draft" | "moved";
+export type MergeBlockReason = "conflict" | "checks_failing" | "checks_running" | "behind" | "blocked" | "draft";
 /** What unblocks it: the worker resolves conflicts, fixes the checks or brings the base in. */
 export type MergeFix = "conflicts" | "checks" | "update";
 
@@ -57,8 +54,6 @@ export function mergeBlocker(pr: MergeFacts, stacked = false): MergeBlocker | "c
   if (pr.draft || pr.mergeableState === "draft") return { pr: pr.number, reason: "draft", label: `${ref} is a draft`, hard: true };
   if (pr.mergeable === false || pr.mergeableState === "dirty")
     return { pr: pr.number, reason: "conflict", label: `${ref} has a conflict with ${base}`, fix: "conflicts", hard: true, baseRef: pr.baseRef };
-  // The ask was for another commit: what came after it was not asked about, so it is not merged from that ask.
-  if (pr.askedSha && pr.headSha && pr.askedSha !== pr.headSha) return { pr: pr.number, reason: "moved", label: `${ref} has new commits since this ask`, hard: true };
   // Not read at all (an older server, a read GitHub did not answer): nothing to hold against it.
   if (pr.mergeable === undefined && pr.mergeableState === undefined) return null;
   if (pr.mergeable === null || (pr.mergeable === undefined && pr.mergeableState === "unknown")) return "checking";
