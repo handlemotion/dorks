@@ -42,7 +42,8 @@ import { addDropZone, dropZoneFor } from '../lib/fileDrop'
 import type { Reply } from '../lib/reply'
 import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
-import { PROSE_INPUT } from '@/lib/proseInput'
+import { isDesktop } from '../lib/desktop'
+import { composerAutoCorrect, PROSE_INPUT } from '@/lib/proseInput'
 import { useDictation } from '../lib/dictation/useDictation'
 import { DictateHint, DictationBar, DictationButton, DictationNotice } from './Dictation'
 
@@ -1371,6 +1372,7 @@ export function Composer({
         data-lpignore="true"
         data-form-type="other"
         {...PROSE_INPUT}
+        autoCorrect={composerAutoCorrect({ desktop: isDesktop(), phone })}
         placeholder={hint}
         value={tokens.shown}
         {...menu.inputProps}
