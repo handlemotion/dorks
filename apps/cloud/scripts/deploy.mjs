@@ -66,13 +66,21 @@ async function applyRemoteMigrations(useConfig) {
 const RETRIED = [
   ["code: 10021", "The Worker's startup went over the CPU limit"],
   ["Docker command exited with code", "The container image was not built or pushed"],
+  ["timeout awaiting response headers", "Cloudflare's container registry timed out"],
 ];
 async function deployWorker(args) {
   for (let attempt = 1; ; attempt++) {
-    const { status, stderr, error } = spawnSync("pnpm", ["exec", "wrangler", ...args], { cwd, encoding: "utf8", stdio: ["inherit", "inherit", "pipe"], maxBuffer: 64 * 1024 * 1024 });
-    process.stderr.write(stderr ?? "");
+    const { status, stdout, stderr, error } = spawnSync("pnpm", ["exec", "wrangler", ...args], {
+      cwd,
+      encoding: "utf8",
+      stdio: ["inherit", "pipe", "pipe"],
+      maxBuffer: 64 * 1024 * 1024,
+    });
+    if (stdout) process.stdout.write(stdout);
+    if (stderr) process.stderr.write(stderr);
     if (status === 0) return;
-    const why = RETRIED.find(([sign]) => stderr?.includes(sign))?.[1];
+    const output = `${stdout ?? ""}\n${stderr ?? ""}`;
+    const why = RETRIED.find(([sign]) => output.includes(sign))?.[1];
     if (attempt >= 3 || !why) throw error ?? new Error(`wrangler deploy failed (${status})`);
     console.warn(`${why} on attempt ${attempt}; retrying in ${attempt * 10}s...`);
     await sleep(attempt * 10_000);
