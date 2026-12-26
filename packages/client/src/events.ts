@@ -60,6 +60,8 @@ type Outgoing = {
   state: "sending" | "sent" | "failed";
   prepare?: () => Promise<string>;
   sent?: string;
+  /** Optimistic initial prompt shown only while a newly created chat's transcript has no blocks yet (via `show`). */
+  initial?: boolean;
 };
 
 /** How long the thread shows the agent starting after a send when nothing of its turn comes back. */
@@ -260,16 +262,18 @@ export class EventsFeed implements Store<EventsState> {
 
   /**
    * Shows a message the server already has but the transcript will carry only once the agent reads it (a cloud session's first
-   * message, while its box starts). The transcript's own row replaces it.
+   * message, while its box starts). Shown only while the transcript has no blocks yet; replaced by its own row or dropped once
+   * any transcript content (or older pages) loads.
    */
   show(text: string) {
     const trimmed = text.trim();
     if (!trimmed) return;
+    if (this.folded.blocks.length > 0 || this.hasMore) return;
     if (this.pending.some((p) => p.text.trim() === trimmed)) return;
     for (const e of this.bySeq.values()) {
       if (e.type === "user_message" && e.text.trim() === trimmed) return;
     }
-    this.pending.push({ id: `pending-${this.pendingCounter++}`, text, at: Date.now(), state: "sent" });
+    this.pending.push({ id: `pending-${this.pendingCounter++}`, text, at: Date.now(), state: "sent", initial: true });
     this.publish();
   }
 
@@ -439,11 +443,19 @@ export class EventsFeed implements Store<EventsState> {
       return;
     }
     // Found by its client id (or, from a server that does not echo one, by its text); the row keeps the optimistic one's key.
-    const i = this.pending.findIndex((p) => (e.cid && p.cid ? p.cid === e.cid : (p.sent ?? p.text).trim() === e.text.trim()));
+    const byCid = e.cid ? this.pending.findIndex((p) => p.cid === e.cid) : -1;
+    const i = byCid >= 0 ? byCid : this.pending.findIndex((p) => (!e.cid || !p.cid) && (p.sent ?? p.text).trim() === e.text.trim());
     if (i < 0) return;
     const [mine] = this.pending.splice(i, 1);
     this.keys.set(`u${e.seq}`, mine!.id);
     if (this.awaitingUntil) this.awaitingAfter = e.seq;
+  }
+
+  /** Drops optimistic initial prompts once any real transcript blocks or older pages exist so they can never stick at the bottom. */
+  private dropInitial() {
+    if (this.folded.blocks.length > 0 || this.hasMore) {
+      this.pending = this.pending.filter((p) => !p.initial);
+    }
   }
 
   private upsert(events: ClientEvent[]) {
@@ -475,6 +487,7 @@ export class EventsFeed implements Store<EventsState> {
       const next = last ? fold(this.beforeLast, last) : this.beforeLast;
       this.folded = keepUnchanged(this.folded, next);
     }
+    this.dropInitial();
   }
 
   private readonly keyedBlocks = new WeakMap<object, Block>();

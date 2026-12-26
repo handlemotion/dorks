@@ -42,10 +42,33 @@ export function connectPhone(config: ThreadConfig) {
   const router = createPhoneRouter(history)
   let session = config.session
   let active = true
+  let unwatchPending: (() => void) | undefined
+  const watchPending = (id: string, pending?: string[]) => {
+    unwatchPending?.()
+    unwatchPending = undefined
+    if (!pending?.length) return
+    const feed = client.events(id)
+    const hasContent = () => {
+      const { view, canLoadMore } = feed.getSnapshot()
+      return canLoadMore || view.blocks.some((b) => !('send' in b) || !b.send)
+    }
+    if (hasContent()) {
+      transport.post({ kind: 'pendingCleared', session: id })
+      return
+    }
+    unwatchPending = feed.subscribe(() => {
+      if (!hasContent()) return
+      unwatchPending?.()
+      unwatchPending = undefined
+      transport.post({ kind: 'pendingCleared', session: id })
+    })
+  }
   router.subscribe('onResolved', ({ toLocation }) => {
     if (toLocation.pathname !== '/dorks') return
     const id = (toLocation.search as { dork?: string }).dork
     if (id === session) return
+    unwatchPending?.()
+    unwatchPending = undefined
     session = id ?? ''
     transport.post({ kind: 'session', id: id ?? null })
   })
@@ -63,10 +86,12 @@ export function connectPhone(config: ThreadConfig) {
         if (message.id !== session || router.state.location.pathname !== '/dorks') {
           session = message.id
           seedSession(client, session, message)
+          watchPending(session, message.pending)
           client.prefetchDork(session)
           void router.navigate({ to: '/dorks', search: { dork: session }, replace: true })
         } else {
           seedSession(client, session, message)
+          watchPending(session, message.pending)
         }
         break
       case 'appearance':
@@ -106,6 +131,7 @@ export function connectPhone(config: ThreadConfig) {
   }
   // Seed the host's row, cached page, and optimistic initial messages so the thread draws immediately before any read lands.
   seedSession(client, session, config)
+  watchPending(session, config.pending)
   client.prefetchDork(session)
   transport.post({ kind: 'ready' })
   const place: CloudPlace | null = config.org

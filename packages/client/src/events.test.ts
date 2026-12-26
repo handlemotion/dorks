@@ -7,6 +7,8 @@ import type { Api } from "./http.ts";
 type Page = { events: ClientEvent[]; hasMore: boolean };
 const DORK = "d1";
 const user = (seq: number, text: string, cid?: string): ClientEvent => ({ type: "user_message", text, seq, dorkId: DORK, ts: seq, ...(cid ? { cid } : {}) });
+const assistant = (seq: number, messageId: string, text: string): ClientEvent => ({ type: "assistant_message", messageId, text, seq, dorkId: DORK, ts: seq });
+const status = (seq: number, state: "creating" | "working" | "idle"): ClientEvent => ({ type: "status", state, seq, dorkId: DORK, ts: seq });
 const tick = () => new Promise((r) => setTimeout(r, 0));
 
 /** A feed that follows a stream (as a cloud session's does), over an api whose reads and sends the test answers by hand. */
@@ -240,5 +242,67 @@ describe("a followed transcript", () => {
     }
     expect(feed.getSnapshot().view.blocks.some((b) => b.kind === "user" && b.text === "recovered")).toBe(true);
     stop();
+  });
+
+  it("drops an initial show() message once a newer page loads without it, and ignores show() on non-empty chats", async () => {
+    const { feed, reads, stop, texts } = followed();
+    feed.show("50 line prompt from start of chat");
+    expect(texts()).toEqual(["50 line prompt from start of chat"]);
+
+    // Chat already grew past the initial page: newest page has later messages and hasMore: true.
+    reads.shift()!.resolve({
+      events: [user(50_000, "Unrelated dictation question"), assistant(51_000, "m51", "Checking models now.")],
+      hasMore: true,
+    });
+    await tick();
+    expect(texts()).toEqual(["Unrelated dictation question"]);
+
+    // Re-calling show() (e.g. when returning to the chat with a stale pending cache) must not stick it at the bottom.
+    feed.show("50 line prompt from start of chat");
+    expect(texts()).toEqual(["Unrelated dictation question"]);
+    stop();
+  });
+
+  it("keeps an initial show() message when only status events exist, and preserves real send() rows when dropping initial", async () => {
+    const { feed, reads, sends, stop, texts } = followed();
+    feed.show("Initial prompt");
+    reads.shift()!.resolve({ events: [status(1000, "creating")], hasMore: false });
+    await tick();
+    expect(texts()).toEqual(["Initial prompt"]);
+
+    // User queues a follow-up send before the initial prompt is echoed.
+    const sent = feed.send("Follow-up message");
+    await tick();
+    sends[0]!.resolve();
+    await sent;
+    expect(texts()).toEqual(["Initial prompt", "Follow-up message"]);
+
+    // Real transcript arrives with different text for the first message: initial drops, real send stays until echoed.
+    feed.ingest([user(2000, "Initial prompt (normalized)")]);
+    expect(texts()).toEqual(["Initial prompt (normalized)", "Follow-up message"]);
+
+    feed.ingest([user(3000, "Follow-up message", sends[0]!.cid)]);
+    expect(texts()).toEqual(["Initial prompt (normalized)", "Follow-up message"]);
+    stop();
+  });
+
+  it("drops an initial show() message when cached page events are seeded, and ignores show() after seed()", () => {
+    const api = { events: () => new Promise<Page>(() => {}) } as unknown as Api;
+    const feed = new EventsFeed(
+      api,
+      DORK,
+      40,
+      () => {},
+      () => 10,
+      40,
+    );
+    const texts = () => feed.getSnapshot().view.blocks.flatMap((b) => (b.kind === "user" ? [b.text] : []));
+
+    feed.show("Old initial prompt");
+    expect(texts()).toEqual(["Old initial prompt"]);
+    feed.seed([user(40_000, "Recent question"), assistant(41_000, "m41", "Recent answer")]);
+    expect(texts()).toEqual(["Recent question"]);
+    feed.show("Old initial prompt");
+    expect(texts()).toEqual(["Recent question"]);
   });
 });

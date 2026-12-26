@@ -74,7 +74,9 @@ export type ThreadRequest =
   /** Which details panel is open in the thread (null when showing the chat transcript itself). */
   | { kind: "panel"; session: string; key: string | null; title?: string }
   /** Open the native shipping checks sheet over the thread and composer (or refresh its live state if already open). */
-  | { kind: "ship"; ship: ShipView; updateOnly?: boolean };
+  | { kind: "ship"; ship: ShipView; updateOnly?: boolean }
+  /** The thread has real transcript content for `session`: drop any optimistic initial pending message cached on disk. */
+  | { kind: "pendingCleared"; session: string };
 
 export type ThreadResponse =
   | { kind: "head"; id: number; status: number; contentType?: string }

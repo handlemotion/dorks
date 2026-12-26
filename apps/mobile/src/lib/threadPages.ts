@@ -18,6 +18,8 @@ const keyOf = (userId: string, session: string) => `${userId}:${session}`;
 const memory = new Map<string, ThreadPage>();
 onLaunchCacheClear(() => memory.clear());
 
+export const hasTranscriptContent = (page?: Partial<ThreadPage> & { hasMore?: boolean }) => Boolean(page?.hasMore || page?.events?.some((e) => e.type !== "status"));
+
 export function readThreadPage(userId: string, session: string): ThreadPage | undefined {
   const key = keyOf(userId, session);
   const cached = memory.get(key);
@@ -44,14 +46,14 @@ function fitEvents(events: ClientEvent[]): ClientEvent[] {
 
 /** The body of the thread's first-page read (`GET /dorks/:id/events?limit=…`), as the server sent it. */
 export function writeThreadPage(userId: string, session: string, body: string) {
-  let page: Partial<ThreadPage>;
+  let page: Partial<ThreadPage> & { hasMore?: boolean };
   try {
     page = JSON.parse(body);
   } catch {
     return;
   }
   if (!Array.isArray(page?.events)) return;
-  if (page.events.some((e) => e.type === "user_message")) clearPendingMessages(userId, session);
+  if (hasTranscriptContent(page)) clearPendingMessages(userId, session);
   const events = body.length > MAX_BYTES ? fitEvents(page.events) : page.events;
   if (!events.length) return dropThreadPage(userId, session);
   const stored: ThreadPage = { events };
