@@ -1,7 +1,7 @@
 import { createMemoryHistory } from '@tanstack/react-router'
 import { createClient } from '@dorks/client'
 import type { CloudPlace } from '../components/CloudPlace'
-import { getRouter } from '../router'
+import { createPhoneRouter } from './router'
 import { phoneTransport } from './transport'
 import { receiveComposer } from './composer'
 import { receiveImages } from './images'
@@ -36,9 +36,10 @@ export function connectPhone(config: ThreadConfig) {
     cloud: config.realtimeUrl ? { realtimeUrl: config.realtimeUrl, presence: config.presence } : undefined,
     pageSize: INITIAL_THREAD_PAGE_SIZE,
     olderPageSize: 400,
+    keepIdleFeeds: 15,
   })
   const history = createMemoryHistory({ initialEntries: ['/dorks?dork=' + encodeURIComponent(config.session)] })
-  const router = getRouter(history)
+  const router = createPhoneRouter(history)
   let session = config.session
   let active = true
   router.subscribe('onResolved', ({ toLocation }) => {
@@ -65,7 +66,7 @@ export function connectPhone(config: ThreadConfig) {
           client.prefetchDork(session)
           void router.navigate({ to: '/dorks', search: { dork: session }, replace: true })
         } else {
-          seedSession(client, session, { pending: message.pending })
+          seedSession(client, session, message)
         }
         break
       case 'appearance':

@@ -1,8 +1,6 @@
 import { isLiquidGlassAvailable } from "expo-glass-effect";
 import { Stack } from "expo-router";
 import { View } from "react-native";
-import { PortalProvider } from "react-native-teleport";
-import { ThreadPool } from "@/components/ThreadPool";
 import { authClient } from "@/lib/auth";
 import { usePushOpen, usePushRegistration } from "@/lib/push";
 import { WorkspaceClientProvider, WorkspacesProvider, useWorkspace } from "@/lib/workspaces";
@@ -83,12 +81,7 @@ export default function AppLayout() {
   return (
     <WorkspacesProvider key={data.user.id} token={data.session.token} user={data.user}>
       <WorkspaceClientProvider>
-        {/* Worker chats borrow an already loaded thread from the pool, moved into their screen (react-native-teleport). */}
-        <PortalProvider>
-          <ThreadPool>
-            <AppStack />
-          </ThreadPool>
-        </PortalProvider>
+        <AppStack />
       </WorkspaceClientProvider>
     </WorkspacesProvider>
   );

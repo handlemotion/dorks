@@ -26,9 +26,14 @@ import { useWorkspace } from "@/lib/workspaces";
 // The bundle is generated from apps/web by prepare:thread, before Metro starts: the document, and the chunks it imports later.
 const { threadModule } = require("../../assets/generated/threadModules.js") as { threadModule: (name: string) => [text: string, packed: boolean] | undefined };
 let documentAsset: Promise<Asset> | undefined;
+let resolvedDocumentUri: string | undefined;
 const threadDocument = () =>
   (documentAsset ??= Asset.fromModule(require("../../assets/generated/thread.html") as number)
     .downloadAsync()
+    .then((asset) => {
+      if (asset.localUri) resolvedDocumentUri = asset.localUri;
+      return asset;
+    })
     .catch((e: unknown) => {
       documentAsset = undefined;
       throw e;
@@ -115,22 +120,36 @@ export function SessionThread({
     org,
     user: { id: user.id, name: user.name, email: user.email },
   }));
+  const tokenRef = useRef(token);
+  tokenRef.current = token;
   const net = useMemo(
-    () => threadNetwork(config.baseUrl, config.realtimeUrl, token, emit, expoFetch as unknown as typeof fetch, (session, body) => writeThreadPage(user.id, session, body)),
-    [config, token, emit, user.id],
+    () =>
+      threadNetwork(
+        config.baseUrl,
+        config.realtimeUrl,
+        () => tokenRef.current,
+        emit,
+        expoFetch as unknown as typeof fetch,
+        (session, body) => writeThreadPage(user.id, session, body),
+      ),
+    [config, emit, user.id],
   );
-  useEffect(() => net.reset, [net]);
+  useEffect(() => () => net.reset(), [net]);
   useEffect(() => net.prefetch(id), [net, id]);
-  const [uri, setUri] = useState<string>();
+  const [uri, setUri] = useState<string | undefined>(() => resolvedDocumentUri);
   const [failed, setFailed] = useState(false);
-  const load = () => {
+  const load = useCallback(() => {
+    if (resolvedDocumentUri) {
+      setUri(resolvedDocumentUri);
+      return;
+    }
     setFailed(false);
     void threadDocument().then(
       (asset) => (asset.localUri ? setUri(asset.localUri) : setFailed(true)),
       () => setFailed(true),
     );
-  };
-  useEffect(load, []);
+  }, []);
+  useEffect(load, [load]);
 
   useEffect(() => {
     if (loaded.current) {
@@ -313,7 +332,7 @@ export function SessionThread({
         ref={view}
         source={{ uri }}
         style={s.webView}
-        containerStyle={s.webViewContainer}
+        containerStyle={[s.webViewContainer, switching && s.hiddenWebView]}
         originWhitelist={["*"]}
         allowsLinkPreview={false}
         autoManageStatusBarEnabled={false}
@@ -352,7 +371,6 @@ export function SessionThread({
           view.current?.reload();
         }}
       />
-      {switching && <View pointerEvents="none" style={[StyleSheet.absoluteFill, { backgroundColor: c.thread }]} />}
     </View>
   );
 }
@@ -411,4 +429,5 @@ const s = StyleSheet.create({
   fill: { flex: 1 },
   webView: { flex: 1, backgroundColor: "transparent" },
   webViewContainer: { backgroundColor: "transparent" },
+  hiddenWebView: { opacity: 0 },
 });

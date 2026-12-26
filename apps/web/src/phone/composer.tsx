@@ -1,6 +1,6 @@
 import { useEffect, useEffectEvent, useRef, useState, type ReactNode, type RefObject } from 'react'
 import type { ThreadAttachment, ThreadComposerState, ThreadResponse } from '../../../mobile/src/lib/threadProtocol'
-import type { AttachedImage, ModelPicker } from '../components/ChatComposer'
+import type { AttachedImage, ModelPicker } from '../lib/composerTypes'
 import { ReplyBanner } from '../components/Reply'
 import { getDraft, setDraft, useDraft } from '../lib/draft'
 import type { Reply } from '../lib/reply'

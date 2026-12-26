@@ -25,6 +25,7 @@ import { NewSessionForm, taskTitle } from '../../../components/NewSessionForm'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
+import { PhoneDorks } from '../../../phone/PhoneThread'
 import { Button } from '@dorks/ui/button'
 import { DropdownMenu, DropdownMenuContent, DropdownMenuGroup, DropdownMenuLabel, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger } from '@dorks/ui/dropdown-menu'
 import { InputGroup, InputGroupButton } from '@dorks/ui/input-group'
@@ -114,6 +115,15 @@ function LoadingSession({ error }: { error?: string }) {
 function Dorks() {
   // The URL is user-editable, so this is not guaranteed to be a real id: the server answers not_found, which <Thread> shows.
   const search = Route.useSearch()
+  const { dork: selected } = search
+  const phone = usePhoneThread()
+  // The iPhone app's build (`--mode phone`) runs the lean PhoneDorks path directly so Rolldown leaves desktop-only
+  // forms, headers, resizable splits and ChatDetails out of thread.html (details panels load lazily when opened).
+  if (import.meta.env.MODE === 'phone' || phone) return <PhoneDorks selected={selected} />
+  return <DesktopDorks search={search} />
+}
+
+function DesktopDorks({ search }: { search: ReturnType<typeof Route.useSearch> }) {
   const { dork: selected, repo: presetRepo, buildId: presetBuild, location: presetLocation, mode: presetMode } = search
   // A fresh visit resets the presets and focuses the composer, even when the link points to the current URL.
   const visit = useRouterState({ select: (s) => s.location.state.__TSR_key ?? s.location.href })
@@ -122,9 +132,8 @@ function Dorks() {
   const settings = useSettings()
   // First run happens here: the setup checklist above the composer (SetupStatus).
   const ready = !!settings && canCreate(settings)
-  const phone = usePhoneThread()
+  const phone = false
   const { detailsOpen: newDetailsOpen, setDetailsOpen: setNewDetailsOpen, hasDetails: newHasDetails } = useThreadDetails('new', false)
-  if (phone && !selected) return null
 
   return (
     <div className="flex h-full min-h-0 flex-col" data-onboarding={settings ? (ready ? 'complete' : 'preparing') : 'loading'}>

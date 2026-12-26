@@ -74,6 +74,8 @@ export interface ClientConfig extends ApiConfig {
   pageSize?: number;
   /** Events fetched per older page (`loadMore`); the server caps a page at 200, a cloud org's Worker at 500. Default: 150, or `pageSize` when that is larger. */
   olderPageSize?: number;
+  /** Idle transcripts kept warm past `IDLE_MS` (default 3) so switching back to recent chats stays instant. */
+  keepIdleFeeds?: number;
   /** Delay before retry n of a failed read and before reconnect attempt n of the live stream. */
   retryDelay?: (n: number) => number;
   /** Where shared images load from (`<imageBaseUrl>/images/:id`); default `baseUrl`. Another server reached through this one serves them elsewhere. */
@@ -282,7 +284,7 @@ export class DorksClient {
     const old = (idleSince: number | undefined) => idleSince !== undefined && now - idleSince > IDLE_MS;
     for (const [key, q] of this.queries) if (old(q.idleSince)) this.queries.delete(key);
     const idleFeeds = [...this.feeds].filter(([, f]) => f.idleSince !== undefined).sort(([, a], [, b]) => b.idleSince! - a.idleSince!);
-    for (const [id, f] of idleFeeds.slice(KEEP_IDLE_FEEDS)) {
+    for (const [id, f] of idleFeeds.slice(this.cfg.keepIdleFeeds ?? KEEP_IDLE_FEEDS)) {
       if (!old(f.idleSince)) continue;
       this.feeds.delete(id);
       this.staleFeeds.delete(id);
@@ -712,6 +714,7 @@ export class DorksClient {
               backoff: this.cfg.retryDelay,
               dorkId,
               cursor: this.cursors.get(dorkId) ?? null,
+              hasInitial: () => feed.hasStarted,
               cached: { get: () => this.grants.get(dorkId), set: (g) => void this.grants.set(dorkId, g) },
               loadInitial: () => feed.loadInitial(),
               catchUp: () => feed.requestTail(),

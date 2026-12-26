@@ -8,11 +8,12 @@ type FetchRequest = Extract<ThreadRequest, { kind: "fetch" }>;
 export function threadNetwork(
   baseUrl: string,
   realtimeUrl: string | undefined,
-  token: string,
+  token: string | (() => string),
   emit: (response: ThreadResponse) => void,
   fetch: typeof globalThis.fetch,
   onFirstPage?: (session: string, body: string) => void,
 ) {
+  const getToken = typeof token === "function" ? token : () => token;
   const active = new Map<number, AbortController>();
   const api = new URL(`${baseUrl}/api/`);
   const realtime = realtimeUrl && new URL(`${realtimeUrl}/`);
@@ -41,7 +42,7 @@ export function threadNetwork(
       const abort = new AbortController();
       const timeout = setTimeout(() => abort.abort(), 15_000);
       abort.signal.addEventListener("abort", () => clearTimeout(timeout), { once: true });
-      const response = fetch(url, { headers: { authorization: `Bearer ${token}` }, redirect: "error", signal: abort.signal }).catch(() => undefined);
+      const response = fetch(url, { headers: { authorization: `Bearer ${getToken()}` }, redirect: "error", signal: abort.signal }).catch(() => undefined);
       warmed.set(url, { abort, response });
     }
   }
@@ -69,7 +70,7 @@ export function threadNetwork(
       const value = req.headers[key];
       if (typeof value === "string") headers.set(key, value);
     }
-    headers.set("authorization", workspace ? `Bearer ${token}` : (req.headers.authorization ?? ""));
+    headers.set("authorization", workspace ? `Bearer ${getToken()}` : (req.headers.authorization ?? ""));
     // The desktop's account endpoint proxies this selected organization's member list through the companion.
     if (workspace && url.pathname === organizationDetail && req.method === "GET" && url.searchParams.get("organizationId") === orgId) {
       url.pathname = "/api/auth/organization/get-full-organization";
@@ -110,9 +111,12 @@ export function threadNetwork(
     prefetch,
     run,
     cancel,
-    reset: () => {
+    reset: (notify = false) => {
       drop();
-      for (const id of active.keys()) cancel(id);
+      for (const id of active.keys()) {
+        cancel(id);
+        if (notify) emit({ kind: "error", id });
+      }
     },
   };
 }

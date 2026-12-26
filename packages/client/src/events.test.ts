@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vite-plus/test";
 import type { ClientEvent } from "@dorks/shared";
+import { followSession, type SessionCursor } from "./cloud-live.ts";
 import { EventsFeed } from "./events.ts";
 import type { Api } from "./http.ts";
 
@@ -126,6 +127,118 @@ describe("a followed transcript", () => {
     // Calling show() again after the real event arrived does not duplicate it.
     feed.show("Fix the iOS model picker");
     expect(texts()).toEqual(["Fix the iOS model picker"]);
+    stop();
+  });
+
+  it("recovers history after a failed initial read in followSession instead of saving a tail-only cursor", async () => {
+    let fail = true;
+    let savedCursor: SessionCursor | null = null;
+    const enc = new TextEncoder();
+    const api = {
+      events: async () => {
+        if (fail) throw new Error("timeout");
+        return { events: [user(1000, "past prompt")], hasMore: false, resume: { seq: 1, bseq: 1 } };
+      },
+      sendMessage: async () => ({}),
+    } as unknown as Api;
+    const fakeFetch = (async (url: string, init?: RequestInit) => {
+      if (url.endsWith("/read-token")) {
+        return new Response(JSON.stringify({ token: "t", url: "https://b.s2.dev/v1/streams/s/records", expiresAt: Date.now() + 600_000 }), { status: 200 });
+      }
+      if (url.endsWith("/tail")) {
+        return new Response(JSON.stringify({ tail: { seq_num: 10 } }), { status: 200 });
+      }
+      // SSE stream emits one live status event if connected
+      const body = new ReadableStream<Uint8Array>({
+        start(c) {
+          const rec = {
+            seq_num: 10,
+            timestamp: Date.now(),
+            headers: [
+              ["k", "ev"],
+              ["b", "10"],
+              ["c", "0"],
+            ],
+            body: JSON.stringify([{ type: "status", state: "working" }]),
+          };
+          c.enqueue(enc.encode(`event: batch\ndata: ${JSON.stringify({ records: [rec] })}\n\n`));
+          init?.signal?.addEventListener("abort", () => c.error(new DOMException("aborted", "AbortError")));
+        },
+      });
+      return new Response(body, { status: 200 });
+    }) as typeof fetch;
+
+    const feed = new EventsFeed(
+      api,
+      DORK,
+      40,
+      () => {},
+      () => 15,
+      40,
+      (f) =>
+        followSession({
+          cloud: { realtimeUrl: "https://cloud.test/realtime" },
+          fetch: fakeFetch,
+          backoff: () => 15,
+          dorkId: DORK,
+          cursor: savedCursor,
+          hasInitial: () => f.hasStarted,
+          loadInitial: () => f.loadInitial(),
+          catchUp: () => f.requestTail(),
+          onEvents: (events, cursor) => {
+            savedCursor = cursor;
+            f.ingest(events);
+          },
+          onUnauthorized: () => {},
+        }),
+    );
+
+    const stop1 = feed.subscribe(() => {});
+    // Wait briefly for first (failing) loadInitial + tail-cursor SSE emission while REST is failing
+    await new Promise((r) => setTimeout(r, 40));
+    // User switches away before REST recovers, then REST recovers and user opens the chat again
+    stop1();
+    fail = false;
+
+    const stop2 = feed.subscribe(() => {});
+    for (let i = 0; i < 40; i++) {
+      if (feed.getSnapshot().view.blocks.some((b) => b.kind === "user" && b.text === "past prompt")) break;
+      await new Promise((r) => setTimeout(r, 15));
+    }
+    expect(feed.getSnapshot().view.blocks.some((b) => b.kind === "user" && b.text === "past prompt")).toBe(true);
+    stop2();
+  });
+
+  it("retries immediately when subscribing after a background prefetch failed", async () => {
+    let attempts = 0;
+    const api = {
+      events: async () => {
+        attempts++;
+        if (attempts === 1) throw new Error("network");
+        return { events: [user(1000, "recovered")], hasMore: false };
+      },
+      sendMessage: async () => ({}),
+    } as unknown as Api;
+    const feed = new EventsFeed(
+      api,
+      DORK,
+      40,
+      () => {},
+      () => 10,
+      40,
+    );
+    feed.prefetch();
+    await new Promise((r) => setTimeout(r, 20));
+    expect(attempts).toBe(1);
+    expect(feed.getSnapshot().error).toBeDefined();
+    // Subscribing must recover the transcript instead of staying stuck in error/empty state
+    const stop = feed.subscribe(() => {});
+    expect(feed.getSnapshot().loading).toBe(true);
+    for (let i = 0; i < 20; i++) {
+      if (feed.getSnapshot().view.blocks.length > 0) break;
+      await new Promise((r) => setTimeout(r, 10));
+    }
+    expect(feed.getSnapshot().view.blocks.some((b) => b.kind === "user" && b.text === "recovered")).toBe(true);
     stop();
   });
 });

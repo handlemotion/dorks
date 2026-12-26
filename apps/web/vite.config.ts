@@ -38,7 +38,7 @@ export default defineConfig(({ mode }) => ({
     tanstackRouter({ target: 'react', autoCodeSplitting: true }),
     tailwindcss(),
     viteReact(),
-    ...(mode === 'phone' ? [portableDiffWorker] : []),
+    ...(mode === 'phone' ? [portableDiffWorker, phoneBundlePlugin] : []),
     ...(mockPort
       ? [
           {
@@ -96,5 +96,20 @@ const portableDiffWorker: Plugin = {
     if (id === '@pierre/diffs/worker/worker.js?worker') {
       return this.resolve('@pierre/diffs/worker/worker-portable.js?worker&inline', importer, { skipSelf: true })
     }
+  },
+}
+
+// In `--mode phone` (the iPhone WKWebView thread bundle), boot from the minimal phone entry and omit the desktop composer
+// module so desktop-only routes, AppFrame, ConnectionGate, ChatComposer and ComposerMenu never bloat thread.html.
+const PHONE_NOOP = '\0dorks-phone-desktop-composer-noop'
+const phoneBundlePlugin: Plugin = {
+  name: 'dorks-phone-bundle',
+  enforce: 'pre',
+  resolveId(id, importer) {
+    if (id === '/src/main.tsx') return this.resolve('/src/phone/main.tsx', importer, { skipSelf: true })
+    if (id === './DesktopComposerSection' && importer?.endsWith('/SessionChat.tsx')) return PHONE_NOOP
+  },
+  load(id) {
+    if (id === PHONE_NOOP) return 'export const DesktopComposerSection = () => null; export const restoreAttachments = () => {};'
   },
 }

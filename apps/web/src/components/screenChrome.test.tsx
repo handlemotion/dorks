@@ -8,7 +8,7 @@ import { screenChrome, type ScreenOf } from '../lib/screenKind'
 import { ChatMessages, PeerKinds } from './ChatBlock'
 import { ChatToc } from './ChatToc'
 import { DorkAvatar } from './ChatList'
-import { ThreadEnd } from './SessionChat'
+import { ThreadEnd, windowStart } from './SessionChat'
 
 // The same turn in either screen: a question, a step of work, and an answer after it.
 const at = Date.now() - 10 * 60_000
@@ -139,5 +139,23 @@ describe('trailing tool rows while a worker is working', () => {
     const html = await thread(WORKER, 'idle', liveTurn)
     expect(html).toContain('Read a file')
     expect(html).toContain('Ran a command, read a file')
+  })
+
+  it('keeps the opening prompt visible when a working turn has more than two windows of tool calls', async () => {
+    const longWorkingTurn: Block[] = [
+      { kind: 'user', id: 'u1', text: 'clean up the reply and tap and hold feature', at },
+      ...Array.from({ length: 60 }, (_, i) => ({
+        kind: 'tool' as const,
+        id: `t${i}`,
+        name: 'Read',
+        summary: `file-${i}.ts`,
+        status: 'ok' as const,
+        at: at + (i + 1) * 1_000,
+      })),
+    ] as Block[]
+    const from = windowStart(longWorkingTurn, longWorkingTurn.length, 24, true)
+    const html = await thread(WORKER, 'working', longWorkingTurn.slice(from))
+    expect(html).toContain('clean up the reply and tap and hold feature')
+    expect(html).toContain('Claude is working')
   })
 })

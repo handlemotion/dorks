@@ -4,11 +4,10 @@ import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
-import { claudeModelChoices, type AgentModelChoice } from '@dorks/shared'
-import { withoutSettledCards } from '../lib/chatWork'
-import { ApiError, type Dork } from '@dorks/client'
-import { errorMessage, useConnection, useDork, useDorkEvents, useDorksClient, useSettings } from '@dorks/client/react'
-import { useNavigate } from '@tanstack/react-router'
+import { claudeModelChoices, SILENT_REPLY, type AgentModelChoice } from '@dorks/shared'
+import { isWakeNotice, withoutSettledCards } from '../lib/chatWork'
+import { ApiError } from '@dorks/client'
+import { errorMessage, useConnection, useDork, useDorkEvents, useDorksClient } from '@dorks/client/react'
 import { toast } from 'sonner'
 import { MessageScroller, MessageScrollerContent, MessageScrollerProvider, MessageScrollerViewport } from '@dorks/ui/message-scroller'
 import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
@@ -17,19 +16,14 @@ import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages, OpenPullRequest, OpenSession, PauseAnswerFollow, ReferenceHome, SendControls } from './ChatBlock'
 import { ShownPreviews } from './PreviewCard'
 import { ChatToc } from './ChatToc'
-import { ComposerSlot } from './FloatingComposer'
+import { DesktopComposerSection, restoreAttachments } from './DesktopComposerSection'
 import { TopFade, threadEdges, useSlidingFade } from './TopFade'
-import { useMentions } from './ComposerMenu'
-import { Composer, restoreAttachments, withImages, type AttachedImage, type ModelPicker, type SecondarySend } from './ChatComposer'
-import { forwardTo } from '../lib/sendRouting'
-import type { MentionTarget } from '../lib/mentionTokens'
+import { withImages, type AttachedImage, type ModelPicker } from '../lib/composerTypes'
 import { LocalAccessProvider } from './LocalRequest'
 import { QueuedMessages } from './QueuedMessages'
-import { MODE_HINTS } from './ModeMenu'
 import { SEND_KEY } from './Reply'
-import { getDraft, putBack, useDraft, useDraftSetter } from '../lib/draft'
+import { getDraft, putBack, useDraftSetter } from '../lib/draft'
 import { rememberModel } from '../lib/lastModel'
-import { useModelSwitch } from './dorkModel'
 import { usePhoneThread } from '../phone/context'
 import { PhoneComposer } from '../phone/composer'
 import { PhoneJump } from '../phone/jump'
@@ -42,9 +36,6 @@ import { currentStep, subagents } from '../lib/progress'
 import { composerPlaceholder, screenChrome, type ScreenChrome } from '../lib/screenKind'
 
 export type DorkView = NonNullable<ReturnType<typeof useDork>>
-
-/** A session's mode; an older server sends none for code. */
-const modeOf = (dork: DorkView) => dork.mode ?? 'code'
 
 /** A machine that never started wrote nothing in the transcript: the server says why (dork.error). */
 const problemOf = (problem: string | undefined, dork: DorkView, state: DorkView['state']) => problem ?? (state === 'error' ? dork.error : undefined)
@@ -95,21 +86,6 @@ function useQueueControls(dork: DorkView, canReply: boolean, awaitingReply: bool
 /** Apple platforms write ⌥; the rest Alt. */
 const ALT_KEY = SEND_KEY === '⌘' ? '⌥' : 'Alt'
 
-/**
- * The composer's second send (⌘ Enter), shown only while the draft mentions a worker or dork: "Send to <name>" passes the text to that
- * chat instead of this one, saying which chat it came from.
- */
-function useSendTo(dork: DorkView, canReply: boolean, sendWith: SendWith): ((target: MentionTarget) => SecondarySend['onSend']) | undefined {
-  const { actions } = useDorksClient()
-  const navigate = useNavigate()
-  if (!canReply) return undefined
-  return (target) =>
-    sendWith(async (message) => {
-      await actions.sendMessage(target.id, forwardTo(message, dork))
-      toast.success(`Sent to ${target.title}`, { action: { label: 'Open', onClick: () => void navigate({ to: '/dorks', search: { dork: target.id } }) } })
-    })
-}
-
 const RESTORED_IMAGE = /!\[([^\]]*)\]\(\s*dorks-image:([0-9a-f]{32})\s*\)/g
 const IMAGE_REF = /^dorks-image:([0-9a-f]{32})$/
 
@@ -154,7 +130,10 @@ function LoadOlder({
     let near = false
     let touchStartY: number | null = null
     const margin = phone ? 360 : 1200
-    const reading = () => (!phone && viewport.scrollHeight <= viewport.clientHeight) || performance.now() - intent.current < 1200
+    const reading = () =>
+      (!phone && viewport.scrollHeight <= viewport.clientHeight) ||
+      (viewport.scrollHeight <= viewport.clientHeight && !viewport.querySelector('[data-message-id]')) ||
+      performance.now() - intent.current < 1200
     const maybeLoad = () => {
       if (!near || !reading()) return
       if (phone && viewport.scrollTop > margin) return
@@ -240,11 +219,37 @@ const WINDOW_STEP = 30
 const PHONE_WINDOW = 24
 const PHONE_WINDOW_STEP = 12
 
-/** Where a window of at least `size` blocks ending at `end` starts: at the user message that opens its oldest turn, if one comes within another `size`. */
-function windowStart(blocks: Block[], end: number, size: number): number {
+const ALWAYS_VISIBLE_KINDS = new Set<Block['kind']>(['user', 'turn', 'crew', 'question', 'input', 'approval', 'local', 'vault', 'routine', 'build', 'buildRun', 'verificationRun'])
+
+/**
+ * Whether `blocks[from..end)` contains at least one block that renders visible transcript content.
+ * While a worker is working, trailing tool calls are omitted in favor of the status line, so a slice containing
+ * only tool calls (or silent replies / passive notices) renders empty.
+ */
+export function hasVisibleTranscriptBlock(blocks: readonly Block[], from: number, end: number, working: boolean): boolean {
+  for (let i = from; i < end; i++) {
+    const b = blocks[i]!
+    if (ALWAYS_VISIBLE_KINDS.has(b.kind)) return true
+    if (b.kind === 'assistant' && b.text.trim() && !SILENT_REPLY.test(b.text)) return true
+    if (b.kind === 'notice' && ((!b.hook && b.level === 'error') || isWakeNotice(b))) return true
+    if (!working && b.kind === 'tool') return true
+  }
+  return false
+}
+
+/**
+ * Where a window of at least `size` blocks ending at `end` starts: at the user message that opens its oldest turn,
+ * if one comes within another `size`. If that slice would render no visible messages (e.g. a working turn with dozens
+ * of tool calls), keep scanning back to include the opening user prompt or nearest visible block so the thread never opens blank.
+ */
+export function windowStart(blocks: Block[], end: number, size: number, working = false): number {
   const min = end - size
   if (min <= 0) return 0
   for (let i = min; i >= Math.max(0, min - size); i--) if (blocks[i].kind === 'user') return i
+  if (!hasVisibleTranscriptBlock(blocks, min, end, working)) {
+    for (let i = min - 1; i >= 0; i--) if (blocks[i].kind === 'user') return i
+    for (let i = min - 1; i >= 0; i--) if (hasVisibleTranscriptBlock(blocks, i, i + 1, working)) return i
+  }
   return min
 }
 
@@ -255,7 +260,16 @@ function windowStart(blocks: Block[], end: number, size: number): number {
  * up rarely waits on it. The window is pinned by its first block, so new messages at the end never push the oldest drawn one out from
  * under the reader.
  */
-function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore: boolean, failed: boolean, loadMore: () => void, viewport: RefObject<HTMLDivElement | null>, phone: boolean) {
+function useTranscriptWindow(
+  blocks: Block[],
+  canLoadMore: boolean,
+  loadingMore: boolean,
+  failed: boolean,
+  loadMore: () => void,
+  viewport: RefObject<HTMLDivElement | null>,
+  phone: boolean,
+  working: boolean,
+) {
   const size = phone ? PHONE_WINDOW : WINDOW
   const step = phone ? PHONE_WINDOW_STEP : WINDOW_STEP
   const [first, setFirst] = useState<string>()
@@ -265,14 +279,27 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore:
     load.current = loadMore
   })
   const pinned = first === undefined ? -1 : blocks.findIndex((b) => b.id === first)
-  const from = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, size)
+  const rawFrom = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, size, working)
+  const rawVisible = hasVisibleTranscriptBlock(blocks, rawFrom, blocks.length, working)
+  // If a previously pinned start now leaves only invisible trailing tools (e.g. after older history prepends or a turn resumes), fall back to an unpinned visible window.
+  const from = pinned >= 0 && rawFrom > 0 && !rawVisible ? windowStart(blocks, blocks.length, size, working) : rawFrom
+  const hasVisible = from === rawFrom ? rawVisible : hasVisibleTranscriptBlock(blocks, from, blocks.length, working)
   const startId = blocks[from]?.id
   const keepPlace = useKeepPlace(viewport, startId)
   useEffect(() => {
-    if (pinned < 0 && startId && !startId.startsWith('pending-')) setFirst(startId)
-  }, [pinned, startId])
+    if (pinned >= 0 && rawFrom > 0 && !rawVisible) {
+      setFirst(startId && !startId.startsWith('pending-') && hasVisible ? startId : undefined)
+    } else if (pinned < 0 && startId && !startId.startsWith('pending-') && hasVisible) {
+      setFirst(startId)
+    }
+  }, [pinned, rawFrom, rawVisible, startId, hasVisible])
+  // When the newest page has only invisible trailing tool calls, pull older history immediately so the prompt and prior messages appear without waiting for idle or scroll.
+  const needVisibleHistory = blocks.length > 0 && !hasVisible && canLoadMore && !loadingMore && !failed
+  useEffect(() => {
+    if (needVisibleHistory) load.current()
+  }, [needVisibleHistory, blocks.length])
   // Keep the next page in flight while there is still a batch left to draw.
-  const shouldPrefetch = from <= (phone ? 2 * step : step) && canLoadMore && !failed
+  const shouldPrefetch = !needVisibleHistory && from <= (phone ? 2 * step : step) && canLoadMore && !failed
   useEffect(() => {
     if (!shouldPrefetch) return
     const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 300))
@@ -282,7 +309,7 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore:
   }, [shouldPrefetch])
   const prepend = () => {
     keepPlace()
-    const next = windowStart(blocks, from, step)
+    const next = windowStart(blocks, from, step, working)
     setFirst(blocks[next].id)
   }
   useLayoutEffect(() => {
@@ -298,9 +325,9 @@ function useTranscriptWindow(blocks: Block[], canLoadMore: boolean, loadingMore:
   }
   /** Draws the transcript down from a little above block `index`, so it can be scrolled to. */
   const reveal = (index: number) => {
-    if (index < from) setFirst(blocks[windowStart(blocks, index, 20)].id)
+    if (index < from) setFirst(blocks[windowStart(blocks, index, 20, working)].id)
   }
-  return { from, hasOlder: from > 0 || canLoadMore, showOlder, reveal }
+  return { from, hasVisible, hasOlder: from > 0 || canLoadMore, showOlder, reveal }
 }
 
 /**
@@ -409,24 +436,14 @@ function useThreadFace(dork: DorkView, state: DorkView['state'], chrome: ScreenC
   return { avatar, typing: messages && dorkTyping(state, live, outcome) }
 }
 
-/** The composer, reading its draft: subscribed here, so a keystroke redraws the composer alone. */
-/** A worker's open chat uses the single-row composer; a dork's chat keeps its bare message composer. */
-const composerKind = (composer: ScreenChrome['composer']) => (composer === 'message' ? undefined : 'open')
-
-function DraftComposer({ draftKey, ...props }: Omit<ComponentProps<typeof Composer>, 'text' | 'setText'> & { draftKey: string }) {
-  const [text, setText] = useDraft(draftKey)
-  return <Composer {...props} draftKey={draftKey} text={text} setText={setText} />
-}
-
-/** A running session's model menu and Stop, for its composer. */
-function useSessionControls(dork: DorkView, canReply: boolean) {
+/** Lean phone session controls: skips unused settings/runtime-switch fetches on every chat open. */
+function usePhoneSessionControls(dork: DorkView, canReply: boolean) {
   const { actions } = useDorksClient()
-  const settings = useSettings()
   const stop = usePending()
   const modelSwitch = usePending()
   const picker = claudePicker(
     dork,
-    settings?.claudeModels,
+    undefined,
     (model, effort, fast) =>
       void modelSwitch.run(async () => {
         await actions.chooseModel(dork.id, model ?? null, effort ?? null, fast)
@@ -434,12 +451,46 @@ function useSessionControls(dork: DorkView, canReply: boolean) {
       }),
   )
   const onStop = dork.state === 'working' && !stop.pending && canReply ? () => void stop.run(() => actions.interrupt(dork.id)) : undefined
-  // Any connected provider's model, as in the dork's Details: another runtime takes over from the next message (dorkModel.ts).
-  const switching = useModelSwitch(dork)
-  return { picker, onStop, switching }
+  return { picker, onStop }
 }
 
-const SIDE_CHAT_COMMAND = { name: 'btw', description: 'Ask a side question in a side chat' }
+function PhoneComposerSection({
+  dork,
+  chrome,
+  viewport,
+  canReply,
+  reply,
+  setReply,
+  queueing,
+  sendNow,
+}: {
+  dork: DorkView
+  chrome: ScreenChrome
+  viewport: RefObject<HTMLDivElement | null>
+  canReply: boolean
+  reply: Reply | undefined
+  setReply: (reply: Reply | undefined) => void
+  queueing: ReturnType<typeof useQueueControls>
+  sendNow: (images: AttachedImage[]) => Promise<boolean> | undefined
+}) {
+  const { picker, onStop } = usePhoneSessionControls(dork, canReply)
+  return (
+    <PhoneComposer
+      dorkId={dork.id}
+      transcript={viewport}
+      placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder) ?? 'Ask anything'}
+      disabled={!canReply}
+      provider={dork.provider ?? 'claude'}
+      picker={picker}
+      reply={reply}
+      onClearReply={() => setReply(undefined)}
+      queued={queueing.queued}
+      onSend={async (images) => (await sendNow(images)) ?? true}
+      onQueue={queueing.onQueue}
+      onStop={onStop}
+    />
+  )
+}
 
 /** Sent and not yet answered: the agent shows as starting at once, before the server's state catches up. */
 const shownState = (state: DorkView['state'], awaitingReply: boolean): DorkView['state'] => (awaitingReply && state === 'idle' ? 'working' : state)
@@ -520,9 +571,6 @@ function sideChatPrompt(text: string): string | undefined {
  * `compact` is the panel's narrower column.
  * In the iPhone app the box is the app's own, under the thread, and PhoneComposer links it to the same sending, queue and model logic.
  */
-/** The build whose chats the `@` menu offers: the session's own. A local session reaches no other threads (docs/crew.md, "Threads"). */
-const chatsBuild = (dork: Dork) => (dork.location === 'local' ? undefined : (dork.buildId ?? null))
-
 /** The transcript, or the circle of dorks centred where it goes while its messages load (the header and the composer stay). */
 function TranscriptBody({ loading, children }: { loading?: boolean; children: ReactNode }) {
   return loading ? <PanelLoader label="Loading messages" className="min-h-[50svh]" /> : children
@@ -580,15 +628,6 @@ export function SessionChat({
   const state = shownState(dork.state, awaitingReply)
   const { avatar, typing } = useThreadFace(dork, state, chrome, live, view.lastOutcome)
   const agent = AGENT_NAMES[dork.provider]
-  const agentMentions = useMentions(dork.provider, dorkId, dork.commands, chatsBuild(dork))
-  // `/btw` is Dorks' own command, not the agent's, so the agent never lists it: the `/` menu offers it wherever side chats can be sent.
-  const mentions = useMemo(
-    () =>
-      dork.provider !== 'devin' && onSendSideChat && agentMentions.commands
-        ? { ...agentMentions, commands: [SIDE_CHAT_COMMAND, ...agentMentions.commands.filter((c) => c.name !== 'btw')] }
-        : agentMentions,
-    [agentMentions, dork.provider, onSendSideChat],
-  )
   const canReply = !dork.archived
   /** Sends the composer's text (and reply) one way or the other; puts both back if the server refuses. */
   const sendWith: SendWith = (deliver: (message: string) => Promise<unknown>) => (images: AttachedImage[]) =>
@@ -633,7 +672,7 @@ export function SessionChat({
       .replace(/\n{3,}/g, '\n\n')
       .trim()
     const words = parsed.reply && !quoted ? withReply(parsed.reply, body) : body
-    restoreAttachments(dorkId, images)
+    if (import.meta.env.MODE !== 'phone' && !phone) restoreAttachments(dorkId, images)
     if (quoted) {
       const id = quoted.kind === 'image' ? IMAGE_REF.exec(quoted.src)?.[1] : undefined
       setReply(id && quoted.kind === 'image' ? { ...quoted, src: actions.imageUrl(id) } : quoted)
@@ -642,7 +681,6 @@ export function SessionChat({
   }
   const { sendNow, sendControls } = useInstantSend(dork, canReply, reply, setReply, setText, sendWith)
   const queueing = useQueueControls(dork, canReply, awaitingReply, sendWith, restoreQueued)
-  const sendTo = useSendTo(dork, canReply, sendWith)
   const current = state === 'working' ? currentStep(view.blocks) : {}
   // A background subagent keeps running between turns, so its line stays while the session is idle too (not once the box is gone).
   const agents = useMemo(() => (dork.state === 'working' || dork.state === 'idle' ? subagents(view.blocks) : []), [dork.state, view.blocks])
@@ -654,12 +692,11 @@ export function SessionChat({
   const pauseAnswerFollow = useCallback(() => setFollowPausedAt(lastBlockId), [lastBlockId])
   const viewport = useRef<HTMLDivElement>(null)
   const { fade: topFade } = useSlidingFade(viewport)
-  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone)
+  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone, state === 'working')
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
+  const waitingForVisible = blocks.length > 0 && !transcript.hasVisible && canLoadMore && !eventsError
   // The Needs action pill: what the agent waits on, and a jump to it (drawing it first when it is above the drawn window).
   const attention = useAttention(viewport, blocks, shown, transcript.reveal, Boolean(dork.needsAttention))
-  const controls = useSessionControls(dork, canReply)
-  const { picker, onStop, switching } = controls
   const previews = useMemo(
     () => ({
       servers: (dork.previews ?? []).map((p) => ({ name: p.title ?? `Port ${p.port}`, url: p.url, port: p.port })),
@@ -682,7 +719,7 @@ export function SessionChat({
           >
             {/* Match the composer: 20px outer padding, 1px border, and 12px text inset. */}
             <MessageScrollerContent className={`mx-auto w-full max-w-(--chat-width) gap-(--thread-gap) ${contentGap(look, compact)} ${edges.content} [--card-inset:11px]`} data-testid="transcript">
-              <TranscriptBody loading={loadingMessages}>
+              <TranscriptBody loading={loadingMessages || waitingForVisible}>
                 {transcript.hasOlder && (
                   <LoadOlder loading={loadingMore && transcript.from === 0} paused={!!eventsError} shown={shown.length} phone={phone} onLoad={transcript.showOlder} avatar={avatar} />
                 )}
@@ -743,55 +780,23 @@ export function SessionChat({
           <PhonePull dorkId={dorkId} avatar={avatar} viewport={viewport} onRefresh={refresh} />
         </MessageScroller>
       </MessageScrollerProvider>
-      {phone ? (
-        <PhoneComposer
-          dorkId={dorkId}
-          transcript={viewport}
-          placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder) ?? MODE_HINTS[modeOf(dork)]}
-          disabled={!canReply}
-          provider={dork.provider ?? 'claude'}
-          picker={picker}
-          reply={reply}
-          onClearReply={() => setReply(undefined)}
-          queued={queueing.queued}
-          onSend={async (images) => (await sendNow(images)) ?? true}
-          onQueue={queueing.onQueue}
-          onStop={onStop}
-        />
+      {import.meta.env.MODE === 'phone' || phone ? (
+        <PhoneComposerSection dork={dork} chrome={chrome} viewport={viewport} canReply={canReply} reply={reply} setReply={setReply} queueing={queueing} sendNow={sendNow} />
       ) : (
-        <ComposerSlot floating={messages}>
-          <DraftComposer
-            kind={composerKind(chrome.composer)}
-            bare={chrome.composer === 'message'}
-            tight={compact}
-            repo={dork.repo}
-            locationKind={dork.location}
-            local={dork.location === 'local'}
-            mode={{ value: modeOf(dork) }}
-            placeholder={composerPlaceholder(chrome, dork.title, queueing.placeholder)}
-            provider={dork.provider ?? 'claude'}
-            pending={pending}
-            disabled={dork.archived}
-            agentLabel={dork.codexModel?.model}
-            picker={picker}
-            {...switching}
-            upload={actions.uploadImage}
-            draftKey={dorkId}
-            // The chat's own composer (not a crew worker's panel) takes the cursor when the chat opens and when the owner starts typing.
-            focusKey={compact ? undefined : dorkId}
-            typeToFocus={!compact}
-            sendTo={sendTo}
-            mentions={mentions}
-            reply={reply}
-            onClearReply={() => setReply(undefined)}
-            // The optimistic row shows a sent message at once; a queued one shows up in the queue above the text.
-            onSubmit={sendNow}
-            sendsWhileUploading
-            onQueue={queueing.onQueue}
-            queued={queueing.queued}
-            onStop={onStop}
-          />
-        </ComposerSlot>
+        <DesktopComposerSection
+          dork={dork}
+          chrome={chrome}
+          messages={messages}
+          compact={compact}
+          canReply={canReply}
+          pending={pending}
+          reply={reply}
+          setReply={setReply}
+          queueing={queueing}
+          sendWith={sendWith}
+          sendNow={sendNow}
+          onSendSideChat={onSendSideChat}
+        />
       )}
     </>
   )

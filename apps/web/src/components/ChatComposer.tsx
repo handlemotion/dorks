@@ -102,19 +102,8 @@ export const claudeStartingEffort = (choices: readonly AgentModelChoice[], model
   return startingEffort('claude', model ?? DEFAULT, c?.efforts ?? [], c?.resolved)
 }
 
-/**
- * The Claude model menu's state. `choices` are the models the agent itself reported (the CLI's own list, never one kept here);
- * `model`, `effort` and `fast` are the session's choice (absent: the agent's default, fast mode off); `active` is what the agent
- * confirmed it runs.
- */
-export interface ModelPicker {
-  choices: AgentModelChoice[]
-  model?: string
-  effort?: string
-  fast?: boolean
-  active?: { model?: string; effort?: string }
-  onChange: (model: string | undefined, effort: string | undefined, fast: boolean) => void
-}
+import type { AttachedImage, ModelPicker } from '../lib/composerTypes'
+export { withImages, type AttachedImage, type ModelPicker } from '../lib/composerTypes'
 
 /** The agent's own name for a model id or alias, preferring a concrete model over the `default` alias. */
 function modelName(choices: AgentModelChoice[], id: string | undefined): string | undefined {
@@ -126,13 +115,6 @@ function modelName(choices: AgentModelChoice[], id: string | undefined): string 
 
 /** An attached image: shown at once from a local object URL while it uploads; `imageId` is the server's once it has, and `url` its address there. */
 type Pending = { key: string; name: string; preview: string; state: 'uploading' | 'done' | 'error'; imageId?: string; url?: string }
-/**
- * What a sent message names: the server ids of its attached images. From a composer that `sendsWhileUploading`, an image still on its
- * way has a stand-in `id` and `ready`, which resolves its server id; `preview` is its local copy.
- */
-export type AttachedImage = { id: string; name: string; preview?: string; ready?: Promise<string> }
-/** The markdown that puts attached images in a message; the chat shows them as thumbnails and the agent gets them as images. */
-export const withImages = (text: string, images: AttachedImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, ' ')}](dorks-image:${i.id})`)].filter(Boolean).join('\n\n')
 export const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp', 'image/gif']
 const MAX_IMAGE = 8 * 1024 * 1024
 

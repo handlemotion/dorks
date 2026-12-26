@@ -251,6 +251,8 @@ export function followSession(
   o: Common & {
     dorkId: string;
     cursor: SessionCursor | null;
+    /** Whether the feed already holds its initial REST page; while false, never advance past unread history. */
+    hasInitial?: () => boolean;
     /** A read grant kept from an earlier follow of this session: reused while valid, so reopening a chat issues no new token. */
     cached?: { get: () => ReadGrant | undefined; set: (g: ReadGrant) => void };
     loadInitial: () => Promise<SessionCursor | undefined>;
@@ -266,6 +268,20 @@ export function followSession(
     o.cached?.set(g);
     return g;
   };
+  const ensureInitial = async (first: ReadGrant | null, signal: AbortSignal): Promise<ReadGrant | null> => {
+    const [snapshot, readGrant] = await Promise.all([o.loadInitial(), first ?? grant()]);
+    if (signal.aborted) return null;
+    // If loadInitial failed, retry with backoff rather than falling back to checkTail and skipping unread history.
+    if (o.hasInitial && !o.hasInitial()) throw new Error("initial transcript read failed");
+    if (snapshot) cursor = snapshot;
+    else if (!cursor) {
+      cursor = { seq: (await checkTail(readGrant, o.fetch)) - 1, bseq: 0 };
+      if (signal.aborted) return null;
+      // The earlier page may have missed records that landed before the tail check.
+      o.catchUp();
+    }
+    return readGrant;
+  };
   return supervise(
     o,
     async (signal) => {
@@ -274,18 +290,11 @@ export function followSession(
       const kept = retried ? undefined : o.cached?.get();
       retried = true;
       let first: ReadGrant | null = kept && kept.expiresAt - Date.now() > 60_000 ? kept : null;
-      if (!cursor) {
-        const [snapshot, readGrant] = await Promise.all([o.loadInitial(), first ?? grant()]);
+      if (!cursor || (o.hasInitial && !o.hasInitial())) {
+        first = await ensureInitial(first, signal);
         if (signal.aborted) return;
-        first = readGrant;
-        if (snapshot) cursor = snapshot;
-        else {
-          cursor = { seq: (await checkTail(first, o.fetch)) - 1, bseq: 0 };
-          if (signal.aborted) return;
-          // The earlier page may have missed records that landed before the tail check.
-          o.catchUp();
-        }
       }
+      if (!cursor) return;
       const reader = new StreamReader({
         afterSeq: cursor.seq,
         afterBseq: cursor.bseq,
