@@ -44,7 +44,7 @@ import { usePhoneThread } from '../phone/context'
 import { rememberEffort, startingEffort } from '../lib/effort'
 import { PROSE_INPUT } from '@/lib/proseInput'
 import { useDictation } from '../lib/dictation/useDictation'
-import { DictateHint, DictationBar, DictationNotice } from './Dictation'
+import { DictateHint, DictationBar, DictationButton, DictationNotice } from './Dictation'
 
 export type AgentProvider = 'codex' | 'claude' | 'opencode' | 'antigravity' | 'devin' | 'pi'
 
@@ -430,6 +430,16 @@ function SecondaryButton({ secondary, disabled, onClick }: { secondary: Secondar
         <KeyChip mod />
       </button>
     </Tip>
+  )
+}
+
+/** The row's right end: the primary circle, with the mic beside it whenever the circle is not the mic itself. */
+function SendControls(p: Parameters<typeof PrimaryButton>[0]) {
+  return (
+    <>
+      {(p.canSend || p.onStop) && !p.pending && <DictationButton dictation={p.dictation} disabled={p.locked} />}
+      <PrimaryButton {...p} />
+    </>
   )
 }
 
@@ -1532,18 +1542,18 @@ function ComposerBody(p: {
   locked: boolean
   send: (action: SendAction) => void
 }) {
+  const { recording } = p.dictation
   if (p.isOpen) {
     return (
-      <div data-testid="composer-controls" className={`flex min-h-[44px] w-full min-w-0 gap-2 px-2.5 py-2 ${p.dictation.recording ? 'items-center' : 'items-end'}`}>
-        {p.dictation.recording ? (
+      // While it records the text takes the whole width, to be read as it is spoken, with the waveform under it.
+      <div data-testid="composer-controls" className={`flex min-h-[44px] w-full min-w-0 gap-2 px-2.5 py-2 ${recording ? 'flex-col' : 'items-end'}`}>
+        {!recording && <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />}
+        {p.textarea}
+        {!recording && p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
+        {recording ? (
           <DictationBar dictation={p.dictation} />
         ) : (
-          <>
-            <AttachButton disabled={!p.attach} onClick={() => p.attach?.()} />
-            {p.textarea}
-            {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
-            <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
-          </>
+          <SendControls label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
         )}
       </div>
     )
@@ -1552,7 +1562,7 @@ function ComposerBody(p: {
     <>
       {p.textarea}
       <InputGroupAddon align="block-end" className="px-2 pt-2 pb-2">
-        {p.dictation.recording ? <DictationBar dictation={p.dictation} /> : <ComposerRow {...p} />}
+        {recording ? <DictationBar dictation={p.dictation} /> : <ComposerRow {...p} />}
       </InputGroupAddon>
     </>
   )
@@ -1737,7 +1747,7 @@ function sendOnKey(e: KeyboardEvent<HTMLTextAreaElement>, routing: SendContext, 
 
 /**
  * The row under the text: a perfectly round `+` on the left; the borderless model picker, optional secondary send, and the
- * round primary circle (dictate when empty, icon-only send when typing, stop while working) on the right.
+ * round primary circle (dictate when empty, icon-only send when typing, stop while working) on the right, the mic beside it.
  */
 function ComposerRow(p: {
   attach?: () => void
@@ -1762,7 +1772,7 @@ function ComposerRow(p: {
       </div>
       {p.model}
       {p.secondary && <SecondaryButton secondary={p.secondary} disabled={!p.canSend} onClick={() => p.send('secondary')} />}
-      <PrimaryButton label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
+      <SendControls label={p.primary} busy={p.busy} canQueue={p.canQueue} pending={p.pending} canSend={p.canSend} locked={p.locked} dictation={p.dictation} onStop={p.onStop} />
     </div>
   )
 }

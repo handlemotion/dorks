@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, useSyncExternalStore } from 'react'
-import { CheckIcon, LoaderCircleIcon, MicIcon, MicOffIcon, XIcon } from '@dorks/ui/icons'
+import { CheckIcon, LoaderCircleIcon, MicFilledIcon, MicOffIcon, XIcon } from '@dorks/ui/icons'
 import { InputGroupButton } from '@dorks/ui/input-group'
 import { ENGINE_LABELS } from '../lib/dictation/engine'
 import { DICTATE_KEYS, type Dictation } from '../lib/dictation/useDictation'
@@ -40,7 +40,7 @@ export function DictationButton({ dictation, disabled, className }: { dictation:
         onClick={dictation.start}
         className={`${ROUND} text-muted-foreground hover:text-foreground ${className ?? ''}`}
       >
-        <MicIcon className="size-4" />
+        <MicFilledIcon className="size-4" />
       </InputGroupButton>
     </Tip>
   )

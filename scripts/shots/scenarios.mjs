@@ -97,6 +97,33 @@ export const scenarios = [
     },
   },
   {
+    name: "dictation",
+    about: "Dictating after typed text: the mic beside Send, the words over the waveform, then Accept keeps them and Cancel takes them back",
+    path: () => "/dev/chat?worker=1",
+    widths: [1440],
+    ready: "textarea",
+    run: async (page, shot) => {
+      const text = () => page.eval(() => document.querySelector("textarea").value);
+      await page.type("textarea", "Fix the login page.");
+      await page.waitFor("[data-dictation-trigger]");
+      await shot("draft");
+      await page.cdp("Emulation.setEmulatedMedia", { features: [{ name: "prefers-reduced-motion", value: "no-preference" }] });
+      await page.click("[data-dictation-trigger]");
+      await page.waitFor({ has: "wakes the laptop" });
+      await shot("recording", { motion: true });
+      await page.press("Enter");
+      await page.waitFor("[data-dictation-trigger]");
+      const kept = await text();
+      if (!kept.startsWith("Fix the login page. Add a retry")) throw new Error(`accepted: ${kept}`);
+      await shot("accepted");
+      await page.click("[data-dictation-trigger]");
+      await page.waitFor("[data-testid=dictation-bar]");
+      await page.press("Escape");
+      await page.waitFor("[data-dictation-trigger]");
+      if ((await text()) !== kept) throw new Error(`cancelled: ${await text()}`);
+    },
+  },
+  {
     name: "composer-busy",
     about: "A worker's composer mid-turn: Enter sends now (the message shows in the thread), ⌥ Enter queues (the row above the box)",
     path: (ids) => `/dorks?dork=${ids.marathon}`,
