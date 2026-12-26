@@ -1,5 +1,13 @@
 # @dorks/shared
 
+## 0.13.1
+
+### Patch Changes
+
+- **Workers stay quiet on pull request status changes**
+
+  Pull requests turning green, getting a plain approval, closing, or merging no longer wake a worker just to repeat the update in chat. The shipping card attaches straight to the bottom of the worker's reply, and those updates arrive quietly the next time the worker wakes. ([#1217](https://github.com/handlemotion/dorks/pull/1217))
+
 ## 0.13.0
 
 ### Minor Changes

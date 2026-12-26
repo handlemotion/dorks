@@ -1,5 +1,36 @@
 # @dorks/mobile
 
+## 0.10.1
+
+### Patch Changes
+
+- **Unsent messages and photos stay where you left them**
+
+  What you write on the New worker page or in any chat is now saved on your iPhone as you type, with its photos. Open another chat or close the app and your draft is there when you come back. ([#1214](https://github.com/handlemotion/dorks/pull/1214))
+
+- **First message no longer sticks to the bottom of iPhone chats**
+
+  Returning to an active chat on iPhone could pin your opening prompt below newer messages so you could not clear or dismiss it. The opening placeholder now clears as soon as the chat has real replies. ([#1220](https://github.com/handlemotion/dorks/pull/1220))
+
+- **Past chats load faster on iPhone and never open blank**
+
+  Opening a past or long-running chat on iPhone now shows your prompts and agent messages instead of getting stuck on a lone status line. Switching between chats is faster because the thread skips desktop-only code, keeps recent chats in memory, and stops running unused background panels. ([#1218](https://github.com/handlemotion/dorks/pull/1218))
+
+- **Working shimmer in iPhone sidebar and cleaner thread layout**
+
+  Working chats in the iPhone sidebar now shimmer as they do on desktop, and the top header blur and fade sit slightly lower. The bottom status line only appears while a worker is actively running a command, and user message bubbles get 2px more vertical padding. ([#1216](https://github.com/handlemotion/dorks/pull/1216))
+
+- **Holding a chat in the iOS sidebar lifts cleanly**
+
+  Holding a chat row now lifts it cleanly above the dimmed background with a normal shadow and no longer opens the chat underneath. Selected chat titles stay regular weight, while inactive rows use a slightly softer text color. ([#1215](https://github.com/handlemotion/dorks/pull/1215))
+
+- **Live waveform while dictating on iPhone** <!-- headline: iPhone dictation -->
+
+  The message box now shows a moving waveform while you dictate, in the space the model picker normally takes. Your words appear in the box as you speak, after anything you had already written. ([#1221](https://github.com/handlemotion/dorks/pull/1221))
+
+- Updated dependencies [[`e046e44`](https://github.com/handlemotion/dorks/commit/e046e4476d5f603c04a161ddd7fc1d541681e87d)]:
+  - @dorks/shared@0.13.1
+
 ## 0.10.0
 
 ### Minor Changes

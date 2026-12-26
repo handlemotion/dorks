@@ -1,5 +1,18 @@
 # @dorks/core
 
+## 0.4.0
+
+### Minor Changes
+
+- **Linux workers build iPhone apps directly on Run Cloud** <!-- headline: Cloud iPhone builds -->
+
+  Workers on Linux can now compile and rebundle iPhone simulator apps on Run Cloud without a macOS CI workflow or an EAS build profile. JavaScript edits reuse the previous native build so simulator previews start faster, and machine setup agents now prepare mobile apps out of the box. ([#1219](https://github.com/handlemotion/dorks/pull/1219))
+
+### Patch Changes
+
+- Updated dependencies [[`e046e44`](https://github.com/handlemotion/dorks/commit/e046e4476d5f603c04a161ddd7fc1d541681e87d)]:
+  - @dorks/shared@0.13.1
+
 ## 0.3.8
 
 ### Patch Changes
