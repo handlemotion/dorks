@@ -63,6 +63,9 @@ const FOOTER_HEIGHT = 48;
 /** The iOS field's round controls (+ and Send), as in Messages: a 36pt circle in a 44pt tap slot, so each sits 4pt from the pill's edge. */
 const KNOB = 36;
 const SLOT = 44;
+/** One-row pill: the text sits 1pt low and the controls 3pt high of its centre (field padding 14/10, footer inset 4), so each moves to meet it. */
+const COLLAPSED_TEXT_NUDGE = 1;
+const COLLAPSED_CONTROLS_NUDGE = 3;
 
 /** The message with its images, the way the desktop writes it: `![name](dorks-image:<id>)` after the text. */
 const withImages = (text: string, images: SentImage[]) => [text.trim(), ...images.map((i) => `![${i.name.replace(/[[\]\n]/g, " ")}](dorks-image:${i.id})`)].filter(Boolean).join("\n\n");
@@ -417,9 +420,14 @@ function NativeField({
   const fieldTransformStyle = useAnimatedStyle(() => {
     const p = progress.get();
     return {
-      transform: [{ translateX: interpolate(p, [0, 1], [32, 0], Extrapolation.CLAMP) }, { translateY: interpolate(p, [0, 1], [COMPOSER_COLLAPSE_SHIFT, 0], Extrapolation.CLAMP) }],
+      transform: [{ translateX: interpolate(p, [0, 1], [32, 0], Extrapolation.CLAMP) }, { translateY: interpolate(p, [0, 1], [COMPOSER_COLLAPSE_SHIFT - COLLAPSED_TEXT_NUDGE, 0], Extrapolation.CLAMP) }],
     };
   });
+
+  // Collapsed, the pill is one row tall: the + / mic / Send row and the text must share its centre line.
+  const footerStyle = useAnimatedStyle(() => ({
+    transform: [{ translateY: interpolate(progress.get(), [0, 1], [COLLAPSED_CONTROLS_NUDGE, 0], Extrapolation.CLAMP) }],
+  }));
 
   const topFadeStyle = useAnimatedStyle(() => ({
     opacity: interpolate(progress.get(), [0.65, 1], [0, 1], Extrapolation.CLAMP),
@@ -496,7 +504,7 @@ function NativeField({
             <ComposerTopFade />
           </Animated.View>
         </Animated.View>
-        <View pointerEvents="box-none" style={s.footer}>
+        <Animated.View pointerEvents="box-none" style={[s.footer, footerStyle]}>
           <Host matchContents>{addButton}</Host>
           {dictating ? (
             <Animated.View key="waveform" entering={WAVEFORM_ENTERING} style={s.waveform}>
@@ -519,7 +527,7 @@ function NativeField({
             <MicButton phase={dictation.phase} onPress={dictation.toggle} />
             <Host matchContents>{sendButton}</Host>
           </View>
-        </View>
+        </Animated.View>
       </View>
     </View>
   );
