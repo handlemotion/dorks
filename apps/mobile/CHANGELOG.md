@@ -1,5 +1,21 @@
 # @dorks/mobile
 
+## 0.10.2
+
+### Patch Changes
+
+- **Dictation moves to ElevenLabs**
+
+  Dictation on Dorks Teams now uses ElevenLabs' newest live model, Scribe v3 Live. It costs less to run and has nearly the same accuracy in public tests. Older versions of the app keep working as before. ([#1226](https://github.com/handlemotion/dorks/pull/1226))
+
+- **Images in the iPhone viewer stay clear of top and bottom bars**
+
+  Opening a full-screen phone screenshot in the iPhone app now frames it with margins below the close and share buttons and above the caption. Screenshots stay clear of the viewer's controls, and you can still pinch or double-tap to zoom in. ([#1224](https://github.com/handlemotion/dorks/pull/1224))
+
+- **Messages slide in and the keyboard docks cleanly on iPhone**
+
+  Sending a message on iPhone now slides the bubble into the chat while the keyboard and message box dock back above the bottom tabs without jumping. Typing and dismissing the keyboard keep the message box and transcript steady. ([#1223](https://github.com/handlemotion/dorks/pull/1223))
+
 ## 0.10.1
 
 ### Patch Changes
