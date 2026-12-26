@@ -1,5 +1,19 @@
 # @dorks/desktop
 
+## 0.65.2
+
+Dictate at any point, and see your words as you speak
+
+### Fixes and polish
+
+- **Dictate at any point, and see your words as you speak**
+
+  The mic now stays beside the send button when the message box already has text or a worker is busy. While you dictate in a chat, your words appear above the waveform, so you can read them before you accept. ([#1228](https://github.com/handlemotion/dorks/pull/1228))
+
+- **Turn off autocorrect in the Mac composer**
+
+  The Mac app and Mac browsers no longer replace words automatically while you type in the composer. Spellcheck underlines stay on, and iPhone keeps autocorrect. ([#1232](https://github.com/handlemotion/dorks/pull/1232))
+
 ## 0.65.1
 
 Dictation moves to ElevenLabs
