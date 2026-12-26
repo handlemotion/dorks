@@ -4,6 +4,7 @@ import { useRef, useState, type ReactNode } from "react";
 import { Pressable, StyleSheet, Text, TextInput, View, type TextInputInstance } from "react-native";
 import { KeyboardStickyView } from "react-native-keyboard-controller";
 import { SafeAreaView, useSafeAreaInsets } from "react-native-safe-area-context";
+import { ChatGradient } from "@/components/ChatGradient";
 import { GlassCircle } from "@/components/Glass";
 import { fonts, useColors } from "@/lib/theme";
 
@@ -12,28 +13,31 @@ export function SignInPage({ title, detail, children, footer }: { title: string;
   const c = useColors();
   const insets = useSafeAreaInsets();
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
-      <View style={styles.body}>
-        <View style={styles.back}>
-          <GlassCircle symbol="chevron.left" icon={ChevronLeft} label="Back" onPress={() => router.back()} />
-        </View>
-        <View style={styles.head}>
-          <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
-            {title}
-          </Text>
-          {detail ? (
-            <Text maxFontSizeMultiplier={1.4} style={[styles.detail, { color: c.muted }]}>
-              {detail}
+    <View style={[styles.root, { backgroundColor: c.island }]}>
+      <ChatGradient />
+      <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
+        <View style={styles.body}>
+          <View style={styles.back}>
+            <GlassCircle symbol="chevron.left" icon={ChevronLeft} label="Back" onPress={() => router.back()} />
+          </View>
+          <View style={styles.head}>
+            <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
+              {title}
             </Text>
-          ) : null}
+            {detail ? (
+              <Text maxFontSizeMultiplier={1.4} style={[styles.detail, { color: c.muted }]}>
+                {detail}
+              </Text>
+            ) : null}
+          </View>
+          <View style={styles.content}>{children}</View>
+          {/* Rides on the keyboard frame by frame; the home-indicator inset it no longer needs becomes its lift, so it floats 16pt above. */}
+          <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }} style={styles.footer}>
+            {footer}
+          </KeyboardStickyView>
         </View>
-        <View style={styles.content}>{children}</View>
-        {/* Rides on the keyboard frame by frame; the home-indicator inset it no longer needs becomes its lift, so it floats 16pt above. */}
-        <KeyboardStickyView offset={{ closed: 0, opened: insets.bottom }} style={styles.footer}>
-          {footer}
-        </KeyboardStickyView>
-      </View>
-    </SafeAreaView>
+      </SafeAreaView>
+    </View>
   );
 }
 
@@ -75,6 +79,7 @@ export function CodeBoxes({ value, onChange, onSubmit, invalid }: { value: strin
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1 },
   screen: { flex: 1 },
   body: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
   back: { height: 48, justifyContent: "center", alignSelf: "flex-start", marginLeft: -6 },

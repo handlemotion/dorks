@@ -2,10 +2,12 @@ import * as AppleAuthentication from "expo-apple-authentication";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { Mail } from "@/components/icons";
-import { useState } from "react";
-import { Platform, StyleSheet, Text, View } from "react-native";
+import { useState, type ReactNode } from "react";
+import { Platform, Pressable, StyleSheet, Text, View } from "react-native";
 import { SafeAreaView } from "react-native-safe-area-context";
-import { Button } from "@/components/Button";
+import { Button, Spinner } from "@/components/Button";
+import { ChatGradient } from "@/components/ChatGradient";
+import { DorkFace, type FaceTraits } from "@/components/DorkFace";
 import { AppleLogo, GithubLogo, Icon } from "@/components/Icon";
 import { authClient } from "@/lib/auth";
 import { signInWithApple, signInWithGithub, signInWithGoogle, useAction, useSignInMethods } from "@/lib/signIn";
@@ -14,13 +16,20 @@ import { fonts, useColors, useIsDark } from "@/lib/theme";
 
 type Social = "google" | "github" | "apple";
 
-const mark = { light: require("../../assets/splash.png"), dark: require("../../assets/splash-dark.png") };
 const google = require("../../assets/sign-in/google.png");
 
-/** Sign-in: Apple first (filled black, Apple's logo at the leading edge like the others), then Google, GitHub and email; email pushes the email and code pages. */
+/** Five real Dork faces in a sweeping full-bleed arch across the top of the login screen, crowned by Mint green. */
+const ARCH_FACES: { key: string; dx: number; top: number; size: number; rotate: string; traits: Partial<FaceTraits> }[] = [
+  { key: "violet", dx: -184, top: 64, size: 72, rotate: "-18deg", traits: { palette: 0, glasses: "round", gap: "mid", eyes: "mid", mood: "happy" } },
+  { key: "sunset", dx: -94, top: 18, size: 74, rotate: "-8deg", traits: { palette: 2, glasses: "none", gap: "close", eyes: "mid", mood: "delighted" } },
+  { key: "mint", dx: 0, top: 0, size: 84, rotate: "0deg", traits: { palette: 1, glasses: "none", gap: "close", eyes: "mid", mood: "happy" } },
+  { key: "lagoon", dx: 94, top: 18, size: 74, rotate: "8deg", traits: { palette: 3, glasses: "big", gap: "mid", eyes: "mid", mood: "happy" } },
+  { key: "citrus", dx: 184, top: 64, size: 72, rotate: "18deg", traits: { palette: 5, glasses: "none", gap: "wide", eyes: "mid", mood: "delighted" } },
+];
+
+/** Sign-in: Apple first, then Google, GitHub and email styled to match Apple's centered inline-icon pill; email pushes the email and code pages. */
 export default function SignIn() {
   const c = useColors();
-  const dark = useIsDark();
   const session = authClient.useSession();
   const methods = useSignInMethods();
   const [activeSocial, setActiveSocial] = useState<Social | null>(null);
@@ -38,53 +47,108 @@ export default function SignIn() {
   const pending = finishing ? activeSocial : null;
 
   return (
-    <SafeAreaView style={[styles.screen, { backgroundColor: c.background }]} edges={["top", "bottom"]}>
-      <View style={styles.hero}>
-        <Image source={dark ? mark.dark : mark.light} style={styles.mark} contentFit="contain" accessible={false} />
-        <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
-          Sign in to Dorks
-        </Text>
-      </View>
-      <View style={styles.footer}>
-        {social.error ? (
-          <Text maxFontSizeMultiplier={1.4} style={[styles.error, { color: c.danger }]}>
-            {social.error.message}
+    <View style={[styles.root, { backgroundColor: c.island }]}>
+      <ChatGradient />
+      <SafeAreaView style={styles.screen} edges={["top", "bottom"]}>
+        <View style={styles.hero}>
+          <LoginFacesArch />
+          <Text accessibilityRole="header" maxFontSizeMultiplier={1.4} style={[styles.title, { color: c.text }]}>
+            Sign in to Dorks
           </Text>
-        ) : null}
-        <View style={styles.actions}>
-          <AppleButton pending={pending === "apple"} disabled={finishing || methods?.apple === false} onPress={() => social.run("apple")} />
-          <Button
-            intent="outline"
-            size="lg"
-            icon={({ size }) => <Image source={google} style={{ width: size, height: size }} accessible={false} />}
-            label="Continue with Google"
-            isPending={pending === "google"}
-            disabled={finishing || methods?.google === false}
-            onPress={() => social.run("google")}
-          />
-          <Button
-            intent="outline"
-            size="lg"
-            icon={({ size, color }) => <GithubLogo size={size} color={color} />}
-            label="Continue with GitHub"
-            isPending={pending === "github"}
-            disabled={finishing || methods?.github !== true}
-            onPress={() => social.run("github")}
-          />
-          <Button
-            intent="outline"
-            size="lg"
-            icon={({ size, color }) => <Icon icon={Mail} size={size} color={color} />}
-            label="Continue with email"
-            disabled={finishing || methods?.email === false}
-            onPress={() => router.push("/sign-in-email")}
-          />
         </View>
-        <Text maxFontSizeMultiplier={1.4} style={[styles.legal, { color: c.subtle }]}>
-          {"By continuing, you agree to our\nTerms of Service and Privacy Policy."}
-        </Text>
-      </View>
-    </SafeAreaView>
+        <View style={styles.footer}>
+          {social.error ? (
+            <Text maxFontSizeMultiplier={1.4} style={[styles.error, { color: c.danger }]}>
+              {social.error.message}
+            </Text>
+          ) : null}
+          <View style={styles.actions}>
+            <AppleButton pending={pending === "apple"} disabled={finishing || methods?.apple === false} onPress={() => social.run("apple")} />
+            <SignInButton
+              icon={({ size }) => <Image source={google} style={{ width: size, height: size }} accessible={false} />}
+              label="Continue with Google"
+              isPending={pending === "google"}
+              disabled={finishing || methods?.google === false}
+              onPress={() => social.run("google")}
+            />
+            <SignInButton
+              icon={({ size, color }) => <GithubLogo size={size} color={color} />}
+              label="Continue with GitHub"
+              isPending={pending === "github"}
+              disabled={finishing || methods?.github !== true}
+              onPress={() => social.run("github")}
+            />
+            <SignInButton
+              icon={({ size, color }) => <Icon icon={Mail} size={size} color={color} />}
+              label="Continue with email"
+              disabled={finishing || methods?.email === false}
+              onPress={() => router.push("/sign-in-email")}
+            />
+          </View>
+          <Text maxFontSizeMultiplier={1.4} style={[styles.legal, { color: c.subtle }]}>
+            {"By continuing, you agree to our\nTerms of Service and Privacy Policy."}
+          </Text>
+        </View>
+      </SafeAreaView>
+    </View>
+  );
+}
+
+/** Five real Dork faces arching edge to edge across the upper login canvas, overflowing the sides gently. */
+function LoginFacesArch() {
+  return (
+    <View style={styles.arch} accessible={false}>
+      {ARCH_FACES.map((f) => (
+        <View
+          key={f.key}
+          style={[
+            styles.archFace,
+            {
+              left: f.dx - f.size / 2,
+              top: f.top,
+              transform: [{ rotate: f.rotate }],
+            },
+          ]}
+        >
+          <DorkFace seed={`login-${f.key}`} traits={f.traits} size={f.size} label="" />
+        </View>
+      ))}
+    </View>
+  );
+}
+
+/** Auth pill matching Apple's native Continue button: full 48pt capsule, centered inline icon, SF medium type. */
+function SignInButton({
+  label,
+  icon,
+  isPending,
+  disabled,
+  onPress,
+}: {
+  label: string;
+  icon: (glyph: { size: number; color: string }) => ReactNode;
+  isPending?: boolean;
+  disabled?: boolean;
+  onPress: () => void;
+}) {
+  const c = useColors();
+  const dark = useIsDark();
+  const bg = dark ? "#1c1c1e" : "#ffffff";
+  const borderColor = dark ? "rgba(255,255,255,0.12)" : "rgba(0,0,0,0.08)";
+  return (
+    <Pressable
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!(disabled || isPending), busy: !!isPending }}
+      disabled={disabled || isPending}
+      onPress={onPress}
+      style={({ pressed }) => [styles.authBtn, { backgroundColor: bg, borderColor }, (disabled || isPending) && styles.dimmed, pressed && styles.authPressed]}
+    >
+      {isPending ? <Spinner size={18} color={c.text} /> : icon({ size: 19, color: c.text })}
+      <Text maxFontSizeMultiplier={1.4} numberOfLines={1} style={[styles.authLabel, { color: c.text }]}>
+        {label}
+      </Text>
+    </Pressable>
   );
 }
 
@@ -109,15 +173,30 @@ function AppleButton({ pending, disabled, onPress }: { pending: boolean; disable
 }
 
 const styles = StyleSheet.create({
+  root: { flex: 1, overflow: "hidden" },
   apple: { height: 48, alignSelf: "stretch" },
   dimmed: { opacity: 0.5 },
   screen: { flex: 1, paddingHorizontal: 24, paddingBottom: 16 },
-  // The mark and title sit on the screen's optical centre, a little above the middle.
-  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 20, paddingBottom: 32 },
-  mark: { width: 44, height: 44 },
-  title: { fontFamily: fonts.medium, fontSize: 24, lineHeight: 30, letterSpacing: -0.4, textAlign: "center" },
+  // The arch sits high in the top gradient glow, with the title nestled beneath it.
+  hero: { flex: 1, alignItems: "center", justifyContent: "center", gap: 18, paddingBottom: 112 },
+  arch: { width: 0, height: 112, position: "relative", overflow: "visible" },
+  archFace: { position: "absolute" },
+  title: { fontFamily: fonts.medium, fontSize: 26, lineHeight: 32, letterSpacing: -0.5, textAlign: "center" },
   error: { fontFamily: fonts.regular, fontSize: 13, lineHeight: 18, textAlign: "center" },
   footer: { gap: 18 },
   actions: { gap: 10 },
+  authBtn: {
+    height: 48,
+    borderRadius: 24,
+    borderCurve: "continuous",
+    borderWidth: StyleSheet.hairlineWidth,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    gap: 8,
+    paddingHorizontal: 20,
+  },
+  authPressed: { transform: [{ scale: 0.98 }], opacity: 0.9 },
+  authLabel: { fontSize: 18, lineHeight: 22, fontWeight: "500", letterSpacing: -0.3 },
   legal: { fontFamily: fonts.regular, fontSize: 12, lineHeight: 17, textAlign: "center" },
 });

@@ -381,12 +381,39 @@ export default function Home() {
 
   const archiveChat = useCallback(
     (dork: Dork) => {
-      const remaining = live.filter((d) => d.id !== dork.id);
-      const fallback = primary && primary.id !== dork.id ? primary.id : remaining[0]?.id;
-      setCurrentId(fallback);
-      void actions.archiveDork(dork.id, true);
+      if (dork.id === current?.id) {
+        const remaining = live.filter((d) => d.id !== dork.id);
+        const fallback = primary && primary.id !== dork.id ? primary.id : remaining[0]?.id;
+        setCurrentId(fallback);
+      }
+      void actions.archiveDork(dork.id, true).catch((error: unknown) => {
+        Alert.alert("Could not mark done", error instanceof Error ? error.message : String(error));
+      });
     },
-    [live, primary, setCurrentId, actions],
+    [current?.id, live, primary, setCurrentId, actions],
+  );
+
+  const renameChat = useCallback(
+    (dork: Dork, title: string) => {
+      void actions.renameDork(dork.id, title).catch((error: unknown) => {
+        Alert.alert("Could not rename chat", error instanceof Error ? error.message : String(error));
+      });
+    },
+    [actions],
+  );
+
+  const deleteChat = useCallback(
+    (dork: Dork) => {
+      if (dork.id === current?.id) {
+        const remaining = live.filter((d) => d.id !== dork.id);
+        const fallback = primary && primary.id !== dork.id ? primary.id : remaining[0]?.id;
+        setCurrentId(fallback);
+      }
+      void actions.deleteDork(dork.id).catch((error: unknown) => {
+        Alert.alert("Could not delete chat", error instanceof Error ? error.message : String(error));
+      });
+    },
+    [current?.id, live, primary, setCurrentId, actions],
   );
 
   const threadRef = useRef<SessionThreadHandle>(null);
@@ -431,7 +458,18 @@ export default function Home() {
     <View style={[s.shell, { backgroundColor: c.shell }]}>
       <GestureDetector gesture={leftPan}>
         <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
-          <LeftSidebar activeId={activeChat?.id} creatingWorker={!!creatingWorker} onSelect={selectChat} onNewWorker={startNewWorker} onNewDork={newDork} onSearch={openSearch} onClose={closeDrawer} />
+          <LeftSidebar
+            activeId={activeChat?.id}
+            creatingWorker={!!creatingWorker}
+            onSelect={selectChat}
+            onNewWorker={startNewWorker}
+            onNewDork={newDork}
+            onArchive={archiveChat}
+            onRename={renameChat}
+            onDelete={deleteChat}
+            onSearch={openSearch}
+            onClose={closeDrawer}
+          />
         </DrawerLayer>
       </GestureDetector>
       <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, s.scrim, leftScrimStyle]} />
