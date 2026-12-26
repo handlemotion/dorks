@@ -17,8 +17,8 @@ import { setMessageMenu } from "@/lib/messageMenu";
 import { closePhotoSheet } from "@/lib/photos";
 import { threadBridge } from "@/lib/threadBridge";
 import { threadNetwork } from "@/lib/threadNetwork";
-import { readPendingMessages } from "@/lib/pendingMessages";
-import { readThreadPage, writeThreadPage } from "@/lib/threadPages";
+import { clearPendingMessages, readPendingMessages } from "@/lib/pendingMessages";
+import { hasTranscriptContent, readThreadPage, writeThreadPage } from "@/lib/threadPages";
 import type { ThreadConfig, ThreadImage, ThreadInsets, ThreadRequest, ThreadResponse } from "@/lib/threadProtocol";
 import { useColors } from "@/lib/theme";
 import { useWorkspace } from "@/lib/workspaces";
@@ -106,10 +106,8 @@ export function SessionThread({
     session: id,
     // The row the app's list already has draws the thread's header and state at once; the thread reads the full one.
     dork: client.dorks(false).data?.find((d) => d.id === id),
-    // The chat's newest page as the last visit read it: the transcript draws at once, and the thread's own read replaces it.
-    page: readThreadPage(user.id, id),
-    // Initial user messages sent natively while the cloud box starts up, so a new chat never opens blank.
-    pending: readPendingMessages(user.id, id),
+    // The chat's newest page as the last visit read it, or initial user messages while a new cloud box starts up.
+    ...seedFor(user.id, id),
     baseUrl: target!.baseUrl,
     realtimeUrl: target!.cloud.realtimeUrl,
     presence: target!.cloud.presence,
@@ -157,8 +155,7 @@ export function SessionThread({
         kind: "session",
         id,
         dork: client.dorks(false).data?.find((d) => d.id === id),
-        page: readThreadPage(user.id, id),
-        pending: readPendingMessages(user.id, id),
+        ...seedFor(user.id, id),
       });
     }
   }, [id, client, emit, user.id]);
@@ -222,8 +219,7 @@ export function SessionThread({
       kind: "session",
       id: currentId,
       dork: client.dorks(false).data?.find((d) => d.id === currentId),
-      page: readThreadPage(user.id, currentId),
-      pending: readPendingMessages(user.id, currentId),
+      ...seedFor(user.id, currentId),
     });
     emit({ kind: "appearance", value: latest.current.appearance });
     if (latest.current.insets) emit({ kind: "insets", value: latest.current.insets });
@@ -273,10 +269,7 @@ export function SessionThread({
         closePhotoSheet();
         break;
       case "haptic":
-        if (message.style === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
-        else if (message.style === "selection") void Haptics.selectionAsync();
-        else if (message.style === "medium") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
-        else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+        triggerHaptic(message.style);
         break;
       case "session":
         openSession(message.id);
@@ -299,6 +292,9 @@ export function SessionThread({
           void KeyboardController.dismiss();
           setShipSheet(message.ship);
         }
+        break;
+      case "pendingCleared":
+        clearPendingMessages(user.id, message.session);
         break;
     }
   };
@@ -373,6 +369,22 @@ export function SessionThread({
       />
     </View>
   );
+}
+
+function triggerHaptic(style?: "light" | "medium" | "selection" | "success") {
+  if (style === "success") void Haptics.notificationAsync(Haptics.NotificationFeedbackType.Success);
+  else if (style === "selection") void Haptics.selectionAsync();
+  else if (style === "medium") void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium);
+  else void Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light);
+}
+
+function seedFor(userId: string, sessionId: string) {
+  const page = readThreadPage(userId, sessionId);
+  if (hasTranscriptContent(page)) {
+    clearPendingMessages(userId, sessionId);
+    return { page, pending: undefined };
+  }
+  return { page, pending: readPendingMessages(userId, sessionId) };
 }
 
 const COMPOSER_KINDS = new Set<string>(["composer", "draft", "sent", "focusComposer", "scroll"] satisfies ThreadComposerRequest["kind"][]);
