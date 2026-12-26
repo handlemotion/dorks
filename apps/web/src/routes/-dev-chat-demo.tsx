@@ -1125,20 +1125,18 @@ export function Demo() {
   useEffect(() => {
     if (pickerOpen) document.querySelector<HTMLElement>('[data-model-trigger]')?.click()
   }, [pickerOpen])
-  // Dictation on the scripted provider (lib/dictation/mock.ts): `dictate=1` starts it on load, `dictate=off` has no key saved yet.
+  // Dictation on the scripted provider (lib/dictation/mock.ts): `dictate=1` starts it on load, `dictate=off` has nothing to run on.
   // `dictate=mic` opens the real microphone instead, with no provider to hear it: the grant fails after four seconds.
-  const [dictationKey, setDictationKey] = useState(dictate !== 'off')
   const demoDictation = useMemo<DictationHost>(
     () => ({
-      settings: { provider: dictate === 'mic' ? 'google' : 'mock', connected: dictationKey },
+      settings: { provider: dictate === 'mic' ? 'google' : 'mock', via: dictate === 'off' ? 'none' : 'plan' },
       grant: async () => {
         if (dictate !== 'mic') return { provider: 'mock', model: 'mock', token: 'mock', startBy: Date.now() + 60_000, expiresAt: Date.now() + 11 * 60_000, languages: [] }
         await new Promise((done) => setTimeout(done, 4000))
         throw new DictationFailed('unavailable', 'The demo has no speech-to-text behind its microphone.')
       },
-      saveKey: async (key) => setDictationKey(!!key),
     }),
-    [dictationKey, dictate],
+    [dictate],
   )
   useEffect(() => {
     if (dictate === true) document.querySelector<HTMLElement>('[data-dictation-trigger]')?.click()

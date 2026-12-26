@@ -1,8 +1,7 @@
-// The dictation routes (src/runtime/dictation-api.ts): a member of a Teams workspace gets a token on Dorks' key with no key of their
-// own, reports the recording's end (a log line), and is told plainly when a limit is reached. The session is one this isolate already resolved
+// The dictation routes (src/runtime/dictation-api.ts): a member of a Teams workspace gets a token on Dorks' key,
+// reports the recording's end (a log line), and is told plainly when a limit is reached. The session is one this isolate already resolved
 // (sessionCache), the database an in-memory SQLite D1 from the real migrations, and Google's HTTP a fake.
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
 import { DatabaseSync } from "node:sqlite";
 import { afterEach, beforeEach, test, vi } from "vite-plus/test";
 import { d1, OTHER_TABLES } from "./dictation-d1.ts";
@@ -13,7 +12,6 @@ const { dictationApi } = await import("../../src/runtime/dictation-api.ts");
 const { sessionCache } = await import("../../src/session.ts");
 const { roleCache } = await import("../../src/util.ts");
 
-const sql = (name: string) => readFileSync(decodeURIComponent(new URL("../../migrations/" + name, import.meta.url).pathname), "utf8");
 const DORKS_KEY = "dorks-google-key-9876543210";
 let db: DatabaseSync;
 let env: never;
@@ -23,7 +21,7 @@ const realFetch = globalThis.fetch;
 
 beforeEach(() => {
   db = new DatabaseSync(":memory:");
-  db.exec(sql("0075_dictation.sql") + OTHER_TABLES + `create table "member" ("organizationId" text, "userId" text, role text);`);
+  db.exec(OTHER_TABLES + `create table "member" ("organizationId" text, "userId" text, role text);`);
   db.exec(`insert into "member" values ('team', 'alice', 'member'), ('team', 'bob', 'member'), ('solo', 'alice', 'owner');
            insert into "subscription" (id, plan, "referenceId", status) values ('sub_team', 'teams', 'team', 'active');`);
   env = { DB: d1(db), DICTATION_GOOGLE_API_KEY: DORKS_KEY } as never;
@@ -85,7 +83,7 @@ test("POST session/end: the recording's one log line, with the member and its se
 test("POST session: who gets no token, and why", async () => {
   // Not a member of the workspace (no session at all is the session middleware's 401, before any of this).
   assert.equal((await call("mallory", "team/api/dictation/session")).status, 404);
-  // A Free workspace with no key of their own: what the composer answers with the Connect dialog.
+  // A Free workspace does not include it.
   const free = await call("alice", "solo/api/dictation/session");
   assert.equal(free.status, 412);
   assert.equal((await error(free)).code, "not_configured");

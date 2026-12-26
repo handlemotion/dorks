@@ -22,7 +22,7 @@ export const Route = createFileRoute('/dev/chat')({
     ...(on(s.restarted) ? { restarted: true } : {}),
     // `picker=1`: the composer's model picker opens on load, for a preview link that lands on it.
     ...(on(s.picker) ? { picker: true } : {}),
-    // `dictate=1`: the composer starts dictating on load, on the scripted provider (no microphone). `dictate=off`: no key saved, so the mic opens Connect.
+    // `dictate=1`: the composer starts dictating on load, on the scripted provider (no microphone). `dictate=off`: nothing to run on, so the mic says so.
     // `dictate=mic`: the real microphone (permission, level, the blocked line) with no speech-to-text behind it, so it stops after a few seconds.
     ...(on(s.dictate) ? { dictate: true } : s.dictate === 'off' || s.dictate === 'mic' ? { dictate: s.dictate } : {}),
   }),
