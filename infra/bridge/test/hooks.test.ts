@@ -454,6 +454,15 @@ describe("Stop gate", () => {
       s.svc.noteTurn([]); // a user message
       expect(await s.stop()).toMatchObject({ decision: "block" });
     });
+
+    it("lets a turn that sleeps until a run ends stop mid-task, and asks again when it is woken", async () => {
+      const w = unpushed();
+      const s = service(w.work);
+      s.svc.noteWaiting();
+      expect(await s.stop()).toBeNull();
+      s.svc.noteTurn([]); // woken by the run
+      expect(await s.stop()).toMatchObject({ decision: "block" });
+    });
   });
 
   it("scans every repository under the workdir, deeper than owner/name, and not node_modules, dot dirs or worktree checkouts", async () => {

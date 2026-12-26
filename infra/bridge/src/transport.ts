@@ -50,6 +50,8 @@ export interface Transport {
   self(args: Record<string, unknown>): Promise<unknown>;
   /** The comment_* MCP tools: the owner's comments on the running preview (docs/architecture.md, "Preview comments"). */
   comment(args: Record<string, unknown>): Promise<unknown>;
+  /** The run_wait MCP tool (docs/autonomy.md, "Waiting for a run"): the Worker wakes this worker when the GitHub Actions run ends. */
+  runWait(args: Record<string, unknown>): Promise<unknown>;
   /** The feedback_send MCP tool (docs/feedback.md): the server files the report as an issue in the Dorks repository. */
   feedback(args: Record<string, unknown>): Promise<unknown>;
   /** A Linux worker's hosted iOS simulator (docs/mac-workers.md): `action` is one of SIMULATOR_ACTIONS. The Worker holds the Run Cloud key. */

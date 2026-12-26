@@ -197,6 +197,8 @@ const asInput = (v: unknown): HookInput => (v && typeof v === "object" && !Array
 
 export class HookService {
   private turnKinds: string[] = [];
+  /** This turn called run_wait: it stops mid-task to sleep, and is woken to finish. */
+  private waiting = false;
   /** PRs the agent was already reminded it could follow (`followHint`): once each per session. */
   private hinted = new Set<string>();
   /** The working trees when the last turn ended: what tells this turn's changes apart (fresh screenshots). Null until taken. */
@@ -241,6 +243,11 @@ export class HookService {
   /** What the agent was last asked to do: the kinds of the `notify` turn just written to it (none for a user message). */
   noteTurn(kinds: string[]) {
     this.turnKinds = kinds;
+    this.waiting = false;
+  }
+
+  noteWaiting() {
+    this.waiting = true;
   }
 
   private git() {
@@ -262,8 +269,9 @@ export class HookService {
     if (input.stop_hook_active === true) return this.allow();
     // What the final message itself gets wrong: unverified or false PR claims, a nerd's answer over its budget.
     const said = this.messageReasons(text(input.last_assistant_message));
-    // The turn answering a `ready` notification is "ask the owner to merge", not "ship something".
-    if (this.turnKinds.includes("ready")) {
+    // The turn answering a `ready` notification is "ask the owner to merge", not "ship something". One that sleeps until a run ends is
+    // not done either: the gates hold for the turn that finishes the work, and sending this one back would cost what sleeping saves.
+    if (this.waiting || this.turnKinds.includes("ready")) {
       const m = await said;
       return m.text ? this.block(m.kinds.join(","), m.text) : this.allow();
     }

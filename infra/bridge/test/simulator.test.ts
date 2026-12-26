@@ -12,6 +12,31 @@ afterEach(closeBridges);
 const listed = async (s: McpServer) => ((await s.handle(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/list" }))) as any).result.tools.map((t: { name: string }) => t.name) as string[];
 const call = (s: McpServer, name: string, args: unknown) => s.handle(JSON.stringify({ jsonrpc: "2.0", id: 1, method: "tools/call", params: { name, arguments: args } })) as Promise<any>;
 
+describe("run_wait", () => {
+  it("names the run to the Worker and tells the agent to stop, or that the run has ended", async () => {
+    const sent: any[] = [];
+    let reply: unknown = { waiting: true };
+    const b = await fakeBridge({ "crew.role": () => ({ role: null, provider: "claude", runtime: "linux" }), "run.wait": (p: any) => (sent.push(p), reply) });
+    const s = new McpServer(b.env);
+    const run = "https://github.com/acme/app/actions/runs/123/job/4";
+    expect((await call(s, "run_wait", { run, next: "Install it" })).result.content[0].text).toContain("End your turn now");
+    expect(sent).toEqual([{ repo: "acme/app", runId: 123, note: "Install it" }]);
+    reply = { waiting: false, conclusion: "failure" };
+    expect((await call(s, "run_wait", { run })).result.content[0].text).toContain("already ended: failure");
+    expect((await call(s, "run_wait", { run: "123" })).result.isError).toBe(true);
+  });
+
+  it("marks the turn as waiting only when the Worker keeps the wait", async () => {
+    const t = new FakeTransport();
+    let waiting = 0;
+    const methods = previewMethods(t, () => {}, undefined, undefined, { waiting: () => waiting++ });
+    await methods["run.wait"]!({ repo: "acme/app", runId: 1 });
+    t.runWait = async () => ({ waiting: false }) as never;
+    await methods["run.wait"]!({ repo: "acme/app", runId: 1 });
+    expect(waiting).toBe(1);
+  });
+});
+
 describe("simulator tools", () => {
   it("are listed on a Linux worker only: not on a Mac (Xcode's own simulators) nor locally", async () => {
     for (const [runtime, has] of [

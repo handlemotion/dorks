@@ -320,6 +320,7 @@ export class Bridge {
     });
     this.previewRpc = previewMethods(this.t, this.log, () => ({ role: this.role, provider: this.provider, runtime: this.cfg.runtime }), this.previews, {
       shared: () => void this.live.shown(),
+      waiting: () => this.hooks.noteWaiting(),
       shown: (p, { localhost }) => {
         this.shownPreviews.add(p.url);
         this.previewWatch.track({ port: p.port, title: p.title, localhost });

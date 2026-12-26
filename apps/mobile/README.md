@@ -49,16 +49,20 @@ Checks: `pnpm typecheck`, `pnpm export` (bundles without a device), `npx expo-do
 
 ### Try it from a Linux worker
 
-Push the branch, then from the repository root:
+From the repository root:
 
 ```sh
 pnpm ios:simulator-app   # prints the path of Dorks-simulator.tar.gz
 ```
 
-GitHub's macOS runner compiles the pushed commit ("iPhone: native compile"), or the script reuses that commit's run. It can take over
-half an hour, so run it in the background. Then `simulator_lease`, `simulator_install` with the printed path, and
-`simulator_screenshot` / `simulator_use`; `simulator_release` when done. The JavaScript is inside the app, so a later edit needs a new
-build. This uses no EAS build and no Expo Simulators.
+It takes an app already compiled for the same native side and puts this checkout's JavaScript in, in about a minute. Uncommitted edits
+are included and nothing has to be pushed, so run it again after each edit. Then `simulator_lease`, `simulator_install` with the printed
+path, and `simulator_screenshot` / `simulator_use`; `simulator_release` when done.
+
+A change to the native side (`app.config.ts`, the icon or splash images, `modules/`, native dependencies) needs GitHub's macOS runner once
+("iPhone: native compile"). The script then starts that run for the pushed commit, prints its URL and exits 75. Call `run_wait` with the
+URL and end your turn: the worker sleeps until the run ends. Then run the script again. `--wait` blocks instead. This uses no EAS build
+and no Expo Simulators.
 
 ## Builds, TestFlight and updates
 

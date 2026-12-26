@@ -9,6 +9,7 @@ import { diagnoseStall } from "./stall";
 import { macTimeout, startFailed } from "./startFailure";
 import { shipTick } from "./ships";
 import { prTick } from "./github";
+import { runWaitTick } from "./runWaits";
 import { expireInput, INPUT_EXPIRY_TIMER } from "./inputs";
 import { expireVaultRequest, VAULT_EXPIRY_TIMER } from "./vault";
 import { expireLocal, LOCAL_EXPIRY_TIMER } from "./local";
@@ -90,7 +91,9 @@ export async function runtimeTick(env: RuntimeEnv, now = Date.now()) {
   const ships = await shipTick(env, now).catch((e) => (console.error("runtime: ships", e instanceof Error ? e.message : e), 0));
   // Followed PRs (src/runtime/github.ts): a conflict or CI result no webhook announced.
   const prs = await prTick(env, now).catch((e) => (console.error("runtime: prs", e instanceof Error ? e.message : e), 0));
-  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs };
+  // Workers asleep until a run ends (src/runtime/runWaits.ts): one whose webhook never came.
+  const runs = await runWaitTick(env, now).catch((e) => (console.error("runtime: run waits", e instanceof Error ? e.message : e), 0));
+  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs, runs };
 }
 
 /** A working session whose bridge stayed silent this long, through the kicks below: its machine is gone or hung, and the turn with it. */

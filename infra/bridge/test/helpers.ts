@@ -189,6 +189,8 @@ export class FakeTransport implements Transport {
   selfCalls: Record<string, unknown>[] = [];
   self = async (args: Record<string, unknown>) => (this.selfCalls.push(args), { applied: [] });
   comment = async (_args: Record<string, unknown>) => ({ text: "No open comments on the preview." });
+  runWaitCalls: Record<string, unknown>[] = [];
+  runWait = async (args: Record<string, unknown>) => (this.runWaitCalls.push(args), { waiting: true });
   simulatorCalls: Record<string, unknown>[] = [];
   simulator = async (args: Record<string, unknown>) => {
     this.simulatorCalls.push(args);
