@@ -147,7 +147,7 @@ async function claudeUsage(env: RuntimeEnv, orgId: string, f: typeof fetch): Pro
     return { used: Math.min(Math.max(used, 0), 1), ...(Number.isFinite(reset) && reset > 0 ? { resetsAt: reset * 1000 } : {}) };
   };
   const weekly = win("7d");
-  if (!weekly) return console.error("usage: claude", res.status); // status only, never the body
+  if (!weekly) return void console.error("usage: claude", res.status); // status only, never the body
   const sessionW = win("5h");
   return sessionW ? { session: sessionW, weekly } : { weekly };
 }
@@ -199,7 +199,7 @@ async function sandboxUsage(env: RuntimeEnv, orgId: string, f: typeof fetch) {
   const boatOrg = await secret(env, orgId, "BOAT_ORG");
   const base = (env.BOAT_API_URL || "https://boat.dev/api/v1").replace(/\/$/, "");
   const res = await f(`${base}/limits`, { headers: { authorization: `Bearer ${key}`, ...(boatOrg ? { "x-boat-org": boatOrg } : {}) }, signal: AbortSignal.timeout(TIMEOUT_MS) });
-  if (!res.ok) return console.error("usage: boat", res.status);
+  if (!res.ok) return void console.error("usage: boat", res.status);
   return boatUsage((await res.json()) as Limits);
 }
 
