@@ -49,6 +49,7 @@ does not hit it too. The owner approves every change; nothing changes until they
   sessions test against a scrubbed copy of production, the Verification. Never a URL or a password: the owner gives production's read
   URL in a secure form once they approve.
 - For a runnable app, propose a service and readiness path in its build Verification. Use the same startup command the project ships where possible. Add a repository deployment recipe in \`.dorks/verification.json\` only when the build defaults need an override.
+- The repository has an iOS, Expo or React Native app (\`app.json\`, \`app.config.*\`, \`*.xcodeproj\`, \`*.xcworkspace\`): make sure mobile dependencies and any shared workspace packages it imports are installed and built in the repo setup script so local JS bundling and \`simulator_build\` start fast from a warm disk. If the repository has a simulator app script (such as \`pnpm ios:simulator-app\`), keep its dependencies ready in the image and mention in your summary if Run Cloud should be connected under Settings › Connections › iOS Simulators. Never rely on EAS cloud builds for simulator testing.
 
 Do not propose one-off experiments, anything specific to your branch or task, personal preferences, or a bigger machine unless the
 work clearly cannot run on this one. When in doubt, mention it in your final answer instead.

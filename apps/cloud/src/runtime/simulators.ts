@@ -4,7 +4,7 @@
 // credential to one session, so the box asks this op for every tap, screenshot and install, and gets back only results. A lease ends when the
 // worker releases it, goes to sleep or is deleted (jobs.ts), when Run Cloud's idle or hard timeout ends the session, or at the latest when the
 // minute cron's sweep finds it past its deadline or its worker gone.
-import { runcloudClient, RunCloudError, type Interaction, type IosModel, type IosSession, type RunCloudClient } from "@dorks/core/runcloud";
+import { runcloudClient, RunCloudError, type Interaction, type IosModel, type IosSession, type RunCloudClient, type XcodeBuildSubmit } from "@dorks/core/runcloud";
 import type { RuntimeEnv } from "./env";
 import type { SessionRow } from "./lifecycle";
 import { capsFor, checkCaps, endUsage, RuntimeCapError, sessionMember, simulatorCredentials, startUsage, type RuntimesEnv } from "./runtimes";
@@ -23,7 +23,67 @@ export class SimulatorError extends Error {
 export const SIMULATOR_IDLE = "10m";
 /** The most actions one `use` call runs. */
 const MAX_ACTIONS = 20;
+const MAX_SOURCE_BYTES = 500 * 1024 * 1024;
+const MAX_BUILD_LOG_CHARS = 6_000;
 const NO_KEY = "Simulators run on your Run Cloud account: connect it in Settings › Connections (Run Cloud bills $0.02 an active minute, with $15 a month free once a card is on file).";
+
+const safeName = (v: unknown, max = 200) => (typeof v === "string" && v.trim() && !/[\r\n\0]/.test(v) ? v.trim().slice(0, max) : undefined);
+
+/** Unsigned iOS simulator build request for Run Cloud: forces iphonesimulator and strips signing or arbitrary fields. */
+function toXcodeRequest(raw: unknown): Record<string, unknown> {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const bad = (m: string) => new SimulatorError(400, "invalid", m);
+  const out: Record<string, unknown> = { sdk: "iphonesimulator" };
+  out.simulatorArchitecture = o.simulatorArchitecture === "universal" ? "universal" : "arm64";
+  if (o.configuration !== undefined) {
+    if (o.configuration !== "Debug" && o.configuration !== "Release") throw bad("configuration must be Debug or Release");
+    out.configuration = o.configuration;
+  }
+  if (o.xcodeVersion !== undefined) {
+    if (o.xcodeVersion !== "26.5" && o.xcodeVersion !== "27.2") throw bad("xcodeVersion must be 26.5 or 27.2");
+    out.xcodeVersion = o.xcodeVersion;
+  }
+  const appId = safeName(o.applicationId, 200);
+  if (appId) {
+    if (!/^[A-Za-z0-9_.:-]{1,200}$/.test(appId)) throw bad("applicationId has invalid characters");
+    out.applicationId = appId;
+  }
+  const zone = safeName(o.zone, 80);
+  if (zone) out.zone = zone;
+  const rnRaw = o.reactNative && typeof o.reactNative === "object" && !Array.isArray(o.reactNative) ? (o.reactNative as Record<string, unknown>) : null;
+  if (rnRaw) {
+    const expoAppDir = safeName(rnRaw.expoAppDir, 200);
+    if (expoAppDir && (expoAppDir.startsWith("/") || expoAppDir.split("/").includes(".."))) throw bad("expoAppDir must be a relative path");
+    out.reactNative = expoAppDir ? { expoAppDir } : {};
+  }
+  const reuseRaw = o.reuse && typeof o.reuse === "object" && !Array.isArray(o.reuse) ? (o.reuse as Record<string, unknown>) : null;
+  if (reuseRaw && reuseRaw.basisBuildId !== undefined) {
+    const basisBuildId = safeName(reuseRaw.basisBuildId, 80);
+    if (!basisBuildId || !/^xcb_[A-Za-z0-9]+$/.test(basisBuildId)) throw bad("reuse.basisBuildId must be a Run Cloud build ID (xcb_...)");
+    out.reuse = { basisBuildId };
+    out.configuration = "Release";
+    if (!out.reactNative) out.reactNative = {};
+    return out;
+  }
+  const workspace = safeName(o.workspace, 200);
+  const project = safeName(o.project, 200);
+  const scheme = safeName(o.scheme, 200);
+  if (workspace && project) throw bad("pass either workspace or project, not both");
+  if (workspace) out.workspace = workspace;
+  if (project) out.project = project;
+  if (scheme) out.scheme = scheme;
+  return out;
+}
+
+function toSourceUpload(raw: unknown): XcodeBuildSubmit["sourceUpload"] {
+  const o = raw && typeof raw === "object" && !Array.isArray(raw) ? (raw as Record<string, unknown>) : {};
+  const byteSize = Number(o.byteSize);
+  const sha256 = String(o.sha256 ?? "");
+  if (!Number.isSafeInteger(byteSize) || byteSize <= 0 || byteSize > MAX_SOURCE_BYTES) throw new SimulatorError(400, "invalid", "sourceUpload.byteSize must be between 1 byte and 500 MiB");
+  if (!/^[0-9a-f]{64}$/i.test(sha256)) throw new SimulatorError(400, "invalid", "sourceUpload.sha256 must be a 64-character hex digest");
+  const filename = typeof o.filename === "string" ? o.filename.replace(/[^A-Za-z0-9._-]/g, "_").slice(-80) || "source.tar.gz" : "source.tar.gz";
+  return { filename, byteSize, sha256: sha256.toLowerCase() };
+}
 
 /** What the box holds: no token, no URL it can drive the simulator with. `streamUrl` is the signed viewer link for the user. */
 type Lease = { instanceId: string; model: IosModel; streamUrl: string | null; expiresAt: number };
@@ -111,8 +171,8 @@ function toInteraction(a: Record<string, unknown>): Interaction | { action: "ope
 }
 
 /**
- * The `simulator` op: {action: status | lease | release | upload | finalize | install | screenshot | use | logs, ...}. Everything but status
- * and lease needs a lease the worker already holds.
+ * The `simulator` op: {action: status | lease | release | upload | finalize | install | screenshot | use | logs | build_prepare | build_start | build_get | build_list, ...}.
+ * Build actions run without a lease (Run Cloud Xcode builds are free and happen before booting a billed simulator).
  */
 export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<string, unknown>) {
   const row = await env.DB.prepare("select location, state, archived from runtime_sessions where id = ?").bind(s.id).first<{ location: string | null; state: string; archived: number }>();
@@ -127,6 +187,37 @@ export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<
     }
     if (!client) throw new SimulatorError(412, "onboarding_incomplete", NO_KEY);
     const { rc } = client;
+    if (action === "build_prepare") {
+      const request = toXcodeRequest(args.request);
+      const sourceUpload = toSourceUpload(args.sourceUpload);
+      const idempotencyKey = safeName(args.idempotencyKey, 128) ?? `dorks-${s.id.slice(0, 8)}-${crypto.randomUUID()}`;
+      const target = await rc.prepareXcodeSourceUpload({ request, sourceUpload }, idempotencyKey);
+      return { idempotencyKey, request, sourceUpload, upload: { url: target.url, headers: target.headers ?? {} } };
+    }
+    if (action === "build_start") {
+      const request = toXcodeRequest(args.request);
+      const sourceUpload = toSourceUpload(args.sourceUpload);
+      const idempotencyKey = safeName(args.idempotencyKey, 128);
+      if (!idempotencyKey) throw new SimulatorError(400, "invalid", "idempotencyKey is required");
+      const build = await rc.createXcodeBuild({ request, sourceUpload }, idempotencyKey);
+      return { build };
+    }
+    if (action === "build_get") {
+      const buildId = safeName(args.buildId, 120);
+      if (!buildId || buildId.includes("/")) throw new SimulatorError(400, "invalid", "buildId is required");
+      const build = await rc.getXcodeBuild(buildId);
+      let logTail: string | null = null;
+      if (args.logs === true || build.status === "failed") {
+        const chunk = await rc.xcodeBuildLogs(buildId, 0).catch(() => null);
+        if (chunk?.text) logTail = chunk.text.slice(-MAX_BUILD_LOG_CHARS);
+      }
+      return { build, logTail };
+    }
+    if (action === "build_list") {
+      const limit = typeof args.limit === "number" ? Math.max(1, Math.min(50, Math.trunc(args.limit))) : 20;
+      const list = await rc.listXcodeBuilds(limit);
+      return { items: Array.isArray(list?.items) ? list.items : [] };
+    }
     if (action === "lease") {
       if (!row || row.archived || (row.state !== "working" && row.state !== "idle")) throw new SimulatorError(409, "sleeping", "This worker is asleep");
       const open = await openLease(env, s.id);
@@ -139,7 +230,23 @@ export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<
       await checkCaps(env, "simulator", member?.userId ?? null, s.id).catch((e) => Promise.reject(e instanceof RuntimeCapError ? new SimulatorError(429, e.code, e.message) : e));
       const caps = capsFor(env, "simulator");
       const model: IosModel = args.model === "ipad" ? "ipad" : "iphone";
-      const made = await rc.createIos({ model, displayName: `dorks ${s.id.slice(0, 8)}`, inactivityTimeout: SIMULATOR_IDLE, hardTimeout: `${caps.maxMinutes}m` });
+      const placementAssetId = safeName(args.placementAssetId, 120);
+      const zone = safeName(args.zone, 80);
+      const installAssets = Array.isArray(args.installAssets)
+        ? args.installAssets
+            .map((a) => safeName(a, 120))
+            .filter((a): a is string => !!a)
+            .slice(0, 5)
+        : undefined;
+      const made = await rc.createIos({
+        model,
+        displayName: `dorks ${s.id.slice(0, 8)}`,
+        inactivityTimeout: SIMULATOR_IDLE,
+        hardTimeout: `${caps.maxMinutes}m`,
+        ...(placementAssetId ? { placementAssetId } : {}),
+        ...(zone ? { zone } : {}),
+        ...(installAssets?.length ? { installAssets } : {}),
+      });
       const expiresAt = Date.now() + caps.maxMinutes * 60_000;
       await startUsage(env, { orgId: s.org_id, userId: member?.userId ?? null, sessionId: s.id, kind: "simulator", billing: client.billing, resourceId: made.id, expiresAt });
       const lease = toLease(made, expiresAt, model);
@@ -196,7 +303,7 @@ export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<
   } catch (e) {
     throw asError(e);
   }
-  throw new SimulatorError(400, "invalid", "action must be status, lease, release, upload, finalize, install, screenshot, use or logs");
+  throw new SimulatorError(400, "invalid", "action must be status, lease, release, upload, finalize, install, screenshot, use, logs, build_prepare, build_start, build_get or build_list");
 }
 
 async function release(env: RuntimeEnv, rc: RunCloudClient, id: string) {

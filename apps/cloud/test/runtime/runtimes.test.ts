@@ -133,6 +133,28 @@ function fakeRunCloud() {
     }
     if (method === "POST" && u.pathname === "/run-cloud/assets/uploads") return Response.json({ asset: { id: "a1" }, upload: { url: "https://up.test/a1", headers: { "x-amz": "1" } } });
     if (method === "POST" && u.pathname === "/run-cloud/assets/a1/finalize") return Response.json({ asset: { id: "a1" } });
+    if (method === "POST" && u.pathname === "/run-cloud/xcode/builds/source-upload") return Response.json({ url: "https://up.test/src", headers: { "x-src": "1" } });
+    if (method === "POST" && u.pathname === "/run-cloud/xcode/builds") {
+      const b = JSON.parse(String(init?.body)) as { request?: Record<string, unknown> };
+      return Response.json({
+        id: "xcb_1",
+        status: "queued",
+        options: b.request,
+        artifact: { kind: "simulator-app", filename: "App.tar.gz", contentType: "application/gzip", byteSize: null, available: false, assetId: null, downloadUrl: null },
+      });
+    }
+    if (method === "GET" && u.pathname === "/run-cloud/xcode/builds/xcb_1")
+      return Response.json({
+        id: "xcb_1",
+        status: "failed",
+        failure: { reason: "compile error" },
+        artifact: { kind: "simulator-app", filename: "App.tar.gz", contentType: "application/gzip", byteSize: null, available: false, assetId: null, downloadUrl: null },
+      });
+    if (method === "GET" && u.pathname === "/run-cloud/xcode/builds/xcb_1/logs") return Response.json({ text: "error: missing symbol\n", nextOffset: 22, complete: true });
+    if (method === "GET" && u.pathname === "/run-cloud/xcode/builds")
+      return Response.json({
+        items: [{ id: "xcb_prev", status: "succeeded", options: { applicationId: "handlemotion.eevee:apps.mobile" }, artifact: { kind: "simulator-app", available: true, assetId: "ast_prev" } }],
+      });
     const id = u.pathname.split("/")[3] ?? "";
     if (method === "DELETE") return (live.delete(id), new Response(null, { status: 204 }));
     if (method === "POST" && /\/(interactions|install|open-url)$/.test(u.pathname)) return Response.json({ status: "ok" });
@@ -214,4 +236,44 @@ test("the sweep releases a lease whose worker went to sleep", async () => {
   await sweepRuntimes(env, Date.now() + 3 * 60_000);
   assert.equal(rc.live.size, 0);
   assert.equal((db.prepare("select count(*) n from runtime_usage where ended_at is null").get() as { n: number }).n, 0);
+});
+
+test("remote Xcode simulator builds work without an active lease, force unsigned iphonesimulator, and forward lease placement", async () => {
+  await setSecret(env, "o1", RUNCLOUD_API_KEY, "rc_key", "alice");
+  const rc = fakeRunCloud();
+  const s = { id: "s1", org_id: "o1" } as never;
+  const sha = "b".repeat(64);
+  const prep = (await simulatorOp(env, s, {
+    action: "build_prepare",
+    request: { sdk: "iphoneos", signing: { certificateP12Base64: "nope" }, applicationId: "handlemotion.eevee:apps.mobile", reactNative: { expoAppDir: "apps/mobile" } },
+    sourceUpload: { filename: "source.tar.gz", byteSize: 512, sha256: sha },
+  })) as unknown as { idempotencyKey: string; request: Record<string, unknown>; sourceUpload: Record<string, unknown>; upload: { url: string } };
+  assert.equal(prep.upload.url, "https://up.test/src");
+  assert.equal(prep.request.sdk, "iphonesimulator");
+  assert.equal(prep.request.signing, undefined);
+  const started = (await simulatorOp(env, s, {
+    action: "build_start",
+    idempotencyKey: prep.idempotencyKey,
+    request: prep.request,
+    sourceUpload: prep.sourceUpload,
+  })) as unknown as { build: { id: string } };
+  assert.equal(started.build.id, "xcb_1");
+  const got = (await simulatorOp(env, s, { action: "build_get", buildId: "xcb_1" })) as unknown as { build: { status: string }; logTail: string | null };
+  assert.equal(got.build.status, "failed");
+  assert.match(got.logTail ?? "", /missing symbol/);
+  const list = (await simulatorOp(env, s, { action: "build_list", limit: 5 })) as unknown as { items: { id: string }[] };
+  assert.equal(list.items[0]!.id, "xcb_prev");
+  await assert.rejects(
+    simulatorOp(env, s, {
+      action: "build_prepare",
+      request: { reuse: { basisBuildId: "bad" } },
+      sourceUpload: { filename: "source.tar.gz", byteSize: 10, sha256: sha },
+    }),
+    /basisBuildId/,
+  );
+  await simulatorOp(env, s, { action: "lease", placementAssetId: "ast_prev", zone: "us-east-1", installAssets: ["ast_prev"] });
+  assert.deepEqual(
+    { placementAssetId: rc.bodies.at(-1)!.placementAssetId, zone: rc.bodies.at(-1)!.zone, installAssets: rc.bodies.at(-1)!.installAssets },
+    { placementAssetId: "ast_prev", zone: "us-east-1", installAssets: ["ast_prev"] },
+  );
 });
