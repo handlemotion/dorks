@@ -24,7 +24,7 @@ export type Input =
   | { t: "notify" } // an autonomy notification (docs/autonomy.md) was persisted; it wakes a sleeping dork like a message, but never lands mid-turn
   | { t: "agent_ready" }
   | { t: "turn_idle" }
-  | { t: "turn_started" } // the agent began a turn; one it started on its own (a background task finished) moves an idle dork to working
+  | { t: "turn_started" } // the agent began a turn; one it started on its own (a background task finished) moves an idle dork to working, as does one that beats `ready` after a wake
   | { t: "sleep_due" }
   | { t: "paused" }
   | { t: "bridge_lost" }
@@ -156,7 +156,13 @@ const HANDLERS: Record<Input["t"], Handler> = {
   turn_idle: onTurnIdle,
   // Without it, a turn the agent starts itself runs while the dork reads idle: notifications are released into the middle of it (the CLI
   // folds them in as a side note the agent can skip), and the sleep timer can pause the box under it.
-  turn_started: (c, { stay, go }) => (c.state === "idle" && !c.archived ? go("working", ["cancel_sleep", "cancel_pause"]) : stay()),
+  // A box can wake with its bridge still running, which hands the agent the message before it says ready: that turn counts from here, or
+  // `agent_ready` would find nothing queued and read the dork idle for all of it.
+  turn_started: (c, { stay, go }) => {
+    if (c.archived) return stay();
+    if (c.state === "waking") return go("working", ["cancel_watchdog"]);
+    return c.state === "idle" ? go("working", ["cancel_sleep", "cancel_pause"]) : stay();
+  },
   sleep_due: (c, { stay }) => (c.state === "idle" && !c.queued ? stay(["pause_box"]) : stay()),
   // A failed dork stays failed when its box has paused: it reads "ran into a problem" with its reason until someone writes to it or wakes
   // it, never "sleeping" (a turn that died is not one that finished). A message or a wake resumes the box from `error` as from asleep.
