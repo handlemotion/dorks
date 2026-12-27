@@ -48,6 +48,12 @@ describe("machine: spec behaviours", () => {
     expect(run(ctx("working"), "turn_started")).toMatchObject({ state: "working", effects: [] });
     expect(run(ctx("idle", { archived: true }), "turn_started")).toMatchObject({ state: "idle", effects: [] });
   });
+  it("a turn that starts before the woken bridge says ready makes the dork working, and ready does not make it idle", () => {
+    const started = run(ctx("waking"), "turn_started");
+    expect(started).toMatchObject({ state: "working", effects: ["cancel_watchdog"] });
+    expect(run(ctx(started.state), "agent_ready")).toMatchObject({ state: "working", effects: ["cancel_watchdog", "deliver_outbox"] });
+    expect(run(ctx("waking", { archived: true }), "turn_started")).toMatchObject({ state: "waking", effects: [] }); // ready pauses it
+  });
   it("mid-turn messages steer without changing state", () => {
     expect(run(ctx("working"), "user_message")).toMatchObject({ state: "working", effects: ["deliver_outbox"] });
   });
