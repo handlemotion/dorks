@@ -121,3 +121,93 @@ test("a byte-capped tail read still returns the latest events and paginates from
     globalThis.fetch = realFetch;
   }
 });
+
+test("large pages stop at MAX_PAGE_BYTES without parallel fan-out, and still return an oversized single event", async () => {
+  const { FakeS2, ROOT, ACCOUNT_URL, BASIN_URL } = await import("../realtime/fake-s2.ts");
+  const { sessionStreams } = await import("../../src/realtime/names.ts");
+  const { listEvents, MAX_PAGE_BYTES } = await import("../../src/runtime/events.ts");
+  const fake = new FakeS2();
+  const env = { S2_ACCESS_TOKEN: ROOT, S2_BASIN: "b", S2_ACCOUNT_URL: ACCOUNT_URL, S2_BASIN_URL: BASIN_URL } as never;
+  const big = "x".repeat(900 * 1024);
+  const huge = "y".repeat(MAX_PAGE_BYTES + 256 * 1024);
+  const records = [
+    ...Array.from({ length: 12 }, (_, i) => ({
+      seq_num: i,
+      timestamp: i,
+      headers: [
+        ["k", "ev"],
+        ["b", String(i + 1)],
+      ],
+      body: JSON.stringify([{ type: "assistant_message", messageId: `m${i}`, text: big }]),
+    })),
+    {
+      seq_num: 12,
+      timestamp: 12,
+      headers: [
+        ["k", "ev"],
+        ["b", "13"],
+      ],
+      body: JSON.stringify([{ type: "assistant_message", messageId: "huge", text: huge }]),
+    },
+    ...Array.from({ length: 6 }, (_, j) => ({
+      seq_num: 13 + j,
+      timestamp: 13 + j,
+      headers: [
+        ["k", "ev"],
+        ["b", String(14 + j)],
+      ],
+      body: JSON.stringify([{ type: "assistant_message", messageId: `n${j}`, text: big }]),
+    })),
+  ];
+  fake.streams.set(`b/${sessionStreams("o", "s").events}`, { records, fence: "", config: {}, waiters: new Set(), cipher: false, keys: [] } as never);
+
+  let inFlight = 0;
+  let maxInFlight = 0;
+  const realFetch = globalThis.fetch;
+  globalThis.fetch = async (input, init) => {
+    inFlight++;
+    maxInFlight = Math.max(maxInFlight, inFlight);
+    try {
+      const response = await fake.fetch(input, init);
+      if (!response.ok || !String(input).includes("/records?")) return response;
+      const batch = (await response.json()) as { records: typeof records; tail: unknown };
+      // Simulate S2 returning at most 1 large record per unary read.
+      return batch.records.length > 1 ? Response.json({ records: batch.records.slice(0, 1) }) : Response.json(batch);
+    } finally {
+      inFlight--;
+    }
+  };
+  try {
+    const seen: string[] = [];
+    let before: number | undefined;
+    let pages = 0;
+    for (;;) {
+      const page = await listEvents(env, "o", "s", { before, limit: 400 });
+      pages++;
+      assert.ok(page.events.length > 0);
+      seen.push(...page.events.map((e) => (e as { messageId: string }).messageId));
+      if (!page.hasMore) break;
+      before = page.events.at(-1)!.seq;
+    }
+    assert.equal(maxInFlight, 1, "byte-capped reads must stay sequential instead of fanning out in parallel");
+    assert.ok(pages > 1, "page byte cap must split large histories into multiple pages");
+    const expected = [...Array.from({ length: 12 }, (_, i) => `m${i}`), "huge", ...Array.from({ length: 6 }, (_, j) => `n${j}`)].reverse();
+    assert.deepEqual(seen, expected);
+
+    const afterSeen: string[] = [];
+    let after = -1;
+    let afterPages = 0;
+    for (;;) {
+      const page = await listEvents(env, "o", "s", { after, limit: 400 });
+      afterPages++;
+      assert.ok(page.events.length > 0);
+      afterSeen.push(...page.events.map((e) => (e as { messageId: string }).messageId));
+      if (!page.hasMore) break;
+      after = page.events.at(-1)!.seq;
+    }
+    assert.ok(afterPages > 1);
+    assert.deepEqual(afterSeen, [...expected].reverse());
+  } finally {
+    globalThis.fetch = realFetch;
+  }
+});

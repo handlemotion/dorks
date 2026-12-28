@@ -19,14 +19,19 @@ import type { RuntimeEnv } from "./env";
 export const EVENTS_PAGE_DEFAULT = 100;
 export const EVENTS_PAGE_MAX = 500;
 const MAX_WINDOW = 5000;
+const MAX_CHUNK_RECORDS = 250;
+// Keep decoded page JSON small enough to stay well inside Cloudflare Workers' 128 MB isolate memory limit
+// even when large diffs or tool results pack hundreds of kilobytes into each event.
+export const MAX_PAGE_BYTES = 4 * 1024 * 1024;
 export const EVENTS_READ_TIMEOUT_MS = 8_000;
 
 type EventsPage = { events: ClientEvent[]; hasMore: boolean; resume?: { seq: number; bseq: number } };
 
 type EventStream = { s2: S2; name: string; signal: AbortSignal; dorkId: string };
+type SizedEvent = { event: ClientEvent; bytes: number; bseq?: number };
 
-/** Read a bounded span, continuing from the last record if S2's byte limit splits a response. */
-async function readRecords(stream: EventStream, from: number, to: number, parallel = true): Promise<SequencedRecord[]> {
+/** Read a bounded span sequentially, continuing from the last record if S2's byte limit splits a response. */
+async function readRecords(stream: EventStream, from: number, to: number): Promise<SequencedRecord[]> {
   const records: SequencedRecord[] = [];
   for (let at = from; at < to;) {
     const count = Math.min(1000, to - at);
@@ -36,15 +41,6 @@ async function readRecords(stream: EventStream, from: number, to: number, parall
     for (const record of batch.records) if (record.seq_num < to) records.push(record);
     at = last.seq_num + 1;
     if (batch.tail && at >= batch.tail.seq_num) break;
-    // Large records hit S2's byte cap before its count limit. Fetch the remaining ranges concurrently,
-    // keeping their original order so decoding still joins events that span a response boundary.
-    const end = Math.min(to, batch.tail?.seq_num ?? to);
-    if (parallel && batch.records.length < count && end - at >= 2 * batch.records.length) {
-      const span = Math.ceil((end - at) / 3);
-      const ranges = [];
-      for (let start = at; start < end; start += span) ranges.push(readRecords(stream, start, Math.min(start + span, end), false));
-      return records.concat(...(await Promise.all(ranges)));
-    }
   }
   return records;
 }
@@ -57,20 +53,96 @@ async function leadingParts(stream: EventStream, first: SequencedRecord | undefi
   return readRecords(stream, Math.max(0, first.seq_num - index), first.seq_num);
 }
 
-function decode(dorkId: string, asm: Assembler, records: SequencedRecord[]) {
-  const events: ClientEvent[] = [];
+function decodeBatch(dorkId: string, asm: Assembler, records: SequencedRecord[]): SizedEvent[] {
+  const events: SizedEvent[] = [];
   for (const record of records) {
-    for (const item of asm.push(record)) events.push(...transcriptEvents(dorkId, item));
+    for (const item of asm.push(record)) {
+      const decoded = transcriptEvents(dorkId, item);
+      if (!decoded.length) continue;
+      const perEventBytes = Math.ceil(item.body.length / decoded.length);
+      const bseq = item.kind === "event" ? item.bseq : undefined;
+      for (const event of decoded) events.push({ event, bytes: perEventBytes, bseq });
+    }
   }
   return events;
+}
+
+/** Decode records in [from, to) one S2 batch at a time, keeping only the newest suffix that fits the limits. */
+async function scanChunkTail(
+  stream: EventStream,
+  from: number,
+  to: number,
+  opts: {
+    before: number | undefined;
+    maxEvents: number;
+    maxBytes: number;
+    allowOversizedSingle: boolean;
+    initialBatch?: SequencedRecord[];
+    seenBseq: Set<number>;
+  },
+): Promise<{ events: SizedEvent[]; bytes: number; truncatedOlder: boolean; resume: { seq: number; bseq: number }; scanned: number }> {
+  const asm = new Assembler();
+  const tail: SizedEvent[] = [];
+  let tailBytes = 0;
+  let truncatedOlder = false;
+  let scanned = 0;
+  let first = true;
+  let at = from;
+  let pending = opts.initialBatch;
+
+  const consume = async (records: SequencedRecord[]) => {
+    if (!records.length) return;
+    if (first) {
+      for (const part of await leadingParts(stream, records[0])) asm.push(part);
+      first = false;
+    }
+    for (const entry of decodeBatch(stream.dorkId, asm, records)) {
+      if (opts.before !== undefined && entry.event.seq >= opts.before) continue;
+      // Skip a duplicate bseq already collected from another chunk (rare bridge-crash resend).
+      if (entry.bseq !== undefined && opts.seenBseq.has(entry.bseq)) continue;
+      tail.push(entry);
+      tailBytes += entry.bytes;
+      const minKeep = opts.allowOversizedSingle ? 1 : 0;
+      while (tail.length > opts.maxEvents || (tail.length > minKeep && tailBytes > opts.maxBytes)) {
+        const dropped = tail.shift()!;
+        tailBytes -= dropped.bytes;
+        truncatedOlder = true;
+      }
+    }
+  };
+
+  if (pending) {
+    const inRange = pending.filter((r) => r.seq_num < to);
+    const last = pending.at(-1);
+    pending = undefined;
+    scanned += inRange.length;
+    await consume(inRange);
+    at = last ? last.seq_num + 1 : to;
+  }
+
+  while (at < to) {
+    const count = Math.min(1000, to - at);
+    const batch = await stream.s2.read(stream.name, { seqNum: at }, { count, signal: stream.signal });
+    const last = batch.records.at(-1);
+    if (!last) break;
+    const inRange = batch.records.filter((r) => r.seq_num < to);
+    scanned += inRange.length;
+    await consume(inRange);
+    at = last.seq_num + 1;
+    if (batch.tail && at >= batch.tail.seq_num) break;
+  }
+
+  return { events: tail, bytes: tailBytes, truncatedOlder, resume: asm.resume, scanned };
 }
 
 async function afterPage(stream: EventStream, after: number, limit: number) {
   const asm = new Assembler();
   const events: ClientEvent[] = [];
+  let bytes = 0;
+  let hasMore = false;
   let at = Math.max(0, Math.floor(after / SEQ_PER_RECORD));
   let first = true;
-  while (events.length <= limit) {
+  while (events.length <= limit && !hasMore) {
     const batch = await stream.s2.read(stream.name, { seqNum: at }, { count: Math.max(32, limit + 2 - events.length), signal: stream.signal });
     const last = batch.records.at(-1);
     if (!last) break;
@@ -78,45 +150,84 @@ async function afterPage(stream: EventStream, after: number, limit: number) {
       for (const part of await leadingParts(stream, batch.records[0])) asm.push(part);
       first = false;
     }
-    events.push(...decode(stream.dorkId, asm, batch.records).filter((event) => event.seq > after));
+    for (const entry of decodeBatch(stream.dorkId, asm, batch.records)) {
+      if (entry.event.seq <= after) continue;
+      if (events.length >= limit || (events.length > 0 && bytes + entry.bytes > MAX_PAGE_BYTES)) {
+        hasMore = true;
+        break;
+      }
+      events.push(entry.event);
+      bytes += entry.bytes;
+    }
     at = last.seq_num + 1;
     if (batch.tail && at >= batch.tail.seq_num) break;
   }
-  return { events: events.slice(0, limit), hasMore: events.length > limit };
+  return { events, hasMore };
 }
 
 async function newestPage(stream: EventStream, before: number | undefined, limit: number) {
   const firstWindow = Math.max(32, Math.ceil(limit * 1.25) + 1);
+  const chunkSize = Math.min(firstWindow, MAX_CHUNK_RECORDS);
   let end: number;
-  let records: SequencedRecord[];
+  let initialBatch: SequencedRecord[] | undefined;
+  let chunkStart: number;
   if (before === undefined) {
-    const initial = await stream.s2.read(stream.name, { tailOffset: firstWindow }, { count: firstWindow, signal: stream.signal });
+    const initial = await stream.s2.read(stream.name, { tailOffset: chunkSize }, { count: chunkSize, signal: stream.signal });
     const last = initial.records.at(-1);
     if (!last) return { events: [], hasMore: false, resume: { seq: (initial.tail?.seq_num ?? 0) - 1, bseq: 0 } };
     // A byte-capped read can stop before the tail and omit its position. Finish the requested window before picking its newest rows.
-    end = initial.records.length === firstWindow ? last.seq_num + 1 : (initial.tail?.seq_num ?? (await stream.s2.checkTail(stream.name, stream.signal)).seq_num);
-    records = initial.records.concat(await readRecords(stream, last.seq_num + 1, end));
+    end = initial.records.length === chunkSize ? last.seq_num + 1 : (initial.tail?.seq_num ?? (await stream.s2.checkTail(stream.name, stream.signal)).seq_num);
+    chunkStart = initial.records[0]!.seq_num;
+    initialBatch = initial.records;
   } else {
     end = Math.max(0, Math.floor((Math.ceil(before) - 1) / SEQ_PER_RECORD) + 1);
-    records = await readRecords(stream, Math.max(0, end - firstWindow), end);
+    chunkStart = Math.max(0, end - chunkSize);
   }
-  let window = firstWindow;
+
+  // Descending (newest first). Kept bounded to limit + 1 events and MAX_PAGE_BYTES.
+  const collected: ClientEvent[] = [];
+  const seenBseq = new Set<number>();
+  let collectedBytes = 0;
+  let resume: { seq: number; bseq: number } | undefined;
+  let truncatedOlder = false;
+  let scanned = 0;
+  let chunkEnd = end;
+
   for (;;) {
-    const start = Math.max(0, end - window);
-    const asm = new Assembler();
-    for (const part of await leadingParts(stream, records[0])) asm.push(part);
-    const events = decode(stream.dorkId, asm, records).filter((event) => before === undefined || event.seq < before);
-    if (events.length > limit || start === 0 || window === MAX_WINDOW) {
+    const chunk = await scanChunkTail(stream, chunkStart, chunkEnd, {
+      before,
+      maxEvents: limit + 1 - collected.length,
+      maxBytes: MAX_PAGE_BYTES - collectedBytes,
+      allowOversizedSingle: collected.length === 0,
+      initialBatch,
+      seenBseq,
+    });
+    initialBatch = undefined;
+    resume ??= chunk.resume;
+    scanned += chunk.scanned;
+    if (chunk.truncatedOlder) truncatedOlder = true;
+
+    for (let i = chunk.events.length - 1; i >= 0; i--) {
+      const entry = chunk.events[i]!;
+      if (entry.bseq !== undefined) {
+        if (seenBseq.has(entry.bseq)) continue;
+        seenBseq.add(entry.bseq);
+      }
+      collected.push(entry.event);
+      collectedBytes += entry.bytes;
+    }
+
+    if (collected.length > limit || truncatedOlder || chunkStart === 0 || scanned >= MAX_WINDOW || (collected.length > 0 && collectedBytes >= MAX_PAGE_BYTES)) {
       return {
-        events: events.reverse().slice(0, limit),
-        hasMore: events.length > limit || start > 0,
+        events: collected.slice(0, limit),
+        hasMore: collected.length > limit || truncatedOlder || chunkStart > 0,
         // The cursor belongs to this page's snapshot, even if S2 has accepted more records in the meantime.
-        ...(before === undefined ? { resume: asm.resume } : {}),
+        ...(before === undefined ? { resume } : {}),
       };
     }
-    // Sparse windows may have mostly command echoes. Reuse records already fetched when extending the window.
-    window = Math.min(MAX_WINDOW, window * 4);
-    records = (await readRecords(stream, Math.max(0, end - window), start)).concat(records);
+
+    chunkEnd = chunkStart;
+    chunkStart = Math.max(0, chunkEnd - Math.min(MAX_CHUNK_RECORDS, MAX_WINDOW - scanned));
   }
 }
 
