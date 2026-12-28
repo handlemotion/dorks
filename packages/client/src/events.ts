@@ -102,10 +102,13 @@ export class EventsFeed implements Store<EventsState> {
   private initialCursor: SessionCursor | undefined;
   private loadingMore = false;
   private error: ApiError | undefined;
+  private olderError: ApiError | undefined;
   private chain: Promise<void> = Promise.resolve();
   private tailQueued = false;
   private failures = 0;
+  private olderFailures = 0;
   private retryTimer: ReturnType<typeof setTimeout> | undefined;
+  private olderRetryTimer: ReturnType<typeof setTimeout> | undefined;
   /** Starts pushing this transcript's events (a cloud org's s2 stream) while someone watches; returns how to stop. */
   private readonly follow: ((feed: EventsFeed) => () => void) | undefined;
   private unfollow: (() => void) | undefined;
@@ -158,6 +161,8 @@ export class EventsFeed implements Store<EventsState> {
       this.unfollow = undefined;
       clearTimeout(this.retryTimer);
       this.retryTimer = undefined;
+      clearTimeout(this.olderRetryTimer);
+      this.olderRetryTimer = undefined;
     };
   };
 
@@ -240,6 +245,8 @@ export class EventsFeed implements Store<EventsState> {
 
   loadMore() {
     if (!this.started || !this.hasMore || this.loadingMore) return;
+    clearTimeout(this.olderRetryTimer);
+    this.olderRetryTimer = undefined;
     this.loadingMore = true;
     this.publish();
     void this.readOlder(this.oldest);
@@ -251,9 +258,10 @@ export class EventsFeed implements Store<EventsState> {
       const page = await this.api.events(this.dorkId, { before, limit: this.olderPageSize });
       this.upsert(page.events);
       this.hasMore = page.hasMore;
-      this.error = undefined;
+      this.olderError = undefined;
+      this.olderFailures = 0;
     } catch (e) {
-      this.fail(e);
+      this.failOlder(e);
     } finally {
       this.loadingMore = false;
       this.publish();
@@ -422,6 +430,20 @@ export class EventsFeed implements Store<EventsState> {
     this.folded = keepUnchanged(shown, this.folded);
   }
 
+  private failOlder(e: unknown) {
+    this.olderError = e instanceof ApiError ? e : new ApiError(0, { code: "failed", message: "Something went wrong" });
+    if (this.olderError.status === 401) this.onUnauthorized();
+    else if (this.listeners.size > 0 && !this.olderRetryTimer) {
+      this.olderRetryTimer = setTimeout(
+        () => {
+          this.olderRetryTimer = undefined;
+          this.loadMore();
+        },
+        this.retryDelay(this.olderFailures++),
+      );
+    }
+  }
+
   private fail(e: unknown) {
     this.error = e instanceof ApiError ? e : new ApiError(0, { code: "failed", message: "Something went wrong" });
     if (this.error.status === 401) this.onUnauthorized();
@@ -504,7 +526,8 @@ export class EventsFeed implements Store<EventsState> {
     if (this.pending.length) blocks = [...blocks, ...this.pending.map((p) => ({ kind: "user" as const, id: p.id, key: p.id, text: p.text, at: p.at, send: p.state }))];
     const view: DorkView = blocks === this.folded.blocks ? this.folded : { ...this.folded, blocks };
     const awaitingReply = this.awaitingUntil > Date.now() && !this.pending.some((p) => p.state === "failed");
-    this.state = { view, awaitingReply, loading: !this.started && !this.seeded && !this.pending.length && !this.error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error: this.error };
+    const error = this.error ?? this.olderError;
+    this.state = { view, awaitingReply, loading: !this.started && !this.seeded && !this.pending.length && !error, canLoadMore: this.hasMore, loadingMore: this.loadingMore, error };
     for (const l of [...this.listeners]) l();
   }
 }

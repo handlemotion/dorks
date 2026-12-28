@@ -305,4 +305,60 @@ describe("a followed transcript", () => {
     feed.show("Old initial prompt");
     expect(texts()).toEqual(["Recent question"]);
   });
+
+  it("keeps older-page error and backs off when loadMore fails while tail reads succeed", async () => {
+    const calls: { before?: number; after?: number }[] = [];
+    const delays: number[] = [];
+    let olderCalls = 0;
+    const api = {
+      events: async (_id: string, q: { before?: number; after?: number } = {}) => {
+        calls.push({ before: q.before, after: q.after });
+        if (q.before !== undefined) {
+          olderCalls++;
+          if (olderCalls <= 2) throw new Error("boom");
+          return { events: [user(1000, "older")], hasMore: false };
+        }
+        return { events: [user(5000, "newest")], hasMore: true };
+      },
+      sendMessage: async () => ({}),
+    } as unknown as Api;
+    const feed = new EventsFeed(
+      api,
+      DORK,
+      40,
+      () => {},
+      (n) => {
+        delays.push(n);
+        return 25;
+      },
+      40,
+      (f) => {
+        void f.loadInitial();
+        return () => {};
+      },
+    );
+    const stop = feed.subscribe(() => {});
+    await tick();
+    expect(feed.getSnapshot().canLoadMore).toBe(true);
+
+    feed.loadMore();
+    await tick();
+    expect(feed.getSnapshot().error).toBeDefined();
+    expect(delays).toEqual([0]);
+
+    // A succeeding tail read must not clear the older-page error or reset its retry backoff.
+    await feed.refresh();
+    expect(feed.getSnapshot().error).toBeDefined();
+
+    // First scheduled retry fails with attempt index 1 (backed off), second succeeds.
+    await new Promise((r) => setTimeout(r, 40));
+    expect(delays).toEqual([0, 1]);
+    expect(feed.getSnapshot().error).toBeDefined();
+
+    await new Promise((r) => setTimeout(r, 40));
+    expect(feed.getSnapshot().error).toBeUndefined();
+    expect(feed.getSnapshot().canLoadMore).toBe(false);
+    expect(feed.getSnapshot().view.blocks.flatMap((b) => (b.kind === "user" ? [b.text] : []))).toEqual(["older", "newest"]);
+    stop();
+  });
 });
