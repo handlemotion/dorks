@@ -3,6 +3,7 @@ import {
   ackReason,
   askReason,
   brevityReason,
+  handBackReason,
   tellReason,
   DORK_ACT,
   DORK_BRIEF,
@@ -255,6 +256,36 @@ describe("DORK_CREW: neither a worker per ask nor everything in one", () => {
   });
 });
 
+describe("handBackReason: never tell the user to open another worker", () => {
+  const sentBack = [
+    "Open this request in an Omni worker so those changes land in the right repo.",
+    "Everything is clean here, so go ahead and send the prompt and screenshots to an Omni worker when you're ready.",
+    "You can start a new worker in handlemotion/wok for that.",
+    "Start another worker for the settings redesign.",
+    "Please send this to a separate worker.",
+    "Try asking a different worker about that repo.",
+  ];
+  it.each(sentBack)("sends back %j", (m) => {
+    expect(handBackReason(m)).toMatch(/Never hand work back when a tool can do it: call dork_create yourself/);
+    expect(voiceReason(m)).toMatch(/dork_create/);
+  });
+  const stands = [
+    "Started a worker on handlemotion/wok (Helium at high).",
+    "I opened an Omni worker for you.",
+    "Tap the card to open the worker's chat.",
+    "You can open the worker from the sidebar.",
+    "I couldn't start a worker in that repo.",
+    'Never tell the user to "open this request in an Omni worker".',
+    "Do not open a separate worker for a one-line fix.",
+    "Opening a new worker fixed it.",
+    "(pass)",
+    "",
+  ];
+  it.each(stands)("lets %j stand", (m) => {
+    expect(handBackReason(m)).toBeNull();
+  });
+});
+
 describe("DORK_ACT: act on the obvious, ask only for the user's call", () => {
   it("names what to just do and what is the user's call", () => {
     expect(DORK_ACT).toMatch(/obvious, low-risk and reversible/);
@@ -262,6 +293,8 @@ describe("DORK_ACT: act on the obvious, ask only for the user's call", () => {
     expect(DORK_ACT).toMatch(/spending money, anything destructive or irreversible, an outward-facing action they have not\s+authorized/);
     expect(DORK_ACT).toMatch(/go with it and say so/);
     expect(DORK_ACT).toMatch(/vault_use/);
+    expect(DORK_ACT).toMatch(/open another worker or chat/);
+    expect(DORK_ACT).toMatch(/another repository \(start a worker with\s+dork_create and its repo/);
     expect(DORK_ACT).not.toContain("\u2014");
   });
   it("is no longer contradicted by the texting rules: they do not invite an offer", () => {

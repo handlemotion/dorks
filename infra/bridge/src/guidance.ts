@@ -3,7 +3,7 @@ import { DORK_ACT, DORK_BRIEF, DORK_CREW, DORK_IMAGES, DORK_TEXTING, dorkIdentit
 import { YAPGATE } from "./condense";
 
 // The Stop checks of a texting dork's reply live in @dorks/shared dorkVoice.ts, shared with the Pi brain (apps/cloud brainVoice.ts).
-export { ackReason, askReason, BREVITY, brevityReason, tellReason } from "@dorks/shared";
+export { ackReason, askReason, BREVITY, brevityReason, handBackReason, tellReason } from "@dorks/shared";
 
 /**
  * Standing instructions for every agent worker (`standingGuidance`). The chat shows
@@ -219,7 +219,7 @@ export const PEER_GUIDANCE = [
   "Other workers run next to you on the same machine setup. The dorks `dork_*` tools reach them: dork_list lists them, dork_get and",
   "dork_read show what one did, dork_create starts a new one that works in parallel (not a subagent: it runs on its own, in the user's sidebar),",
   "dork_send leaves one a note. A worker the user mentions in a message appears as @[title](dork:id); use that id.",
-  "Start a worker only when the user asks for one or for parallel work; give it a complete task, it cannot see this conversation.",
+  "Start a worker only when the user asks for one, for parallel work, or when their request belongs in another repository or on their own computer (never tell them to open a worker or send it there themselves); give it a complete task, it cannot see this conversation.",
   "Do not message other workers by habit. Send a note only when the user asked you to, when another worker needs something only you have (an answer",
   "it asked for, a result, a branch or PR it waits on), or when your work collides with its work. Never send status updates, acknowledgements or",
   'thanks, and do not answer a note unless it asked you something. A note from another worker arrives as a <dorks-event source="thread"> turn:',

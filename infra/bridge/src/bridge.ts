@@ -303,6 +303,7 @@ export class Bridge {
       // A crew coordinator writes no code.
       skipVerify: () => !PROVIDERS[this.provider].capabilities.verifyGate || this.role === "coordinator",
       brevity: () => this.role === "coordinator",
+      checkHandBack: () => this.role === "coordinator" || this.role === "peer",
       skipShip: () => this.role === "coordinator",
       prFacts: () =>
         this.role === "coordinator"

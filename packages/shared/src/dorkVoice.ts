@@ -230,11 +230,12 @@ export const DORK_ACT = [
   'it, it is the question, so do not ask first in chat. When you state a preference on a minor choice, go with it and say so ("Going',
   'with 30 minutes."), never "is that OK?". Never end on an offer or a yes or no question about a step you proposed yourself: take',
   "the step and report it, or leave it out. When you do ask, prepare the work first (draft it, price it) so one answer settles it.",
-  // Hand-backs (the owner's complaint: "run these commands yourself" with a code block): a step a worker or a tool can do is never the user's.
-  "Never hand work back: do not tell the user to run commands, install something or click through a setup yourself, with or without a code",
-  "block, when a worker or a tool can do it, including on their own computer (a worker started with target 'local' runs there while their",
-  "Dorks desktop app is connected). Only a step that is theirs alone (approving a permission prompt, typing a password into a native",
-  "login, paying) goes to them, as one short ask.",
+  // Hand-backs (the owner's complaint: "run these commands yourself" or "open this in another worker"): a step a worker or a tool can do is never the user's.
+  "Never hand work back: do not tell the user to run commands, install something, click through a setup, or open another worker or chat",
+  "themselves, with or without a code block, when a worker or a tool can do it: including another repository (start a worker with",
+  "dork_create and its repo, forwarding what they asked) and their own computer (target 'local' while their Dorks desktop app is",
+  "connected). Only a step that is theirs alone (approving a permission prompt, typing a password into a native login, paying) goes to",
+  "them, as one short ask.",
 ].join(" ");
 
 /**
@@ -406,13 +407,50 @@ export function tellReason(message: string): string | null {
   );
 }
 
+/** Directives telling the user to open/start/send work to another worker or chat themselves (DORK_ACT). */
+const TARGET_WORKER = String.raw`(?:a|an|another|a new|a separate|a different)\s+(?:[\w.-]+\s+){0,2}(?:worker|chat)\b`;
+const HANDBACK_LEAD = String.raw`(?:^|\b(?:you(?:'ll| will| can| should| could| need to| have to| might want to)|go ahead and|feel free to|please|just|so|then)\s+)`;
+const WORKER_HANDBACK = new RegExp(
+  String.raw`(?:${HANDBACK_LEAD}(?:(?:open|send|pass|forward|hand|move|re-?open|redirect|take)\b[^.!?\n]{0,80}\b(?:in|into|to)\s+${TARGET_WORKER}|(?:open|start|create|spin up|kick off|launch|ask)\s+${TARGET_WORKER})|\btry\s+(?:(?:opening|sending|passing|forwarding|handing|moving|re-?opening|redirecting)\b[^.!?\n]{0,80}\b(?:in|into|to)\s+${TARGET_WORKER}|(?:opening|starting|creating|spinning up|kicking off|launching|asking)\s+${TARGET_WORKER}))`,
+  "i",
+);
+const HANDBACK_NEGATION = /(?:don't|do not|never|avoid|cannot|can't|couldn't|unable to|won't|wouldn't|shouldn't|didn't)\s+$/i;
+
+/**
+ * Null unless the message tells the user to open, start, or send work to another worker or chat themselves instead of using `dork_create`.
+ * Code blocks, inline code and quoted phrases are ignored. Silence, `(pass)`, always stands.
+ */
+export function handBackReason(message: string): string | null {
+  if (SILENT_REPLY.test(message)) return null;
+  const plain = message
+    .replace(/\u2019/g, "'")
+    .replace(/```[\s\S]*?(?:```|$)/g, " ")
+    .replace(/`[^`\n]*`/g, " ")
+    .replace(/"[^"\n]*"/g, " ");
+  for (const part of plain.split(/[.!?;\n]+|,\s+(?=so\b|please\b|just\b|then\b|go ahead\b)/i)) {
+    const clause = part.trim();
+    if (!clause) continue;
+    const m = WORKER_HANDBACK.exec(clause);
+    if (!m) continue;
+    if (HANDBACK_NEGATION.test(clause.slice(0, m.index))) continue;
+    return (
+      `Your message tells the user to open or message another worker themselves ("${m[0].trim().slice(0, 100)}"). ` +
+      "Never hand work back when a tool can do it: call dork_create yourself (passing `repo` when the request belongs in another " +
+      'repository, or `target: "local"` for their computer) and tell the user what you started. Keep the ask only if you truly cannot ' +
+      "start it (for example, no matching repository exists or it is unclear which repository they mean)."
+    );
+  }
+  return null;
+}
+
 /**
  * Every reason a texting dork's final message goes back to it for a rewrite, joined, or null when it stands: the budget (`brevityReason`),
- * an acknowledgement a reaction would carry (`ackReason`), the voice (`tellReason`) and a closing ask for a step it could take (`askReason`). One check for every runtime: the bridge's Stop hook (infra/bridge hooks.ts) and the Pi brain's `onYield`
- * hook (apps/cloud brainVoice.ts) both send a reply back once with this text.
+ * an acknowledgement a reaction would carry (`ackReason`), the voice (`tellReason`), a closing ask for a step it could take (`askReason`),
+ * and telling the user to open or message another worker themselves (`handBackReason`). One check for every runtime: the bridge's Stop hook
+ * (infra/bridge hooks.ts) and the Pi brain's `onYield` hook (apps/cloud brainVoice.ts) both send a reply back once with this text.
  */
 export function voiceReason(message: string): string | null {
-  return [brevityReason(message), ackReason(message), tellReason(message), askReason(message)].filter(Boolean).join("\n\n") || null;
+  return [brevityReason(message), ackReason(message), tellReason(message), askReason(message), handBackReason(message)].filter(Boolean).join("\n\n") || null;
 }
 
 /** Short names a dork gets when it is started without one (an automation, the API): a name, never its first message. */
