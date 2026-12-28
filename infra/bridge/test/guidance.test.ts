@@ -179,6 +179,11 @@ describe("standingGuidance: when to act and when to ask", () => {
   it("lets a worker make the obvious fix inside its task and report the rest", () => {
     expect(WORKER_GUIDANCE).toMatch(/make the obvious fix[^.]*instead of asking about it/);
   });
+  it("tells peer workers to start a worker for requests in another repository instead of offloading", () => {
+    const peer = standingGuidance("peer", false, false).join("\n");
+    expect(peer).toMatch(/belongs in another repository or on their own computer/);
+    expect(peer).toMatch(/never tell them to open a worker or send it there themselves/);
+  });
   it("lets a worker merge only on the user's word, standing instructions included", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/never merge PRs unless the user asked, in the chat or in your standing instructions/);
   });

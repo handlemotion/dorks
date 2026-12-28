@@ -6,7 +6,7 @@ import { join } from "node:path";
 import { HOOK_EVENTS, hookCommand, writeHookShim, type HookEvent } from "./hook-cli";
 import { findPrUrls, inspectedPrs, prLabel, samePr, toRef, type SeenPr } from "./pr-ref";
 import type { PrSubscriptions } from "./prs";
-import { ackReason, askReason, brevityReason, tellReason } from "./guidance";
+import { ackReason, askReason, brevityReason, handBackReason, tellReason } from "./guidance";
 import { groundingCheck, onlyDelegated, unreactedReason, type TurnItem } from "./grounding";
 import { prFactsReason, type PrFactsDeps } from "./pr-facts";
 import { errTag, type Log } from "./redact";
@@ -160,6 +160,8 @@ export interface HookDeps {
   previews?: () => string[];
   /** Hold the final answer to the nerd's brevity budget and voice (guidance.ts, `brevityReason`, `tellReason`): a crew coordinator. */
   brevity?: () => boolean;
+  /** Catch replies that tell the user to open or message another worker themselves (coordinators and peer workers). */
+  checkHandBack?: () => boolean;
   /**
    * Hold the final answer's PR claims to what pr_status read this turn (pr-facts.ts): a crew coordinator. Null for anyone else.
    */
@@ -322,25 +324,35 @@ export class HookService {
    * through stop_hook_active).
    */
   private async messageReasons(message: string): Promise<{ kinds: string[]; text: string | null }> {
-    const { tooLong, acks, tells, asks } = this.voice(message);
+    const { tooLong, acks, tells, asks, handBack } = this.voice(message);
     const [wrong, unsupported] = await Promise.all([this.prFacts(message), this.grounding(message)]);
     return {
-      kinds: [...(wrong ? ["pr-facts"] : []), ...(unsupported ? ["grounding"] : []), ...(tooLong ? ["brevity"] : []), ...(acks ? ["ack"] : []), ...(tells ? ["tells"] : []), ...(asks ? ["asks"] : [])],
-      text: [wrong, unsupported, tooLong, acks, tells, asks].filter(Boolean).join("\n\n") || null,
+      kinds: [
+        ...(wrong ? ["pr-facts"] : []),
+        ...(unsupported ? ["grounding"] : []),
+        ...(tooLong ? ["brevity"] : []),
+        ...(acks ? ["ack"] : []),
+        ...(tells ? ["tells"] : []),
+        ...(asks ? ["asks"] : []),
+        ...(handBack ? ["handback"] : []),
+      ],
+      text: [wrong, unsupported, tooLong, acks, tells, asks, handBack].filter(Boolean).join("\n\n") || null,
     };
   }
 
   /**
    * A texting dork's reply against its voice (@dorks/shared dorkVoice.ts): over its budget (a turn that only handed the user's instruction
    * to a worker ends on an acknowledgement, held to the ack budget), a bare ack a reaction would carry or a hand-over that ended silent
-   * with no reaction, AI tells, and a closing "Want me to…?" about a step it could take itself (the owner wants it done, not offered).
+   * with no reaction, AI tells, a closing "Want me to…?" about a step it could take itself (the owner wants it done, not offered), and
+   * telling the user to open or message another worker themselves (checked for peer workers too).
    */
   private voice(message: string) {
-    if (!(this.d.brevity?.() ?? false)) return { tooLong: null, acks: null, tells: null, asks: null };
+    const handBack = this.d.brevity?.() || this.d.checkHandBack?.() ? handBackReason(message) : null;
+    if (!(this.d.brevity?.() ?? false)) return { tooLong: null, acks: null, tells: null, asks: null, handBack };
     const turn = this.d.grounding?.()?.turn();
     const tooLong = brevityReason(message, { ack: !!turn && onlyDelegated(turn) });
     const acks = tooLong ? null : ackReason(message) || (turn ? unreactedReason(message, turn) : null);
-    return { tooLong, acks, tells: tellReason(message), asks: askReason(message) };
+    return { tooLong, acks, tells: tellReason(message), asks: askReason(message), handBack };
   }
 
   /** The message's claims that nothing this turn read supports (grounding.ts), or null; any failure or timeout lets it through. */

@@ -228,6 +228,17 @@ describe("Stop gate", () => {
     expect(await service(w.work, { skipShip: () => true, brevity: () => true }).stop({ last_assistant_message: "PR #804 is green." })).toBeNull();
   });
 
+  it("blocks a peer worker from telling the user to open another worker themselves, without turning on coordinator brevity", async () => {
+    const w = checkout();
+    const peer = service(w.work, { checkHandBack: () => true });
+    const blocked = await peer.stop({ last_assistant_message: "Open this request in an Omni worker so those changes land in the right repo." });
+    expect(blocked.decision).toBe("block");
+    expect(blocked.reason).toContain("call dork_create yourself");
+    expect(await peer.stop({ last_assistant_message: "Open this request in an Omni worker.", stop_hook_active: true })).toBeNull();
+    // Long status replies stay allowed for peer workers (only coordinators get brevityReason).
+    expect(await peer.stop({ last_assistant_message: "Started a worker on handlemotion/wok. " + "detail ".repeat(40) })).toBeNull();
+  });
+
   it("lets a clean repo stop, without output", async () => {
     const w = checkout();
     expect(await service(w.work).stop()).toBeNull();
