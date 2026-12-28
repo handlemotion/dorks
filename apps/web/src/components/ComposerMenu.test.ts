@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vite-plus/test'
-import { peopleItems, prItems, repoItems, triggerAt } from './ComposerMenu'
+import { offersCommands, peopleItems, prItems, repoItems, triggerAt } from './ComposerMenu'
 import { prTarget, type MentionPerson } from '../lib/mentionTokens'
 
 const people: MentionPerson[] = [
@@ -61,5 +61,15 @@ describe('the # menu', () => {
   it('keeps to a few rows', () => {
     const many = Array.from({ length: 10 }, (_, n) => prTarget('acme/web', n + 1, { state: 'open' as const }))
     expect(prItems(many, '', 'acme/web')).toHaveLength(6)
+  })
+})
+
+describe('the / menu', () => {
+  it('offers commands and skills for Claude, Codex, Devin and Antigravity', () => {
+    for (const provider of ['claude', 'codex', 'devin', 'antigravity']) {
+      expect(offersCommands(provider)).toBe(true)
+    }
+    expect(offersCommands('opencode')).toBe(false)
+    expect(offersCommands('pi')).toBe(false)
   })
 })

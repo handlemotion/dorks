@@ -76,9 +76,15 @@ export interface Mentions {
   home?: string
 }
 
+/** Providers whose composer `/` menu offers the agent's commands and the owner's installed skills. */
+const COMMAND_PROVIDERS = new Set(['claude', 'codex', 'devin', 'antigravity'])
+
+export const offersCommands = (provider: string) => COMMAND_PROVIDERS.has(provider)
+
 /**
- * What a Claude or Codex session's composer offers: the commands (Codex: skills) its agent reported, else the owner's installed skills
- * until it has, and its session's files. Other agents get the files only. A new session has no files to search yet.
+ * What a session's composer offers: for agents that report commands and skills (Claude, Codex, Devin, Antigravity), the commands its
+ * agent reported or the owner's installed skills until it has, plus its session's files. Other agents get the files only. A new session
+ * has no files to search yet.
  */
 export function useMentions(provider: string, dorkId?: string, commands?: AgentCommand[], buildId?: string | null): Mentions {
   const { actions } = useDorksClient()
@@ -95,7 +101,7 @@ export function useMentions(provider: string, dorkId?: string, commands?: AgentC
     const skills = (installed ?? []).map((s) => s.name)
     const offered = commands?.length ? commands : (installed ?? []).map((s) => ({ name: s.name, description: s.description }))
     return {
-      ...(provider === 'claude' || provider === 'codex' || provider === 'devin' ? { commands: offered, skills } : {}),
+      ...(offersCommands(provider) ? { commands: offered, skills } : {}),
       ...(dorkId ? { searchFiles } : {}),
       ...(people.length ? { people } : {}),
       prs,
