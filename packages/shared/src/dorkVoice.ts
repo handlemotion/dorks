@@ -436,7 +436,7 @@ export function handBackReason(message: string): string | null {
     return (
       `Your message tells the user to open or message another worker themselves ("${m[0].trim().slice(0, 100)}"). ` +
       "Never hand work back when a tool can do it: call dork_create yourself (passing `repo` when the request belongs in another " +
-      "repository, or `target: \"local\"` for their computer) and tell the user what you started. Keep the ask only if you truly cannot " +
+      'repository, or `target: "local"` for their computer) and tell the user what you started. Keep the ask only if you truly cannot ' +
       "start it (for example, no matching repository exists or it is unclear which repository they mean)."
     );
   }
