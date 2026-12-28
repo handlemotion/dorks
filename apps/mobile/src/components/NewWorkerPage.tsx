@@ -33,13 +33,6 @@ const PROVIDER_LABELS: Record<string, string> = {
   opencode: "OpenCode",
 };
 
-/** The worker's title when the prompt spans multiple lines: its first line alone, matching web NewSessionForm. */
-function taskTitle(text: string): string | undefined {
-  const at = text.indexOf("\n");
-  if (at < 0 || !text.slice(at + 1).trim()) return undefined;
-  return text.slice(0, at).trim() || undefined;
-}
-
 function resolveBuildId(pickedBuildId: string | null | undefined, repo: string | null, builds: BuildView[] | undefined, defaultBuildId?: string | null) {
   if (pickedBuildId !== undefined) return pickedBuildId;
   if (!repo) return null;
@@ -192,7 +185,7 @@ export function NewWorkerPage({
     setPickedRepo(next);
   };
 
-  const handleSend = async (message: string, parts: { text: string }) => {
+  const handleSend = async (message: string) => {
     setError(undefined);
     try {
       const { id } = await actions.createDork({
@@ -204,7 +197,6 @@ export function NewWorkerPage({
         model: pickedModel || undefined,
         effort: pickedEffort || undefined,
         message,
-        title: taskTitle(parts.text),
       });
       if (isRememberableProvider(provider)) {
         writeLastModel(user.id, { provider, model: pickedModel || undefined, effort: pickedEffort || undefined });
@@ -236,7 +228,7 @@ export function NewWorkerPage({
           placeholder="Ask anything, or start a worker…"
           error={error}
           modelChip={{ label: chipParts.label, detail: chipParts.detail, onPress: openModelSheet }}
-          onSend={(message, parts) => handleSend(message, parts)}
+          onSend={(message) => handleSend(message)}
         />
       }
     >

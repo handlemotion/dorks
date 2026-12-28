@@ -6,13 +6,6 @@ import type { EnvironmentChoice } from './EnvironmentPicker'
 import type { LocationChoice } from './LocationMenu'
 import type { ModeChoice } from './ModeMenu'
 
-/** The worker's title when the task runs past one line: its first line alone, so the rest never runs into it. */
-export function taskTitle(text: string): string | undefined {
-  const at = text.indexOf('\n')
-  if (at < 0 || !text.slice(at + 1).trim()) return undefined
-  return text.slice(0, at).trim() || undefined
-}
-
 /**
  * New worker page: a calm text-only prompt heading centred over the composer box, with the project, location and model controls
  * in a metadata row underneath.
