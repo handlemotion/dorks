@@ -21,7 +21,7 @@ import {
   useWorkspaceRoots,
   useWorkspaceTree,
 } from '@dorks/client/react'
-import { NewSessionForm, taskTitle } from '../../../components/NewSessionForm'
+import { NewSessionForm } from '../../../components/NewSessionForm'
 import { PanelLoader } from '@dorks/ui/dork-loader'
 import { Alert, AlertDescription } from '@dorks/ui/alert'
 import { usePhoneThread } from '../../../phone/context'
@@ -467,7 +467,6 @@ function NewDork({
               ...(mode === 'code' && !noProject ? { repo: repo.trim(), buildId: startBuild } : {}),
               ...placement(location),
               message: withImages(message, images),
-              ...(taskTitle(message) ? { title: taskTitle(message) } : {}),
               provider,
               ...startChoice(provider, picker),
             })
