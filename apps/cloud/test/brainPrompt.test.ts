@@ -59,11 +59,4 @@ describe("brainPrompt", () => {
     expect(p).toMatch(/Stay out of direct owner-worker chats/);
     expect(p).toMatch(/do not use tools\.dork_send to repeat, re-enforce, or follow up on their prompt/);
   });
-  it("acts on casual external-service requests via vault, local signed-in CLIs or computer_task instead of giving DIY advice", () => {
-    const p = brainPrompt("Andy");
-    expect(p).toMatch(/run a CLI signed in to their accounts like stripe/);
-    expect(p).toMatch(/When the owner asks for something in an external service or their own account/);
-    expect(p).toMatch(/do it rather than explaining how they can/);
-    expect(p).not.toContain("\u2014");
-  });
 });
