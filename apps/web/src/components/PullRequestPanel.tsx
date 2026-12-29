@@ -656,8 +656,19 @@ const FIX_ORDER: MergeFix[] = ['conflicts', 'update', 'checks']
 function nextStep({ view, data, onAsk, method, setMethod, busy, run, merging, readiness, waited }: Step): ReactNode {
   const { merge } = data ?? {}
   const hard = readiness.blockers.some((b) => b.hard)
+  const conflict = readiness.blockers.find((b) => b.reason === 'conflict')
+  // A conflicting PR cannot merge at all: hide the disabled merge button and show only "Resolve conflicts".
+  if (conflict) {
+    if (!onAsk) return null
+    return (
+      <Button size="xs" className={`${ACTION_BUTTON} ${BLOCKER_BUTTON}`} onClick={() => onAsk(fixRequest(conflict, view.number))}>
+        {FIX.conflicts.icon}
+        {FIX.conflicts.label}
+      </Button>
+    )
+  }
   // GitHub merges it once its checks pass (a merge behind the base turns this on after bringing the base in).
-  if (view.autoMerge && !readiness.blockers.some((b) => b.reason === 'conflict'))
+  if (view.autoMerge)
     return (
       <span className="flex h-7 items-center gap-1.5 px-1 text-[13px] text-muted-foreground">
         <LoaderIcon className="size-3.5 animate-spin" />
