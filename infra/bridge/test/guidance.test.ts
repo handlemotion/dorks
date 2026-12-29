@@ -115,6 +115,7 @@ describe("COORDINATOR_GUIDANCE: what makes a thread long", () => {
   });
   it("says text before a tool call is not shown", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/Text before or between tool calls is not shown/);
+    expect(COORDINATOR_GUIDANCE).toMatch(/send one short confirmation/);
   });
 });
 

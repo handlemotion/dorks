@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vite-plus/test'
+import type { Block } from '@dorks/shared'
 import type { AgentBlock } from './chatWork'
-import { threadSaid } from './dorkThread'
+import { dorkComposing, threadSaid } from './dorkThread'
 
 let n = 0
+const user = (text: string): Block => ({ kind: 'user', id: `u${++n}`, text, at: 0 })
 const say = (text: string, streaming = false): AgentBlock => ({ kind: 'assistant', id: `a${++n}`, text, streaming })
-const tool = (name = 'Bash'): AgentBlock => ({ kind: 'tool', id: `t${++n}`, name, summary: name, status: 'ok' })
+const tool = (name = 'Bash', status: 'running' | 'ok' | 'error' = 'ok'): AgentBlock => ({ kind: 'tool', id: `t${++n}`, name, summary: name, status })
 const end = (): AgentBlock => ({ kind: 'turn', id: `e${++n}`, outcome: 'done', durationMs: 1, at: 0 })
 const shown = (blocks: AgentBlock[], running = false) => blocks.filter((b) => threadSaid(blocks, running).has(b.id)).map((b) => (b as { text: string }).text)
 
@@ -58,5 +60,34 @@ describe('threadSaid: what a dork thread draws', () => {
   it('never draws silence, and holds a reply that could still spell it', () => {
     expect(shown([say('(pass)'), end()])).toEqual([])
     expect(shown([say('(pa', true)])).toEqual([])
+  })
+})
+
+describe('dorkComposing: when the typing dots show', () => {
+  it('shows while starting a fresh reply or typing an opening confirmation', () => {
+    expect(dorkComposing([user('me? u do it')])).toBe(true)
+    expect(dorkComposing([user('me? u do it'), say('On it.', true)])).toBe(true)
+  })
+
+  it('hides while tools run behind the scenes and between sequential tool calls', () => {
+    expect(dorkComposing([user('me? u do it'), say('On it.'), tool('mcp__stripe__create_coupon', 'running')])).toBe(false)
+    expect(dorkComposing([user('me? u do it'), say('On it.'), tool('mcp__stripe__create_coupon', 'ok')])).toBe(false)
+    expect(dorkComposing([user('me? u do it'), say('On it.'), tool('mcp__stripe__create_coupon', 'ok'), tool('mcp__stripe__create_promo', 'running')])).toBe(false)
+  })
+
+  it('shows again once tools finish and the dork starts typing its reply', () => {
+    expect(dorkComposing([user('me? u do it'), say('On it.'), tool('mcp__stripe__create_coupon', 'ok'), say('Done, code is WOK100.', true)])).toBe(true)
+  })
+
+  it('stays hidden when the reply after tools is silence or a tool is still running', () => {
+    expect(dorkComposing([user('thanks'), tool('message_react', 'ok'), say('(pass)', true)])).toBe(false)
+    expect(dorkComposing([user('thanks'), tool('message_react', 'ok'), say('(pa', true)])).toBe(false)
+    expect(dorkComposing([user('me? u do it'), tool('mcp__stripe__create_coupon', 'running'), say('Working on it', true)])).toBe(false)
+  })
+
+  it('ignores tools from earlier completed turns and hides while waiting on an owner prompt', () => {
+    expect(dorkComposing([user('first'), tool('Bash', 'ok'), say('Done.'), end(), user('second')])).toBe(true)
+    const pendingQuestion: Block = { kind: 'question', id: 'q1', questions: [], status: 'pending', at: 0 }
+    expect(dorkComposing([user('pick one'), pendingQuestion])).toBe(false)
   })
 })

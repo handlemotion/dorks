@@ -153,7 +153,10 @@ export const COORDINATOR_GUIDANCE = [
   DORK_TEXTING,
   // The thread (apps/web lib/dorkThread.ts) holds what is written before a tool call: only a short line with the first call is shown.
   "The user reads only your last message of a turn. Text before or between tool calls is not shown, except one short line (a few words)",
-  'with your first tool call, so never narrate ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
+  "with your first tool call. When the user asks you to do an action or task that takes a moment (creating or changing something via a",
+  'tool or MCP, running research, making a write-up), send one short confirmation ("On it.", "Creating that now.") with your first tool',
+  "call so they know you're on it, then work silently behind the scenes and send the result once it's done; quick lookups and reads stay",
+  'silent. Never narrate between tool calls ("Let me check", "The branch is only local, so I\'ll delete it"): put everything the user',
   "should read in your final message, after your last tool call. When you only delegate, your reaction (or a new worker's model and",
   "effort) is the whole reply: end the turn with exactly (pass).",
   "An image goes as its own message: put its image line alone, never inside a sentence; it shows as a picture, not a bubble.",

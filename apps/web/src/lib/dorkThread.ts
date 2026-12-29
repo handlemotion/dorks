@@ -1,5 +1,5 @@
-import { SILENT_REPLY as SILENT } from '@dorks/shared'
-import type { AgentBlock } from './chatWork'
+import { SILENT_REPLY as SILENT, type Block } from '@dorks/shared'
+import { isWakeNotice, type AgentBlock } from './chatWork'
 
 // What a dork's thread shows of its turns (docs/modes.md, "Dorks"): what it said to the owner, the way a messages app shows texts. A
 // dork texts; it does not think aloud. So the thread draws a turn's last message, an ack sent with its first tool call, and nothing
@@ -61,4 +61,48 @@ export function threadSaid(blocks: readonly AgentBlock[], running: boolean): Set
   })
   if (!running) endTurn()
   return said
+}
+
+/** Whether a block in the open turn is an interactive prompt waiting on the owner rather than the dork typing. */
+function isPendingPrompt(block: Block): boolean {
+  switch (block.kind) {
+    case 'question':
+    case 'approval':
+    case 'local':
+    case 'input':
+    case 'vault':
+    case 'routine':
+      return block.status === 'pending'
+    case 'build':
+      return block.approved === null && !block.withdrawn
+    default:
+      return false
+  }
+}
+
+/**
+ * Whether a working dork is currently composing a message (the typing dots should show), rather than working behind the scenes on
+ * tools or waiting on the owner.
+ * - Before any tool call in the current turn: true unless it is already spelling silence (`(pass)`), so a fresh message gets the
+ *   typing bubble while the dork writes its confirmation or direct reply.
+ * - Once a tool call has started in the current turn: false while any tool runs, while waiting on an owner prompt, or between tool
+ *   calls; true again only when the dork starts writing a non-silent reply after its tools finish.
+ */
+export function dorkComposing(blocks: readonly Block[]): boolean {
+  let hasTool = false
+  let lastWork: Extract<Block, { kind: 'assistant' | 'tool' }> | undefined
+  for (let i = blocks.length - 1; i >= 0; i--) {
+    const b = blocks[i]!
+    if (b.kind === 'user' || b.kind === 'turn' || (b.kind === 'crew' && b.direction === 'in') || isWakeNotice(b)) break
+    if (isPendingPrompt(b)) return false
+    if (b.kind === 'tool') {
+      if (b.status === 'running') return false
+      hasTool = true
+      if (!lastWork) lastWork = b
+    } else if (b.kind === 'assistant') {
+      if (!lastWork) lastWork = b
+    }
+  }
+  if (hasTool) return lastWork?.kind === 'assistant' && !mightBeSilent(lastWork.text)
+  return lastWork?.kind === 'assistant' ? !mightBeSilent(lastWork.text) : true
 }

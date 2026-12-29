@@ -47,7 +47,7 @@ function thread(view: ScreenOf, state: 'working' | 'idle' = 'working', list: Blo
         <PeerKinds.Provider value={{ hobbs: 'dork', w1: 'worker' }}>
           <ChatMessages look={chrome.look} avatar={{ seed: 'dewey', worker: chrome.kind === 'worker' }} working={state === 'working'} blocks={list} agent="Claude" />
         </PeerKinds.Provider>
-        <ThreadEnd end={chrome.end} avatar={{ seed: 'dewey' }} name="Claude" state={state} live="live" />
+        <ThreadEnd end={chrome.end} avatar={{ seed: 'dewey' }} blocks={list} name="Claude" state={state} live="live" />
         <ChatToc blocks={list} hidden={!chrome.toc} />
       </MessageScroller>
     </MessageScrollerProvider>,
@@ -63,6 +63,26 @@ describe('a dork’s screen', () => {
     expect(html).toContain('data-testid="dork-says"')
     expect(html).toContain('data-testid="dork-typing"')
     expect(html).toContain('data-testid="dork-ball"')
+  })
+  it('hides typing dots while running tools behind the scenes after confirming, then shows them while typing the reply', async () => {
+    const workingBehindTheScenes: Block[] = [
+      { kind: 'user', id: 'u1', text: 'me? u do it', at },
+      { kind: 'assistant', id: 'a1', text: 'On it, creating that now.', streaming: false, at: at + 1_000 },
+      { kind: 'tool', id: 't1', name: 'mcp__stripe__create_coupon', summary: 'Create coupon', status: 'running', at: at + 2_000 },
+    ]
+    const quiet = await thread(DORK, 'working', workingBehindTheScenes)
+    expect(quiet).toContain('On it, creating that now.')
+    expect(quiet).not.toContain('data-testid="dork-typing"')
+
+    const typingReply: Block[] = [
+      { kind: 'user', id: 'u1', text: 'me? u do it', at },
+      { kind: 'assistant', id: 'a1', text: 'On it, creating that now.', streaming: false, at: at + 1_000 },
+      { kind: 'tool', id: 't1', name: 'mcp__stripe__create_coupon', summary: 'Create coupon', status: 'ok', at: at + 2_000 },
+      { kind: 'assistant', id: 'a2', text: 'Done — code is WOK100.', streaming: true, at: at + 5_000 },
+    ]
+    const bubbling = await thread(DORK, 'working', typingReply)
+    expect(bubbling).toContain('On it, creating that now.')
+    expect(bubbling).toContain('data-testid="dork-typing"')
   })
   it('folds a worker’s note to one line with its ball', () => {
     expect(html).toContain('data-testid="worker-note"')

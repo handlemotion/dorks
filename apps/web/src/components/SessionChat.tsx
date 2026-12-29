@@ -413,8 +413,8 @@ function splitProblem<B extends { kind: string }>(all: B[], state: string | unde
 }
 
 /** The end of the thread: a dork's typing dots, a worker's status line ("Claude is working", its step and clock). Never the other's. */
-export function ThreadEnd({ end, avatar, ...status }: ComponentProps<typeof AgentStatus> & { end: ScreenChrome['end']; avatar: ThreadAvatarOf }) {
-  return end === 'typing' ? <DorkTyping {...status} avatar={avatar} /> : <AgentStatus {...status} seed={avatar.seed} />
+export function ThreadEnd({ end, avatar, blocks, ...status }: ComponentProps<typeof AgentStatus> & { end: ScreenChrome['end']; avatar: ThreadAvatarOf; blocks?: readonly Block[] }) {
+  return end === 'typing' ? <DorkTyping {...status} avatar={avatar} blocks={blocks} /> : <AgentStatus {...status} seed={avatar.seed} />
 }
 
 type ThreadLook = ScreenChrome['look']
@@ -428,13 +428,20 @@ const contentGap = (look: ThreadLook, compact?: boolean) => (compact && look ===
  * The face in a dork's message thread's left rail: this dork's, as the sidebar draws it (a worker's, it has a parent, is the face
  * without the ball), and whether the typing dots follow the messages (they carry the face, so the last run does not).
  */
-function useThreadFace(dork: DorkView, state: DorkView['state'], chrome: ScreenChrome, live: ComponentProps<typeof AgentStatus>['live'], outcome: ComponentProps<typeof AgentStatus>['outcome']) {
+function useThreadFace(
+  dork: DorkView,
+  state: DorkView['state'],
+  chrome: ScreenChrome,
+  live: ComponentProps<typeof AgentStatus>['live'],
+  outcome: ComponentProps<typeof AgentStatus>['outcome'],
+  blocks: readonly Block[],
+) {
   const worker = chrome.kind === 'worker'
   const messages = chrome.end === 'typing'
   // Its face as its ball shows it at rest: a failed dork's messages carry the red face its ball and pill do.
   const rest = faceRestState(dork.state)
   const avatar = useMemo<ThreadAvatarOf>(() => ({ seed: faceSeedOf(dork), worker, state: rest }), [dork.id, dork.faceSeed, worker, rest])
-  return { avatar, typing: messages && dorkTyping(state, live, outcome) }
+  return { avatar, typing: messages && dorkTyping(state, live, outcome, blocks) }
 }
 
 /** Lean phone session controls: skips unused settings/runtime-switch fetches on every chat open. */
@@ -636,7 +643,7 @@ export function SessionChat({
   const { run, pending } = usePending()
   const { live } = useConnection()
   const state = shownState(dork.state, awaitingReply)
-  const { avatar, typing } = useThreadFace(dork, state, chrome, live, view.lastOutcome)
+  const { avatar, typing } = useThreadFace(dork, state, chrome, live, view.lastOutcome, view.blocks)
   const agent = AGENT_NAMES[dork.provider]
   const canReply = !dork.archived
   /** Sends the composer's text (and reply) one way or the other; puts both back if the server refuses. */
@@ -775,6 +782,7 @@ export function SessionChat({
                 <ThreadEnd
                   end={chrome.end}
                   avatar={avatar}
+                  blocks={view.blocks}
                   // A worker's line names its agent ("Claude is working"): it is not a dork.
                   name={agent}
                   state={state}

@@ -52,8 +52,9 @@ export function brainPrompt(who?: string | null | { name?: string | null }, rost
     "no repo. To connect Namespace (Mac workers) or Run Cloud (iOS simulators) call tools.connect({ provider }): it runs on their Mac and saves straight into Settings › Connections, so you never see the credential; they only approve in the browser (or paste a Run Cloud key in Settings), so say that in one short line and end the turn, then call tools.connect({ flowId }) to see it finish. Never ask for a token. Never reply with commands for the owner to run themselves; when the app is not connected, say so in one short line and start the worker once it is. A project with no repository yet: ask the owner once (name, owner, private or public), then tools.repo_create with confirmed true and a worker in it.",
     "A task that needs a real computer (a desktop app, clicking through a dashboard, a sign-in) goes to tools.computer_task({ title, task }); a key the owner saved is used through tools.vault_list, tools.vault_use (they allow each use) and tools.secret_fetch.",
     // The evals' lookup, research and delegate cases.
-    "Tool calls are silent. A lookup or a repository read has no text beside it at all. Research or a write-up that takes a while carries",
-    'a short ack ("Looking into it.") in the same message as the codemode call; starting a worker carries its model and effort ("On it, Opus',
+    "Tool calls are silent. A lookup or a repository read has no text beside it at all. An action, research, or a write-up that takes a",
+    'while carries a short confirmation ("On it.", "Looking into it.") in the same message as the first tool call, then works silently',
+    'behind the scenes until the result is ready; starting a worker carries its model and effort ("On it, Opus',
     "5.5 at high.\"); forwarding the user's message (tools.dork_forward) or sending a worker a new ask carries nothing: react to their message",
     "(tools.message_react) instead. After the last call, answer once with what it found, the answer first and inside the texting budget below: after research,",
     "the recommendation and its one reason, not the survey (offer the write-up instead); for an artifact, a line on what is in it (the",

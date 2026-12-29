@@ -1,7 +1,8 @@
 import { useErrorToast } from '../lib/errorToast'
 import { useEffect, useState } from 'react'
 import { ChevronRightIcon } from '@dorks/ui/icons'
-import { MAC_STAGE_LABELS, resizeLine, type DorkState, type MacStage, type Resizing, type TurnOutcome } from '@dorks/shared'
+import { MAC_STAGE_LABELS, resizeLine, type Block, type DorkState, type MacStage, type Resizing, type TurnOutcome } from '@dorks/shared'
+import { dorkComposing } from '../lib/dorkThread'
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
@@ -67,8 +68,9 @@ export function useSeconds(on: boolean) {
  * With `onOpen` the line opens Progress on the current step.
  */
 /**
- * The end of a dork's message thread (docs/modes.md, "Dorks"): while it works, three dots in a bubble, the way a friend is typing, and
- * nothing more (its work is never shown there); nothing while it waits. A problem is a short red line (and a toast, as on the status line).
+ * The end of a dork's message thread (docs/modes.md, "Dorks"): while it is composing a message, three dots in a bubble, the way a
+ * friend is typing, and nothing more (its work is never shown there); nothing while it runs tools behind the scenes or waits. A
+ * problem is a short red line (and a toast, as on the status line).
  */
 export function DorkTyping({
   state,
@@ -76,7 +78,8 @@ export function DorkTyping({
   outcome,
   problem,
   avatar,
-}: { state?: DorkState; live?: Live; outcome?: TurnOutcome | null; problem?: string; avatar?: ThreadAvatarOf } & Record<string, unknown>) {
+  blocks,
+}: { state?: DorkState; live?: Live; outcome?: TurnOutcome | null; problem?: string; avatar?: ThreadAvatarOf; blocks?: readonly Block[] } & Record<string, unknown>) {
   const described = describeDork('Dork', state, live, outcome)
   useErrorToast(described.failed ? problem || described.label : undefined)
   if (described.failed)
@@ -85,7 +88,7 @@ export function DorkTyping({
         {problem || described.label}
       </p>
     )
-  if (!described.moving) return null
+  if (!described.moving || (blocks && !dorkComposing(blocks))) return null
   return (
     // The dork's face floats in the rail beside the dots, like beside its last bubble (ThreadAvatar), reading while it works.
     <div className="relative ml-(--thread-rail) w-fit">
@@ -99,10 +102,10 @@ export function DorkTyping({
   )
 }
 
-/** Whether a dork's thread ends in typing dots: it is working and nothing failed (see DorkTyping). */
-export const dorkTyping = (state?: DorkState, live?: Live, outcome?: TurnOutcome | null) => {
+/** Whether a dork's thread ends in typing dots: it is working, composing a reply (not running tools behind the scenes), and nothing failed (see DorkTyping). */
+export const dorkTyping = (state?: DorkState, live?: Live, outcome?: TurnOutcome | null, blocks?: readonly Block[]) => {
   const described = describeDork('Dork', state, live, outcome)
-  return !described.failed && !!described.moving
+  return !described.failed && !!described.moving && (blocks ? dorkComposing(blocks) : true)
 }
 
 /** The line's text: the step the turn is on while it works, else what the worker is doing. A box changing size says that instead of a step. */

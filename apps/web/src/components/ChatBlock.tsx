@@ -1861,7 +1861,7 @@ export function ChatMessages({
               nextMessage={userAt(i + 1)}
               onOpenSteps={onOpenSteps}
               faceless={typing && i === list.length - 1}
-              running={typing && i === list.length - 1}
+              running={Boolean(working || typing) && i === list.length - 1}
             />
           )
         return divider ? [divider, row] : [row]

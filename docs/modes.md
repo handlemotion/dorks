@@ -154,7 +154,7 @@ so the work done stays in view.
   and it moves the window. The button that brings the details back is at its right end while they are closed. A worker keeps its
   page header, and opens full width in the main area like any chat, its row selected in the sidebar
   under its dork's ball.
-- **Typing**: while the dork works, three dots in a bubble at the end of the thread; nothing while it waits.
+- **Typing**: while the dork is composing a message (`dorkComposing` in `apps/web/src/lib/dorkThread.ts`), three dots in a bubble at the end of the thread; nothing while it runs tools behind the scenes or waits.
 - **The composer** is one row: attach, the text, send (Stop while it works). No agent, model or repository controls: the dork
   chooses (`Composer`'s `bare`).
 - **Workers are its coding chats.** A worker's report is one quiet folded line in the thread, "Report from <worker>" beside its face, as its

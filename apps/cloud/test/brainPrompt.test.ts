@@ -14,6 +14,7 @@ describe("brainPrompt", () => {
     expect(p).toContain("codemode");
     expect(p).toMatch(/never start a worker for them/);
     expect(p).toMatch(/Only a change to a repository that ends in a pull request/);
+    expect(p).toMatch(/short confirmation/);
   });
   it("judges how many workers to run: related asks share one, independent work gets its own", () => {
     const p = brainPrompt("Andy");
