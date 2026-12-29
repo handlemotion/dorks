@@ -295,6 +295,8 @@ describe("DORK_ACT: act on the obvious, ask only for the user's call", () => {
     expect(DORK_ACT).toMatch(/vault_use/);
     expect(DORK_ACT).toMatch(/open another worker or chat/);
     expect(DORK_ACT).toMatch(/another repository \(start a worker with\s+dork_create and its repo/);
+    expect(DORK_ACT).toMatch(/Treat a casual ask for something in the user's account, product or service/);
+    expect(DORK_ACT).toMatch(/CLIs signed in to their accounts like stripe/);
     expect(DORK_ACT).not.toContain("\u2014");
   });
   it("is no longer contradicted by the texting rules: they do not invite an offer", () => {
