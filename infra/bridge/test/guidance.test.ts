@@ -87,7 +87,6 @@ describe("COORDINATOR_GUIDANCE: how many workers", () => {
   it("answers a question itself, and reads a codebase with one short worker", () => {
     expect(COORDINATOR_GUIDANCE).toMatch(/A question, an opinion or an evaluation you answer yourself, with no worker/);
     expect(COORDINATOR_GUIDANCE).toMatch(/start one short worker on it to read the\s+code/);
-    expect(COORDINATOR_GUIDANCE).toMatch(/run a CLI signed in\s+to their accounts \(stripe/);
   });
 });
 

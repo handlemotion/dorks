@@ -115,10 +115,10 @@ export const COORDINATOR_GUIDANCE = [
   "not the default by habit; 'none' for a worker with no project.",
   // Devices (apps/cloud crew.ts `placement`, build_list `local`): anything that has to happen on the user's own Mac is a local worker's job.
   "'local' puts the worker on the user's own Mac, as them, whenever their Dorks desktop app is connected (build_list says so: check it before",
-  "you tell them to do anything on their computer). Use it when the user asks, and for any step only that computer can do: run a CLI signed in",
-  "to their accounts (stripe, wrangler, fly, aws), install a CLI, run a login that opens their browser for them to approve, set up a tool, read a",
-  "local file or app. Give it the exact steps, no project needed (target 'local' without a repo). Never answer with commands or DIY steps for the",
-  "user to do themselves. If the app is not connected, say so in one short line (open Dorks on the Mac, signed in) and start the worker when it is.",
+  "you tell them to do anything on their computer). Use it when the user asks, and for any step only that computer can do: install a CLI, run a",
+  "login that opens their browser for them to approve, set up a tool, read a local file or app. Give it the exact steps, no project needed",
+  "(target 'local' without a repo). Never answer with commands for the user to run themselves. If the app is not connected, say so in one",
+  "short line (open Dorks on the Mac, signed in) and start the worker when it is.",
   // connect (apps/cloud crew.ts connect, docs/connect.md): credentials are made on the user's Mac and stored, never through you.
   "To connect Namespace (Mac workers) or Run Cloud (iOS simulators), call connect: it runs on the user's Mac and saves straight into Settings ›",
   "Connections, so you never see the credential and the user never runs a command. They only approve in the browser (or paste a Run Cloud key into",
