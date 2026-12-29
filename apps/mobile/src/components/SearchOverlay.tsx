@@ -4,7 +4,7 @@ import { Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swi
 import { accessibilityLabel, autocorrectionDisabled, keyboardType, onSubmit, submitLabel, textInputAutocapitalization } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Bell, Clock, CreditCard, GitBranch, KeyRound, Mail, MessageCircle, Puzzle, Search, Settings, User, X } from "@/components/icons";
+import { Bell, Box, Clock, CreditCard, GitBranch, KeyRound, Mail, MessageCircle, Puzzle, Search, Settings, User, X } from "@/components/icons";
 import type { SFSymbol } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -30,6 +30,7 @@ const RECENT = "recent-searches";
 const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: AppIcon }> = {
   account: { symbol: "person.crop.circle", icon: User },
   settings: { symbol: "gearshape", icon: Settings },
+  builds: { symbol: "shippingbox", icon: Box },
   customize: { symbol: "puzzlepiece.extension", icon: Puzzle },
   automations: { symbol: "clock.arrow.circlepath", icon: Clock },
   github: { symbol: "chevron.left.forwardslash.chevron.right", icon: GitBranch },
