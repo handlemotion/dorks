@@ -3,6 +3,7 @@
 // in the driver is idempotent; a job whose session moved on (`gen` behind the session's op_gen) is skipped, and a box created for
 // a superseded operation is deleted rather than leaked.
 import { deleteSessionFiles } from "./files";
+import { releaseSessionSharedFiles } from "./sharedFiles";
 import { deleteSessionArtifacts } from "./brainArtifacts";
 import { clearOtherPreviews, deleteSessionPreviews } from "./previews";
 import { deleteSessionHeldEvents } from "./heldEvents";
@@ -383,6 +384,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     deleteSessionSelfChanges(env, id),
     deleteSessionVaultRequests(env, id),
     deleteSessionSubscriptions(env, id),
+    releaseSessionSharedFiles(env, orgId, id),
   ]);
   await env.DB.batch([
     env.DB.prepare("delete from runtime_timers where session_id = ?").bind(id),

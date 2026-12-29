@@ -22,6 +22,17 @@ test('a code block is its own row; a table inside it stays code', () => {
   ])
 })
 
+test('shared files are a row each, listed or not; one inside a sentence stays in it', () => {
+  const file = (n: string) => `[${n}](dorks-file:${'a'.repeat(32)}/108/${n})`
+  assert.deepEqual(kinds(`Both are ready:\n\n- ${file('q4.csv')}\n- ${file('plan.md')}\n\nTell me what to change.`), [
+    ['text', 'Both are ready:'],
+    ['file', file('q4.csv')],
+    ['file', file('plan.md')],
+    ['text', 'Tell me what to change.'],
+  ])
+  assert.deepEqual(kinds(`I put it in ${file('q4.csv')} for you.`), [['text', `I put it in ${file('q4.csv')} for you.`]])
+})
+
 test('images, tables and text keep their order', () => {
   const text = 'Before:\n![before](a.png)\n| a | b |\n|---|---|\n| 1 | 2 |'
   assert.deepEqual(

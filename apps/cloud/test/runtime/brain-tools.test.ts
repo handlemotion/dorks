@@ -44,6 +44,15 @@ describe("the brain's tools", () => {
     expect(asked).toEqual([["https://github.com/acme/shop/pull/12", undefined]]);
   });
 
+  it("file_share keeps a text file and returns the line that shows it, only where the host can store files", async () => {
+    expect(tools().all.some((t) => t.name === "file_share")).toBe(false);
+    const kept: { name: string; content: string }[] = [];
+    const shareFile = async (a: { name: string; content: string }) => (kept.push(a), { markdown: "[plan.md](dorks-file:x/6/plan.md)" });
+    const r = await tools(fakeRepo, { shareFile }).run("file_share", { name: "plan.md", content: "# Plan" });
+    expect(r).toEqual({ markdown: "[plan.md](dorks-file:x/6/plan.md)" });
+    expect(kept).toEqual([{ name: "plan.md", content: "# Plan" }]);
+  });
+
   it("dork_create takes a brief and where the worker runs (a build, 'local' or 'none'), and build_list says where it can", () => {
     const create = tools().all.find((t) => t.name === "dork_create")!;
     const params = create.parameters as { required?: string[]; properties?: Record<string, unknown> };

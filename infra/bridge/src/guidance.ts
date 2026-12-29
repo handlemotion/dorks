@@ -23,6 +23,8 @@ export const FINAL_ANSWER_GUIDANCE = [
   "a config) and it is short enough to read in the chat, put it inline in a fenced code block they can copy. When it is long, link the file",
   "so the app can open it: a markdown link whose target is its path, repo-relative or absolute, e.g. [fill-doppler.md](docs/operations/fill-doppler.md);",
   "a GitHub link is fine too once the file is pushed. Never give a bare path or file name as the only way to reach something.",
+  "When they want a file to keep or open elsewhere (a spreadsheet, a document, a PDF, an export), make it, share it with the dorks `file_share` tool and put the line",
+  "it returns in your final answer: they can download it on their Mac, the web or their phone.",
   "Link a PR, deploy or doc inline in your sentence with markdown (never as a standalone link line on its own, and do not tack a PR link onto the end of a follow-up update).",
   // Proof. The user reviews work by its evidence, visual work by looking at it; the gates (hooks.ts, verify.ts) send back a change
   // without it. Slow suites are CI's job: time spent re-running them here is time not spent showing the change.

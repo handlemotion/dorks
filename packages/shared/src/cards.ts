@@ -134,6 +134,57 @@ export function linkCardMarkdown(url: string, text: string): string {
  */
 export const WORKER_ATTACHMENT = "dorks-worker:";
 
+/**
+ * A file card: a file a dork gave the user with `file_share`, to download on the Mac, the web or the phone. In the message it is a
+ * markdown link to `dorks-file:<id>/<bytes>/<name>`, e.g. `[Q4.xlsx](dorks-file:0f…/48213/Q4.xlsx)`: all the card shows is in the link, so
+ * it draws without a read. Members read the bytes at GET /api/files/:id (apps/cloud/src/runtime/sharedFiles.ts).
+ */
+export const FILE_ATTACHMENT = "dorks-file:";
+/** The largest file `file_share` takes. */
+export const MAX_SHARED_FILE_BYTES = 25 * 1024 * 1024;
+export type SharedFile = { id: string; name: string; size: number };
+
+/** A name safe to save a file under anywhere: its last path segment, without control or reserved characters or a leading dot. */
+export function safeFileName(raw: string): string {
+  const base = raw.split(/[\\/]/).pop() ?? "";
+  const clean = base
+    // oxlint-disable-next-line no-control-regex
+    .replace(/[\u0000-\u001f\u007f\u200b-\u200f\u202a-\u202e\u2066-\u2069<>:"|?*]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^\.+/, "");
+  if (!clean) return "file";
+  const chars = Array.from(clean);
+  if (chars.length <= 120) return clean;
+  const ext = /\.[A-Za-z0-9]{1,10}$/.exec(clean)?.[0] ?? "";
+  return chars.slice(0, 120 - ext.length).join("") + ext;
+}
+
+/** The markdown line that shows a shared file as its card. */
+export function fileMarkdown({ id, name, size }: SharedFile): string {
+  // encodeURIComponent leaves ( ) ' * ! as they are; a parenthesis would end the link's target.
+  const target = encodeURIComponent(name).replace(/[()'*!]/g, (c) => "%" + c.charCodeAt(0).toString(16).toUpperCase());
+  return `[${name.replace(/[[\]\\]/g, " ")}](${FILE_ATTACHMENT}${id}/${size}/${target})`;
+}
+
+/** The file a link's target names; undefined for any other link. */
+export function parseFileLink(href: string): SharedFile | undefined {
+  const m = /^dorks-file:([0-9a-f]{32})\/(\d{1,12})\/([^\s/]+)$/.exec(href.trim());
+  if (!m) return undefined;
+  try {
+    return { id: m[1]!, size: Number(m[2]), name: safeFileName(decodeURIComponent(m[3]!)) };
+  } catch {
+    return undefined;
+  }
+}
+
+/** A file's size in a few characters: "812 B", "47 KB", "3.2 MB". */
+export function fileSizeLabel(bytes: number): string {
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${Math.round(bytes / 1024)} KB`;
+  return `${(bytes / (1024 * 1024)).toFixed(1).replace(/\.0$/, "")} MB`;
+}
+
 /** The markdown link that names worker `id`, with `title` as its words (what shows until the worker's data arrives). */
 export function workerAttachmentMarkdown(id: string, title: string): string {
   const words =

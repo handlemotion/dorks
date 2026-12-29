@@ -29,6 +29,7 @@ import type {
 import {
   claudeModelError,
   DEFAULT_CLAUDE_MODEL,
+  fileMarkdown,
   freeVaultName,
   MACHINE_TYPES,
   MAX_DORKS,
@@ -144,6 +145,15 @@ export const mockReferencesAnswer = (worker?: { link: string; pr?: string }) => 
   return `${worker ? `${worker.link} opened` : "I opened"} [#${number}](${pr}) for the invoices table, following the [Postgres guide to altering tables](https://www.postgresql.org/docs/current/ddl-alter.html). The same pattern is in vercel/next.js: https://github.com/vercel/next.js/pull/58000.`;
 };
 const MOCK_PR_LINK = "https://github.com/octocat/Hello-World/pull/1";
+/** The files a dork shares when the prompt asks for a "download" (file_share), served at GET /api/files/:id. */
+const MOCK_SHARED_FILES = [
+  { id: "f1".repeat(16), name: "Q4 revenue by region.csv", text: "Region,October,November,December\nEurope,41200,43850,47100\nAmericas,58900,61300,66750\nAsia,22400,24100,27900\n" },
+  { id: "f2".repeat(16), name: "Launch plan.md", text: "# Launch plan\n\n1. Freeze the release branch on Monday.\n2. Send the invite emails on Tuesday.\n3. Watch the error rate for a day.\n" },
+];
+const mockFilesAnswer = (prompt: string) =>
+  /\bdownload\b/i.test(prompt)
+    ? `Here are the Q4 numbers and the launch plan.\n\n${MOCK_SHARED_FILES.map((f) => fileMarkdown({ id: f.id, name: f.name, size: Buffer.byteLength(f.text) })).join("\n\n")}`
+    : undefined;
 const mockLinksAnswer = (prompt: string, otherwise: () => string) =>
   /\bonly the link\b/i.test(prompt)
     ? `[Pull request #1](${MOCK_PR_LINK} "dorks-link")`
@@ -1429,6 +1439,7 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     // "links": the answer shows its PR, docs and a private staging page as link cards (link_share), the last one unreadable.
     const usual =
       attached ??
+      mockFilesAnswer(prompt) ??
       mockLinksAnswer(prompt, () =>
         d.mode === "nerd" && !long
           ? pictures
@@ -3171,6 +3182,12 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     if (route.endsWith(" /api/health")) return json(res, 200, { ok: true }) ?? true;
     if (route.startsWith("GET /images/")) return serveImage(res, route.slice("GET ".length)) ?? true;
     if (route === "POST /api/images" && authorized) return uploadImage(req, res);
+    if (route.startsWith("GET /api/files/") && authorized) {
+      const file = MOCK_SHARED_FILES.find((f) => route.endsWith(f.id));
+      if (!file) return fail(res, "not_found", "This file is no longer available.") ?? true;
+      res.writeHead(200, { "content-type": "application/octet-stream" }).end(file.text);
+      return true;
+    }
     return undefined;
   };
   // Dorks Cloud (docs/mobile.md, "Desktop: Dorks Cloud"): its places are other mock servers, started the first time they are reached.

@@ -1020,7 +1020,10 @@ const IN_LINE = new Set<AgentBlock['kind']>(['build', 'local', 'approval', 'inpu
  * picture is its own message in a messages app), or a table or code block on a card of its own under the words that introduce it.
  * Several images in a row are one row (`images`), laid out side by side. Workers and web links stay in the sentence, as inline references.
  */
-type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code'; text: string }
+type MessageRow = { kind: 'text' | 'image' | 'images' | 'table' | 'code' | 'file'; text: string }
+
+/** Lines that hold only shared files (`file_share`), one or several. */
+const FILE_LINES = /^(?:[ \t]*(?:[-*+][ \t]+)?\[[^\]\n]*\]\(dorks-file:[^)\s]+\)[ \t]*(?:\n+|$))+/m
 
 /** A fenced code block (```), or one still open at the end of a streaming reply. */
 const FENCE = /^[ \t]*(([`~])\2{2,})[^\n]*\n[\s\S]*?(?:^[ \t]*\1\2*[ \t]*$|(?![\s\S]))/m
@@ -1029,7 +1032,14 @@ const TABLE = /^[^\n]*\|[^\n]*\n[ \t]*\|?[ \t]*:?-+:?[ \t]*(?:\|[ \t]*:?-+:?[ \t
 
 /** Splits text into bubbles and the tables and code blocks in it, in order. */
 function blockRows(text: string, rows: MessageRow[]) {
-  const push = (kind: MessageRow['kind'], t: string) => t.trim() && rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
+  const push = (kind: MessageRow['kind'], t: string) => {
+    const files = kind === 'text' ? FILE_LINES.exec(t) : null
+    if (files) {
+      push('text', t.slice(0, files.index))
+      for (const line of files[0].split('\n')) push('file', line.replace(/^[ \t]*[-*+][ \t]+/, ''))
+      push('text', t.slice(files.index + files[0].length))
+    } else if (t.trim()) rows.push({ kind, text: kind === 'text' ? t.trim() : t.replace(/^\n+|\s+$/g, '') })
+  }
   let rest = text
   for (;;) {
     const fence = FENCE.exec(rest)
@@ -1115,7 +1125,7 @@ function DorkSays({ block, ball, showToolbar }: { block: Extract<AgentBlock, { k
             <div {...anchor} className="w-fit max-w-full min-w-0 [&_.cn-markdown>*]:my-0" data-testid="dork-image">
               {markdown}
             </div>
-          ) : row.kind === 'table' || row.kind === 'code' ? (
+          ) : row.kind === 'table' || row.kind === 'code' || row.kind === 'file' ? (
             <div {...anchor} className={DORK_ATTACHMENT} data-testid={`dork-${row.kind}`}>
               {markdown}
             </div>

@@ -297,6 +297,31 @@ describe("MCP tools", () => {
     expect(text(jpeg)).toContain("lossless PNG");
   });
 
+  it("file_share sends the file and returns the line that shows it, and refuses what it cannot share", async () => {
+    const dir = tmp("files-");
+    const path = join(dir, "out.xlsx");
+    writeFileSync(path, Buffer.from([0x50, 0x4b, 3, 4, 0, 255]));
+    let sent: { name: string; data: string } | undefined;
+    const b = await fakeBridge({ "file.share": (p) => ((sent = p as typeof sent), { id: "a".repeat(32), name: sent!.name, size: 6 }) });
+    const s = new McpServer(b.env);
+    const ok = await call(s, "file_share", { path, name: "Q4 (final).xlsx" });
+    expect([...Buffer.from(sent!.data, "base64")]).toEqual([0x50, 0x4b, 3, 4, 0, 255]);
+    expect(text(ok)).toContain(`[Q4 (final).xlsx](dorks-file:${"a".repeat(32)}/6/Q4%20%28final%29.xlsx)`);
+    await call(s, "file_share", { path });
+    expect(sent!.name).toBe("out.xlsx");
+
+    writeFileSync(join(dir, "empty.md"), "");
+    for (const [bad, why] of [
+      [join(dir, "none.md"), "No file at"],
+      [dir, "is not a file"],
+      [join(dir, "empty.md"), "is empty"],
+    ]) {
+      const r = await call(s, "file_share", { path: bad });
+      expect(r.result.isError).toBe(true);
+      expect(text(r)).toContain(why);
+    }
+  });
+
   it("link_share returns an inline markdown link, and says why a page could not be read", async () => {
     let shared: unknown;
     let answer: unknown = { card: { url: "https://github.com/acme/shop/pull/12", domain: "github.com", title: "Fix login · Pull Request #12", unfurled: true } };

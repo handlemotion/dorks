@@ -12,6 +12,9 @@ import type { EndedRun } from "./verify";
 // (preview-proxy.ts: the page gets the element picker's overlay and loads in a frame), the backend hosts the proxy's port through the
 // box provider and keeps the URL on the dork, where the owner's Artifacts shows it as a running preview.
 
+/** How long a file's upload may take; the tool waits a little longer. */
+export const FILE_SHARE_MS = 125_000;
+
 export type ShownPreview = { port: number; url: string; title?: string };
 
 /** How a finished or aborted candidate run ended, for the gates: a pass, else blocked or failed with the first reason it gives. */
@@ -168,6 +171,13 @@ export function previewMethods(
       noteShared(shared.id); // so the Stop hook can tell a screenshot older than the last change (fresh-shots.ts)
       on.shared?.();
       return shared;
+    },
+    // `file.share`: the `file_share` MCP tool's file, read in the agent's process (this one may see files the agent cannot).
+    "file.share": async (params) => {
+      const p = (params ?? {}) as { name?: unknown; data?: unknown };
+      if (typeof p.name !== "string" || typeof p.data !== "string" || !p.data) throw new RpcError("invalid", "name and base64 data are required");
+      const bytes = Uint8Array.from(Buffer.from(p.data, "base64"));
+      return callBackend(t, log, () => t.shareFile(p.name as string, bytes), true, FILE_SHARE_MS);
     },
     // `link.share`: the `link_share` MCP tool's link, read into a card by the backend (dorks-cloud src/runtime/linkCards.ts).
     "link.share": async (params) => {

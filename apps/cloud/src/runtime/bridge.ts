@@ -19,7 +19,7 @@ import { realtimeFromEnv, S2Error } from "../realtime/index.ts";
 import { fail } from "../util";
 import { bridgeSecret, type Input } from "./core";
 import type { RuntimeEnv } from "./env";
-import { checkHttpProof, checkProof, HTTP_PROOF_SKEW_MS, turnDeath, turnDiedMessage } from "@dorks/shared";
+import { checkHttpProof, checkProof, HTTP_PROOF_SKEW_MS, MAX_SHARED_FILE_BYTES, turnDeath, turnDiedMessage } from "@dorks/shared";
 import { isNerdBoxId, keepNerdContainerAlive, nerdStateKey } from "./nerdContainerRef";
 import { DEFAULT_CLAUDE_MODEL } from "@dorks/shared/claudeModels";
 import { dispatch, getSession, type Patch, type SessionRow } from "./lifecycle";
@@ -36,6 +36,7 @@ import { CommentError, commentOp } from "./comments";
 import { mcpAccessToken } from "./mcpOAuth";
 import { OAuthError } from "./mcpOAuthFlow";
 import { storeFiles } from "./files";
+import { FileError, shareFile } from "./sharedFiles";
 import { cleanAgentCommands, cleanAgentModels } from "./sessionChoices";
 import { cleanModels as cleanCodexModels } from "./codexAuth.ts";
 import { InputError, inputOp } from "./inputs";
@@ -361,6 +362,29 @@ bridgeRoutes.put("/v1/bridge/:id/state-archive", async (c) => {
   if (!bucket) return fail(503, "not_configured", "NERD_STATE R2 bucket is not configured");
   await bucket.put(nerdStateKey(s.org_id, s.id), bytes, { httpMetadata: { contentType: "application/gzip" } });
   return c.json({ ok: true, bytes: bytes.byteLength });
+});
+
+/** The agent's file_share: the raw bytes of a file for the user, signed like every bridge call -> {id, name, size} (src/runtime/sharedFiles.ts). */
+bridgeRoutes.put("/v1/bridge/:id/files/:name", async (c) => {
+  const env = renv(c);
+  const id = c.req.param("id");
+  const forbidden = () => fail(403, "forbidden", "Not this worker's bridge");
+  if (!env.BRIDGE_SECRET_KEY) return fail(503, "not_configured", "BRIDGE_SECRET_KEY is not set");
+  if (!/^[A-Za-z0-9_-]{1,64}$/.test(id)) return forbidden();
+  if (Number(c.req.header("content-length") ?? 0) > MAX_SHARED_FILE_BYTES) return fail(413, "too_large", "Files can be at most 25 MB");
+  const body = new Uint8Array(await c.req.arrayBuffer());
+  const path = new URL(c.req.url).pathname;
+  if (!(await checkHttpProof(await bridgeSecret(env.BRIDGE_SECRET_KEY, id), c.req.header("authorization") ?? null, { method: "PUT", path, body }))) return forbidden();
+  const s = await getSession(env, id);
+  if (!s || s.deleting) return forbidden();
+  const org = await env.DB.prepare('select 1 as ok from "organization" where id = ?').bind(s.org_id).first<{ ok: number }>();
+  if (!org) return forbidden();
+  try {
+    return c.json(await shareFile(env, s.org_id, s.id, c.req.param("name"), body));
+  } catch (e) {
+    if (e instanceof FileError) return fail(e.status, e.code, e.message);
+    throw e;
+  }
 });
 
 /** Tells members' clients the session changed (the org feed). Best effort: a lost invalidation only delays a refetch. */

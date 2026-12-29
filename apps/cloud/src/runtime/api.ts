@@ -40,6 +40,7 @@ import { EVENTS_READ_TIMEOUT_MS, listEvents } from "./events";
 import { addComment, changeComment, CommentError, deleteComment, listComments, replyComment } from "./comments";
 import { bridgeCall, FilesError, readWorkspaceFile, searchFiles, workingChanges, workspaceRoots, workspaceTree, writeWorkspaceFile } from "./files";
 import { getArtifact, listArtifacts } from "./brainArtifacts";
+import { serveFile } from "./sharedFiles";
 import { claimImages, ImageError, keepIcon, MAX_UPLOAD_BYTES, sharedImages, uploadImage, type SharedImage } from "./chatImages";
 import { linkCard, LinkError } from "./linkCards";
 import { searchMessages } from "./messageSearch";
@@ -365,6 +366,9 @@ api.post("/dorks", async (c) => {
     throw e;
   }
 });
+
+/** A file a dork shared (src/runtime/sharedFiles.ts), as a download. */
+api.get("/files/:file", async (c) => (await serveFile(renv(c), c.req.param("orgId")!, c.req.param("file"))) ?? fail(404, "not_found", "This file is no longer available"));
 
 api.get("/dorks/:id", async (c) => {
   const row = await sessionOf(c);

@@ -76,6 +76,8 @@ export type BrainHost = {
    * title). Absent (the evals), the function is not offered. Built by the host, so this module stays free of @dorks/shared (pi-brain's evals load it).
    */
   linkCard?: (url: string, text?: string) => Promise<{ markdown: string; title?: string; unfurled: boolean; reason?: string }>;
+  /** Stores a text file for the owner to download (sharedFiles.ts) and resolves the markdown line of its card. `key` as for `crew`. Absent in the evals. */
+  shareFile?: (a: { name: string; content: string }, key: string) => Promise<{ markdown: string }>;
   /**
    * The vault (vault.ts) for this dork: list, use (asks the owner on a card; `key` is the call's id, so a rerun asks no second time
    * and waits on the first card) or wait. Resolves the vault's answer; absent in the evals.
@@ -660,6 +662,22 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
       }
     : null;
 
+  const file: ToolRegistration | null = host.shareFile
+    ? {
+        name: "file_share",
+        description:
+          "Give the owner a file to download on their Mac, the web or their phone: Markdown, CSV (opens in Excel and Numbers), JSON, any text. Use it when they ask for a file. Returns `markdown`, one line: put it in your reply exactly as written, on a line of its own. A real .xlsx, a PDF or another binary file needs a worker, which has its own file_share.",
+        parameters: obj({ name: str({ description: 'The file\'s name with its extension, e.g. "Q4 revenue.csv"' }), content: str({ description: "The whole file, as text" }) }),
+        structuredOutputSchema: OBJECT,
+        replay: "safe",
+        execute: async (args, api) => {
+          const { name, content } = args as { name: string; content: string };
+          if (!name.trim() || !content) throw new Error("a file needs a name and content");
+          return result(await host.shareFile!({ name, content }, api.callId));
+        },
+      }
+    : null;
+
   const preamble: Extension = { name: "dork", sections: [{ key: "preamble", tag: false, render: () => host.preamble() } satisfies PromptSection] };
   // Filled below: the research tool removes itself, the crew and artifacts from its subagent.
   const own: ToolRegistration[] = [];
@@ -808,9 +826,12 @@ export function brainExtensions(host: BrainHost): { extensions: Extension[]; nam
     },
   };
   const computer = computerTool(host);
-  own.push(research, artifact, ...(link ? [link] : []), ...crew, computer);
+  own.push(research, artifact, ...(link ? [link] : []), ...(file ? [file] : []), ...crew, computer);
 
-  const tools = [...lookups, ...repoTools(host.repo), research, artifact, ...(link ? [link] : []), ...crew, computer, ...vaultTools(host)].map((t) => ({ ...t, callers: ["tools"] as const }));
+  const tools = [...lookups, ...repoTools(host.repo), research, artifact, ...(link ? [link] : []), ...(file ? [file] : []), ...crew, computer, ...vaultTools(host)].map((t) => ({
+    ...t,
+    callers: ["tools"] as const,
+  }));
   return {
     extensions: [preamble, { name: "brain", tools }, createCodemodeExtension({ sandbox: host.sandbox, models: false })],
     names: tools.map((t) => t.name),

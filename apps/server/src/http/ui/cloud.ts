@@ -1,11 +1,13 @@
 import { Effect, Schema } from "effect";
 import { cloudAccount, cloudProfile, MAX_PICTURE_BYTES } from "../../services/cloudAccount";
+import { saveCloudFile } from "../../services/cloudFiles";
 import { body, looseBody, ok, service, serviceAsync } from "../route";
 import { fail } from "../../app";
 import type { Context } from "hono";
 import { handler, type Routes } from "./shared";
 
 const OrgName = Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)) });
+const FileName = Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)) });
 const Token = Schema.String.check(Schema.isMinLength(8), Schema.isMaxLength(256), Schema.isPattern(/^[\w-]+$/));
 const Handoff = Schema.Struct({ code: Token, state: Token });
 const UserName = Schema.Struct({ name: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(80)) });
@@ -118,6 +120,16 @@ export const cloudRoutes: Routes = (api, app) => {
         const out = yield* serviceAsync((a) => cloudAccount.orgAction(a, c.req.param("action") as string, method, search, b));
         return c.json(out as object);
       }),
+    ),
+  );
+  // A file a dork shared, saved to this Mac's Downloads (services/cloudFiles.ts). Before the forward below, which would send it on.
+  api.post(
+    "/api/cloud/orgs/:id/api/files/:file/save",
+    on((c) =>
+      body(c, FileName, "The file needs a name").pipe(
+        Effect.flatMap((b) => serviceAsync((a) => saveCloudFile(a, c.req.param("id") as string, c.req.param("file") as string, b.name))),
+        Effect.map((v) => c.json(v)),
+      ),
     ),
   );
   // An org the Worker runs (Teams, Cloud): its UI API and the realtime routes that issue its s2 read tokens.

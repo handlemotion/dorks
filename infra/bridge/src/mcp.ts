@@ -1,4 +1,4 @@
-import { linkCardMarkdown, verificationObservations, verificationChecklist } from "@dorks/shared";
+import { fileMarkdown, fileSizeLabel, linkCardMarkdown, MAX_SHARED_FILE_BYTES, safeFileName, verificationObservations, verificationChecklist } from "@dorks/shared";
 import {
   CREW_WAIT_SLICE_MS,
   crewToolsFor,
@@ -16,18 +16,19 @@ import {
   type CrewResult,
   type CrewRole,
   type PrRef,
+  type SharedFile,
   type SubscriptionView,
 } from "@dorks/shared";
 import { execFile, spawn } from "node:child_process";
 import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync } from "node:fs";
 import { homedir, tmpdir } from "node:os";
-import { join } from "node:path";
+import { basename, join, resolve } from "node:path";
 import { createInterface } from "node:readline";
 import { promisify } from "node:util";
 import { BoxGit } from "./box-git";
 import { describeRpcError, listLine, socketOf } from "./dorks";
 import { parsePrRef, prLabel, samePr } from "./pr-ref";
-import type { ShownPreview } from "./previews";
+import { FILE_SHARE_MS, type ShownPreview } from "./previews";
 import type { ServiceStatus } from "./services";
 import { SKILLS, skillEntry, skillFileByUri } from "./mcp-skills";
 import { rpcCall } from "./rpc";
@@ -1121,6 +1122,37 @@ const TOOLS: Tool[] = [
         return shareVariants(args.url, caption, args, page, sock);
       }
       return shareSingle(caption, args, page, sock);
+    },
+  },
+  {
+    name: "file_share",
+    title: "Give the user a file",
+    description:
+      "Give the user a file from this machine to download on their Mac, the web or their phone: a spreadsheet (.xlsx, .csv), a document (.md, .docx, .pdf), an export, a zip, any type up to 25 MB. " +
+      "Use it whenever they ask for a file or the result is one they will keep or open in another app. Make the file first (a real .xlsx, not a renamed CSV) and check it opens. " +
+      "Returns one markdown line that shows the file as a card: put it in your final answer exactly as written, on a line of its own. " +
+      "It is a copy: share the file again after you change it. Show images with screenshot_share instead, and never share a file that holds secrets.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        path: { type: "string", description: "The file, absolute or relative to your working directory." },
+        name: { type: "string", description: 'Optional: the name the user sees and saves it under, with its extension, e.g. "Q4 revenue.xlsx". Default: the file\'s own name.' },
+      },
+      required: ["path"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: false, destructiveHint: false, openWorldHint: false },
+    async run(args, sock) {
+      if (typeof args.path !== "string" || !args.path.trim()) throw new ToolError("`path` is required.");
+      const path = resolve(args.path.trim());
+      const st = statSync(path, { throwIfNoEntry: false });
+      if (!st) throw new ToolError(`No file at ${path}.`);
+      if (!st.isFile()) throw new ToolError(`${path} is not a file. Zip a folder first, then share the zip.`);
+      if (!st.size) throw new ToolError(`${path} is empty.`);
+      if (st.size > MAX_SHARED_FILE_BYTES) throw new ToolError(`${path} is ${fileSizeLabel(st.size)}; the limit is 25 MB. Compress or split it.`);
+      const name = safeFileName(typeof args.name === "string" && args.name.trim() ? args.name : basename(path));
+      const file = await rpcCall<SharedFile>(sock, "file.share", { name, data: readFileSync(path).toString("base64") }, FILE_SHARE_MS + 5_000);
+      return `Shared ${file.name} (${fileSizeLabel(file.size)}). The user can download it once you put this line in your final answer, on a line of its own:\n\n${fileMarkdown(file)}`;
     },
   },
   {

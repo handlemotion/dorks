@@ -5,6 +5,7 @@ import { createPhoneRouter } from './router'
 import { phoneTransport } from './transport'
 import { receiveComposer } from './composer'
 import { receiveImages } from './images'
+import { receiveFile } from './files'
 import { receiveNewTab } from './newTab'
 import { receiveSelectPanel } from './panel'
 import { receiveScrollToEnd } from './jump'
@@ -109,6 +110,9 @@ export function connectPhone(config: ThreadConfig) {
         break
       case 'images':
         receiveImages(message)
+        break
+      case 'file':
+        receiveFile(message)
         break
       case 'insets':
         setInsets(message.value)

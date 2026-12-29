@@ -23,8 +23,8 @@ export class RpcError extends Error {
 
 export type RpcMethods = Record<string, (params: unknown) => unknown | Promise<unknown>>;
 
-/** A request line above this is dropped with the connection (hook payloads carry tool output; `image.share` carries an 8 MB image as base64). */
-export const MAX_LINE = 12 * 1024 * 1024;
+/** A request line above this is dropped with the connection (hook payloads carry tool output; `file.share` carries a 25 MB file as base64). */
+export const MAX_LINE = 36 * 1024 * 1024;
 
 export class RpcServer {
   private server: Server | null = null;
@@ -68,7 +68,8 @@ export class RpcServer {
     sock.on("data", (d: string) => {
       buf += d;
       let nl: number;
-      while ((nl = buf.indexOf("\n")) >= 0) {
+      // Only a chunk with a newline can end a line: a large one is not searched again for each of its chunks.
+      while (d.includes("\n") && (nl = buf.indexOf("\n")) >= 0) {
         const line = buf.slice(0, nl);
         buf = buf.slice(nl + 1);
         chain = chain.then(async () => {

@@ -48,6 +48,8 @@ export type ThreadRequest =
   | { kind: "cancel"; id: number }
   /** Open the native viewer at `index`, growing from `origin` (the tapped thumbnail) with `preview` (its pixels, a data URL) until the full image loads. */
   | { kind: "images"; images: ThreadImage[]; index: number; origin?: ThreadRect; preview?: string }
+  /** Download a file a dork shared (its id) and open the share sheet with it, saved as `name`. Answered by `file`. */
+  | { kind: "file"; file: string; name: string }
   | { kind: "fetch"; id: number; url: string; method: string; headers: Record<string, string>; body?: string; binary?: boolean }
   /** What the native composer offers for the chat the thread shows; null while the thread shows no chat to send to. */
   | { kind: "composer"; state: ThreadComposerState | null }
@@ -98,6 +100,8 @@ export type ThreadResponse =
   | { kind: "active"; value: boolean }
   /** The native viewer covers the thread (the tapped thumbnail hides under it) or has finished closing. */
   | { kind: "images"; open: boolean }
+  /** The shared file is on the phone and its share sheet opens, or why it could not be downloaded. */
+  | { kind: "file"; file: string; error?: string }
   /** The chat's New tab button, on the native top rail: the thread opens a New tab, as the tab row's + does on desktop. */
   | { kind: "newTab" }
   /** Selects a details panel from the native right-panel button menu (null returns to the chat transcript). */

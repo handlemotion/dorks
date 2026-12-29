@@ -5,7 +5,7 @@ import { fetch as expoFetch } from "expo/fetch";
 import { useDorksClient } from "@dorks/client/react";
 import { useRouter } from "expo-router";
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type ComponentRef, type Ref } from "react";
-import { AppState, Linking, StyleSheet, Text, useColorScheme, View } from "react-native";
+import { AppState, Linking, Share, StyleSheet, Text, useColorScheme, View } from "react-native";
 import { KeyboardController } from "react-native-keyboard-controller";
 import { WebView, type WebViewMessageEvent } from "react-native-webview";
 import { Button } from "@/components/Button";
@@ -15,6 +15,7 @@ import type { ThreadComposerLink, ThreadComposerRequest } from "@/components/Thr
 import type { ShipView } from "@dorks/shared";
 import { setMessageMenu } from "@/lib/messageMenu";
 import { closePhotoSheet } from "@/lib/photos";
+import { downloadSharedFile } from "@/lib/sharedFiles";
 import { threadBridge } from "@/lib/threadBridge";
 import { threadNetwork } from "@/lib/threadNetwork";
 import { clearPendingMessages, readPendingMessages } from "@/lib/pendingMessages";
@@ -202,6 +203,18 @@ export function SessionThread({
     );
   };
 
+  /** A shared file, downloaded with the workspace's credentials, in the share sheet (Save to Files, AirDrop, open in another app). */
+  const openFile = async ({ file, name }: Extract<ThreadRequest, { kind: "file" }>) => {
+    let url: string;
+    try {
+      url = await downloadSharedFile(config.baseUrl, token, file, name);
+    } catch {
+      return emit({ kind: "file", file, error: "Could not download the file" });
+    }
+    emit({ kind: "file", file });
+    await Share.share({ url }).catch(() => {});
+  };
+
   /** A chunk of the thread's code it imports for the first time (threadProtocol's `module`), or null for a name it does not have. */
   const sendModule = (name: unknown) => {
     const chunk = typeof name === "string" ? threadModule(name) : undefined;
@@ -279,6 +292,9 @@ export function SessionThread({
         break;
       case "images":
         openViewer(message);
+        break;
+      case "file":
+        void openFile(message);
         break;
       case "messageMenu":
         // UIKit's context menu lands with a firm tap as the preview lifts.
