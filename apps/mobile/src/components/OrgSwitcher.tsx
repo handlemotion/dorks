@@ -57,11 +57,11 @@ export function WorkspaceExtras({ children }: { children: (login: string | null,
   return children(useGithubRepos()?.login ?? null, show);
 }
 
-/** Whether Automations belongs to this workspace: a team's (a personal workspace has no always-on server), or one that still has some. */
+/** Whether Automations belongs to this workspace: a paid workspace (Teams/Cloud), or one that already has some. */
 export function useShowsAutomations() {
   const { org } = useWorkspace();
   const automations = useAutomations();
-  return (!!org && !org.personal && org.plan === "teams") || (automations?.length ?? 0) > 0;
+  return (!!org && org.plan === "teams") || (automations?.length ?? 0) > 0;
 }
 
 const s = StyleSheet.create({

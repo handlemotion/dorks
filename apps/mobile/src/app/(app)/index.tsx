@@ -9,16 +9,21 @@ import { KeyboardController } from "react-native-keyboard-controller";
 import Animated, { Extrapolation, interpolate, ReduceMotion, useAnimatedStyle, useSharedValue, withSpring, type SharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { scheduleOnRN } from "react-native-worklets";
+import { AutomationsPage } from "@/components/automations/AutomationsPage";
+import { BuildsPage } from "@/components/builds/BuildsPage";
 import { Button as ActionButton } from "@/components/Button";
 import { ChatBottomTabs, type ChatTabItem } from "@/components/ChatBottomTabs";
 import { ChatGradient } from "@/components/ChatGradient";
 import { ChatPage, type ChatInsets, type DrawerPanGesture } from "@/components/ChatPage";
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
-import { PrIcon } from "@/components/Icon";
+import { Icon, PrIcon } from "@/components/Icon";
+import { Plus } from "@/components/icons";
 import { InlinePanel } from "@/components/InlinePanel";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
+import type { MainPage } from "@/components/PagePrimitives";
+import { PluginsPage } from "@/components/plugins/PluginsPage";
 import { openPrsOf, PrSheet, sortPrs, type PrItem } from "@/components/PrSheet";
 import { PrsTabPage } from "@/components/PrsTabPage";
 import { SearchOverlay } from "@/components/SearchOverlay";
@@ -279,11 +284,108 @@ function useChatTabs(current: Dork | undefined) {
   return { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, openPrTab };
 }
 
+function normalizeMainPage(raw: string | undefined): MainPage | null {
+  if (raw === "builds") return "builds";
+  if (raw === "plugins" || raw === "customize") return "plugins";
+  if (raw === "automations") return "automations";
+  return null;
+}
+
+const PAGE_TITLES: Record<MainPage, string> = {
+  builds: "Builds",
+  plugins: "Plugins",
+  automations: "Automations",
+};
+
+const PAGE_CREATE_LABELS: Record<MainPage, string> = {
+  builds: "New build",
+  plugins: "Add plugin or skill",
+  automations: "New automation",
+};
+
+function useChatMutations({
+  current,
+  live,
+  primary,
+  setCurrentId,
+  setWanted,
+  userId,
+}: {
+  current: Dork | undefined;
+  live: readonly Dork[];
+  primary: Dork | undefined;
+  setCurrentId: (id: string | undefined) => void;
+  setWanted: (id: string | undefined) => void;
+  userId: string;
+}) {
+  const { actions } = useDorksClient();
+
+  const newDork = useCallback(
+    () =>
+      askName((title) => {
+        const faceSeed = Math.random().toString(36).slice(2, 10);
+        actions.createDork({ mode: "nerd", title, message: FIRST_MESSAGE, faceSeed }).then(
+          ({ id }) => {
+            recordPendingMessage(userId, id, FIRST_MESSAGE);
+            setWanted(id);
+          },
+          (error: unknown) => Alert.alert("Could not start the dork", error instanceof Error ? error.message : String(error)),
+        );
+      }),
+    [actions, userId, setWanted],
+  );
+
+  const fallbackAfter = useCallback(
+    (dork: Dork) => {
+      if (dork.id !== current?.id) return;
+      const remaining = live.filter((d) => d.id !== dork.id);
+      setCurrentId(primary && primary.id !== dork.id ? primary.id : remaining[0]?.id);
+    },
+    [current?.id, live, primary, setCurrentId],
+  );
+
+  const archiveChat = useCallback(
+    (dork: Dork) => {
+      fallbackAfter(dork);
+      void actions.archiveDork(dork.id, true).catch((error: unknown) => {
+        Alert.alert("Could not mark done", error instanceof Error ? error.message : String(error));
+      });
+    },
+    [fallbackAfter, actions],
+  );
+
+  const renameChat = useCallback(
+    (dork: Dork, title: string) => {
+      void actions.renameDork(dork.id, title).catch((error: unknown) => {
+        Alert.alert("Could not rename chat", error instanceof Error ? error.message : String(error));
+      });
+    },
+    [actions],
+  );
+
+  const deleteChat = useCallback(
+    (dork: Dork) => {
+      fallbackAfter(dork);
+      void actions.deleteDork(dork.id).catch((error: unknown) => {
+        Alert.alert("Could not delete chat", error instanceof Error ? error.message : String(error));
+      });
+    },
+    [fallbackAfter, actions],
+  );
+
+  return { newDork, archiveChat, renameChat, deleteChat };
+}
+
+function canCreateForPage(page: MainPage | null, plan: string | null | undefined) {
+  return page === "builds" || page === "plugins" || (page === "automations" && plan === "teams");
+}
+
 /**
  * The unified desktop-on-phone workspace shell:
- * - Center: full phone-height White Island with button-only floating header over TopFade (2-line menu + Right Panel).
+ * - Center: full phone-height White Island with button-only floating header over TopFade (2-line menu + title + optional page action).
+ * - Hosts chats, New worker, Builds, Plugins, and Automations inside the same center island.
  * - Swipe right: peeks LeftSidebar on `c.shell` with rounded corners on the sliding island.
- * - Swipe left: slides RightPanel in as a full-screen page (`c.island`) hosting PRs, Progress, Artifacts, Files, etc.
+ * - Swipe left (on a chat): slides between inline chat tabs (PRs, Artifacts, Changes / Workers, Details).
  */
 export default function Home() {
   const c = useColors();
@@ -297,17 +399,30 @@ export default function Home() {
   const live = useMemo(() => (dorks ?? []).filter((d) => !d.archived), [dorks]);
   const primary = useMemo(() => primaryDorkOf(live), [live]);
 
-  const { dork: asked } = useLocalSearchParams<{ dork?: string }>();
+  const { dork: asked, page: askedPage } = useLocalSearchParams<{ dork?: string; page?: string }>();
   const { org, token, user } = useWorkspace();
   const [currentId, setCurrentId] = useCurrentDork(user.id, org, live);
   const [wanted, setWanted] = useState<string | undefined>(() => asked ?? takePendingDork(org?.id));
   const [creatingWorker, setCreatingWorker] = useState<{ repo?: string } | null>(null);
+  const [activePage, setActivePage] = useState<MainPage | null>(() => normalizeMainPage(askedPage));
+  const [createTrigger, setCreateTrigger] = useState(0);
 
-  useEffect(() => setWanted(asked), [asked]);
+  useEffect(() => {
+    if (asked) setWanted(asked);
+  }, [asked]);
+  useEffect(() => {
+    const next = normalizeMainPage(askedPage);
+    if (!next) return;
+    setCreatingWorker(null);
+    setActivePage(next);
+    // Clear the route param so switching back to a chat is not undone by a re-render.
+    router.setParams({ page: undefined });
+  }, [askedPage, router]);
   useEffect(() => onPendingDork(() => setWanted((w) => takePendingDork(org?.id) ?? w)), [org?.id]);
   useEffect(() => {
     if (!wanted || !live.some((d) => d.id === wanted)) return;
     setCreatingWorker(null);
+    setActivePage(null);
     setCurrentId(wanted);
     setWanted(undefined);
   }, [wanted, live, setCurrentId]);
@@ -316,10 +431,11 @@ export default function Home() {
   usePushOnReply(live, token);
 
   const { allPrs, openPrs, selectedPrKey, clearSelectedPrKey, chatTabs, safeTabIndex, activeTab, setTabIndex, selectTabIndex, openPrTab } = useChatTabs(current);
+  const inChatView = !creatingWorker && !activePage;
   const { drawer, pageX, leftPan, centerPan, panelPan, headerPan, openLeft, closeDrawer, islandStyle, leftLayerStyle, leftScrimStyle } = useDrawerShell(
     drawerWidth,
-    safeTabIndex,
-    chatTabs.length,
+    inChatView ? safeTabIndex : 0,
+    inChatView ? chatTabs.length : 1,
     selectTabIndex,
   );
 
@@ -334,14 +450,25 @@ export default function Home() {
   const selectChat = useCallback(
     (id: string) => {
       setCreatingWorker(null);
+      setActivePage(null);
       setCurrentId(id);
       if (drawer !== "closed") closeDrawer();
     },
     [setCurrentId, drawer, closeDrawer],
   );
 
+  const selectMainPage = useCallback(
+    (page: MainPage) => {
+      setCreatingWorker(null);
+      setActivePage(page);
+      if (drawer !== "closed") closeDrawer();
+    },
+    [drawer, closeDrawer],
+  );
+
   const startNewWorker = useCallback(
     (repo?: string) => {
+      setActivePage(null);
       setCreatingWorker({ repo });
       if (drawer !== "closed") closeDrawer();
     },
@@ -359,62 +486,17 @@ export default function Home() {
   const openPage = useCallback(
     (id: AppPageId) => {
       setSearching(false);
+      const main = normalizeMainPage(id);
+      if (main) {
+        selectMainPage(main);
+        return;
+      }
       router.push(`/${id}`);
     },
-    [router],
+    [router, selectMainPage],
   );
 
-  const newDork = useCallback(
-    () =>
-      askName((title) => {
-        const faceSeed = Math.random().toString(36).slice(2, 10);
-        actions.createDork({ mode: "nerd", title, message: FIRST_MESSAGE, faceSeed }).then(
-          ({ id }) => {
-            recordPendingMessage(user.id, id, FIRST_MESSAGE);
-            setWanted(id);
-          },
-          (error: unknown) => Alert.alert("Could not start the dork", error instanceof Error ? error.message : String(error)),
-        );
-      }),
-    [actions, user.id],
-  );
-
-  const archiveChat = useCallback(
-    (dork: Dork) => {
-      if (dork.id === current?.id) {
-        const remaining = live.filter((d) => d.id !== dork.id);
-        const fallback = primary && primary.id !== dork.id ? primary.id : remaining[0]?.id;
-        setCurrentId(fallback);
-      }
-      void actions.archiveDork(dork.id, true).catch((error: unknown) => {
-        Alert.alert("Could not mark done", error instanceof Error ? error.message : String(error));
-      });
-    },
-    [current?.id, live, primary, setCurrentId, actions],
-  );
-
-  const renameChat = useCallback(
-    (dork: Dork, title: string) => {
-      void actions.renameDork(dork.id, title).catch((error: unknown) => {
-        Alert.alert("Could not rename chat", error instanceof Error ? error.message : String(error));
-      });
-    },
-    [actions],
-  );
-
-  const deleteChat = useCallback(
-    (dork: Dork) => {
-      if (dork.id === current?.id) {
-        const remaining = live.filter((d) => d.id !== dork.id);
-        const fallback = primary && primary.id !== dork.id ? primary.id : remaining[0]?.id;
-        setCurrentId(fallback);
-      }
-      void actions.deleteDork(dork.id).catch((error: unknown) => {
-        Alert.alert("Could not delete chat", error instanceof Error ? error.message : String(error));
-      });
-    },
-    [current?.id, live, primary, setCurrentId, actions],
-  );
+  const { newDork, archiveChat, renameChat, deleteChat } = useChatMutations({ current, live, primary, setCurrentId, setWanted, userId: user.id });
 
   const threadRef = useRef<SessionThreadHandle>(null);
   const [prSheetOpen, setPrSheetOpen] = useState(false);
@@ -434,11 +516,17 @@ export default function Home() {
     [openPrTab],
   );
 
-  const viewingId = drawer === "closed" && !searching && !creatingWorker && current && pushesOnTurn(current) ? current.id : undefined;
+  const viewingId = drawer === "closed" && !searching && inChatView && current && pushesOnTurn(current) ? current.id : undefined;
   useViewingDork(viewingId, actions.viewing);
-  const activeChat = creatingWorker ? undefined : current;
+  const activeChat = inChatView ? current : undefined;
   const leftOpen = drawer === "left";
   const menu = useMessageMenu();
+
+  const canCreateOnPage = canCreateForPage(activePage, org?.plan);
+  const triggerCreate = useCallback(() => {
+    void Haptics.selectionAsync();
+    setCreateTrigger((n) => n + 1);
+  }, []);
 
   const tabsBar =
     chatTabs.length > 1 && activeTab ? (
@@ -460,9 +548,11 @@ export default function Home() {
         <DrawerLayer open={leftOpen} style={[s.drawer, s.leftDrawer, { width: drawerWidth }, leftLayerStyle]}>
           <LeftSidebar
             activeId={activeChat?.id}
+            activePage={activePage}
             creatingWorker={!!creatingWorker}
             open={leftOpen}
             onSelect={selectChat}
+            onSelectPage={selectMainPage}
             onNewWorker={startNewWorker}
             onNewDork={newDork}
             onArchive={archiveChat}
@@ -477,43 +567,48 @@ export default function Home() {
 
       <Animated.View style={[s.island, { backgroundColor: c.island, borderColor: c.hairline }, islandStyle]}>
         <ChatGradient />
-        {creatingWorker ? (
-          <NewWorkerPage
-            key={creatingWorker.repo ?? "__new__"}
-            initialRepo={creatingWorker.repo}
-            gesture={centerPan}
-            onCreated={(id) => {
-              setCreatingWorker(null);
-              setWanted(id);
-            }}
-          />
-        ) : (
-          <ActiveWorkspace
-            screenWidth={screenWidth}
-            topInset={insets.top + HEADER}
-            pageX={pageX}
-            dorksLoaded={dorks !== undefined}
-            current={current}
-            allPrs={allPrs}
-            openPrs={openPrs}
-            selectedPrKey={selectedPrKey}
-            onClearSelectedPrKey={clearSelectedPrKey}
-            chatTabs={chatTabs}
-            safeTabIndex={safeTabIndex}
-            centerPan={centerPan}
-            panelPan={panelPan}
-            tabsBar={tabsBar}
-            threadRef={threadRef}
-            onOpenPrSheet={openPrSheet}
-            onStartNewWorker={startNewWorker}
-            onNewDork={newDork}
-            onSelectSession={selectChat}
-            onArchive={archiveChat}
-          />
-        )}
+        <IslandBody
+          creatingWorker={creatingWorker}
+          activePage={activePage}
+          createTrigger={createTrigger}
+          screenWidth={screenWidth}
+          topInset={insets.top + HEADER}
+          bottomInset={Math.max(insets.bottom, 16)}
+          pageX={pageX}
+          dorksLoaded={dorks !== undefined}
+          current={current}
+          allPrs={allPrs}
+          openPrs={openPrs}
+          selectedPrKey={selectedPrKey}
+          onClearSelectedPrKey={clearSelectedPrKey}
+          chatTabs={chatTabs}
+          safeTabIndex={safeTabIndex}
+          centerPan={centerPan}
+          panelPan={panelPan}
+          tabsBar={tabsBar}
+          threadRef={threadRef}
+          onCreatedWorker={(id) => {
+            setCreatingWorker(null);
+            setWanted(id);
+          }}
+          onOpenPrSheet={openPrSheet}
+          onStartNewWorker={startNewWorker}
+          onNewDork={newDork}
+          onSelectSession={selectChat}
+          onArchive={archiveChat}
+        />
 
-        {!menu && <TopFade height={insets.top + HEADER + 36} blur={safeTabIndex > 0 || !!creatingWorker} />}
-        <IslandHeader top={insets.top} pan={headerPan} activeChat={activeChat} creatingWorker={!!creatingWorker} hidden={menu} onOpenLeft={openLeft} />
+        {!menu && <TopFade height={insets.top + HEADER + 36} blur={safeTabIndex > 0 || !inChatView} />}
+        <IslandHeader
+          top={insets.top}
+          pan={headerPan}
+          activeChat={activeChat}
+          activePage={activePage}
+          creatingWorker={!!creatingWorker}
+          hidden={menu}
+          onOpenLeft={openLeft}
+          onCreate={canCreateOnPage ? triggerCreate : undefined}
+        />
       </Animated.View>
 
       {searching && <SearchOverlay onClose={() => setSearching(false)} onOpen={openFound} onOpenPage={openPage} />}
@@ -522,23 +617,118 @@ export default function Home() {
   );
 }
 
+function IslandBody({
+  creatingWorker,
+  activePage,
+  createTrigger,
+  screenWidth,
+  topInset,
+  bottomInset,
+  pageX,
+  dorksLoaded,
+  current,
+  allPrs,
+  openPrs,
+  selectedPrKey,
+  onClearSelectedPrKey,
+  chatTabs,
+  safeTabIndex,
+  centerPan,
+  panelPan,
+  tabsBar,
+  threadRef,
+  onCreatedWorker,
+  onOpenPrSheet,
+  onStartNewWorker,
+  onNewDork,
+  onSelectSession,
+  onArchive,
+}: {
+  creatingWorker: { repo?: string } | null;
+  activePage: MainPage | null;
+  createTrigger: number;
+  screenWidth: number;
+  topInset: number;
+  bottomInset: number;
+  pageX: SharedValue<number>;
+  dorksLoaded: boolean;
+  current?: Dork;
+  allPrs: PrItem[];
+  openPrs: PrItem[];
+  selectedPrKey?: string;
+  onClearSelectedPrKey: () => void;
+  chatTabs: ChatTabItem[];
+  safeTabIndex: number;
+  centerPan: DrawerPanGesture;
+  panelPan: DrawerPanGesture;
+  tabsBar?: React.ReactNode;
+  threadRef: React.RefObject<SessionThreadHandle | null>;
+  onCreatedWorker: (id: string) => void;
+  onOpenPrSheet: () => void;
+  onStartNewWorker: (repo?: string) => void;
+  onNewDork: () => void;
+  onSelectSession: (id: string) => void;
+  onArchive: (dork: Dork) => void;
+}) {
+  if (creatingWorker) {
+    return <NewWorkerPage key={creatingWorker.repo ?? "__new__"} initialRepo={creatingWorker.repo} gesture={centerPan} onCreated={onCreatedWorker} />;
+  }
+  if (activePage === "builds") {
+    return <BuildsPage topInset={topInset} bottomInset={bottomInset} gesture={centerPan} createTrigger={createTrigger} onSelectSession={onSelectSession} />;
+  }
+  if (activePage === "plugins") {
+    return <PluginsPage topInset={topInset} bottomInset={bottomInset} gesture={centerPan} createTrigger={createTrigger} />;
+  }
+  if (activePage === "automations") {
+    return <AutomationsPage topInset={topInset} bottomInset={bottomInset} gesture={centerPan} createTrigger={createTrigger} onSelectSession={onSelectSession} />;
+  }
+  return (
+    <ActiveWorkspace
+      screenWidth={screenWidth}
+      topInset={topInset}
+      pageX={pageX}
+      dorksLoaded={dorksLoaded}
+      current={current}
+      allPrs={allPrs}
+      openPrs={openPrs}
+      selectedPrKey={selectedPrKey}
+      onClearSelectedPrKey={onClearSelectedPrKey}
+      chatTabs={chatTabs}
+      safeTabIndex={safeTabIndex}
+      centerPan={centerPan}
+      panelPan={panelPan}
+      tabsBar={tabsBar}
+      threadRef={threadRef}
+      onOpenPrSheet={onOpenPrSheet}
+      onStartNewWorker={onStartNewWorker}
+      onNewDork={onNewDork}
+      onSelectSession={onSelectSession}
+      onArchive={onArchive}
+    />
+  );
+}
+
 function IslandHeader({
   top,
   pan,
   activeChat,
+  activePage,
   creatingWorker,
   hidden,
   onOpenLeft,
+  onCreate,
 }: {
   top: number;
   pan: DrawerPanGesture;
   activeChat?: Dork;
+  activePage?: MainPage | null;
   creatingWorker?: boolean;
   hidden?: boolean;
   onOpenLeft: () => void;
+  onCreate?: () => void;
 }) {
   const c = useColors();
-  const title = creatingWorker ? "New worker" : activeChat ? activeChat.title || (isDork(activeChat) ? "Dork" : "Worker") : undefined;
+  const title = creatingWorker ? "New worker" : activePage ? PAGE_TITLES[activePage] : activeChat ? activeChat.title || (isDork(activeChat) ? "Dork" : "Worker") : undefined;
   return (
     <GestureDetector gesture={pan}>
       <Animated.View
@@ -556,7 +746,13 @@ function IslandHeader({
               {title}
             </Text>
           )}
-          <View style={s.headerSpacer} />
+          {onCreate && activePage ? (
+            <HeaderButton label={PAGE_CREATE_LABELS[activePage]} onPress={onCreate}>
+              <Icon icon={Plus} size={20} color={c.text} />
+            </HeaderButton>
+          ) : (
+            <View style={s.headerSpacer} />
+          )}
         </View>
       </Animated.View>
     </GestureDetector>
@@ -612,14 +808,16 @@ function ActiveWorkspace({
 
   if (dorksLoaded && !current) {
     return (
-      <View style={s.empty}>
-        <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
-        <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
-        <View style={s.emptyActions}>
-          <ActionButton size="sm" intent="outline" label="New worker" systemImage="plus" onPress={() => onStartNewWorker()} />
-          <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={onNewDork} />
+      <GestureDetector gesture={centerPan}>
+        <View style={s.empty}>
+          <DorkFace state="asleep" traits={{ glasses: "none", gap: "mid", eyes: "mid" }} size={56} label="" />
+          <Text style={[s.emptyText, { color: c.muted }]}>No dorks yet.</Text>
+          <View style={s.emptyActions}>
+            <ActionButton size="sm" intent="outline" label="New worker" systemImage="plus" onPress={() => onStartNewWorker()} />
+            <ActionButton size="sm" intent="outline" label="New dork" systemImage="plus" onPress={onNewDork} />
+          </View>
         </View>
-      </View>
+      </GestureDetector>
     );
   }
   if (!current) return null;

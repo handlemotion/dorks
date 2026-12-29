@@ -1,8 +1,19 @@
 import { useRouter } from "expo-router";
 import { useEffect, useRef, useSyncExternalStore } from "react";
 
-export type SheetKey = "model" | "workspace" | "prs" | "ship" | "prDetail";
-export type SheetPath = "/sheet/model" | "/sheet/workspace" | "/sheet/prs" | "/sheet/ship" | "/sheet/pr-detail";
+export type SheetKey = "model" | "workspace" | "prs" | "ship" | "prDetail" | "buildDetail" | "pluginDetail" | "pluginForm" | "skillInstall" | "automationDetail" | "automationForm";
+export type SheetPath =
+  | "/sheet/model"
+  | "/sheet/workspace"
+  | "/sheet/prs"
+  | "/sheet/ship"
+  | "/sheet/pr-detail"
+  | "/sheet/build-detail"
+  | "/sheet/plugin-detail"
+  | "/sheet/plugin-form"
+  | "/sheet/skill-install"
+  | "/sheet/automation-detail"
+  | "/sheet/automation-form";
 
 const store = new Map<SheetKey, unknown>();
 const listeners = new Map<SheetKey, Set<() => void>>();

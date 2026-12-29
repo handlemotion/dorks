@@ -1,6 +1,6 @@
 import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
-import { useDorks, useOptionalDorksClient } from "@dorks/client/react";
+import { useBuilds, useDorks, useOptionalDorksClient } from "@dorks/client/react";
 import { Button as SwiftButton, ContextMenu, Divider, Group, Host, RNHostView } from "@expo/ui/swift-ui";
 import { accessibilityLabel, background, contentShape, onTapGesture, shapes } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
@@ -16,6 +16,7 @@ import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome
 import { Icon, PrIcon } from "@/components/Icon";
 import { Blocks, Box, Clock, GitCompareArrows, Plus, Search, X } from "@/components/icons";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
+import type { MainPage } from "@/components/PagePrimitives";
 import { ShimmerTitle } from "@/components/ShimmerTitle";
 import { dorkFaceState, isChatWorking } from "@/lib/dorkState";
 import { faceSeedOf, isDork } from "@/lib/screenKind";
@@ -52,9 +53,11 @@ function repoSections(sessions: Dork[]) {
  */
 export function LeftSidebar({
   activeId,
+  activePage,
   creatingWorker,
   open = true,
   onSelect,
+  onSelectPage,
   onNewWorker,
   onArchive,
   onRename,
@@ -63,9 +66,11 @@ export function LeftSidebar({
   onClose,
 }: {
   activeId?: string;
+  activePage?: MainPage | null;
   creatingWorker?: boolean;
   open?: boolean;
   onSelect: (id: string) => void;
+  onSelectPage: (page: MainPage) => void;
   onNewWorker: (repo?: string) => void;
   onNewDork?: () => void;
   onArchive?: (chat: Dork) => void;
@@ -82,9 +87,11 @@ export function LeftSidebar({
           login={login}
           automations={automations}
           activeId={activeId}
+          activePage={activePage}
           creatingWorker={creatingWorker}
           open={open}
           onSelect={onSelect}
+          onSelectPage={onSelectPage}
           onNewWorker={onNewWorker}
           onArchive={onArchive}
           onRename={onRename}
@@ -99,9 +106,11 @@ export function LeftSidebar({
       login={null}
       automations={false}
       activeId={activeId}
+      activePage={activePage}
       creatingWorker={creatingWorker}
       open={open}
       onSelect={onSelect}
+      onSelectPage={onSelectPage}
       onNewWorker={onNewWorker}
       onArchive={onArchive}
       onRename={onRename}
@@ -116,9 +125,11 @@ function SidebarContent({
   login,
   automations,
   activeId,
+  activePage,
   creatingWorker,
   open,
   onSelect,
+  onSelectPage,
   onNewWorker,
   onArchive,
   onRename,
@@ -129,9 +140,11 @@ function SidebarContent({
   login: string | null;
   automations: boolean;
   activeId?: string;
+  activePage?: MainPage | null;
   creatingWorker?: boolean;
   open: boolean;
   onSelect: (id: string) => void;
+  onSelectPage: (page: MainPage) => void;
   onNewWorker: (repo?: string) => void;
   onArchive?: (chat: Dork) => void;
   onRename?: (chat: Dork, title: string) => void;
@@ -145,6 +158,9 @@ function SidebarContent({
   const { top, bottom } = useSafeAreaInsets();
   const client = useOptionalDorksClient();
   const all = useDorks(false);
+  const builds = useBuilds();
+
+  const buildAttentionCount = useMemo(() => (builds ?? []).reduce((n, b) => n + b.drafts.filter((d) => d.status === "submitted").length + b.vars.filter((v) => v.requested).length, 0), [builds]);
 
   const sections = useMemo(() => {
     const live = (all ?? []).filter((d) => !d.archived);
@@ -153,9 +169,14 @@ function SidebarContent({
     return repoSections(standalone);
   }, [all]);
 
-  const openRoute = (path: "/builds" | "/customize" | "/automations" | "/account") => {
+  const openAccount = () => {
     onClose();
-    router.push(path);
+    router.push("/account");
+  };
+
+  const pickPage = (page: MainPage) => {
+    void Haptics.selectionAsync();
+    onSelectPage(page);
   };
 
   const bottomPad = Math.max(bottom, 16);
@@ -171,11 +192,11 @@ function SidebarContent({
         alwaysBounceVertical
         keyboardShouldPersistTaps="handled"
       >
-        {/* Desktop-matched pages: Builds, Plugins, Automations */}
+        {/* Main center-island pages: Builds, Plugins, Automations */}
         <View style={s.topBlock}>
-          <NavRow label="Builds" icon={<Icon icon={Box} size={22} color={c.text} />} onPress={() => openRoute("/builds")} />
-          <NavRow label="Plugins" icon={<Icon icon={Blocks} size={22} color={c.text} />} onPress={() => openRoute("/customize")} />
-          {automations && <NavRow label="Automations" icon={<Icon icon={Clock} size={22} color={c.text} />} onPress={() => openRoute("/automations")} />}
+          <NavRow label="Builds" active={activePage === "builds"} count={buildAttentionCount} icon={<Icon icon={Box} size={22} color={c.text} />} onPress={() => pickPage("builds")} />
+          <NavRow label="Plugins" active={activePage === "plugins"} icon={<Icon icon={Blocks} size={22} color={c.text} />} onPress={() => pickPage("plugins")} />
+          {automations && <NavRow label="Automations" active={activePage === "automations"} icon={<Icon icon={Clock} size={22} color={c.text} />} onPress={() => pickPage("automations")} />}
         </View>
 
         {/* Workers grouped by repository — section title matches link row height (44pt) */}
@@ -305,7 +326,7 @@ function SidebarContent({
 
       {/* Bottom dock: user pfp on the left, Liquid Glass "+ New" button on the right */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad }]}>
-        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={() => openRoute("/account")} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={openAccount} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
           <OrgMark org={undefined} login={login} size={38} />
         </PressableScale>
 
@@ -357,14 +378,26 @@ function TopActionGroup({ onSearch, onClose }: { onSearch: () => void; onClose: 
   return <View style={[s.topGroup, { backgroundColor: c.headerButtonBg }]}>{inner}</View>;
 }
 
-function NavRow({ label, icon, muted, onPress }: { label: string; icon: React.ReactNode; muted?: boolean; onPress: () => void }) {
+function NavRow({ label, icon, active, count, muted, onPress }: { label: string; icon: React.ReactNode; active?: boolean; count?: number; muted?: boolean; onPress: () => void }) {
   const c = useColors();
+  const dark = useIsDark();
+  const activeBg = dark ? "#1a1a1a" : "#e0e1e0";
   return (
-    <Pressable accessibilityRole="button" onPress={onPress} style={({ pressed }) => [s.row, pressed && { backgroundColor: c.selected }]}>
+    <Pressable
+      accessibilityRole="button"
+      accessibilityState={active ? { selected: true } : undefined}
+      onPress={onPress}
+      style={({ pressed }) => [s.row, active && { backgroundColor: activeBg }, pressed && !active && { backgroundColor: c.selected }]}
+    >
       <View style={s.rowIcon}>{icon}</View>
-      <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : c.text }]}>
+      <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : active ? c.text : dark ? "#c8c8c8" : "#3a3a3a" }]}>
         {label}
       </Text>
+      {count !== undefined && count > 0 ? (
+        <View style={[s.navCount, { backgroundColor: c.brand }]}>
+          <Text style={s.navCountText}>{count}</Text>
+        </View>
+      ) : null}
     </Pressable>
   );
 }
@@ -564,6 +597,8 @@ const s = StyleSheet.create({
   badgeText: { fontSize: 13.5, fontVariant: ["tabular-nums"] },
   shipping: { transform: [{ scale: 0.7 }] },
   unreadDot: { width: 7, height: 7, borderRadius: 3.5 },
+  navCount: { minWidth: 20, height: 20, paddingHorizontal: 6, borderRadius: 10, alignItems: "center", justifyContent: "center" },
+  navCountText: { fontSize: 12, fontWeight: "500", color: "#ffffff", fontVariant: ["tabular-nums"] },
   bottomFade: { position: "absolute", left: 0, right: 0, bottom: 0, zIndex: 1 },
   dock: {
     position: "absolute",

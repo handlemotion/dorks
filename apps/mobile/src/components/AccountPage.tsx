@@ -2,7 +2,7 @@ import type { CloudOrg } from "@dorks/client";
 import { useOptionalDorksClient } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { Bell, Clock, Cpu, CreditCard, KeyRound, LogOut, Mail, Puzzle, Settings } from "@/components/icons";
+import { Bell, Box, Clock, Cpu, CreditCard, KeyRound, LogOut, Mail, Puzzle, Settings } from "@/components/icons";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Group, Row } from "@/components/Grouped";
@@ -49,7 +49,8 @@ function Rows({ login, automations }: { login: string | null; automations: boole
   const client = useOptionalDorksClient();
   const { org, orgs, user, select, token } = useWorkspace();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const go = (path: "/automations" | "/customize" | "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
+  const go = (path: "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
+  const goMain = (page: "builds" | "plugins" | "automations") => router.dismissTo({ pathname: "/", params: { page } });
   const pick = (o: CloudOrg) => {
     void Haptics.selectionAsync();
     if (o.id !== org?.id) select(o.id);
@@ -78,8 +79,9 @@ function Rows({ login, automations }: { login: string | null; automations: boole
 
       {!!client && (
         <Group>
-          {automations && <Row label="Automations" symbol="clock.arrow.circlepath" icon={Clock} onPress={() => go("/automations")} chevron />}
-          <Row label="Plugins" symbol="puzzlepiece.extension" icon={Puzzle} onPress={() => go("/customize")} chevron />
+          <Row label="Builds" symbol="shippingbox" icon={Box} onPress={() => goMain("builds")} chevron />
+          <Row label="Plugins" symbol="puzzlepiece.extension" icon={Puzzle} onPress={() => goMain("plugins")} chevron />
+          {automations && <Row label="Automations" symbol="clock.arrow.circlepath" icon={Clock} onPress={() => goMain("automations")} chevron />}
           <Row label="GitHub" lead={<GithubLogo size={18} color={c.text} />} onPress={() => go("/github")} chevron />
           <Row label="Vault" symbol="key" icon={KeyRound} onPress={() => go("/vault")} chevron />
           <Row label="Models" symbol="cpu" icon={Cpu} onPress={() => go("/models")} chevron />

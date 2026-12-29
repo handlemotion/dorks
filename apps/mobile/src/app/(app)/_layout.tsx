@@ -46,20 +46,27 @@ function AppStack() {
         <Stack.Screen name="chat/[id]" />
         {/* A dork's Details: a native sheet over its thread, half height first, pulled up to full. */}
         <Stack.Screen name="dork/[id]" options={sheetOptions(c.shell, [0.62, 1])} />
-        <Stack.Screen name="builds" options={{ ...page, title: "Builds" }} />
-        <Stack.Screen name="customize" options={{ ...page, title: "Plugins" }} />
-        <Stack.Screen name="automations" options={{ ...page, title: "Automations" }} />
+        {/* Deep-link redirects into the main center island. */}
+        <Stack.Screen name="builds" options={{ headerShown: false, animation: "none" }} />
+        <Stack.Screen name="customize" options={{ headerShown: false, animation: "none" }} />
+        <Stack.Screen name="automations" options={{ headerShown: false, animation: "none" }} />
         <Stack.Screen name="github" options={{ ...page, title: "GitHub" }} />
         <Stack.Screen name="vault" options={{ ...page, title: "Vault" }} />
         <Stack.Screen name="models" options={{ ...page, title: "Models" }} />
         {/* Add to the vault, or edit an item: a native sheet over the vault, full height for the keyboard. */}
         <Stack.Screen name="vault-item" options={sheetOptions(c.shell, [1])} />
-        {/* Native iOS UISheetPresentationController drawers for model, workspace, open PRs, shipping checks, and PR details. */}
+        {/* Native iOS UISheetPresentationController drawers for model, workspace, open PRs, shipping checks, PR details, and Builds/Plugins/Automations. */}
         <Stack.Screen name="sheet/model" options={sheetOptions(c.shell, [0.58, 0.92])} />
         <Stack.Screen name="sheet/workspace" options={sheetOptions(c.shell, [0.64, 0.94])} />
         <Stack.Screen name="sheet/prs" options={sheetOptions(c.shell, [0.48, 0.78])} />
         <Stack.Screen name="sheet/ship" options={sheetOptions(c.shell, [0.52, 0.9])} />
         <Stack.Screen name="sheet/pr-detail" options={{ presentation: "pageSheet", contentStyle: { backgroundColor: c.island } }} />
+        <Stack.Screen name="sheet/build-detail" options={sheetOptions(c.shell, [0.82, 1])} />
+        <Stack.Screen name="sheet/plugin-detail" options={sheetOptions(c.shell, [0.68, 0.94])} />
+        <Stack.Screen name="sheet/plugin-form" options={sheetOptions(c.shell, [0.85, 1])} />
+        <Stack.Screen name="sheet/skill-install" options={sheetOptions(c.shell, [0.76, 0.96])} />
+        <Stack.Screen name="sheet/automation-detail" options={sheetOptions(c.shell, [0.8, 1])} />
+        <Stack.Screen name="sheet/automation-form" options={sheetOptions(c.shell, [0.88, 1])} />
       </Stack.Protected>
       <Stack.Protected guard={!target}>
         <Stack.Screen name="welcome" />
