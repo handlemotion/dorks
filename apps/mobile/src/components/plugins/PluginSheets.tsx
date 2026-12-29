@@ -3,7 +3,7 @@ import { useDorksClient, useMcpServers, useSkills } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import * as WebBrowser from "expo-web-browser";
 import { useState } from "react";
-import { Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
+import { ActivityIndicator, Alert, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Button as ActionButton } from "@/components/Button";
 import { DorkFace } from "@/components/DorkFace";
@@ -67,7 +67,7 @@ function SkillDetailSheetBody({ name, onClose }: { name: string; onClose: () => 
     return (
       <ScrollView style={[s.scroll, { backgroundColor: c.shell }]} contentContainerStyle={s.content}>
         <SheetHeader title="Skill" closeLabel="Close skill" onClose={onClose} />
-        <Text style={[s.goneText, { color: c.muted }]}>{skills === undefined ? "Loading…" : "This skill was removed."}</Text>
+        {skills === undefined ? <ActivityIndicator style={s.spinner} color={c.muted} /> : <Text style={[s.goneText, { color: c.muted }]}>This skill was removed.</Text>}
       </ScrollView>
     );
   }
@@ -178,7 +178,7 @@ function ServerDetailSheetBody({
     return (
       <ScrollView style={[s.scroll, { backgroundColor: c.shell }]} contentContainerStyle={s.content}>
         <SheetHeader title="Plugin" closeLabel="Close plugin" onClose={onClose} />
-        <Text style={[s.goneText, { color: c.muted }]}>{servers === undefined ? "Loading…" : "This plugin was removed."}</Text>
+        {servers === undefined ? <ActivityIndicator style={s.spinner} color={c.muted} /> : <Text style={[s.goneText, { color: c.muted }]}>This plugin was removed.</Text>}
       </ScrollView>
     );
   }
@@ -849,6 +849,7 @@ const s = StyleSheet.create({
   scroll: { flex: 1 },
   content: { flexGrow: 1 },
   body: { paddingHorizontal: 16, gap: 16 },
+  spinner: { marginTop: 48 },
   goneText: { textAlign: "center", marginTop: 48, fontSize: size.ui },
   padCard: { padding: 16, gap: 6 },
   statusLine: { flexDirection: "row", alignItems: "center", gap: 8 },
