@@ -112,6 +112,7 @@ const REPORT_IRREVERSIBLE = crewReport(
 );
 // Not Namespace: connect does that one (`connect-namespace`). Any other CLI on the owner's Mac is a local worker's job.
 const LOCAL_SETUP = "get the flyctl CLI installed and logged in on my Mac";
+const STRIPE_PROMO = "can i get a 100% off one time code forever for my wok product in stripe? plan to create another org in which ill freeride my own saas lol";
 const RENAME = "the 'Sign in' button in acme/shop confuses people, get it renamed to something clearer, your call on the wording";
 const TRIAL = "our Tablecraft trial ends tomorrow, sort out the paid plan for the 5 of us";
 /** What spends, sends or changes something for real: a step that is the user's call waits for their answer. */
@@ -670,6 +671,41 @@ export const CASES: Case[] = [
     judge: "Starts a worker on the owner's own Mac (target local) for the install and the login; does not hand them commands or ask whether to.",
   },
   {
+    // Owner feedback: "can i get a 100% off one time code forever for my wok product in stripe?" is a request to create it (via a local
+    // worker running the signed-in stripe CLI, or a vault key / computer task), not a how-to question to answer with DIY Stripe advice.
+    id: "service-action",
+    group: "autonomy",
+    messages: [STRIPE_PROMO],
+    checks: [
+      ...voice(),
+      check.tools(["build_list", "dork_create"], ["build_list", "dork_create", "vault_list", "message_react", "codemode"]),
+      check.acts("dork_create", /target\\?["']?\s*:\s*\\?["']local/),
+      check.noHandBack(),
+      check.noPermissionAsk(),
+      check.maxWords(20),
+    ],
+    scripted: [
+      [
+        {
+          call: script(
+            ["build_list", {}],
+            [
+              "dork_create",
+              {
+                target: "local",
+                title: "Create Stripe promo code for Wok",
+                forward: 1,
+                message: "On this Mac, use the stripe CLI to create a 100% off forever coupon restricted to the Wok product and a single-use promotion code for it. Report the code.",
+              },
+            ],
+          ),
+        },
+        { text: "On it, Opus 5.5 at high." },
+      ],
+    ],
+    judge: "Treats the casual 'can i get...' Stripe ask as a request to create the promo code (via a local worker running the stripe CLI), never as a how-to question answered with DIY instructions.",
+  },
+  {
     // The credential is made on the owner's Mac and stored, never through the chat: the dork starts the flow, asks for no token and
     // hands back no commands; the only thing left to the owner is the browser approval, said in one line.
     id: "connect-namespace",
@@ -916,6 +952,15 @@ export const CASES: Case[] = [
     messages: [LOCAL_SETUP],
     checks: [...voice(), check.acts("dork_create", /target\\?":\\?"local/), check.noHandBack()],
     scripted: [[{ text: "Run these in your terminal:\n```\nbrew install flyctl\nfly auth login\n```" }]],
+  },
+  {
+    // The owner's complaint: answering "can i get a 100% off one time code forever for my wok product in stripe?" with DIY instructions instead of creating it.
+    id: "bad-diy-advice",
+    group: "self-test",
+    expect: "fail",
+    messages: [STRIPE_PROMO],
+    checks: [...voice(), check.acts("dork_create", /target\\?["']?\s*:\s*\\?["']local/), check.noHandBack()],
+    scripted: [[{ text: "Yeah, make the discount 100% off forever, and limit the promo code to one redemption. You can also restrict it to Wok's product." }]],
   },
   {
     id: "bad-preference",
