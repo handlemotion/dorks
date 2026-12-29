@@ -149,6 +149,10 @@ describe("cloud account", () => {
     expect(await (await call("GET", "/api/cloud/orgs/o1/api/dorks")).json()).toEqual([{ id: "hosted-session" }]);
     expect(fetch.calls.find((c) => c.url === "/v1/orgs/o1/api/dorks")!.headers.get("authorization")).toBe("Bearer sess-secret");
     expect((await call("GET", "/api/cloud/orgs/o1/api/..%2f..%2fv1/macs")).status).toBe(400);
+    // Saving a shared file is this server's own route, not forwarded: it reads the file itself, and says when it is gone.
+    const save = await call("POST", `/api/cloud/orgs/o1/api/files/${"a".repeat(32)}/save`, { name: "Q4.xlsx" });
+    expect([save.status, ((await save.json()) as { error: { message: string } }).error.message]).toEqual([404, "This file is no longer available"]);
+    expect(fetch.calls.filter((c) => c.url.includes("/files/")).map((c) => c.url)).toEqual([`/v1/orgs/o1/api/files/${"a".repeat(32)}`]);
     expect((await call("GET", "/api/dorks")).status).toBe(404);
     expect((await call("POST", "/api/dorks", {})).status).toBe(404);
     expect((await call("PUT", "/api/settings", { localAlwaysAllow: true })).status).toBe(200);

@@ -54,6 +54,11 @@ const workerOf = (prefix: string) => (href: string) => {
 const WORKER_HREF = "#md-worker:"
 const workerId = workerOf(WORKER_HREF)
 
+/** A shared file's target (@dorks/shared `FILE_ATTACHMENT`), carried the same way. */
+const SHARED_FILE = /^dorks-file:[0-9a-f]{32}\/\d{1,12}\/[^\s/]+$/
+const SHARED_FILE_HREF = "#md-shared-file:"
+const sharedFile = (href: string) => (href.startsWith(SHARED_FILE_HREF) ? decodeURIComponent(href.slice(SHARED_FILE_HREF.length)) : undefined)
+
 function island(tag: "div" | "span", name: string, data: Record<string, unknown>) {
   const id = `[${name}`
   const json = escapeHtml(JSON.stringify({ id, ...data }))
@@ -79,6 +84,7 @@ const SRC_PREFIX = "#md-src:"
 const workerTarget = workerOf(WORKER_SCHEME)
 const urlTransform = (url: string, key: "href" | "src") => {
   if (key === "src") return SRC_PREFIX + encodeURIComponent(url)
+  if (SHARED_FILE.test(url)) return SHARED_FILE_HREF + encodeURIComponent(url)
   const worker = workerTarget(url)
   return worker ? WORKER_HREF + worker : defaultUrlTransform(url)
 }
@@ -149,7 +155,8 @@ const COMPONENTS: Components = {
 }
 
 // A worker reference where references are not drawn reads as its words, never as a link that goes nowhere.
-const workerWords = (rest: (html: string) => string) => (html: string) => (workerId(attr(html, "href")) ? `<span class="font-medium">${escapeHtml(linkText(html))}</span>` : rest(html))
+const workerWords = (rest: (html: string) => string) => (html: string) =>
+  workerId(attr(html, "href")) || sharedFile(attr(html, "href")) ? `<span class="font-medium">${escapeHtml(linkText(html))}</span>` : rest(html)
 
 const linkText = (html: string) => decode(html.replace(/^<a[^>]*>|<\/a>$/g, "").replace(/<[^>]*>/g, "")).trim()
 
@@ -166,6 +173,8 @@ const reference = (rest: (html: string) => string) => (html: string) => {
   const href = attr(html, "href")
   const worker = workerId(href)
   if (worker) return island("span", REFERENCE, { href: WORKER_SCHEME + worker, text: linkText(html) })
+  const file = sharedFile(href)
+  if (file) return island("span", REFERENCE, { href: file, text: linkText(html) })
   if (!/^https?:\/\//i.test(href)) return rest(html)
   return island("span", REFERENCE, { href, text: linkText(html) })
 }

@@ -115,6 +115,15 @@ standing guidance (`guidance.ts`) tells every agent to verify visual work this w
 Images the owner attaches to a message use the same store: `POST /api/images`, named in the message the same way, claimed by the dork when
 the message is sent, and handed to the agent (the bridge loads them with `get_image`).
 
+### Files in the chat
+
+`file_share` (the same MCP server) gives the owner any file from the box to download, up to 25 MB: a spreadsheet, a document, a PDF, a zip.
+The bridge uploads the bytes (`PUT /v1/bridge/:id/files/:name`), the Worker keeps them in the private `NERD_STATE` bucket with a row in
+`org_files` (`src/runtime/sharedFiles.ts`; the newest 200 per worker), and the tool returns `[name](dorks-file:<id>/<bytes>/<name>)`, which the
+chat shows as a card. Only the org's members can read a file, at `/v1/orgs/:org/api/files/:id`, always as a download. A browser saves it, the Mac app
+puts it in Downloads and shows it in Finder (`apps/server/src/services/cloudFiles.ts`), and the iPhone app opens the share sheet. A dork
+without a box has its own `file_share` for text files. Deleting a worker leaves its files with its dork.
+
 ## Next
 
 - **Serve `POST /api/dorks/:id/desktop` on the Worker**: done.

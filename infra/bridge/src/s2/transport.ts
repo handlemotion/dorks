@@ -7,6 +7,7 @@ import {
   type AppErrorCode,
   type FromBridge,
   type LinkCard,
+  type SharedFile,
   type PrRef,
   type ResizeReply,
   type ResizeRequest,
@@ -40,6 +41,19 @@ import { SessionNormalizer, type FinalAnswer, type StateFrame } from "./normaliz
 // leaves the box. A refusal is an AppError body ({code, message}): `forbidden` stops the bridge, `sleeping` exits it.
 
 const RPC_TIMEOUT_MS = 60_000;
+/** A 25 MB file from a slow uplink (a local dork's Mac). */
+const FILE_UPLOAD_MS = 120_000;
+
+/** What the Worker answered, or its refusal as a typed error. */
+async function answerOf<T>(op: string, res: Response): Promise<T> {
+  const out = (await res.json().catch(() => null)) as any;
+  if (!res.ok) {
+    const err = out?.error ?? out;
+    if (err && typeof err.code === "string") throw typed(err);
+    throw new Error(`worker ${op}: ${res.status}`);
+  }
+  return out as T;
+}
 /** Let an s2 call run this long beyond its own long-poll wait. */
 const S2_TIMEOUT_MS = 30_000;
 // Leave time to reply inside the local credential socket’s 15 s deadline.
@@ -134,13 +148,7 @@ export class S2Transport implements Transport {
       body: text,
       signal: AbortSignal.timeout(timeoutMs),
     });
-    const out = (await res.json().catch(() => null)) as any;
-    if (!res.ok) {
-      const err = out?.error ?? out;
-      if (err && typeof err.code === "string") throw typed(err);
-      throw new Error(`worker ${op}: ${res.status}`);
-    }
-    return out as T;
+    return answerOf<T>(op, res);
   }
 
   private rpc = async <T = unknown>(op: string, args: object = {}, timeoutMs?: number): Promise<T> => ((await this.worker<{ result?: T }>("rpc", { op, args }, timeoutMs))?.result ?? null) as T;
@@ -464,6 +472,15 @@ export class S2Transport implements Transport {
   debug = (args: Record<string, unknown>) => this.rpc<unknown>("debug", args);
   verification = (args: Record<string, unknown>) => this.rpc<unknown>("candidate_verification", args);
   shareImage = (data: string, caption?: string) => this.rpc<{ id: string; width?: number; height?: number }>("share_image", { data, caption });
+  /** Raw bytes, signed like any call: as base64 in an rpc a large file would not fit the Worker's memory. */
+  shareFile = async (name: string, bytes: Uint8Array<ArrayBuffer>) => {
+    if (this.closed) throw new Error("transport closed");
+    const url = new URL(`v1/bridge/${encodeURIComponent(this.o.dorkId)}/files/${encodeURIComponent(name)}`, this.base);
+    const ts = Date.now();
+    const proof = await httpProof(this.o.secret, { method: "PUT", path: url.pathname, body: bytes, ts });
+    const headers = { authorization: `DorksBridge ${ts}.${proof}`, "content-type": "application/octet-stream" };
+    return answerOf<SharedFile>("files", await this.fetch(url, { method: "PUT", headers, body: bytes, signal: AbortSignal.timeout(FILE_UPLOAD_MS) }));
+  };
   shareLink = (url: string) => this.rpc<{ card: LinkCard; reason?: string }>("share_link", { url });
 
   subscribeSubscriptions(onList: (views: unknown) => void, onError: () => void) {

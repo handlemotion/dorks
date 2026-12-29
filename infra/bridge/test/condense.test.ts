@@ -21,6 +21,12 @@ describe("yapgate", () => {
     expect(acceptCondensed(long, "```markdown\n" + ok + "\n```")).toBe(ok); // a wrapping fence is taken off
   });
 
+  it("refuses a rewrite that drops a shared file's download", () => {
+    const line = `[Q4.xlsx](dorks-file:${"a".repeat(32)}/1509/Q4.xlsx)`;
+    expect(acceptCondensed(`${words(200)}\n\n${line}`, "Done, the sheet is ready.")).toBeNull();
+    expect(acceptCondensed(`${words(200)}\n\n${line}`, `Done.\n\n${line}`)).toBe(`Done.\n\n${line}`);
+  });
+
   it("refuses a rewrite that would lose something the user needs, or is not shorter", () => {
     expect(acceptCondensed(long, `Done. ${pr}\n${code}`)).toBeNull(); // the screenshot
     expect(acceptCondensed(long, `Done. ${shot}\n${code}`)).toBeNull(); // the PR

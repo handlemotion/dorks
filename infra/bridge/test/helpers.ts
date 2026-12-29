@@ -175,6 +175,7 @@ export class FakeTransport implements Transport {
   hiddenPreviews: number[] = [];
   hidePreviews = async (ports: number[]) => void this.hiddenPreviews.push(...ports);
   shareImage = async (_data: string) => ({ id: "0".repeat(32) });
+  shareFile = async (name: string, bytes: Uint8Array) => ({ id: "f".repeat(32), name, size: bytes.length });
   shareLink = async (url: string) => ({ card: { url, domain: new URL(url).hostname, title: "A page", unfurled: true } });
   getImage = async (_id: string) => null;
   local = async (_args: Record<string, unknown>) => ({ requestId: "r1", status: "pending" });

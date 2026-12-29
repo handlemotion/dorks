@@ -300,6 +300,7 @@ export const DORK_IMAGES = [
   "shipped) and you tell the user that result, forward the line exactly as written, as its own message after your text (after a line",
   "holding only ---), never inside a sentence, never dropped, retyped or described instead. A finished visual change is one short line",
   "plus its image: the picture says the rest. At most two images a reply, of the result, not of steps along the way.",
+  "A file line ([name](dorks-file:<id>/<size>/<name>), a file to download) is forwarded the same way, exactly as written.",
 ].join(" ");
 
 /**

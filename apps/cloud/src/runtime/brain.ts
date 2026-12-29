@@ -41,7 +41,7 @@ import { browserTool } from "agents/browser/pi";
 import { PiHarness } from "agents/harness/pi";
 import { Lifecycle } from "agents/lifecycle";
 import { MODEL_PROVIDER_INFO, type ModelProvider } from "@dorks/shared/modelProviders";
-import { ARTIFACT_TOOL, attachedImages, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard, type TurnUsage } from "@dorks/shared";
+import { ARTIFACT_TOOL, attachedImages, fileMarkdown, linkCardMarkdown, parseMessageContext, SILENT_REPLY, withContext, type ArtifactCard, type TurnUsage } from "@dorks/shared";
 import { S2 } from "@dorks/shared/s2";
 import { BridgeWriter } from "@dorks/shared/s2Writer";
 import type { Command } from "@dorks/shared/s2Records";
@@ -65,6 +65,7 @@ import { brainModelId, rosterMarkdown } from "@dorks/shared/roster";
 import { memberRoster } from "./roster";
 import { activeCredential, connectCard } from "./modelCredentials";
 import { getImage, keepIcon, keepImage } from "./chatImages";
+import { shareFile } from "./sharedFiles";
 import { inputValues, requestInput, waitInput, type InputResult } from "./inputs";
 import { sessionCard } from "./chatCards";
 import { vaultOp, waitVault, type VaultResult } from "./vault";
@@ -370,6 +371,10 @@ export class DorkBrain extends DurableObject<Env> {
         const card = await saveArtifact(env, s, a, key);
         await this.showCard(key, card);
         return { id: card.id };
+      },
+      shareFile: async ({ name, content }, key) => {
+        const s = await this.session();
+        return { markdown: fileMarkdown(await shareFile(env, s.org_id, s.id, name, new TextEncoder().encode(content), key)) };
       },
       linkCard: async (url, text) => {
         const s = await this.session();

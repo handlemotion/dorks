@@ -210,4 +210,5 @@ test("large pages stop at MAX_PAGE_BYTES without parallel fan-out, and still ret
   } finally {
     globalThis.fetch = realFetch;
   }
-});
+  // Pages through tens of megabytes: about 5 s, the default limit, on a CI runner.
+}, 30_000);

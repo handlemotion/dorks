@@ -1,4 +1,4 @@
-import type { AppErrorCode, CommandFrame, FromBridge, LinkCard, PrRef, ResizeReply, ResizeRequest, SkillBundle, SkillBundles, ToBridge } from "@dorks/shared";
+import type { AppErrorCode, CommandFrame, FromBridge, LinkCard, PrRef, ResizeReply, ResizeRequest, SharedFile, SkillBundle, SkillBundles, ToBridge } from "@dorks/shared";
 import type { FinalAnswer } from "./s2/normalize";
 
 export interface CommandEntry {
@@ -31,6 +31,8 @@ export interface Transport {
   hidePreviews(ports: number[]): Promise<unknown>;
   /** Stores a screenshot (base64 PNG/JPEG/WebP/GIF) for the owner; resolves with its id, which `dorks-image:<id>` names in markdown. */
   shareImage(data: string, caption?: string): Promise<{ id: string; width?: number; height?: number }>;
+  /** Stores a file for the owner to download (`file_share`, at most MAX_SHARED_FILE_BYTES); @dorks/shared fileMarkdown names it in a message. */
+  shareFile(name: string, bytes: Uint8Array<ArrayBuffer>): Promise<SharedFile>;
   /** A link's card (the backend reads the page's meta tags, guarded); `reason` says why a card is the fallback one. Markdown names it as `[text](url "dorks-link")`. */
   shareLink(url: string): Promise<{ card: LinkCard; reason?: string }>;
   /** The agent's machine_* tools (docs/builds.md): one op, `action` picks get, draft, run, logs or submit. Scoped by the server to this dork's build. */

@@ -253,6 +253,16 @@ export function createApi(config: ApiConfig) {
     /** A fresh live-view URL of the dork's computer; a bearer credential, so never cache or log it. */
     /** Uploads an image to attach to a message; the message names it as `![name](dorks-image:<id>)`. */
     uploadImage: (image: Blob) => request<{ id: string }>("POST", "/api/images", image),
+    /** A file a dork shared (`dorks-file:<id>/…` in a message), its bytes. No read timeout: a large file on a slow line takes a while. */
+    downloadFile: async (id: string): Promise<Blob> => {
+      const res = await doFetch(`${base}/api/files/${enc(id)}`, buildInit("GET", undefined)).catch(() => {
+        throw new ApiError(0, NETWORK);
+      });
+      if (!res.ok) throw new ApiError(res.status, errorFromStatus(res.status));
+      return res.blob();
+    },
+    /** The Mac app only: its companion saves the shared file to Downloads and shows it in Finder. */
+    saveFile: (id: string, name: string) => request<{ path: string }>("POST", `/api/files/${enc(id)}/save`, { name }),
     desktopUrl: (id: string, opts: DesktopOptions) => request<{ url: string }>("POST", `${dork(id)}/desktop`, opts),
     /** The owner read the chat: it stops showing as unread on every device. */
     markRead: (id: string) => request<object>("POST", `${dork(id)}/read`),

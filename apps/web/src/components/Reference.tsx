@@ -3,11 +3,12 @@ import { Link } from '@tanstack/react-router'
 import { BookMarkedIcon, GlobeIcon, GithubIcon } from '@dorks/ui/icons'
 import type { Dork } from '@dorks/client'
 import { useOptionalDorksClient } from '@dorks/client/react'
-import { githubReferenceLabel, linkReferenceLabel, parseReference, type GithubMention, type Reference as Ref } from '@dorks/shared'
+import { githubReferenceLabel, linkReferenceLabel, parseFileLink, parseReference, type GithubMention, type Reference as Ref } from '@dorks/shared'
 import { isRosterRuntime, ROSTER_RUNTIME_INFO, workerModelLabel } from '@dorks/shared/roster'
 import { DORK_ICON_LABEL, dorkIconState } from './DorkIcon'
 import { DorkFace } from './DorkFace'
 import { prStatus } from './PrStatus'
+import { SharedFileCard } from './SharedFileCard'
 import { Tip } from './Tip'
 import { faceSeedOf } from '../lib/faceSeed'
 
@@ -229,6 +230,8 @@ export function MentionReference({ github }: { github: GithubMention }) {
 
 /** A link in a message as an inline reference; a target that is none (an anchor, a file) is the link's words. */
 export function Reference({ href, text }: { href: string; text: string }) {
+  const file = parseFileLink(href)
+  if (file) return <SharedFileCard file={file} />
   const at = parseReference(href)
   if (!at) return <span className="wrap-anywhere">{text}</span>
   if (at.kind === 'worker') return <WorkerReference id={at.id} text={text} />
