@@ -1,4 +1,4 @@
-import { invoke, isDesktop, listen, shellConfig, type Commands, type DeepLinkRoute, type MenuCommand, type UpdateStatus, type WindowMode } from '@dorks/desktop/shell'
+import { invoke, isDesktop, listen, shellConfig, type Commands, type DeepLinkRoute, type MenuCommand, type UpdateStatus, type WindowMode, type WindowTheme } from '@dorks/desktop/shell'
 
 /**
  * The page's side of the desktop shell (the contract is `@dorks/desktop/shell`). Everything here is a no-op or `undefined` in a plain
@@ -71,8 +71,8 @@ export function installDesktopLinkHandler() {
 /** `onboarding` hides the traffic lights, `app` shows them. Safe to call repeatedly. */
 export const setWindowMode = (mode: WindowMode) => send('set_window_mode', { mode })
 
-/** The window follows the app's theme, not the OS's, so the native title bar and the page's `prefers-color-scheme` match it. */
-export const setWindowTheme = (theme: 'light' | 'dark') => send('set_window_theme', { theme })
+/** Tells the shell which appearance the app wants (`light`, `dark`, or `system` to follow the OS), so the native title bar and `prefers-color-scheme` match it. */
+export const setWindowTheme = (theme: WindowTheme) => send('set_window_theme', { theme })
 
 /** A link's route not handled yet, and the listeners mounted now (the newest handles it). */
 let unhandled: DeepLinkRoute | null = null
