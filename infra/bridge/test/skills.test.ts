@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, statSync, writeFileSync } from "no
 import { join } from "node:path";
 import { describe, expect, it } from "vite-plus/test";
 import type { SkillBundle } from "@dorks/shared";
-import { syncSkills } from "../src/skills";
+import { repoSkillDirs, syncSkills } from "../src/skills";
 import { tmp } from "./helpers";
 
 // The owner's skills in ~/.claude/skills (docs/skills.md): written, replaced and removed by digest, never touching a skill the
@@ -108,5 +108,15 @@ describe("skill sync", () => {
     const fetch = async (n: string): Promise<SkillBundle> => ({ name: n, digest: "4".repeat(64), files: [{ path: "SKILL.md", data: b64("shared") }] });
     await syncSkills({ stateDir: tmp(), configDir, runAs: null, log: () => {}, fetch }, [{ name: "constructor", digest: "4".repeat(64) }]);
     expect(readFileSync(join(configDir, "skills", "constructor", "SKILL.md"), "utf8")).toBe("session");
+  });
+
+  it("discovers repo-local .claude/skills in cwd and nested checkouts", () => {
+    const work = tmp("skills-work-");
+    const repo = join(work, "acme", "demo");
+    mkdirSync(join(repo, ".git"), { recursive: true });
+    mkdirSync(join(repo, ".claude", "skills", "settingskit"), { recursive: true });
+    expect(repoSkillDirs(work)).toEqual([join(repo, ".claude", "skills")]);
+    expect(repoSkillDirs(repo)).toEqual([join(repo, ".claude", "skills")]);
+    expect(repoSkillDirs(tmp("skills-empty-"))).toEqual([]);
   });
 });
