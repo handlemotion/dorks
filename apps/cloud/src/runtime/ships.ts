@@ -243,7 +243,7 @@ async function observe(read: (path: string) => Promise<GateRead>, ship: Ship): P
 
 const viewKey = (s: ShipCore) => JSON.stringify(shipView(s));
 
-/** The ship's card in the session's transcript (the bridge appends it; a sleeping session's when it next connects). */
+/** The ship's card in the session's transcript (through the bridge while awake, straight to `events` while asleep). */
 const sendCard = (env: RuntimeEnv, s: Ship) => sessionCard(env, s.sessionId, [{ type: "ship", ship: shipView(s) }], "ship:" + viewKey(s));
 
 /** Whether the agent can be woken for this ship: the session is live (not archived, not being deleted) and leads the PR (prStore.ts, LEADS). */

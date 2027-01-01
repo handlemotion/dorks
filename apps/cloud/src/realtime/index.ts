@@ -2,7 +2,7 @@
 // fences a session's events stream for a (new) bridge, issues scoped short-lived tokens, and appends commands.
 
 import { orgLiveStreams, orgStreamPrefix, sessionStreams, tokenId, tokenPrefix, type OrgLiveStreams, type SessionStreams } from "./names.ts";
-import { byteLength, packBatches, type AppendRecord } from "@dorks/shared/s2Records";
+import { byteLength, encodeNote, header, MAX_BATCH_BYTES, meteredBytes, packBatches, resumeFrom, type AppendRecord, type Resume } from "@dorks/shared/s2Records";
 import { S2, S2Error, type StreamConfig } from "@dorks/shared/s2";
 
 export { NameError } from "./names.ts";
@@ -100,6 +100,41 @@ async function prefixKey(kek: string, prefix: string) {
   const ikm = await crypto.subtle.importKey("raw", new TextEncoder().encode(kek), "HKDF", false, ["deriveBits"]);
   const bits = await crypto.subtle.deriveBits({ name: "HKDF", hash: "SHA-256", salt: new TextEncoder().encode("dorks-realtime-v1"), info: new TextEncoder().encode(prefix) }, ikm, 256);
   return b64(bits);
+}
+
+const parseNoteCommand = (body: string | undefined): Record<string, unknown>[] | null => {
+  try {
+    const frame = JSON.parse(body ?? "") as { t?: unknown; events?: unknown } | null;
+    if (frame?.t !== "note") return null;
+    if (!Array.isArray(frame.events)) return [];
+    return frame.events.filter((e): e is Record<string, unknown> => !!e && typeof e === "object" && typeof (e as { type?: unknown }).type === "string").slice(0, 50);
+  } catch {
+    return null;
+  }
+};
+
+function buildDrainedNotes(records: { seq_num: number; headers?: [string, string][]; body?: string }[], resume: Resume, seenNotes: Map<string, number>) {
+  const acked = new Set(resume.ackedAhead);
+  let nextCursor = resume.cursor;
+  const batch: AppendRecord[] = [];
+  for (const r of records) {
+    if (r.seq_num !== nextCursor) break;
+    const cid = header(r, "id") ?? "";
+    if (cid && acked.delete(cid)) {
+      nextCursor = r.seq_num + 1;
+      continue;
+    }
+    const events = parseNoteCommand(r.body);
+    if (events === null) break;
+    nextCursor = r.seq_num + 1;
+    if (!events.length || (cid && seenNotes.has(cid))) continue;
+    const base = encodeNote(JSON.stringify(events), resume.lastBseq, { cursor: nextCursor, ackedAhead: [...acked] });
+    const rec: AppendRecord = { headers: cid ? [...(base.headers ?? []), ["id", cid]] : base.headers, body: base.body };
+    if (meteredBytes(rec) > MAX_BATCH_BYTES) break;
+    batch.push(rec);
+    if (cid) seenNotes.set(cid, -1);
+  }
+  return batch;
 }
 
 export class Realtime {
@@ -225,6 +260,105 @@ export class Realtime {
         if ((e instanceof S2Error && !e.retryable) || attempt >= 3) throw e;
         console.warn("realtime: command append failed, retrying", e instanceof Error ? e.message : e);
         await new Promise((r) => setTimeout(r, 200 * attempt));
+      }
+    }
+  }
+
+  /** Reads the events stream's tail, latest bridge resume headers, and recent note ids for idempotency. */
+  private async readEventsTail(s2: S2, events: string, orgId: string, sessionId: string) {
+    let tail: { seq_num: number; timestamp: number };
+    try {
+      tail = await s2.checkTail(events);
+    } catch (e) {
+      if (e instanceof S2Error && e.status === 404) {
+        await this.openSession(orgId, sessionId);
+        return { seqNum: 0, resume: { lastBseq: 0, cursor: 0, ackedAhead: [] } satisfies Resume, seenNotes: new Map<string, number>() };
+      }
+      throw e;
+    }
+    let resume: Resume | null = null;
+    const seenNotes = new Map<string, number>();
+    if (tail.seq_num > 0) {
+      for (let k = 32; ; k *= 8) {
+        const count = Math.min(k, tail.seq_num, 1000);
+        const { records } = await s2.read(events, { tailOffset: count }, { count });
+        for (let i = records.length - 1; i >= 0; i--) {
+          const r = records[i]!;
+          if (header(r, "k") === "note") {
+            const id = header(r, "id");
+            if (id && !seenNotes.has(id)) seenNotes.set(id, r.seq_num);
+          }
+          resume ??= resumeFrom(r);
+        }
+        if (resume || count >= tail.seq_num || count >= 1000) break;
+      }
+    }
+    return { seqNum: tail.seq_num, resume: resume ?? { lastBseq: 0, cursor: 0, ackedAhead: [] }, seenNotes };
+  }
+
+  /**
+   * Appends a "note" record straight to a sleeping or failed session's events stream (no bridge is running to read `commands`).
+   * Preserves the stream's last resume headers (`b`, `c`, `a`) so the next bridge picks up where the previous one stopped, tags
+   * `["id", cid]` for idempotency across retries and lost acknowledgements, and appends conditionally on `match_seq_num` without
+   * touching the stream's fence (a memory-paused bridge that wakes later sees a seq_num mismatch and reconnects cleanly instead
+   * of stopping as fenced). Returns `null` when `canWrite` turns false or the stream stays contended so the caller can fall back.
+   */
+  async appendNote(orgId: string, sessionId: string, note: { cid: string; events: object[] }, opts: { canWrite?: () => Promise<boolean> } = {}): Promise<{ seq: number; duplicate: boolean } | null> {
+    if (!/^[A-Za-z0-9_-]{8,64}$/.test(note.cid)) throw new RealtimeError(400, "invalid", "cid must be 8-64 characters of A-Z a-z 0-9 _ -");
+    const { events } = sessionStreams(orgId, sessionId);
+    const s2 = this.s2.withKey((await this.keyFor(orgId, sessionId)) ?? undefined);
+    const body = JSON.stringify(note.events);
+    for (let attempt = 1; ; attempt++) {
+      if (attempt > 1 && opts.canWrite && !(await opts.canWrite())) return null;
+      try {
+        const { seqNum, resume, seenNotes } = await this.readEventsTail(s2, events, orgId, sessionId);
+        const existing = seenNotes.get(note.cid);
+        if (existing !== undefined) return { seq: existing, duplicate: true };
+        const base = encodeNote(body, resume.lastBseq, { cursor: resume.cursor, ackedAhead: resume.ackedAhead });
+        const record: AppendRecord = { headers: [...(base.headers ?? []), ["id", note.cid]], body: base.body };
+        if (meteredBytes(record) > MAX_BATCH_BYTES) throw new RealtimeError(413, "too_large", "A card record is at most 1 MiB");
+        const ack = await s2.append(events, [record], { matchSeqNum: seqNum });
+        return { seq: ack.start.seq_num, duplicate: false };
+      } catch (e) {
+        if (e instanceof S2Error && e.status === 412 && e.body && "seq_num_mismatch" in e.body) {
+          if (attempt >= 5) return null;
+          continue;
+        }
+        const transient = !(e instanceof S2Error) || e.retryable;
+        if (!transient || attempt >= 5) throw e;
+        await new Promise((r) => setTimeout(r, 150 * attempt));
+      }
+    }
+  }
+
+  /**
+   * Flushes any leading `{t: "note"}` commands queued during a pause window directly to `events` and advances the command cursor
+   * past them, stopping before the first non-note command. Prevents cards queued mid-pause from staying hidden until next wake
+   * or replaying stale snapshots ahead of newer direct-appended cards.
+   */
+  async drainPendingNotes(orgId: string, sessionId: string, opts: { canWrite?: () => Promise<boolean>; max?: number } = {}): Promise<number> {
+    const streams = sessionStreams(orgId, sessionId);
+    const s2 = this.s2.withKey((await this.keyFor(orgId, sessionId)) ?? undefined);
+    const limit = Math.max(1, Math.min(opts.max ?? 50, 200));
+    for (let attempt = 1; ; attempt++) {
+      if (opts.canWrite && !(await opts.canWrite())) return 0;
+      try {
+        const { seqNum, resume, seenNotes } = await this.readEventsTail(s2, streams.events, orgId, sessionId);
+        const cmdTail = await s2.checkTail(streams.commands).catch((e) => (e instanceof S2Error && e.status === 404 ? null : Promise.reject(e)));
+        if (!cmdTail || resume.cursor >= cmdTail.seq_num) return 0;
+        const { records } = await s2.read(streams.commands, { seqNum: resume.cursor }, { count: Math.min(limit, cmdTail.seq_num - resume.cursor) });
+        const [firstBatch] = packBatches(buildDrainedNotes(records, resume, seenNotes));
+        if (!firstBatch?.length) return 0;
+        await s2.append(streams.events, firstBatch, { matchSeqNum: seqNum });
+        return firstBatch.length;
+      } catch (e) {
+        if (e instanceof S2Error && e.status === 412 && e.body && "seq_num_mismatch" in e.body) {
+          if (attempt >= 3) return 0;
+          continue;
+        }
+        const transient = !(e instanceof S2Error) || e.retryable;
+        if (!transient || attempt >= 3) throw e;
+        await new Promise((r) => setTimeout(r, 150 * attempt));
       }
     }
   }

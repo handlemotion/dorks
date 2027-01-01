@@ -22,6 +22,7 @@ import { isNerdBoxId, isNerdContainerSession, nerdContainerBox } from "./nerdCon
 import { startFailed } from "./startFailure";
 import { releaseSessionSimulators } from "./simulators";
 import type { RuntimeEnv } from "./env";
+import { sessionHasNoBridge } from "./chatCards";
 import { dispatch, getSession, publishChange, sendCommands, type BoxJob, type JobKind } from "./lifecycle";
 import { brainOf } from "./brainRef";
 import { deleteSessionInputs } from "./inputs";
@@ -344,6 +345,18 @@ async function pause(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provide
   await machineSpan(env, { id, org_id: orgId }, null, null);
   if (await dispatch(env, id, { t: "paused" }, {}, job.gen)) {
     console.log(`runtime ${id.slice(0, 8)}: box ${job.box_id} paused`);
+    // Flush any cards queued while the box was pausing so they show immediately without waiting for the next wake.
+    const rt = realtimeFromEnv(env);
+    if (rt) {
+      await rt
+        .drainPendingNotes(orgId, id, {
+          canWrite: async () => {
+            const cur = await getSession(env, id);
+            return !!cur && !cur.deleting && sessionHasNoBridge(cur);
+          },
+        })
+        .catch((e) => console.error("runtime: drain paused notes failed", e instanceof Error ? e.message : e));
+    }
     return;
   }
   const now = await getSession(env, id);
