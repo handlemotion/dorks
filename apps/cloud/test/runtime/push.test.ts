@@ -8,7 +8,20 @@ import { beforeEach, describe, test, vi } from "vite-plus/test";
 import type { ClientEvent } from "@dorks/shared";
 
 vi.mock("cloudflare:workers", () => ({ DurableObject: class {}, WorkflowEntrypoint: class {}, WorkerEntrypoint: class {}, waitUntil: () => {} }));
-const { forgetPushDeviceCache, pushTurn, pushText, registerDevice, registerDeviceCached, setPushSettings, setViewing, unregisterDevice, VIEWING_MS } = await import("../../src/runtime/push.ts");
+const {
+  checkPushReceipts,
+  forgetPushDeviceCache,
+  pushTurn,
+  pushText,
+  RECEIPT_DELAY_MS,
+  RECEIPT_TTL_MS,
+  registerDevice,
+  registerDeviceCached,
+  setPushSettings,
+  setViewing,
+  unregisterDevice,
+  VIEWING_MS,
+} = await import("../../src/runtime/push.ts");
 type Deps = NonNullable<Parameters<typeof pushTurn>[3]>;
 type Sent = Parameters<NonNullable<Deps["send"]>>[1];
 
@@ -44,11 +57,16 @@ beforeEach(() => {
     },
   };
   for (const u of ["ada", "bo"]) db.prepare(`insert into "user" (id, name, email, emailVerified, createdAt, updatedAt) values (?, ?, ?, 1, 0, 0)`).run(u, u, `${u}@example.com`);
-  const session = db.prepare("insert into runtime_sessions (id, org_id, title, state, created_at, last_activity_at, mode, parent_id, created_by) values (?, 'org1', ?, 'idle', 0, 0, ?, ?, 'ada')");
-  session.run("dork1", "Dove", "nerd", null); // Ada's dork
-  session.run("standalone1", "Refactor iOS sidebar", "code", null); // Ada's standalone worker
-  session.run("worker1", "Fix the login page", "code", "dork1"); // a dork's child worker
-  session.run("chat1", "A plain chat", "chat", null); // a thread that is neither dork nor worker
+  const session = db.prepare(
+    "insert into runtime_sessions (id, org_id, title, state, created_at, last_activity_at, mode, parent_id, started_by_session, archived, created_by) values (?, 'org1', ?, 'idle', 0, 0, ?, ?, ?, ?, 'ada')",
+  );
+  session.run("dork1", "Dove", "nerd", null, null, 0); // Ada's live nerd
+  session.run("dorkArchived", "Juno", "nerd", null, null, 1); // Ada's archived nerd
+  session.run("standalone1", "Refactor iOS sidebar", "code", null, null, 0); // Ada's standalone code worker
+  session.run("chat1", "A no-project worker", "chat", null, null, 0); // Ada's standalone no-project worker
+  session.run("worker1", "Fix the login page", "code", "dork1", "dork1", 0); // nerd-spawned sub-worker under live nerd
+  session.run("userOpened1", "Investigate crash", "code", "dork1", null, 0); // user-opened or adopted worker under live nerd
+  session.run("orphan1", "Old task", "code", "dorkArchived", "dorkArchived", 0); // sub-worker whose parent nerd is archived
   sent = [];
   events = turn(10, "Fixed the login page. **CI is green** and [the PR](https://github.com/a/b/pull/7) is up.");
 });
@@ -88,6 +106,7 @@ describe("who gets a push", () => {
         title: "Dove",
         body: "Fixed the login page. CI is green and the PR is up.",
         sound: "default",
+        priority: "high",
         threadId: "dork-dork1",
         data: { url: "dorks://chat/dork1", orgId: "org1", dorkId: "dork1" },
       },
@@ -104,17 +123,35 @@ describe("who gets a push", () => {
         title: "Refactor iOS sidebar",
         body: "Fixed the login page. CI is green and the PR is up.",
         sound: "default",
+        priority: "high",
         threadId: "dork-standalone1",
         data: { url: "dorks://chat/standalone1", orgId: "org1", dorkId: "standalone1" },
       },
     ]);
   });
 
-  test("a child worker's turn never pushes, nor does a plain chat's", async () => {
+  test("no-project workers, user-opened/adopted workers, and workers under archived nerds push to their owner", async () => {
+    await registerDevice(env as never, "ada", "device-ada-1", TOKEN);
+    for (const id of ["chat1", "userOpened1", "orphan1"]) {
+      const r = await pushTurn(env as never, id, {}, deps());
+      assert.equal("sent" in r && r.sent, 1, `expected push for ${id}`);
+    }
+    assert.equal(sent.length, 3);
+  });
+
+  test("a nerd-spawned sub-worker skips autonomous turns, but pushes when answering a direct message from its owner", async () => {
     await registerDevice(env as never, "ada", "device-ada-1", TOKEN);
     assert.deepEqual(await pushTurn(env as never, "worker1", {}, deps()), { skipped: "not a dork" });
-    assert.deepEqual(await pushTurn(env as never, "chat1", {}, deps()), { skipped: "not a dork" });
     assert.equal(sent.length, 0);
+
+    // Owner messages the spawned worker directly (crew.ts holds its report quietly instead of waking the nerd).
+    db.prepare("insert into runtime_command_outbox (cid, session_id, org_id, body, by, created_at) values ('c1', 'worker1', 'org1', ?, 'ada', ?)").run(
+      JSON.stringify({ t: "user_message", id: "c1", text: "Can you check this too?", by: { id: "ada", name: "Ada" } }),
+      T0 - 1000,
+    );
+    const r = await pushTurn(env as never, "worker1", {}, deps());
+    assert.equal("sent" in r && r.sent, 1);
+    assert.equal(sent.length, 1);
   });
 
   test("only the owner: another member's devices get nothing", async () => {
@@ -271,6 +308,67 @@ test("registerDeviceCached skips duplicate writes, coalesces bursts, and invalid
   await registerDeviceCached(env as never, "ada", "device-ada-1", TOKEN);
   assert.equal(batches, 6);
   await pushTurn(env as never, "dork1", {}, deps({ send: async (_e, m) => m.map(() => ({ status: "error", details: { error: "DeviceNotRegistered" } })) }));
+  const afterDrop = batches;
   await registerDeviceCached(env as never, "ada", "device-ada-1", TOKEN);
-  assert.equal(batches, 7);
+  assert.equal(batches, afterDrop + 1);
+});
+
+describe("push receipts", () => {
+  test("stores queued Expo ticket ids and handles ok, error, DeviceNotRegistered, pending and expired receipts", async () => {
+    await registerDevice(env as never, "ada", "device-ada-1", TOKEN);
+    await registerDevice(env as never, "ada", "device-ada-2", OTHER_TOKEN);
+    let seq = 0;
+    await pushTurn(
+      env as never,
+      "standalone1",
+      {},
+      deps({
+        now: T0,
+        send: async (_e, m) => m.map(() => ({ status: "ok", id: `tkt-${++seq}` })),
+      }),
+    );
+    const stored = db.prepare("select id, token, session_id from push_tickets order by id").all();
+    assert.equal(stored.length, 2);
+
+    // Too soon (< RECEIPT_DELAY_MS): does not poll Expo yet.
+    let polled = 0;
+    assert.deepEqual(
+      await checkPushReceipts(env as never, T0 + RECEIPT_DELAY_MS - 1, {
+        receipts: async () => {
+          polled++;
+          return {};
+        },
+      }),
+      { ok: 0, errors: 0, expired: 0 },
+    );
+    assert.equal(polled, 0);
+
+    // One ok, one DeviceNotRegistered: ok ticket cleared, dead device removed.
+    const r1 = await checkPushReceipts(env as never, T0 + RECEIPT_DELAY_MS, {
+      receipts: async (_e, ids) => {
+        polled++;
+        assert.deepEqual(ids, ["tkt-1", "tkt-2"]);
+        return {
+          "tkt-1": { status: "ok" },
+          "tkt-2": { status: "error", message: "The device is not registered", details: { error: "DeviceNotRegistered" } },
+        };
+      },
+    });
+    assert.deepEqual(r1, { ok: 1, errors: 1, expired: 0 });
+    assert.equal(db.prepare("select count(*) as n from push_tickets").get()!.n, 0);
+    assert.deepEqual(
+      db
+        .prepare("select token from push_devices")
+        .all()
+        .map((r) => r.token),
+      [TOKEN],
+    );
+
+    // Pending receipt stays queued until resolved or past RECEIPT_TTL_MS.
+    db.prepare("insert into push_tickets (id, token, session_id, created_at) values ('tkt-pending', ?, 'standalone1', ?)").run(TOKEN, T0);
+    assert.deepEqual(await checkPushReceipts(env as never, T0 + RECEIPT_DELAY_MS, { receipts: async () => ({}) }), { ok: 0, errors: 0, expired: 0 });
+    assert.equal(db.prepare("select count(*) as n from push_tickets").get()!.n, 1);
+    assert.deepEqual(await checkPushReceipts(env as never, T0 + RECEIPT_TTL_MS + 1, { receipts: async () => ({}) }), { ok: 0, errors: 0, expired: 1 });
+    assert.equal(db.prepare("select count(*) as n from push_tickets").get()!.n, 0);
+  });
 });

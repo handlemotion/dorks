@@ -66,7 +66,7 @@ function askName(then: (name: string) => void) {
 }
 
 /** Whether a session sends push notifications when a turn finishes (top-level dork or standalone worker). */
-const pushesOnTurn = (d: Dork) => isDork(d) || (d.mode === "code" && !d.parentId);
+const pushesOnTurn = (d: Dork) => isDork(d) || !d.parentId;
 
 /** Asks for push permission once a dork or standalone worker finishes a reply while the app is active. */
 function usePushOnReply(live: readonly Dork[], token: string) {
@@ -516,7 +516,7 @@ export default function Home() {
     [openPrTab],
   );
 
-  const viewingId = drawer === "closed" && !searching && inChatView && current && pushesOnTurn(current) ? current.id : undefined;
+  const viewingId = drawer === "closed" && !searching && inChatView && current ? current.id : undefined;
   useViewingDork(viewingId, actions.viewing);
   const activeChat = inChatView ? current : undefined;
   const leftOpen = drawer === "left";

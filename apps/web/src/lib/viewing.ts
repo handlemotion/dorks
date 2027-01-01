@@ -1,19 +1,20 @@
 import { useEffect } from 'react'
 import { useDorksClient } from '@dorks/client/react'
-import { isDork } from './screenKind'
+import type { ScreenOf } from './screenKind'
 
 /** How often the open chat says so again; Dorks Cloud forgets it after 45 s (apps/cloud src/runtime/push.ts VIEWING_MS). */
 const HEARTBEAT_MS = 20_000
 
 /**
- * While this dork's chat is on screen in a visible, focused window, tell Dorks Cloud every 20 s, so the dork's turns are not pushed to
- * the owner's phone meanwhile (docs/mobile.md, "Notifications"); leaving the chat, hiding or blurring the window says it left. A
- * server without the route (the Mac's own companion) answers an error once and is not asked again in this chat.
+ * While a chat is on screen in a visible, focused window, tell Dorks Cloud every 20 s, so its turns are not pushed to the owner's
+ * phone meanwhile (docs/mobile.md, "Notifications"); leaving the chat, hiding or blurring the window says it left. A server without
+ * the route (the Mac's own companion) answers an error once and is not asked again in this chat.
  */
-export function useViewing(dorkId: string, dork: Parameters<typeof isDork>[0] | null | undefined, phone: boolean) {
+export function useViewing(dorkId: string, dork: (ScreenOf & { archived?: boolean }) | null | undefined, phone: boolean) {
   const { actions } = useDorksClient()
-  // Top-level dorks and standalone workers push when a turn finishes; the phone's thread leaves it to apps/mobile, which knows what is on screen.
-  const on = !phone && !!dork && (isDork(dork) || (dork.mode === 'code' && !dork.parentId))
+  // Any live chat (dork, standalone code/chat worker, or directly-opened worker) can push when a turn finishes; the phone's thread
+  // leaves viewing heartbeats to apps/mobile, which knows what is on screen.
+  const on = !phone && !!dork && !dork.archived
   useEffect(() => {
     if (!on) return
     let refused = false

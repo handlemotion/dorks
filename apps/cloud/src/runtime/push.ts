@@ -1,18 +1,31 @@
-// Push notifications (docs/mobile.md, "Notifications"): when a dork ends a turn that says something to its owner (its final answer, a
-// question, a card such as a build to approve), the owner's phones get one notification for that turn, through Expo's push service
-// (https://docs.expo.dev/push-notifications/sending-notifications/), which holds the app's APNs key.
+// Push notifications (docs/mobile.md, "Notifications"): when a dork or worker ends a turn that says something to its owner (its
+// final answer, a question, a card such as a build to approve), the owner's phones get one notification for that turn, through
+// Expo's push service (https://docs.expo.dev/push-notifications/sending-notifications/), which holds the app's APNs key.
 //
-// Who gets one: the owner (created_by) of a top-level dork (mode `nerd`) or standalone worker (mode `code`) with no parent.
-// Sub-workers spawned under a dork report back to their dork and never push on their own. Nothing goes out while the owner has
-// notifications off or the chat muted (push_prefs, push_mutes), or while any of their clients shows that chat (push_viewing).
-// One push per turn: push_seq keeps the turn_complete it went out for, so a retried turn_idle sends nothing again.
+// Who gets one: the owner (created_by) of any live dork or worker that talks directly to them — top-level dorks (`mode: "nerd"`),
+// standalone workers (`mode: "code"` or `"chat"`), user-opened or orphaned workers, and nerd-spawned workers answering a direct
+// message from the owner. Purely nerd-orchestrated sub-workers report back to their live nerd instead of pushing on their own.
+// Nothing goes out while the owner has notifications off or the chat muted (push_prefs, push_mutes), or while any of their clients
+// shows that chat (push_viewing). One push per turn: push_seq keeps the turn_complete it went out for.
+//
+// Delivery receipts: Expo's /push/send returns status "ok" once queued, before APNs delivers. Ticket ids are stored in push_tickets
+// and polled by the minute cron (checkPushReceipts -> /api/v2/push/getReceipts) so APNs failures (InvalidCredentials,
+// DeviceNotRegistered) are logged and dead tokens are removed.
 import { waitUntil } from "cloudflare:workers";
 import { ATTACHED, CARD_TOOL, parseCard, QUESTION_TOOL, SILENT_REPLY, type ClientEvent } from "@dorks/shared";
 import { ttlCache } from "../util";
+import { lastMessageDirectFromOwner } from "./crew";
 import type { RuntimeEnv } from "./env";
 import { listEvents } from "./events";
 
 export const EXPO_PUSH_URL = "https://exp.host/--/api/v2/push/send";
+export const EXPO_RECEIPTS_URL = "https://exp.host/--/api/v2/push/getReceipts";
+/** Timeout for outbound Expo push / receipt HTTP calls. */
+const EXPO_TIMEOUT_MS = 10_000;
+/** Wait this long after sending before asking Expo for APNs delivery receipts. */
+export const RECEIPT_DELAY_MS = 60_000;
+/** Drop unresolved receipt tickets after this long (Expo keeps receipts for 24 h; 2 h is plenty). */
+export const RECEIPT_TTL_MS = 2 * 3_600_000;
 /** A client's "I show this chat" lasts this long; the apps send it every VIEWING_HEARTBEAT_MS while the chat is on screen. */
 export const VIEWING_MS = 45_000;
 export const VIEWING_HEARTBEAT_MS = 20_000;
@@ -32,25 +45,50 @@ export type PushMessage = {
   subtitle?: string;
   body: string;
   sound: "default";
+  priority?: "default" | "normal" | "high";
   /** iOS groups a dork's notifications by it (APNs thread-id). */
   threadId: string;
   data: { url: string; orgId: string; dorkId: string };
 };
 type Ticket = { status: "ok"; id: string } | { status: "error"; message?: string; details?: { error?: string } };
+type Receipt = { status: "ok" } | { status: "error"; message?: string; details?: { error?: string } };
 export type PushDeps = {
   /** The session's newest events, newest first (listEvents). */
   events?: (env: RuntimeEnv, orgId: string, dorkId: string) => Promise<ClientEvent[]>;
   /** Sends the messages to Expo and answers one ticket per message. */
   send?: (env: RuntimeEnv, messages: PushMessage[]) => Promise<Ticket[]>;
+  /** Reads Expo delivery receipts for ticket ids. */
+  receipts?: (env: RuntimeEnv, ids: string[]) => Promise<Record<string, Receipt>>;
   now?: number;
 };
 export type PushResult = { sent: number; message?: Omit<PushMessage, "to"> } | { skipped: string };
 
-type DorkRow = { id: string; org_id: string; title: string; name_from: string | null; mode: string; parent_id: string | null; archived: number; deleting: number; created_by: string | null };
+type DorkRow = {
+  id: string;
+  org_id: string;
+  title: string;
+  name_from: string | null;
+  mode: string;
+  parent_id: string | null;
+  started_by_session?: string | null;
+  parent_live_id?: string | null;
+  parent_archived?: number | null;
+  parent_deleting?: number | null;
+  archived: number;
+  deleting: number;
+  created_by: string | null;
+};
 
-/** Who a session's turns are pushed to: its owner when it is a top-level dork or standalone worker (no parent), else nobody. */
-export const pushRecipient = (s: Pick<DorkRow, "mode" | "parent_id" | "archived" | "deleting" | "created_by">) =>
-  (s.mode === "nerd" || s.mode === "code") && !s.parent_id && !s.archived && !s.deleting ? s.created_by : null;
+/** Whether a session is a sub-worker spawned by a live parent nerd (so its autonomous turns report to the nerd instead of pushing). */
+export const isSpawnedSubWorker = (s: Pick<DorkRow, "parent_id" | "started_by_session" | "parent_live_id" | "parent_archived" | "parent_deleting">) => {
+  if (!s.parent_id || s.started_by_session !== s.parent_id) return false;
+  if (s.parent_live_id === null) return false;
+  return !s.parent_archived && !s.parent_deleting;
+};
+
+/** Who a session's turns are pushed to: its owner unless archived, deleting, or a live nerd's spawned sub-worker. */
+export const pushRecipient = (s: Pick<DorkRow, "mode" | "parent_id" | "started_by_session" | "parent_live_id" | "parent_archived" | "parent_deleting" | "archived" | "deleting" | "created_by">) =>
+  !s.archived && !s.deleting && !isSpawnedSubWorker(s) ? s.created_by : null;
 
 const clip = (text: string, max: number) => {
   if (text.length <= max) return text;
@@ -132,7 +170,7 @@ export function lastTurn(events: ClientEvent[]): { seq: number; text: string; ca
 
 /** The chat's name for the title: its title, unless that is still its first message standing in for a name (name_from). */
 const dorkName = (s: DorkRow) => {
-  const fallback = s.mode === "code" ? "Your worker" : "Your dork";
+  const fallback = s.mode === "nerd" ? "Your dork" : "Your worker";
   return s.name_from ? fallback : s.title.trim() || fallback;
 };
 
@@ -150,33 +188,103 @@ async function expoSend(env: RuntimeEnv, messages: PushMessage[]): Promise<Ticke
       ...(env.EXPO_ACCESS_TOKEN ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
     },
     body: JSON.stringify(messages),
+    signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
   });
   const json = (await res.json().catch(() => null)) as { data?: Ticket[]; errors?: { code?: string; message?: string }[] } | null;
   if (!res.ok || !Array.isArray(json?.data)) throw new Error(`Expo push answered ${res.status}: ${json?.errors?.map((e) => e.code ?? e.message).join(", ") ?? "no tickets"}`);
   return json.data;
 }
 
-/**
- * A dork's turn ended (turn_idle): push it to its owner's devices, once, unless they turned notifications off, muted the dork, or
- * show its chat somewhere right now. `quiet`: the turn said nothing (`(pass)`), which pushes only when it showed a card.
- */
-export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet?: boolean } = {}, deps: PushDeps = {}): Promise<PushResult> {
-  const now = deps.now ?? Date.now();
-  const s = await env.DB.prepare("select id, org_id, title, name_from, mode, parent_id, archived, deleting, created_by from runtime_sessions where id = ?").bind(sessionId).first<DorkRow>();
-  if (!s) return { skipped: "gone" };
+/** POSTs ticket ids to Expo's receipt service to learn whether APNs actually delivered or rejected them. */
+async function expoReceipts(env: RuntimeEnv, ids: string[]): Promise<Record<string, Receipt>> {
+  const res = await fetch(env.PUSH_RECEIPTS_URL || EXPO_RECEIPTS_URL, {
+    method: "POST",
+    headers: {
+      accept: "application/json",
+      "content-type": "application/json",
+      ...(env.EXPO_ACCESS_TOKEN ? { authorization: `Bearer ${env.EXPO_ACCESS_TOKEN}` } : {}),
+    },
+    body: JSON.stringify({ ids }),
+    signal: AbortSignal.timeout(EXPO_TIMEOUT_MS),
+  });
+  const json = (await res.json().catch(() => null)) as { data?: Record<string, Receipt>; errors?: { code?: string; message?: string }[] } | null;
+  if (!res.ok || !json?.data || typeof json.data !== "object") throw new Error(`Expo receipts answered ${res.status}: ${json?.errors?.map((e) => e.code ?? e.message).join(", ") ?? "no data"}`);
+  return json.data;
+}
+
+function formatExpoError(details?: { error?: string }, message?: string) {
+  const code = details?.error;
+  const msg = message?.trim();
+  if (code && msg && msg !== code) return `${code}: ${msg}`;
+  return code ?? msg ?? "unknown";
+}
+
+/** Handles Expo push tickets: counts queued messages, stores ticket ids for APNs receipt checks, drops dead tokens, logs errors. */
+async function handleTickets(env: RuntimeEnv, messages: PushMessage[], tickets: Ticket[], sessionId: string | null, now: number) {
+  let sent = 0;
+  const stmts = [];
+  for (const [i, t] of tickets.entries()) {
+    const token = messages[i]?.to;
+    if (!token) continue;
+    if (t.status === "ok") {
+      sent++;
+      if (t.id) {
+        stmts.push(env.DB.prepare("insert or ignore into push_tickets (id, token, session_id, created_at) values (?, ?, ?, ?)").bind(t.id, token, sessionId, now));
+      }
+    } else if (t.details?.error === "DeviceNotRegistered") {
+      console.warn("push: Expo DeviceNotRegistered in ticket, removing device", sessionId?.slice(0, 8) ?? "-");
+      forgetPushToken(token);
+      stmts.push(env.DB.prepare("delete from push_devices where token = ?").bind(token));
+    } else {
+      console.error("push: Expo refused a message", sessionId?.slice(0, 8) ?? "-", formatExpoError(t.details, t.message));
+    }
+  }
+  if (stmts.length) await env.DB.batch(stmts);
+  return sent;
+}
+
+async function resolveRecipient(env: RuntimeEnv, s: DorkRow): Promise<string | null> {
   const userId = pushRecipient(s);
-  if (!userId) return { skipped: "not a dork" };
+  if (userId) return userId;
+  if (s.archived || s.deleting || !s.created_by || !isSpawnedSubWorker(s)) return null;
+  // A nerd-spawned worker whose owner messaged it directly holds its report instead of waking its nerd (crew.ts), so push directly.
+  return (await lastMessageDirectFromOwner(env, s.id)) ? s.created_by : null;
+}
+
+async function targetDevices(env: RuntimeEnv, userId: string, dorkId: string, now: number): Promise<{ tokens: string[] } | { skipped: string }> {
   const prefs = await env.DB.prepare("select enabled from push_prefs where user_id = ?").bind(userId).first<{ enabled: number }>();
   if (prefs && !prefs.enabled) return { skipped: "off" };
-  if (await env.DB.prepare("select 1 from push_mutes where user_id = ? and dork_id = ?").bind(userId, s.id).first()) return { skipped: "muted" };
+  if (await env.DB.prepare("select 1 from push_mutes where user_id = ? and dork_id = ?").bind(userId, dorkId).first()) return { skipped: "muted" };
   const devices = (await env.DB.prepare("select token from push_devices where user_id = ?").bind(userId).all<{ token: string }>()).results;
   if (!devices.length) return { skipped: "no devices" };
   if (
     await env.DB.prepare("select 1 from push_viewing where user_id = ? and dork_id = ? and at > ?")
-      .bind(userId, s.id, now - VIEWING_MS)
+      .bind(userId, dorkId, now - VIEWING_MS)
       .first()
   )
     return { skipped: "viewing" };
+  return { tokens: devices.map((d) => d.token) };
+}
+
+/**
+ * A dork or worker's turn ended (turn_idle): push it to its owner's devices, once, unless they turned notifications off, muted the
+ * chat, or show its chat somewhere right now. `quiet`: the turn said nothing (`(pass)`), which pushes only when it showed a card.
+ */
+export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet?: boolean } = {}, deps: PushDeps = {}): Promise<PushResult> {
+  const now = deps.now ?? Date.now();
+  const s = await env.DB.prepare(
+    `select s.id, s.org_id, s.title, s.name_from, s.mode, s.parent_id, s.started_by_session, s.archived, s.deleting, s.created_by,
+            p.id as parent_live_id, p.archived as parent_archived, p.deleting as parent_deleting
+       from runtime_sessions s left join runtime_sessions p on p.id = s.parent_id
+      where s.id = ?`,
+  )
+    .bind(sessionId)
+    .first<DorkRow>();
+  if (!s) return { skipped: "gone" };
+  const userId = await resolveRecipient(env, s);
+  if (!userId) return { skipped: "not a dork" };
+  const targets = await targetDevices(env, userId, s.id, now);
+  if ("skipped" in targets) return targets;
 
   const events = await (deps.events ?? readEvents)(env, s.org_id, s.id);
   const turn = lastTurn(events);
@@ -193,20 +301,14 @@ export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet
     ...(text && card ? { subtitle: card } : {}),
     body: text || card!,
     sound: "default",
+    priority: "high",
     threadId: `dork-${s.id}`,
     data: { url: `dorks://chat/${s.id}`, orgId: s.org_id, dorkId: s.id },
   };
-  const messages = devices.map((d) => ({ to: d.token, ...message }));
+  const messages = targets.tokens.map((to) => ({ to, ...message }));
   if (env.DEV === "1") console.log("push: payload", JSON.stringify(messages.map(({ to, ...m }) => ({ to: to.replace(/\[.*\]/, "[…]"), ...m }))));
   const tickets = await (deps.send ?? expoSend)(env, messages);
-  let sent = 0;
-  for (const [i, t] of tickets.entries()) {
-    if (t.status === "ok") sent++;
-    else if (t.details?.error === "DeviceNotRegistered") {
-      forgetPushToken(messages[i]!.to);
-      await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
-    } else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
-  }
+  const sent = await handleTickets(env, messages, tickets, s.id, now);
   return { sent, message };
 }
 
@@ -214,7 +316,8 @@ export async function pushTurn(env: RuntimeEnv, sessionId: string, opts: { quiet
  * A notice that is not a dork's turn (Boat ended the team's sign-in: boatNotice.ts) to these members' devices, unless they turned
  * notifications off. Answers how many Expo accepted.
  */
-export async function pushNotice(env: RuntimeEnv, userIds: string[], notice: Omit<PushMessage, "to" | "sound">, deps: Pick<PushDeps, "send"> = {}) {
+export async function pushNotice(env: RuntimeEnv, userIds: string[], notice: Omit<PushMessage, "to" | "sound">, deps: Pick<PushDeps, "send" | "now"> = {}) {
+  const now = deps.now ?? Date.now();
   const tokens: string[] = [];
   for (const userId of new Set(userIds)) {
     const prefs = await env.DB.prepare("select enabled from push_prefs where user_id = ?").bind(userId).first<{ enabled: number }>();
@@ -222,24 +325,60 @@ export async function pushNotice(env: RuntimeEnv, userIds: string[], notice: Omi
     tokens.push(...(await env.DB.prepare("select token from push_devices where user_id = ?").bind(userId).all<{ token: string }>()).results.map((d) => d.token));
   }
   if (!tokens.length) return 0;
-  const messages: PushMessage[] = tokens.map((to) => ({ to, ...notice, sound: "default" }));
+  const messages: PushMessage[] = tokens.map((to) => ({ to, ...notice, sound: "default", priority: "high" }));
   const tickets = await (deps.send ?? expoSend)(env, messages);
-  let sent = 0;
-  for (const [i, t] of tickets.entries()) {
-    if (t.status === "ok") sent++;
-    else if (t.details?.error === "DeviceNotRegistered") {
-      forgetPushToken(messages[i]!.to);
-      await env.DB.prepare("delete from push_devices where token = ?").bind(messages[i]!.to).run();
-    } else console.error("push: Expo refused a message", t.details?.error ?? t.message ?? "unknown");
+  return handleTickets(env, messages, tickets, null, now);
+}
+
+/**
+ * Polls Expo push receipts for tickets queued at least RECEIPT_DELAY_MS ago: logs APNs delivery failures (InvalidCredentials,
+ * DeviceNotRegistered, MessageTooBig), removes unregistered device tokens, and purges resolved or expired rows.
+ */
+export async function checkPushReceipts(env: RuntimeEnv, now = Date.now(), deps: Pick<PushDeps, "receipts"> = {}): Promise<{ ok: number; errors: number; expired: number }> {
+  const exp = await env.DB.prepare("delete from push_tickets where created_at < ?")
+    .bind(now - RECEIPT_TTL_MS)
+    .run();
+  const expired = exp.meta.changes ?? 0;
+  const rows = (
+    await env.DB.prepare("select id, token, session_id from push_tickets where created_at <= ? order by created_at limit 100")
+      .bind(now - RECEIPT_DELAY_MS)
+      .all<{ id: string; token: string; session_id: string | null }>()
+  ).results;
+  if (!rows.length) return { ok: 0, errors: 0, expired };
+  const receipts = await (deps.receipts ?? expoReceipts)(
+    env,
+    rows.map((r) => r.id),
+  );
+  let ok = 0;
+  let errors = 0;
+  const stmts = [];
+  for (const row of rows) {
+    const r = receipts[row.id];
+    if (!r) continue; // not ready from Expo yet; retry on the next tick until RECEIPT_TTL_MS
+    stmts.push(env.DB.prepare("delete from push_tickets where id = ?").bind(row.id));
+    if (r.status === "ok") {
+      ok++;
+    } else {
+      errors++;
+      const err = formatExpoError(r.details, r.message);
+      console.error("push: Expo receipt error", row.session_id?.slice(0, 8) ?? "-", err);
+      if (r.details?.error === "DeviceNotRegistered") {
+        forgetPushToken(row.token);
+        stmts.push(env.DB.prepare("delete from push_devices where token = ?").bind(row.token));
+      }
+    }
   }
-  return sent;
+  if (stmts.length) await env.DB.batch(stmts);
+  if (ok || errors) console.log(`push: receipts ok=${ok} errors=${errors}`);
+  return { ok, errors, expired };
 }
 
 /** pushTurn after the response, kept alive with waitUntil; a push that fails is logged, never the turn's failure. */
 export function pushTurnLater(env: RuntimeEnv, sessionId: string, quiet?: boolean) {
+  const shortId = sessionId.slice(0, 8);
   const run = pushTurn(env, sessionId, { quiet })
-    .then((r) => env.DEV === "1" && console.log(`push: ${sessionId} ${JSON.stringify("skipped" in r ? r : { sent: r.sent })}`))
-    .catch((e) => console.error("push: failed", e instanceof Error ? e.message : e));
+    .then((r) => console.log(`push: ${shortId} ${"skipped" in r ? `skipped=${r.skipped}` : `sent=${r.sent}`}`))
+    .catch((e) => console.error("push: failed", shortId, e instanceof Error ? e.message : e));
   try {
     waitUntil(run);
   } catch {

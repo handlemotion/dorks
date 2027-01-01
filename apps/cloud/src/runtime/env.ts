@@ -34,6 +34,8 @@ export type RuntimeEnv = Env &
     EXPO_ACCESS_TOKEN?: string;
     /** Where pushes are sent instead of Expo's push service (a local fake in development). */
     PUSH_URL?: string;
+    /** Where push receipts are read instead of Expo's receipt service (a local fake in development). */
+    PUSH_RECEIPTS_URL?: string;
     /**
      * Secret: Dorks' own ElevenLabs API key for dictation on a plan that includes it (src/runtime/dictation.ts). It only ever makes
      * one-use tokens: never sent to a browser, a model, a box or a log. Unset: recordings run on Google.
