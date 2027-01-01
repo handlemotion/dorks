@@ -225,10 +225,10 @@ said nothing else). iOS groups them per dork (`threadId`), and a tap opens that 
 
 ### Widgets and Live Activities
 
-`expo-widgets` adds the `ExpoWidgetsTarget` extension (`build.dorks.ios.widgets`, App Group `group.build.dorks.ios`):
+A local SwiftUI WidgetKit + ActivityKit extension (`apps/mobile/modules/widgets`, target `DorksWidgetsExtension`, bundle `build.dorks.ios.widgets`, App Group `group.build.dorks.ios`) runs with no JavaScript runtime:
 
-- **Sessions widget** (`apps/mobile/src/widgets/sessionsWidget.tsx`): Small (3 rows), Medium (4 rows) and Large (8 rows) Home Screen widget listing recent top-level sessions with their status (working, unread, attention, error, PR open/merged/closed) and PR number. Tapping a row in Medium or Large opens `dorks://chat/<id>`.
-- **Live Activity** (`apps/mobile/src/widgets/sessionLiveActivity.tsx`): Lock Screen banner and Dynamic Island (compact, minimal, expanded) for active runs with a native SwiftUI elapsed timer, extra running count, and deep link to the active session. When active work finishes, it shows the result briefly before dismissing. Controlled from Account › Notifications (Live Activities switch, on by default).
+- **Sessions widget** (`apps/mobile/modules/widgets/ios/Extension/DorksSessionsWidget.swift`): Small (3 rows), Medium (4 rows) and Large (8 rows) Home Screen widget listing recent top-level sessions with their status (working, unread, attention, error, PR open/merged/closed) and PR number. Tapping a row in Medium or Large opens `dorks://chat/<id>`.
+- **Live Activity** (`apps/mobile/modules/widgets/ios/Extension/DorksSessionLiveActivity.swift`): Lock Screen banner and Dynamic Island (compact, minimal, expanded) for active runs with a native SwiftUI elapsed timer, extra running count, and deep link to the active session. When active work finishes, it shows the result briefly before dismissing. Controlled from Account › Notifications (Live Activities switch, on by default).
 
 ### Updates and releases
 

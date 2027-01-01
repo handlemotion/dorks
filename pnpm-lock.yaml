@@ -378,9 +378,6 @@ importers:
       expo-web-browser:
         specifier: ~58.1.0
         version: 58.1.0(expo@58.1.1)(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))
-      expo-widgets:
-        specifier: ~58.0.35
-        version: 58.0.35(@babel/core@7.29.7(supports-color@10.2.2))(expo@58.1.1)(react-dom@19.3.0(react@19.3.0))(react-native-worklets@0.13.0(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)(supports-color@10.2.2))(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)
       react:
         specifier: 19.3.0
         version: 19.3.0
@@ -11981,6 +11978,7 @@ snapshots:
     dependencies:
       '@xmldom/xmldom': 0.8.15
       xmlbuilder: 15.1.1
+    optional: true
 
   '@expo/prebuild-config@58.0.21(supports-color@10.2.2)(typescript@6.0.3)':
     dependencies:
@@ -12054,6 +12052,7 @@ snapshots:
       '@babel/core': 7.29.7(supports-color@10.2.2)
       react-dom: 19.3.0(react@19.3.0)
       react-native-worklets: 0.13.0(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(react-native@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(@react-native/metro-config@0.88.1(@babel/core@7.29.7(supports-color@10.2.2))(supports-color@10.2.2))(@types/react@19.3.1)(react@19.3.0)(supports-color@10.2.2))(react@19.3.0)(supports-color@10.2.2)
+    optional: true
 
   '@expo/ws-tunnel@2.1.0(typescript@6.0.3)(ws@8.23.1)':
     dependencies:
@@ -16014,6 +16013,7 @@ snapshots:
       - '@babel/core'
       - react-dom
       - react-native-worklets
+    optional: true
 
   expo@58.1.1(529abf47ef8b0c9d8cf345dd619f9245):
     dependencies:

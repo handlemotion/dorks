@@ -2,7 +2,7 @@ import { Inter_400Regular, Inter_500Medium, useFonts } from "@expo-google-fonts/
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from "expo-router";
 import { StatusBar } from "expo-status-bar";
 import * as Updates from "expo-updates";
-import { useEffect } from "react";
+import { useEffect, useRef } from "react";
 import { GestureHandlerRootView } from "react-native-gesture-handler";
 import { KeyboardProvider } from "react-native-keyboard-controller";
 import { authClient } from "@/lib/auth";
@@ -29,12 +29,18 @@ export default function RootLayout() {
   const [fontsLoaded] = useFonts({ Inter_400Regular, Inter_500Medium });
   useLaunchUpdate();
   const signedOut = !isPending && !session;
+  const hadSession = useRef(false);
   useEffect(() => {
+    if (session) hadSession.current = true;
     if (!signedOut) return;
     clearLaunchCache();
     clearDrafts();
-    clearWidgetsOnSignOut();
-  }, [signedOut]);
+    // Keep the initial widget preview intact on a fresh install before sign-in; clear only after an actual sign-out.
+    if (hadSession.current) {
+      hadSession.current = false;
+      clearWidgetsOnSignOut();
+    }
+  }, [session, signedOut]);
   const base = dark ? DarkTheme : DefaultTheme;
   const theme = { ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.hairline, primary: c.brand } };
   // The launch screen stays up (holdSplash) until the first real screen lets it go: sign-in, or the app once its workspaces load.

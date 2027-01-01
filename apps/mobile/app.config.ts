@@ -47,21 +47,10 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       "expo-notifications",
       // Home Screen widgets and Live Activities (docs/mobile.md, "Widgets and Live Activities").
       [
-        "expo-widgets",
+        "./modules/widgets/plugin/withDorksWidgets.js",
         {
           bundleIdentifier: "build.dorks.ios.widgets",
           groupIdentifier: "group.build.dorks.ios",
-          widgets: [
-            {
-              name: "SessionsWidget",
-              displayName: "Sessions",
-              description: "See your most recent Dorks sessions at a glance.",
-              ios: {
-                supportedFamilies: ["systemSmall", "systemMedium", "systemLarge"],
-                initialLayout: "src/widgets/sessionsWidget.tsx",
-              },
-            },
-          ],
         },
       ],
     ],

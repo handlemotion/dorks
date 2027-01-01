@@ -168,7 +168,7 @@ jobs:
                 provisioningProfilePath: profile,
                 distributionCertificate: cert,
               },
-              ExpoWidgetsTarget: {
+              DorksWidgetsExtension: {
                 provisioningProfilePath: widgetsProfile,
                 distributionCertificate: cert,
               },
