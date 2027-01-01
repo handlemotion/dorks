@@ -42,7 +42,8 @@ GitHub repository secrets, synced from Doppler `dorks/ci` (the source of truth; 
 |---|---|
 | `EXPO_TOKEN` | The Expo account `handleui` (Free plan): runtime fingerprint, the local build's project lookup, `eas update`. No paid features. |
 | `IOS_DISTRIBUTION_P12_BASE64`, `IOS_DISTRIBUTION_P12_PASSWORD` | The Apple Distribution certificate and its password, for signing. |
-| `IOS_PROVISIONING_PROFILE_BASE64` | The App Store provisioning profile for `build.dorks.ios`, matching that certificate. |
+| `IOS_PROVISIONING_PROFILE_BASE64` | The App Store provisioning profile for `build.dorks.ios` (with Push Notifications and App Group `group.build.dorks.ios`), matching that certificate. |
+| `IOS_WIDGETS_PROVISIONING_PROFILE_BASE64` | The App Store provisioning profile for `build.dorks.ios.widgets` (`ExpoWidgetsTarget`, with App Group `group.build.dorks.ios`), matching that certificate. |
 | `ASC_API_KEY_P8`, `ASC_KEY_ID`, `ASC_ISSUER_ID` | The App Store Connect API key that uploads to TestFlight. |
 
 The profile in Doppler is "Dorks iOS CI push" (made 11 December 2026 for the same certificate): it carries the Push Notifications

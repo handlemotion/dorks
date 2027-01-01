@@ -13,5 +13,6 @@ const { createFingerprintAsync, SourceSkips } = createRequire(import.meta.resolv
 const { hash } = await createFingerprintAsync(app, { platforms: ["ios"], silent: true, sourceSkips: SourceSkips.ExpoConfigVersions | SourceSkips.PackageJsonScriptsAll });
 const key = createHash("sha256").update(hash);
 for (const name of readdirSync(patches).toSorted()) key.update(name).update(readFileSync(new URL(name, patches)));
+key.update(readFileSync(new URL("../apps/mobile/src/widgets/sessionsWidget.tsx", import.meta.url)));
 key.update(readFileSync(new URL("../.github/workflows/ios-native.yml", import.meta.url)));
 console.log(key.digest("hex").slice(0, 20));

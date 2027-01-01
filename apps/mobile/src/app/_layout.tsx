@@ -10,6 +10,7 @@ import { clearDrafts } from "@/lib/drafts";
 import { clearLaunchCache } from "@/lib/launchCache";
 import { holdSplash } from "@/lib/splash";
 import { useColors, useIsDark } from "@/lib/theme";
+import { clearWidgetsOnSignOut } from "@/lib/widgets";
 
 holdSplash();
 
@@ -32,6 +33,7 @@ export default function RootLayout() {
     if (!signedOut) return;
     clearLaunchCache();
     clearDrafts();
+    clearWidgetsOnSignOut();
   }, [signedOut]);
   const base = dark ? DarkTheme : DefaultTheme;
   const theme = { ...base, colors: { ...base.colors, background: c.background, card: c.background, text: c.text, border: c.hairline, primary: c.brand } };

@@ -12,6 +12,7 @@ on:
   pull_request:
     paths:
       - apps/mobile/modules/**
+      - apps/mobile/src/widgets/**
       - apps/mobile/app.config.ts
       - apps/mobile/package.json
       - patches/**
