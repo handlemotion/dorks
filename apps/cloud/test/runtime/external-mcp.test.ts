@@ -200,11 +200,13 @@ async function connectViaOAuth() {
   const state = randomToken();
   const authUrl = await authorizeUrl(d, client, verifier, state);
 
-  // GET /oauth/mcp/authorize renders the consent screen with CSRF cookie.
+  // GET /oauth/mcp/authorize renders the consent screen with CSRF cookie and CSP that allows cross-origin OAuth redirects.
   const consentRes = await appFetch(authUrl);
   assert.equal(consentRes.status, 200);
+  const csp = consentRes.headers.get("content-security-policy") ?? "";
+  assert.ok(!csp.includes("form-action"), `CSP must not include form-action (blocks 302 redirect to redirect_uri): ${csp}`);
   const html = await consentRes.text();
-  assert.match(html, /Connect Dorks/);
+  assert.match(html, /Dorks access request/);
   const csrf = html.match(/name="csrf" value="([^"]+)"/)?.[1];
   const cookie = consentRes.headers.get("set-cookie")?.split(";")[0];
   assert.ok(csrf && cookie);
