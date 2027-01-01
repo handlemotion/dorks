@@ -1,7 +1,18 @@
 import { chownSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { dirname, join, normalize, sep } from "node:path";
 import { MAX_SKILLS_PER_FETCH, type SkillBundle, type SkillBundles, type SkillRef } from "@dorks/shared";
+import { boxRepos } from "./box-git";
 import type { Identity } from "./runas";
+
+/** Repo-local `.claude/skills` directories under `cwd` (cwd itself and any checkouts inside it), for agents that only auto-discover `.agents/skills`. */
+export function repoSkillDirs(cwd: string): string[] {
+  const dirs = new Set<string>();
+  for (const root of [cwd, ...boxRepos(cwd).map((r) => r.dir)]) {
+    const dir = join(root, ".claude", "skills");
+    if (existsSync(dir)) dirs.add(dir);
+  }
+  return [...dirs];
+}
 
 // The owner's skills (docs/skills.md): installed once in Customize, kept by the server, written here into the agent's
 // ~/.claude/skills so every session has them. Claude Code reloads that folder by itself, so a change needs no restart.

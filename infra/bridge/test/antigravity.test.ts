@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { promisify } from "node:util";
 import { afterEach, beforeAll, describe, expect, it } from "vite-plus/test";
-import { ensureAgy, lightAgyModel } from "../src/antigravity";
+import { antigravitySkillsJson, ensureAgy, lightAgyModel } from "../src/antigravity";
 import { Bridge } from "../src/bridge";
 import { loadConfig } from "../src/config";
 import { makeLogger, Redactor } from "../src/redact";
@@ -274,6 +274,16 @@ describe("lightAgyModel", () => {
     expect(lightAgyModel(["gemini-4-neon-high", "gemini-3.8-flash-high", "gemini-3.8-flash-medium"])).toBe("gemini-3.8-flash-medium");
     expect(lightAgyModel(["gemini-4-neon-high", "claude-opus-5-5-thinking"])).toBeNull();
     expect(lightAgyModel([])).toBeNull();
+  });
+});
+
+describe("antigravitySkillsJson", () => {
+  it("appends repo .claude/skills paths without duplicating or dropping existing config", () => {
+    const existing = { inherits: [{ path: "/shared/skills.json" }], entries: [{ path: "/existing" }] };
+    expect(antigravitySkillsJson(existing, ["/existing", "/repo/.claude/skills"])).toEqual({
+      inherits: [{ path: "/shared/skills.json" }],
+      entries: [{ path: "/existing" }, { path: "/repo/.claude/skills" }],
+    });
   });
 });
 

@@ -8,6 +8,7 @@ import { userContent } from "./claude";
 import { obj, parseLine, str as text, type Json } from "./json";
 import { HOOK_EVENTS, hookCommand } from "./hook-cli";
 import { errTag } from "./redact";
+import { repoSkillDirs } from "./skills";
 import { clip, tool, type ToolCall } from "./transcript";
 import { systemReminder, TurnRunner } from "./turn-runner";
 import { CodexTurnUsage } from "./usage";
@@ -306,8 +307,9 @@ export class CodexAgent extends TurnRunner {
     if (obj(state.account).type !== "chatgpt") {
       return this.stopWithIssue(`Codex is not signed in to ChatGPT. ${signInHelp(this.ctx.bridge.local)}`);
     }
-    // The owner's skills, synced for Claude Code, as a second user skills root (Codex keeps its own in ~/.codex/skills).
-    if (existsSync(this.ctx.skillsDir)) await this.request("skills/extraRoots/set", { extraRoots: [this.ctx.skillsDir] }).catch((e) => this.ctx.log("codex: could not add the skills:", errTag(e)));
+    // The owner's skills and any repo-local `.claude/skills` (Codex scans `.agents/skills`, not `.claude/skills`).
+    const skillRoots = [...(existsSync(this.ctx.skillsDir) ? [this.ctx.skillsDir] : []), ...repoSkillDirs(this.ctx.cwd)];
+    if (skillRoots.length) await this.request("skills/extraRoots/set", { extraRoots: skillRoots }).catch((e) => this.ctx.log("codex: could not add the skills:", errTag(e)));
     if (!this.ctx.sideChat) await this.trustHook();
     return this.openThread();
   }

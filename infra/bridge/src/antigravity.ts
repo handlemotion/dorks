@@ -12,6 +12,7 @@ import { HOOK_EVENTS, hookCommand } from "./hook-cli";
 import { obj, parseLine, str as text, type Json } from "./json";
 import { errTag, type Log } from "./redact";
 import { asIdentity, type Identity } from "./runas";
+import { repoSkillDirs } from "./skills";
 import { tool, type Tool, type ToolCall } from "./transcript";
 import { systemReminder, TurnRunner } from "./turn-runner";
 import { acpUsage, addUsage, type TurnTotals } from "./usage";
@@ -42,6 +43,14 @@ export function antigravityMcpServers(o: { self: [string, string]; sock: string;
 export function antigravityHooks(o: { self: [string, string]; sock: string; stateDir?: string }): Json {
   const command = `DORKS_SOCK=${shellQuote(o.sock)} ${hookCommand(o.self, "guard", o.stateDir, "antigravity")}`;
   return { PreToolUse: [{ matcher: "run_command", hooks: [{ type: "command", command, timeout: HOOK_EVENTS.guard.timeoutS }] }] };
+}
+
+/** Merges repo-local skill folders into agy's `skills.json` without dropping entries the owner already configured. */
+export function antigravitySkillsJson(existing: Json, paths: readonly string[]): Json {
+  const current = Array.isArray(existing.entries) ? existing.entries : [];
+  const seen = new Set(current.map((e) => text(obj(e).path)).filter(Boolean));
+  const added = paths.filter((p) => p && !seen.has(p)).map((path) => ({ path }));
+  return { ...existing, entries: [...current, ...added] };
 }
 
 /**
@@ -359,6 +368,12 @@ export class AntigravityAgent extends TurnRunner {
     if (!present(skills) && existsSync(this.ctx.skillsDir)) {
       symlinkSync(this.ctx.skillsDir, skills);
       if (this.ctx.runAs) lchown(skills, this.ctx.runAs);
+    }
+    // Repo-local `.claude/skills` folders: agy only auto-discovers `.agents/skills`, so register them in `~/.gemini/config/skills.json`.
+    const repoSkills = repoSkillDirs(this.ctx.cwd);
+    if (repoSkills.length) {
+      const skillsFile = join(config, "skills.json");
+      this.writeOwned(skillsFile, JSON.stringify(antigravitySkillsJson(readJson(skillsFile), repoSkills), null, 2) + "\n", 0o600);
     }
   }
 

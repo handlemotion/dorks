@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { AgentProcess, plainModels, type AgentCapabilities, type AgentContext, type AgentProvider } from "./agent";
 import { obj, str as text, type Json } from "./json";
 import { errTag } from "./redact";
+import { repoSkillDirs } from "./skills";
 import { clip, tool, type Tool, type ToolCall } from "./transcript";
 import { systemReminder, TurnRunner } from "./turn-runner";
 
@@ -57,7 +58,7 @@ export const DorksSecureInputs = async () => ({
 }
 
 /** The config OpenCode runs with: no prompts, the dorks MCP server and the owner's, the shared skills, the secure-input plugin. No secrets: values are references. */
-export function openCodeConfig(o: { self: [string, string]; sock: string; userMcp: Record<string, unknown>; skillsDir: string; model?: string; plugin?: string }) {
+export function openCodeConfig(o: { self: [string, string]; sock: string; userMcp: Record<string, unknown>; skillsDir: string; extraSkillDirs?: readonly string[]; model?: string; plugin?: string }) {
   const mcp: Json = {};
   for (const [name, raw] of Object.entries(o.userMcp)) {
     const s = obj(raw);
@@ -71,7 +72,7 @@ export function openCodeConfig(o: { self: [string, string]; sock: string; userMc
     permission: "allow",
     share: "disabled",
     autoupdate: false,
-    skills: { paths: [o.skillsDir] },
+    skills: { paths: [...new Set([o.skillsDir, ...(o.extraSkillDirs ?? [])])] },
     mcp,
     ...(o.plugin ? { plugin: [`file://${o.plugin}`] } : {}),
     ...(o.model ? { model: o.model } : {}),
@@ -133,7 +134,9 @@ export class OpenCodeAgent extends TurnRunner {
       writeFileSync(plugin, openCodePlugin(ctx.sock));
       chmodSync(plugin, 0o644);
     }
-    const settings = ctx.sideChat ? { permission: "deny", share: "disabled", autoupdate: false } : openCodeConfig({ ...ctx, model: ctx.configure.model, plugin });
+    const settings = ctx.sideChat
+      ? { permission: "deny", share: "disabled", autoupdate: false }
+      : openCodeConfig({ ...ctx, extraSkillDirs: repoSkillDirs(ctx.cwd), model: ctx.configure.model, plugin });
     writeFileSync(config, JSON.stringify(settings, null, 2) + "\n");
     chmodSync(config, 0o644); // the agent's user reads it; references only, no values
     const env: NodeJS.ProcessEnv = { ...ctx.env, OPENCODE_CONFIG: config, OPENCODE_SERVER_PASSWORD: password, OPENCODE_DISABLE_AUTOUPDATE: "1" };
