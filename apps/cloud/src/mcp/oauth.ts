@@ -234,95 +234,351 @@ function renderConsentPage(opts: {
   const hiddenInputs = Object.entries(opts.hidden)
     .map(([k, v]) => `<input type="hidden" name="${h(k)}" value="${h(v)}">`)
     .join("\n      ");
-  const orgControl =
+  const selectedOrg = opts.orgs.find((o) => o.id === opts.selectedOrgId) ?? opts.orgs[0];
+  const monogram = (selectedOrg?.name?.trim()?.[0] ?? "D").toUpperCase();
+
+  const workspaceRow =
     opts.orgs.length > 1
-      ? `<label class="field">
-          <span class="label">Workspace</span>
-          <select name="org_id" class="select">
+      ? `<div class="row row-select">
+          <svg class="row-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M2.5 13.5h11M4 13.5V4.25A1.25 1.25 0 0 1 5.25 3h5.5A1.25 1.25 0 0 1 12 4.25v9.25M6.75 6h2.5M6.75 8.75h2.5M6.75 13.5v-2.25h2.5v2.25"/>
+          </svg>
+          <select name="org_id" aria-label="Select workspace" class="select">
             ${opts.orgs.map((o) => `<option value="${h(o.id)}"${o.id === opts.selectedOrgId ? " selected" : ""}>${h(o.name)}${o.personal ? " (Personal)" : ""}</option>`).join("\n            ")}
           </select>
-        </label>`
+          <svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+            <path d="M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3"/>
+          </svg>
+        </div>`
       : `<input type="hidden" name="org_id" value="${h(opts.selectedOrgId)}">
-        <div class="meta-row"><span class="muted">Workspace</span><span>${h(opts.orgs[0]?.name ?? "Personal")}</span></div>`;
+        <div class="row">
+          <div class="row-main">
+            <span class="badge" aria-hidden="true">${h(monogram)}</span>
+            <span class="row-title">${h(selectedOrg?.name ?? "Personal")}</span>
+          </div>
+          <span class="row-value">${selectedOrg?.personal ? "Personal" : "Workspace"}</span>
+        </div>`;
+
+  const scopes = [
+    {
+      label: "Start, message, stop, and archive workers",
+      icon: `<rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2"/><path d="m5 6.5 2 1.5-2 1.5M8.5 9.5h2.5"/>`,
+    },
+    {
+      label: "Read worker status, transcripts, and answers",
+      icon: `<path d="M3.5 3.25h9a1.25 1.25 0 0 1 1.25 1.25v7a1.25 1.25 0 0 1-1.25 1.25h-9A1.25 1.25 0 0 1 2.25 11.5v-7A1.25 1.25 0 0 1 3.5 3.25Z"/><path d="M5 6.5h6M5 9.25h4"/>`,
+    },
+    {
+      label: "List repositories and check live PR status",
+      icon: `<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/><path d="M4.5 5.5v5M11.5 10.5V7a2.5 2.5 0 0 0-2.5-2.5H7.5"/>`,
+    },
+    {
+      label: "Stay connected when you are away",
+      icon: `<path d="M13 8a5 5 0 1 1-1.35-3.42"/><path d="M13 2.75v2.75h-2.75"/>`,
+    },
+  ];
 
   return `<!doctype html>
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>Connect ${h(opts.clientName)} to Dorks</title>
+  <title>${h(opts.clientName)} access request — Dorks</title>
   <style>
     :root {
       color-scheme: light dark;
-      --bg: #fafafa; --card: #ffffff; --border: #e5e5e5; --fg: #171717; --muted: #737373;
-      --btn-bg: #171717; --btn-fg: #ffffff; --btn-hover: #262626; --sec-bg: #f5f5f5; --sec-hover: #ebebeb;
+      --bg: #ffffff;
+      --fg: #171717;
+      --muted: #595959;
+      --island: #fafafa;
+      --island-border: rgba(0, 0, 0, 0.075);
+      --divider: rgba(0, 0, 0, 0.07);
+      --badge-bg: rgba(0, 0, 0, 0.06);
+      --badge-fg: #404040;
+      --btn-bg: #171717;
+      --btn-fg: #ffffff;
+      --btn-hover: #2e2e2e;
+      --btn-sec-bg: #ffffff;
+      --btn-sec-border: rgba(0, 0, 0, 0.12);
+      --btn-sec-hover: #f5f5f5;
+      --ring: #3b6be8;
     }
     @media (prefers-color-scheme: dark) {
       :root {
-        --bg: #0a0a0a; --card: #141414; --border: #262626; --fg: #fafafa; --muted: #a3a3a3;
-        --btn-bg: #fafafa; --btn-fg: #0a0a0a; --btn-hover: #e5e5e5; --sec-bg: #1f1f1f; --sec-hover: #2a2a2a;
+        --bg: oklch(0.19 0 0);
+        --fg: oklch(0.95 0 0);
+        --muted: oklch(0.71 0 0);
+        --island: oklch(0.255 0 0);
+        --island-border: rgba(255, 255, 255, 0.08);
+        --divider: rgba(255, 255, 255, 0.075);
+        --badge-bg: rgba(255, 255, 255, 0.09);
+        --badge-fg: oklch(0.88 0 0);
+        --btn-bg: oklch(0.95 0 0);
+        --btn-fg: oklch(0.17 0 0);
+        --btn-hover: oklch(0.87 0 0);
+        --btn-sec-bg: oklch(0.235 0 0);
+        --btn-sec-border: rgba(255, 255, 255, 0.1);
+        --btn-sec-hover: oklch(0.285 0 0);
       }
     }
     * { box-sizing: border-box; }
     body {
-      margin: 0; min-height: 100vh; display: grid; place-items: center; padding: 20px;
-      background: var(--bg); color: var(--fg);
-      font: 14px/1.5 -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      margin: 0;
+      min-height: 100dvh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 24px 16px;
+      background: var(--bg);
+      color: var(--fg);
+      font: 400 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      -webkit-font-smoothing: antialiased;
     }
-    .card {
-      width: 100%; max-width: 400px; background: var(--card); border: 1px solid var(--border);
-      border-radius: 16px; padding: 28px; box-shadow: 0 8px 30px rgba(0,0,0,.06);
+    .shell {
+      width: 100%;
+      max-width: 380px;
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+      padding-bottom: 40px;
     }
-    h1 { margin: 0 0 6px; font-size: 18px; font-weight: 600; letter-spacing: -0.01em; }
-    .sub { margin: 0 0 20px; color: var(--muted); font-size: 13px; }
-    .perms {
-      margin: 0 0 20px; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px;
-      background: var(--bg); font-size: 13px;
+    .header {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 4px;
+      text-align: center;
     }
-    .perms ul { margin: 6px 0 0; padding-left: 18px; color: var(--muted); }
-    .perms li { margin: 3px 0; }
-    .meta-row {
-      display: flex; justify-content: space-between; align-items: center; gap: 12px;
-      padding: 10px 0; border-top: 1px solid var(--border); font-size: 13px;
+    h1 {
+      margin: 0;
+      font-size: 20px;
+      line-height: 28px;
+      font-weight: 500;
+      letter-spacing: -0.02em;
     }
-    .muted { color: var(--muted); }
-    .field { display: block; margin: 0 0 16px; }
-    .label { display: block; font-size: 12px; font-weight: 500; color: var(--muted); margin-bottom: 6px; }
+    .sub {
+      margin: 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 20px;
+    }
+    .form {
+      display: flex;
+      flex-direction: column;
+      gap: 28px;
+    }
+    .sections {
+      display: flex;
+      flex-direction: column;
+      gap: 20px;
+    }
+    .section {
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .section-label {
+      padding: 0 4px;
+      font-size: 12px;
+      line-height: 16px;
+      font-weight: 400;
+      color: var(--muted);
+    }
+    .island {
+      display: flex;
+      flex-direction: column;
+      overflow: hidden;
+      border-radius: 12px;
+      border: 1px solid var(--island-border);
+      background: var(--island);
+    }
+    .row {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 12px;
+      min-height: 44px;
+      padding: 10px 14px;
+    }
+    .row + .row {
+      border-top: 1px solid var(--divider);
+    }
+    .row-main {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      min-width: 0;
+    }
+    .row-title {
+      font-size: 13px;
+      font-weight: 500;
+      color: var(--fg);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row-label {
+      font-size: 13px;
+      color: var(--fg);
+      flex-shrink: 0;
+    }
+    .row-value {
+      font-size: 13px;
+      color: var(--muted);
+      overflow: hidden;
+      text-overflow: ellipsis;
+      white-space: nowrap;
+    }
+    .row-select {
+      position: relative;
+      padding: 0 14px;
+      gap: 10px;
+    }
+    .badge {
+      width: 22px;
+      height: 22px;
+      border-radius: 6px;
+      background: var(--badge-bg);
+      color: var(--badge-fg);
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      font-size: 11px;
+      font-weight: 500;
+      flex-shrink: 0;
+    }
+    .row-icon {
+      width: 16px;
+      height: 16px;
+      color: var(--muted);
+      flex-shrink: 0;
+    }
     .select {
-      width: 100%; height: 40px; padding: 0 12px; border-radius: 10px;
-      border: 1px solid var(--border); background: var(--card); color: var(--fg); font: inherit;
+      appearance: none;
+      -webkit-appearance: none;
+      width: 100%;
+      min-height: 44px;
+      padding: 0 24px 0 0;
+      border: 0;
+      background: transparent;
+      color: var(--fg);
+      font: 500 13px/20px inherit;
+      cursor: pointer;
+      outline: none;
     }
-    .actions { display: flex; gap: 10px; margin-top: 20px; }
+    .select option {
+      background: var(--island);
+      color: var(--fg);
+    }
+    .row-select:focus-within {
+      outline: 2px solid var(--ring);
+      outline-offset: -2px;
+      border-radius: 12px 12px 0 0;
+    }
+    .chevron {
+      position: absolute;
+      right: 12px;
+      width: 15px;
+      height: 15px;
+      color: var(--muted);
+      pointer-events: none;
+    }
+    .scopes {
+      margin: 0;
+      padding: 12px 14px;
+      list-style: none;
+      display: flex;
+      flex-direction: column;
+      gap: 10px;
+    }
+    .scope-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      line-height: 20px;
+      color: var(--fg);
+    }
+    .scope-icon {
+      width: 16px;
+      height: 16px;
+      flex-shrink: 0;
+      color: var(--muted);
+    }
+    .actions {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 12px;
+    }
     button {
-      flex: 1; height: 40px; border-radius: 999px; border: 1px solid transparent;
-      font: 500 14px/1 inherit; cursor: pointer;
+      height: 36px;
+      padding: 0 14px;
+      border-radius: 8px;
+      border: 1px solid transparent;
+      font: 500 13px/1 inherit;
+      cursor: pointer;
+      transition: background-color 140ms ease, border-color 140ms ease;
     }
-    .primary { background: var(--btn-bg); color: var(--btn-fg); }
-    .primary:hover { background: var(--btn-hover); }
-    .secondary { background: var(--sec-bg); color: var(--fg); border-color: var(--border); }
-    .secondary:hover { background: var(--sec-hover); }
+    button:focus-visible {
+      outline: 2px solid var(--ring);
+      outline-offset: 2px;
+    }
+    .primary {
+      background: var(--btn-bg);
+      color: var(--btn-fg);
+    }
+    .primary:hover {
+      background: var(--btn-hover);
+    }
+    .secondary {
+      background: var(--btn-sec-bg);
+      color: var(--fg);
+      border-color: var(--btn-sec-border);
+    }
+    .secondary:hover {
+      background: var(--btn-sec-hover);
+    }
   </style>
 </head>
 <body>
-  <main class="card">
-    <h1>Connect ${h(opts.clientName)}</h1>
-    <p class="sub">${h(opts.clientName)} wants to run Dorks workers on your behalf.</p>
-    <div class="perms">
-      <strong>This lets ${h(opts.clientName)}:</strong>
-      <ul>
-        <li>Start, message, stop, and archive workers</li>
-        <li>Read worker status, transcripts, and final answers</li>
-        <li>List workspace repositories and check live PR status</li>
-      </ul>
+  <main class="shell">
+    <div class="header">
+      <h1>${h(opts.clientName)} access request</h1>
+      <p class="sub">${h(opts.clientName)} is requesting access to your Dorks workspace</p>
     </div>
-    <form method="post" action="${AUTHORIZE_PATH}">
+    <form method="post" action="${AUTHORIZE_PATH}" class="form">
       <input type="hidden" name="csrf" value="${h(opts.csrf)}">
       ${hiddenInputs}
-      ${orgControl}
-      <div class="meta-row"><span class="muted">Account</span><span>${h(opts.userEmail)}</span></div>
+      <div class="sections">
+        <section class="section">
+          <span class="section-label">${opts.orgs.length > 1 ? "Select workspace" : "Workspace"}</span>
+          <div class="island">
+            ${workspaceRow}
+            <div class="row">
+              <span class="row-label">Account</span>
+              <span class="row-value">${h(opts.userEmail)}</span>
+            </div>
+          </div>
+        </section>
+        <section class="section">
+          <span class="section-label">Workspace scopes</span>
+          <div class="island">
+            <ul class="scopes">
+              ${scopes
+                .map(
+                  (s) => `<li class="scope-item">
+                <svg class="scope-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s.icon}</svg>
+                <span>${h(s.label)}</span>
+              </li>`,
+                )
+                .join("\n              ")}
+            </ul>
+          </div>
+        </section>
+      </div>
       <div class="actions">
         <button type="submit" name="decision" value="deny" class="secondary">Cancel</button>
-        <button type="submit" name="decision" value="approve" class="primary">Allow</button>
+        <button type="submit" name="decision" value="approve" class="primary">Confirm</button>
       </div>
     </form>
   </main>
@@ -434,6 +690,24 @@ async function userWorkspaces(env: Env, userId: string): Promise<{ id: string; n
   return allowed;
 }
 
+/** DEV-only preview of the OAuth consent page for visual checks without signing in. */
+mcpOAuthRoutes.get("/v1/dev/mcp/consent-preview", (c) => {
+  if (c.env.DEV !== "1") return c.json({ error: { code: "not_found", message: "Not found" } }, 404);
+  return c.html(
+    renderConsentPage({
+      clientName: c.req.query("client") || "Eevee",
+      userEmail: "rodrigo@handlemotion.com",
+      orgs: [
+        { id: "org_hm", name: "Handlemotion", personal: false },
+        { id: "org_p", name: "Rodrigo", personal: true },
+      ],
+      selectedOrgId: "org_hm",
+      csrf: "preview",
+      hidden: {},
+    }),
+  );
+});
+
 /** OAuth 2.1 Authorization Endpoint (GET): sign in via dorks.build if needed, then render workspace consent. */
 mcpOAuthRoutes.get(AUTHORIZE_PATH, async (c) => {
   const clientId = c.req.query("client_id") ?? "";
@@ -476,7 +750,8 @@ mcpOAuthRoutes.get(AUTHORIZE_PATH, async (c) => {
   c.header("Set-Cookie", `${CSRF_COOKIE}=${csrf}; HttpOnly; SameSite=Lax; Path=${AUTHORIZE_PATH}; Max-Age=600${secure ? "; Secure" : ""}`);
   c.header("Cache-Control", "no-store");
   c.header("X-Frame-Options", "DENY");
-  c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; form-action 'self'; frame-ancestors 'none'");
+  // Omit `form-action`: Chromium enforces `form-action` on 302 redirects from POST form submissions, which blocks OAuth callback redirects to external redirect_uris.
+  c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
 
   return c.html(
     renderConsentPage({
