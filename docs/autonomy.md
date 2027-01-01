@@ -37,14 +37,25 @@ taken since that change is sent back once to show one: the user reviews visual w
 its answer links none of the running previews the worker opened in the user's Artifacts (`preview_show`, a UI service, or a
 `screenshot_share` page, below): the user also clicks through visual work, and the preview URL is how they reach it.
 
-## Waiting for a run
+## Waiting without staying awake
 
-A worker with nothing left to do but wait for a GitHub Actions run calls `run_wait` with the run's URL and ends its turn (Linux workers;
-`infra/bridge/src/mcp.ts`, `apps/cloud/src/runtime/runWaits.ts`). A command that waits in the background instead keeps the turn, the model
-and the box going for as long as the run takes. The Worker keeps the wait (`runtime_run_waits`), the box sleeps after its usual idle
-minutes, and the App's `workflow_run` webhook wakes the worker with the conclusion and the line it left itself. The minute cron reads
-the waited-for runs too, for a webhook that never came, and wakes the worker after 6 hours whatever happened. A run that has already ended
-is answered at once. The Stop gates let the waiting turn go; they hold for the turn that finishes the work.
+A worker with nothing left to do but wait calls `wait_for` (or `run_wait` for GitHub Actions) and ends its turn (Linux workers;
+`infra/bridge/src/mcp.ts`, `apps/cloud/src/runtime/waits.ts`, `apps/cloud/src/runtime/runWaits.ts`). Running `sleep`, in-sandbox timers,
+or a polling command instead keeps the turn, the model and the box billed while awake, and in-sandbox background timers are wiped out
+when the box sleeps or the server restarts.
+
+The Worker keeps durable waits in D1 (`runtime_waits` and `runtime_run_waits`), the box sleeps after its usual idle minutes, and the
+Worker wakes the worker with a `<dorks-event>` turn carrying the result and the continuation line (`next`) it left itself:
+
+- **`timer`**: wakes after `seconds` (30 s to 24 h) or at an ISO timestamp (`until`). Timers under a minute also schedule a delayed Queue message; the minute cron (`waitTick`) backs every timer.
+- **`github_run`** (also `run_wait`): wakes from the App's `workflow_run` webhook at once, backed by the minute cron (`runWaitTick`), and gives up after 6 hours.
+- **`simulator_build`**: polls a Run Cloud Xcode build (`xcb_...`) in the minute cron and wakes with `assetId`, `zone`, or failure logs (gives up after 2 hours).
+- **`dork`**: wakes when a peer worker in the same workspace settles (`idle`, `sleeping`, or `error` with nothing queued), triggered on transition in `lifecycle.ts` and backed by the minute cron (gives up after 6 hours).
+
+Any condition that is already complete answers immediately without registering a wait. Workers can inspect or cancel active waits with
+`wait_list` and `wait_cancel`. The Stop gates let a waiting turn end; `SessionStart` (`startup`, `resume`, `compact`) lists active
+durable waits so compaction or a restart never drops them from context; and the UI shows what an idle or sleeping worker is waiting on
+instead of reading as asleep.
 
 ## Stacks
 

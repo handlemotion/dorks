@@ -44,6 +44,7 @@ import { LocalError, localOp } from "./local";
 import { VaultError, vaultOp } from "./vault";
 import { GithubOpError, sessionGithub, subscribePr, unsubscribePr } from "./github";
 import { runWaitOp } from "./runWaits";
+import { WaitError, waitOp } from "./waits";
 import { GithubAppError } from "../github/app";
 import { buildOp } from "./buildAgent";
 import { buildVarValues, getBuild } from "./builds";
@@ -613,6 +614,8 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (op === "unsubscribe_pr") return c.json({ result: await unsubscribePr(env, s, args) });
     // The agent's run_wait (src/runtime/runWaits.ts): it sleeps until a GitHub Actions run ends.
     if (op === "run_wait") return c.json({ result: await runWaitOp(env, s, args) });
+    // The agent's wait_for / wait_list / wait_cancel (src/runtime/waits.ts): durable waits that let the box sleep.
+    if (op === "wait") return c.json({ result: await waitOp(env, s, args) });
     if (op === "comment") return c.json({ result: await commentOp(env, s, args) });
     // The agent's machine_* tools (src/runtime/buildAgent.ts): its own session's build only.
     if (op === "build") return c.json({ result: await buildOp(env, s, args) });
@@ -673,7 +676,7 @@ bridgeRoutes.post("/v1/bridge/:id/rpc", bridgeAuth, async (c) => {
     if (e instanceof PrError || e instanceof SelfConfigError) return fail(e.status, e.code, e.message);
     if (e instanceof AutomationError) return fail(e.status, e.code, e.message);
     if (e instanceof SimulatorError) return fail(e.status, e.code, e.message);
-    if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError)
+    if (e instanceof PreviewError || e instanceof SkillError || e instanceof ShipError || e instanceof DebugError || e instanceof FeedbackError || e instanceof CrewError || e instanceof WaitError)
       return fail(e.status, e.code, e.message);
     throw e;
   }

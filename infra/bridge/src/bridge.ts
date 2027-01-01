@@ -6,6 +6,7 @@ import {
   questionRequest,
   withContext,
   type CrewRole,
+  type DorkWait,
   type MessageContext,
   type McpServerConfig,
   type PrRef,
@@ -298,6 +299,10 @@ export class Bridge {
       beforeBash: (command) => {
         this.turns.step(command); // what was running, should the turn die under it
         return this.resize.gate.before(command);
+      },
+      waits: async () => {
+        const r = (await callBackend(this.t, this.log, () => this.t.wait({ action: "list" }))) as { waits?: DorkWait[] } | null;
+        return Array.isArray(r?.waits) ? r.waits : null;
       },
       previews: () => [...this.shownPreviews],
       // A crew coordinator writes no code.

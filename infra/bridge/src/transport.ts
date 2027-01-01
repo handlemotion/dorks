@@ -53,6 +53,8 @@ export interface Transport {
   comment(args: Record<string, unknown>): Promise<unknown>;
   /** The run_wait MCP tool (docs/autonomy.md, "Waiting for a run"): the Worker wakes this worker when the GitHub Actions run ends. */
   runWait(args: Record<string, unknown>): Promise<unknown>;
+  /** The wait_for / wait_list / wait_cancel MCP tools (docs/autonomy.md): durable Worker-side waits that let the box sleep. */
+  wait(args: Record<string, unknown>): Promise<unknown>;
   /** The feedback_send MCP tool (docs/feedback.md): the server files the report as an issue in the Dorks repository. */
   feedback(args: Record<string, unknown>): Promise<unknown>;
   /** A Linux worker's hosted iOS simulator (docs/mac-workers.md): `action` is one of SIMULATOR_ACTIONS. The Worker holds the Run Cloud key. */

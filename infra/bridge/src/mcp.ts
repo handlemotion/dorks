@@ -478,6 +478,108 @@ const TOOLS: Tool[] = [
         : `The run has already ended: ${r.conclusion}. Carry on.`;
     },
   },
+  {
+    name: "wait_for",
+    title: "Sleep until a timer, build, run, or peer worker finishes",
+    description:
+      "Durable Worker-side wait: call this and end your turn so your sandbox sleeps for free instead of running `sleep`, in-sandbox timers, or polling loops (which bill while awake and are wiped out on sandbox sleep or server restart). " +
+      "A <dorks-event> turn wakes you reliably with your `next` note when the condition completes. Supports: " +
+      "`timer` (wake after `seconds`, 30–86400, or at ISO timestamp `until`), " +
+      "`github_run` (GitHub Actions run URL in `run`), " +
+      "`simulator_build` (Run Cloud Xcode build ID `xcb_...` in `buildId`), or " +
+      "`dork` (another worker's id in `dorkId` — wakes when its turn finishes). " +
+      "Release any leased simulator before sleeping. If the target has already finished, it answers immediately.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        kind: { type: "string", enum: ["timer", "github_run", "simulator_build", "dork"], description: "What to wait for." },
+        seconds: { type: "number", description: "For kind='timer': delay in seconds (30 to 86400)." },
+        until: { type: "string", description: "For kind='timer': ISO-8601 timestamp when to wake (30s to 24h in the future)." },
+        run: { type: "string", description: "For kind='github_run': GitHub Actions run URL (https://github.com/owner/name/actions/runs/123)." },
+        buildId: { type: "string", description: "For kind='simulator_build': Run Cloud build ID (xcb_...)." },
+        dorkId: { type: "string", description: "For kind='dork': peer worker ID to wait on." },
+        label: { type: "string", description: "Optional short label shown in the UI while sleeping (e.g. 'production deploy', 'Aside session')." },
+        next: { type: "string", description: "One line on what you will do when woken, given back to you then." },
+      },
+      required: ["kind"],
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: false, openWorldHint: true },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      const kind = args.kind;
+      if (kind !== "timer" && kind !== "github_run" && kind !== "simulator_build" && kind !== "dork") {
+        throw new ToolError("`kind` must be timer, github_run, simulator_build or dork.");
+      }
+      const payload: Record<string, unknown> = {
+        action: "create",
+        kind,
+        ...(typeof args.seconds === "number" ? { seconds: args.seconds } : {}),
+        ...(typeof args.until === "string" ? { until: args.until } : {}),
+        ...(typeof args.run === "string" ? { run: args.run } : {}),
+        ...(typeof args.buildId === "string" ? { buildId: args.buildId } : {}),
+        ...(typeof args.dorkId === "string" ? { dorkId: args.dorkId } : {}),
+        ...(typeof args.label === "string" ? { label: args.label } : {}),
+        ...(typeof args.next === "string" ? { note: args.next } : {}),
+      };
+      const r = await rpcCall<Record<string, unknown>>(sock, "wait.op", payload);
+      if (r.waiting) {
+        const due = typeof r.dueAt === "number" ? ` (due ${new Date(r.dueAt).toISOString()})` : "";
+        return `Durable wait ${String(r.id ?? "")} registered for ${String(r.label ?? kind)}${due}. End your turn now with one short line to the user on what you are waiting for; do not poll or sleep.`;
+      }
+      if (kind === "github_run") return `The run has already ended: ${String(r.conclusion ?? "unknown")}. Carry on.`;
+      if (kind === "simulator_build") {
+        const asset = r.assetId ? ` assetId=${String(r.assetId)}${r.zone ? ` zone=${String(r.zone)}` : ""}` : "";
+        const fail = r.failure ? ` (${String(r.failure)})` : "";
+        return `Run Cloud build already ended: ${String(r.status ?? "unknown")}${asset}${fail}. Carry on.`;
+      }
+      if (kind === "dork") {
+        const preview = r.preview ? ` Latest reply: ${String(r.preview)}` : "";
+        return `Worker is already ${String(r.state ?? "idle")}.${preview} Carry on.`;
+      }
+      return "Already complete. Carry on.";
+    },
+  },
+  {
+    name: "wait_list",
+    title: "List active durable waits",
+    description: "List all active Worker-side durable waits registered for this worker (timers, GitHub Actions runs, Run Cloud builds, peer workers).",
+    inputSchema: { type: "object", properties: {}, additionalProperties: false },
+    annotations: { readOnlyHint: true, idempotentHint: true, destructiveHint: false, openWorldHint: false },
+    runtimes: ["linux"],
+    async run(_args, sock) {
+      const r = await rpcCall<{ waits?: { id: string; kind: string; label: string; note?: string; dueAt?: number }[] }>(sock, "wait.op", { action: "list" });
+      const waits = r.waits ?? [];
+      if (!waits.length) return "No active durable waits.";
+      return waits
+        .map((w) => `- [${w.id}] ${w.kind}: ${w.label}${w.dueAt ? ` (due ${new Date(w.dueAt).toISOString()})` : ""}${w.note ? ` — next: ${w.note}` : ""}`)
+        .join("\n");
+    },
+  },
+  {
+    name: "wait_cancel",
+    title: "Cancel durable waits",
+    description: "Cancel one pending durable wait by `id` (from `wait_for` or `wait_list`), or pass `all: true` to cancel every active wait for this worker.",
+    inputSchema: {
+      type: "object",
+      properties: {
+        id: { type: "string", description: "Wait ID to cancel." },
+        all: { type: "boolean", description: "Cancel all active waits for this worker." },
+      },
+      additionalProperties: false,
+    },
+    annotations: { readOnlyHint: false, idempotentHint: true, destructiveHint: true, openWorldHint: false },
+    runtimes: ["linux"],
+    async run(args, sock) {
+      const r = await rpcCall<{ cancelled?: number }>(sock, "wait.op", {
+        action: "cancel",
+        ...(typeof args.id === "string" ? { id: args.id } : {}),
+        ...(args.all === true ? { all: true } : {}),
+      });
+      const n = r.cancelled ?? 0;
+      return n === 0 ? "No matching active wait found." : `Cancelled ${n} durable wait${n === 1 ? "" : "s"}.`;
+    },
+  },
   // A hosted iOS simulator for a Linux worker (docs/mac-workers.md, "Simulators on Linux"): leased from Run Cloud through the Worker, which
   // holds the team's key and runs every action (simulator.ts). Not on a Mac (it has Xcode's own).
   {
@@ -2693,7 +2795,7 @@ function formatXcodeBuild(b: XcodeBuildInfo, logTail: string | null): string {
     const detail = [b.failure?.reason, b.failure?.stage ? `stage: ${b.failure.stage}` : "", b.failure?.action].filter(Boolean).join(" — ");
     throw new ToolError(`Run Cloud build ${b.id} ${b.status}${detail ? `: ${detail}` : ""}${logTail ? `\n\nBuild log tail:\n${logTail}` : ""}`);
   }
-  return `Run Cloud build ${b.id} is still ${b.status}${b.reuse?.mode === "rebundle" ? " (rebundle)" : ""}. Call simulator_build with buildId "${b.id}" to keep waiting.`;
+  return `Run Cloud build ${b.id} is still ${b.status}${b.reuse?.mode === "rebundle" ? " (rebundle)" : ""}. Call wait_for with kind "simulator_build" and buildId "${b.id}" to sleep until it finishes, or call simulator_build with buildId "${b.id}" to keep polling.`;
 }
 
 // ---------------------------------------------------------------- crew tools (docs/crew.md)

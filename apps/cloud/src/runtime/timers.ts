@@ -10,6 +10,7 @@ import { macTimeout, startFailed } from "./startFailure";
 import { shipTick } from "./ships";
 import { prTick } from "./github";
 import { runWaitTick } from "./runWaits";
+import { fireWaitTimer, WAIT_TIMER_PREFIX, waitTick } from "./waits";
 import { expireInput, INPUT_EXPIRY_TIMER } from "./inputs";
 import { expireVaultRequest, VAULT_EXPIRY_TIMER } from "./vault";
 import { expireLocal, LOCAL_EXPIRY_TIMER } from "./local";
@@ -46,6 +47,7 @@ export async function fireTimer(env: RuntimeEnv, sessionId: string, name: string
   else if (name.startsWith(INPUT_EXPIRY_TIMER)) await expireInput(env, name.slice(INPUT_EXPIRY_TIMER.length));
   else if (name.startsWith(LOCAL_EXPIRY_TIMER)) await expireLocal(env, name.slice(LOCAL_EXPIRY_TIMER.length));
   else if (name.startsWith(VAULT_EXPIRY_TIMER)) await expireVaultRequest(env, name.slice(VAULT_EXPIRY_TIMER.length));
+  else if (name.startsWith(WAIT_TIMER_PREFIX)) await fireWaitTimer(env, name.slice(WAIT_TIMER_PREFIX.length));
   return true;
 }
 
@@ -94,9 +96,11 @@ export async function runtimeTick(env: RuntimeEnv, now = Date.now()) {
   const prs = await prTick(env, now).catch((e) => (console.error("runtime: prs", e instanceof Error ? e.message : e), 0));
   // Workers asleep until a run ends (src/runtime/runWaits.ts): one whose webhook never came.
   const runs = await runWaitTick(env, now).catch((e) => (console.error("runtime: run waits", e instanceof Error ? e.message : e), 0));
+  // Workers asleep on durable waits (src/runtime/waits.ts): timers, Run Cloud builds, peer workers.
+  const waits = await waitTick(env, now).catch((e) => (console.error("runtime: waits", e instanceof Error ? e.message : e), 0));
   // Expo push delivery receipts (src/runtime/push.ts): surface APNs errors and prune dead device tokens.
   const pushReceipts = await checkPushReceipts(env, now).catch((e) => (console.error("runtime: push receipts", e instanceof Error ? e.message : e), { ok: 0, errors: 0, expired: 0 }));
-  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs, runs, pushReceipts };
+  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs, runs, waits, pushReceipts };
 }
 
 /** A working session whose bridge stayed silent this long, through the kicks below: its machine is gone or hung, and the turn with it. */

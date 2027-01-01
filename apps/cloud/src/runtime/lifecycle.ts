@@ -283,9 +283,23 @@ export async function dispatch(env: RuntimeEnv, id: string, input: Input, patch:
     console.log(`runtime ${id.slice(0, 8)}: ${row.state} --${input.t}--> ${r.state}${r.effects.length ? ` [${r.effects.join(", ")}]` : ""}`);
     // A turn that did not finish is never silent: a worker that fails with work in hand tells its coordinator why (src/runtime/crew.ts).
     if (r.state === "error" && row.state !== "error" && (row.state === "working" || !!row.queued)) reportDeathLater(env, id, patch.error ?? row.last_error ?? "");
+    // Wake peer workers sleeping on this worker's turn completion (src/runtime/waits.ts).
+    if (!queued && (r.state === "idle" || r.state === "sleeping" || r.state === "error") && (row.state === "working" || row.state === "creating" || row.state === "waking")) {
+      notifyDorkWaitsLater(env, id);
+    }
     return r;
   }
   throw new Error(`runtime: session ${id} kept changing under ${input.t}`);
+}
+
+/** waits.ts notifyDorkWaits after the transition, kept alive with waitUntil. */
+function notifyDorkWaitsLater(env: RuntimeEnv, id: string) {
+  const run = import("./waits").then(({ notifyDorkWaits }) => notifyDorkWaits(env, id)).catch((e) => console.error("waits: notifyDorkWaits failed", e instanceof Error ? e.message : e));
+  try {
+    waitUntil(run);
+  } catch {
+    // outside a Worker invocation (tests): the promise still runs
+  }
 }
 
 /** crew.ts reportDeath after the transition, kept alive with waitUntil. Imported when needed: crew.ts imports this file. */
