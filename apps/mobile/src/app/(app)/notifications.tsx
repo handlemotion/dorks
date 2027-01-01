@@ -2,7 +2,7 @@ import { useDorks } from "@dorks/client/react";
 import { useFocusEffect } from "expo-router";
 import { Bell } from "@/components/icons";
 import { useCallback, useMemo, useState } from "react";
-import { ActivityIndicator, Linking, ScrollView, StyleSheet, Switch } from "react-native";
+import { ActivityIndicator, Linking, Platform, ScrollView, StyleSheet, Switch } from "react-native";
 import { DorkFace } from "@/components/DorkFace";
 import { Group, Row } from "@/components/Grouped";
 import { cloud, type PushSettings } from "@/lib/cloud";
@@ -10,6 +10,7 @@ import { errorText } from "@/lib/format";
 import { askForPush, pushPermission, registerPush } from "@/lib/push";
 import { dorkPagesOf, faceSeedOf } from "@/lib/screenKind";
 import { useColors } from "@/lib/theme";
+import { useLiveActivitiesEnabled } from "@/lib/widgets";
 import { useWorkspace } from "@/lib/workspaces";
 
 type Permission = Awaited<ReturnType<typeof pushPermission>>;
@@ -27,6 +28,7 @@ export default function NotificationsScreen() {
   const [settings, setSettings] = useState<PushSettings>();
   const [permission, setPermission] = useState<Permission>();
   const [error, setError] = useState<string>();
+  const [liveActivities, setLiveActivities] = useLiveActivitiesEnabled();
 
   useFocusEffect(
     useCallback(() => {
@@ -69,6 +71,11 @@ export default function NotificationsScreen() {
       {settings && (
         <Group footer="Replies, questions, cards to answer, and finished worker tasks on every device you're signed in on. Never while you already have that chat open.">
           <Row label="Notifications" right={<Switch value={enabled} onValueChange={(on) => change({ enabled: on }, { ...settings, enabled: on })} accessibilityLabel="Notifications" />} />
+        </Group>
+      )}
+      {Platform.OS === "ios" && (
+        <Group footer="Show running sessions on your Lock Screen and Dynamic Island.">
+          <Row label="Live Activities" right={<Switch value={liveActivities} onValueChange={setLiveActivities} accessibilityLabel="Live Activities" />} />
         </Group>
       )}
       {settings && enabled && pages.length > 0 && (

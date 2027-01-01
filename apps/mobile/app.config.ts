@@ -45,6 +45,14 @@ export default ({ config }: ConfigContext): ExpoConfig => {
       // Push notifications from your dorks (docs/mobile.md, "Notifications"): the APNs entitlement, "development" here; Xcode writes
       // "production" into the App Store archive.
       "expo-notifications",
+      // Home Screen widgets and Live Activities (docs/mobile.md, "Widgets and Live Activities").
+      [
+        "./modules/widgets/plugin/withDorksWidgets.js",
+        {
+          bundleIdentifier: "build.dorks.ios.widgets",
+          groupIdentifier: "group.build.dorks.ios",
+        },
+      ],
     ],
     runtimeVersion: { policy: "fingerprint" },
     // Only the local simulator runner uses this cache. Its absolute path would make the release fingerprint vary between machines.

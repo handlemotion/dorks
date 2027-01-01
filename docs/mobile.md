@@ -223,6 +223,13 @@ said nothing else). iOS groups them per dork (`threadId`), and a tap opens that 
   config plugin; the App Store profile carries it, [ios-builds](ios-builds.md)). Expo sends to APNs with the team's APNs key, uploaded
   to the Expo project (`eas credentials -p ios`, Push Notifications).
 
+### Widgets and Live Activities
+
+A local SwiftUI WidgetKit + ActivityKit extension (`apps/mobile/modules/widgets`, target `DorksWidgetsExtension`, bundle `build.dorks.ios.widgets`, App Group `group.build.dorks.ios`) runs with no JavaScript runtime:
+
+- **Sessions widget** (`apps/mobile/modules/widgets/ios/Extension/DorksSessionsWidget.swift`): Small (3 rows), Medium (4 rows) and Large (8 rows) Home Screen widget listing recent top-level sessions with their status (working, unread, attention, error, PR open/merged/closed) and PR number. Tapping a row in Medium or Large opens `dorks://chat/<id>`.
+- **Live Activity** (`apps/mobile/modules/widgets/ios/Extension/DorksSessionLiveActivity.swift`): Lock Screen banner and Dynamic Island (compact, minimal, expanded) for active runs with a native SwiftUI elapsed timer, extra running count, and deep link to the active session. When active work finishes, it shows the result briefly before dismissing. Controlled from Account › Notifications (Live Activities switch, on by default).
+
 ### Updates and releases
 
 - Build profiles `development`, `preview` (internal) and `production` (TestFlight). Production builds run on our GitHub macOS runner
