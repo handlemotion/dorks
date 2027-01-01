@@ -20,7 +20,7 @@ mode's identifier; it is never shown or said.
 
 Cloud workers run crews (`apps/cloud/src/runtime/crew.ts`). A worker started as a dork is configured as a `coordinator`; a worker it starts
 with `dork_create` is its worker (`parent_id`), configured as a `worker`; every other cloud worker is a plain worker (below). The Worker answers the
-bridge's `crew` op for each scope and sends each finished worker turn to its dork as a report. There is no MCP endpoint for the owner's other agents.
+bridge's `crew` op for each scope and sends each finished worker turn to its dork as a report. External agents connect over the worker-first remote MCP server at `/mcp` ([MCP servers](mcp.md#external-mcp-server)).
 
 ## Design
 

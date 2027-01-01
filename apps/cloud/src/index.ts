@@ -18,6 +18,7 @@ import { macRoutes } from "./runtime/macRuntime";
 import { vncRoutes } from "./runtime/vnc";
 import { sweepRuntimes } from "./runtime/simulators";
 import { customizeApi } from "./runtime/customize";
+import { externalMcpRoutes } from "./mcp/server";
 import { modelCredentialsApi } from "./runtime/modelCredentials-api";
 import { dictationApi } from "./runtime/dictation-api";
 import { appRoutes } from "./runtime/appRoutes";
@@ -144,6 +145,8 @@ app.route("/", macRoutes);
 app.route("/", vncRoutes);
 // Customize for cloud orgs: MCP servers (/v1/orgs/:orgId/api/mcp-servers*).
 app.route("/", customizeApi);
+// External remote MCP server for third-party orchestrators (/mcp, OAuth 2.1 discovery and grant flow).
+app.route("/", externalMcpRoutes);
 // A dork's connect card: OpenRouter's PKCE sign-in callback (src/runtime/modelCredentials.ts).
 app.route("/", modelCredentialsApi);
 // apps/server's /api/github/repos, /api/snapshot, /api/usage and session PR subscriptions for cloud orgs (src/runtime/appRoutes.ts).

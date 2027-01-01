@@ -52,3 +52,10 @@ box (dorks-cloud `src/runtime/mcpOAuthFlow.ts` for the protocol, `src/runtime/mc
 Names are lowercase (`^[a-z][a-z0-9_-]{0,31}$`); `dorks` and `computer` (Boat's computer-use server) are reserved. Codex workers get
 the same servers as per-thread config overrides on `thread/start` (`mcp_servers.<name>`, over Codex's stdin, never argv or a file); a
 header that is one `${DORKS_MCP_…}` reference stays a reference through `env_http_headers` (`infra/bridge/src/codex.ts`, `codexMcpConfig`).
+
+## External MCP server
+
+`dorks-cloud` also exposes a hosted remote MCP server at `https://api.dorks.build/mcp` (`apps/cloud/src/mcp/`) so external agents (such as Eevee, Claude, or Cursor) can run Dorks workers directly.
+
+- **Worker-first surface (`src/mcp/tools.ts`):** external clients act as the coordinator themselves, so the server exposes 9 worker-first tools (`worker_create`, `worker_list`, `worker_get`, `worker_read`, `worker_send`, `worker_stop`, `worker_archive`, `repo_list`, `pr_status`). Coordinators (`mode: "nerd"`) are never created or listed through `/mcp`. `worker_create` resolves unambiguous short repository names, picks the build cloning the repo, and uses the member's model roster automatically.
+- **OAuth 2.1 (`src/mcp/oauth.ts`, migration `0085_external_mcp_oauth.sql`):** unauthenticated requests return `401` with RFC 9728 `resource_metadata` pointing at `/.well-known/oauth-protected-resource/mcp`. Supports RFC 8414 metadata (`/.well-known/oauth-authorization-server`), RFC 7591 dynamic client registration (`/oauth/mcp/register`), Client ID Metadata Documents, PKCE S256, workspace consent at `/oauth/mcp/authorize` (signing in via `dorks.build/login` when needed), rotating refresh tokens with reuse revocation at `/oauth/mcp/token`, and RFC 7009 revocation at `/oauth/mcp/revoke`.
