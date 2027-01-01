@@ -109,8 +109,9 @@ private struct LockScreenBannerView: View {
         }
       }
     }
-    .padding(.horizontal, 16)
-    .padding(.vertical, 14)
+    .padding(.horizontal, 18)
+    .padding(.vertical, 18)
+    .background(ChatBackdropGradient(isDark: colorScheme == .dark, includeBase: false))
   }
 }
 
@@ -126,7 +127,7 @@ private struct ActivityStatusGlyph: View {
   var body: some View {
     switch status {
     case .working:
-      OpenArcSpinner(color: onDark ? Color(white: 0.85) : palette.text, size: size, lineWidth: 1.6)
+      ActiveBeaconGlyph(color: palette.live, size: size)
     case .attention:
       Circle()
         .fill(palette.amber)
