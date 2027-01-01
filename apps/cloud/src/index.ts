@@ -77,6 +77,8 @@ app.use("/api/auth/*", webCors);
 app.use("/v1/sign-in-methods", webCors);
 // dorks.build asks for the desktop app's handoff code with the browser's session (src/app-handoff.ts).
 app.use("/v1/app-handoff", webCors);
+// dorks.build/oauth/consent reads and answers external MCP OAuth consent with the browser's session (src/mcp/oauth.ts).
+app.use("/v1/oauth/mcp/*", webCors);
 // Browser onboarding and the hosted web app on dorks.build call these with the same session cookie:
 // the org switcher and team routes, each org's UI API (secrets, MCP servers, ...), realtime tokens, profile, and billing.
 app.use("/v1/orgs", webCors);

@@ -2,18 +2,20 @@
 // Implements RFC 9728 (Protected Resource Metadata), RFC 8414 (Authorization Server Metadata),
 // RFC 7591 (Dynamic Client Registration), Client ID Metadata Documents, PKCE S256,
 // RFC 8707 (resource indicator), rotating refresh tokens with reuse detection, and RFC 7009 revocation.
+// The consent UI lives in the real React site at https://dorks.build/oauth/consent and talks to
+// GET/POST /v1/oauth/mcp/consent with the user's Better Auth session cookie.
 import { Hono, type Context } from "hono";
 import { cors } from "hono/cors";
-import { getAuth } from "../auth";
 import { ensurePersonalOrg } from "../personal-org";
 import { randomToken, sha256b64url } from "../runtime/mcpOAuthFlow";
-import type { AppEnv } from "../session";
+import { session, type AppEnv } from "../session";
 import { workspaceRole } from "../teams";
 import { bearer, rateLimit, sha256 } from "../util";
 
 export const MCP_PATH = "/mcp";
 export const MCP_SCOPE = "workers";
 const AUTHORIZE_PATH = "/oauth/mcp/authorize";
+const CONSENT_API_PATH = "/v1/oauth/mcp/consent";
 const TOKEN_PATH = "/oauth/mcp/token";
 const REGISTER_PATH = "/oauth/mcp/register";
 const REVOKE_PATH = "/oauth/mcp/revoke";
@@ -26,7 +28,6 @@ const ACCESS_TTL_S = 3600;
 const REFRESH_TTL_MS = 90 * 24 * 3600_000;
 const REGISTER_LIMIT = 20;
 const TOKEN_LIMIT = 60;
-const CSRF_COOKIE = "dorks_mcp_csrf";
 const PKCE_CHALLENGE = /^[A-Za-z0-9_-]{43,128}$/;
 
 export interface McpPrincipal {
@@ -44,6 +45,15 @@ interface RegisteredClient {
   clientId: string;
   clientName: string;
   redirectUris: string[];
+}
+
+interface ValidatedAuthorize {
+  client: RegisteredClient;
+  redirectUri: string;
+  codeChallenge: string;
+  state: string;
+  scope: string;
+  resource: string;
 }
 
 export const mcpOrigin = (env: Env, requestUrl: string): string => new URL(env.BETTER_AUTH_URL || requestUrl).origin;
@@ -110,19 +120,6 @@ function matchesResource(supplied: string | null | undefined, expected: string):
   return !!a && !!b && a === b;
 }
 
-const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
-
-function readCookie(req: Request, name: string): string | null {
-  const header = req.headers.get("cookie");
-  if (!header) return null;
-  for (const part of header.split(";")) {
-    const eq = part.indexOf("=");
-    if (eq < 0) continue;
-    if (part.slice(0, eq).trim() === name) return decodeURIComponent(part.slice(eq + 1).trim());
-  }
-  return null;
-}
-
 /** Resolves a client from D1 (RFC 7591 DCR) or a public HTTPS Client ID Metadata Document. */
 async function resolveClient(env: Env, clientId: string): Promise<RegisteredClient | null> {
   if (!clientId || clientId.length > 512) return null;
@@ -137,7 +134,6 @@ async function resolveClient(env: Env, clientId: string): Promise<RegisteredClie
       return null;
     }
   }
-  // Client ID Metadata Document (MCP 2025-11-25 / 2026-07-28): a public https:// URL whose JSON repeats client_id and redirect_uris.
   if (clientId.startsWith("https://")) {
     try {
       const u = new URL(clientId);
@@ -183,6 +179,42 @@ async function parseFormOrJson(req: Request): Promise<Record<string, string>> {
   return out;
 }
 
+async function validateAuthorizeParams(
+  c: Context<AppEnv>,
+  p: {
+    client_id?: string;
+    redirect_uri?: string;
+    response_type?: string;
+    code_challenge?: string;
+    code_challenge_method?: string;
+    state?: string;
+    scope?: string;
+    resource?: string;
+  },
+): Promise<ValidatedAuthorize | Response> {
+  const clientId = p.client_id ?? "";
+  const redirectUri = p.redirect_uri ?? "";
+  const responseType = p.response_type ?? "";
+  const codeChallenge = p.code_challenge ?? "";
+  const codeChallengeMethod = p.code_challenge_method ?? "";
+  const state = p.state ?? "";
+  const scope = p.scope?.trim() || MCP_SCOPE;
+  const expectedResource = mcpResourceUrl(c.env, c.req.url);
+
+  const client = await resolveClient(c.env, clientId);
+  if (!client || !client.redirectUris.includes(redirectUri)) {
+    return oauthError(c, 400, "invalid_client", "Unknown client_id or unregistered redirect_uri");
+  }
+  if (responseType !== "code") return oauthError(c, 400, "unsupported_response_type", "response_type must be code");
+  if (codeChallengeMethod !== "S256" || !PKCE_CHALLENGE.test(codeChallenge)) {
+    return oauthError(c, 400, "invalid_request", "PKCE S256 code_challenge is required");
+  }
+  if (!matchesResource(p.resource, expectedResource)) {
+    return oauthError(c, 400, "invalid_target", `resource must be ${expectedResource}`);
+  }
+  return { client, redirectUri, codeChallenge, state, scope, resource: expectedResource };
+}
+
 /** Authenticates an incoming /mcp request using an OAuth 2.1 Bearer access token. */
 export async function authenticateMcpToken(env: Env, req: Request): Promise<McpPrincipal | null> {
   const token = bearer(req);
@@ -208,7 +240,6 @@ export async function authenticateMcpToken(env: Env, req: Request): Promise<McpP
       org_name: string;
     }>();
   if (!row) return null;
-  // Re-verify active workspace access so removed team members or downgraded orgs lose access immediately.
   if (!(await workspaceRole(env, row.org_id, row.user_id))) return null;
   return {
     userId: row.user_id,
@@ -220,370 +251,6 @@ export async function authenticateMcpToken(env: Env, req: Request): Promise<McpP
     grantId: row.grant_id,
     clientName: row.client_name,
   };
-}
-
-function renderConsentPage(opts: {
-  clientName: string;
-  userEmail: string;
-  orgs: { id: string; name: string; personal: boolean }[];
-  selectedOrgId: string;
-  csrf: string;
-  hidden: Record<string, string>;
-}): string {
-  const h = escapeHtml;
-  const hiddenInputs = Object.entries(opts.hidden)
-    .map(([k, v]) => `<input type="hidden" name="${h(k)}" value="${h(v)}">`)
-    .join("\n      ");
-  const selectedOrg = opts.orgs.find((o) => o.id === opts.selectedOrgId) ?? opts.orgs[0];
-  const monogram = (selectedOrg?.name?.trim()?.[0] ?? "D").toUpperCase();
-
-  const workspaceRow =
-    opts.orgs.length > 1
-      ? `<div class="row row-select">
-          <svg class="row-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M2.5 13.5h11M4 13.5V4.25A1.25 1.25 0 0 1 5.25 3h5.5A1.25 1.25 0 0 1 12 4.25v9.25M6.75 6h2.5M6.75 8.75h2.5M6.75 13.5v-2.25h2.5v2.25"/>
-          </svg>
-          <select name="org_id" aria-label="Select workspace" class="select">
-            ${opts.orgs.map((o) => `<option value="${h(o.id)}"${o.id === opts.selectedOrgId ? " selected" : ""}>${h(o.name)}${o.personal ? " (Personal)" : ""}</option>`).join("\n            ")}
-          </select>
-          <svg class="chevron" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-            <path d="M5 6.5 8 3.5l3 3M5 9.5l3 3 3-3"/>
-          </svg>
-        </div>`
-      : `<input type="hidden" name="org_id" value="${h(opts.selectedOrgId)}">
-        <div class="row">
-          <div class="row-main">
-            <span class="badge" aria-hidden="true">${h(monogram)}</span>
-            <span class="row-title">${h(selectedOrg?.name ?? "Personal")}</span>
-          </div>
-          <span class="row-value">${selectedOrg?.personal ? "Personal" : "Workspace"}</span>
-        </div>`;
-
-  const scopes = [
-    {
-      label: "Start, message, stop, and archive workers",
-      icon: `<rect x="2.25" y="3.25" width="11.5" height="9.5" rx="2"/><path d="m5 6.5 2 1.5-2 1.5M8.5 9.5h2.5"/>`,
-    },
-    {
-      label: "Read worker status, transcripts, and answers",
-      icon: `<path d="M3.5 3.25h9a1.25 1.25 0 0 1 1.25 1.25v7a1.25 1.25 0 0 1-1.25 1.25h-9A1.25 1.25 0 0 1 2.25 11.5v-7A1.25 1.25 0 0 1 3.5 3.25Z"/><path d="M5 6.5h6M5 9.25h4"/>`,
-    },
-    {
-      label: "List repositories and check live PR status",
-      icon: `<circle cx="4.5" cy="4" r="1.5"/><circle cx="4.5" cy="12" r="1.5"/><circle cx="11.5" cy="12" r="1.5"/><path d="M4.5 5.5v5M11.5 10.5V7a2.5 2.5 0 0 0-2.5-2.5H7.5"/>`,
-    },
-    {
-      label: "Stay connected when you are away",
-      icon: `<path d="M13 8a5 5 0 1 1-1.35-3.42"/><path d="M13 2.75v2.75h-2.75"/>`,
-    },
-  ];
-
-  return `<!doctype html>
-<html lang="en">
-<head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
-  <title>${h(opts.clientName)} access request — Dorks</title>
-  <style>
-    :root {
-      color-scheme: light dark;
-      --bg: #ffffff;
-      --fg: #171717;
-      --muted: #595959;
-      --island: #fafafa;
-      --island-border: rgba(0, 0, 0, 0.075);
-      --divider: rgba(0, 0, 0, 0.07);
-      --badge-bg: rgba(0, 0, 0, 0.06);
-      --badge-fg: #404040;
-      --btn-bg: #171717;
-      --btn-fg: #ffffff;
-      --btn-hover: #2e2e2e;
-      --btn-sec-bg: #ffffff;
-      --btn-sec-border: rgba(0, 0, 0, 0.12);
-      --btn-sec-hover: #f5f5f5;
-      --ring: #3b6be8;
-    }
-    @media (prefers-color-scheme: dark) {
-      :root {
-        --bg: oklch(0.19 0 0);
-        --fg: oklch(0.95 0 0);
-        --muted: oklch(0.71 0 0);
-        --island: oklch(0.255 0 0);
-        --island-border: rgba(255, 255, 255, 0.08);
-        --divider: rgba(255, 255, 255, 0.075);
-        --badge-bg: rgba(255, 255, 255, 0.09);
-        --badge-fg: oklch(0.88 0 0);
-        --btn-bg: oklch(0.95 0 0);
-        --btn-fg: oklch(0.17 0 0);
-        --btn-hover: oklch(0.87 0 0);
-        --btn-sec-bg: oklch(0.235 0 0);
-        --btn-sec-border: rgba(255, 255, 255, 0.1);
-        --btn-sec-hover: oklch(0.285 0 0);
-      }
-    }
-    * { box-sizing: border-box; }
-    body {
-      margin: 0;
-      min-height: 100dvh;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      padding: 24px 16px;
-      background: var(--bg);
-      color: var(--fg);
-      font: 400 13px/20px -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-      -webkit-font-smoothing: antialiased;
-    }
-    .shell {
-      width: 100%;
-      max-width: 380px;
-      display: flex;
-      flex-direction: column;
-      gap: 28px;
-      padding-bottom: 40px;
-    }
-    .header {
-      display: flex;
-      flex-direction: column;
-      align-items: center;
-      gap: 4px;
-      text-align: center;
-    }
-    h1 {
-      margin: 0;
-      font-size: 20px;
-      line-height: 28px;
-      font-weight: 500;
-      letter-spacing: -0.02em;
-    }
-    .sub {
-      margin: 0;
-      color: var(--muted);
-      font-size: 13px;
-      line-height: 20px;
-    }
-    .form {
-      display: flex;
-      flex-direction: column;
-      gap: 28px;
-    }
-    .sections {
-      display: flex;
-      flex-direction: column;
-      gap: 20px;
-    }
-    .section {
-      display: flex;
-      flex-direction: column;
-      gap: 8px;
-    }
-    .section-label {
-      padding: 0 4px;
-      font-size: 12px;
-      line-height: 16px;
-      font-weight: 400;
-      color: var(--muted);
-    }
-    .island {
-      display: flex;
-      flex-direction: column;
-      overflow: hidden;
-      border-radius: 12px;
-      border: 1px solid var(--island-border);
-      background: var(--island);
-    }
-    .row {
-      display: flex;
-      align-items: center;
-      justify-content: space-between;
-      gap: 12px;
-      min-height: 44px;
-      padding: 10px 14px;
-    }
-    .row + .row {
-      border-top: 1px solid var(--divider);
-    }
-    .row-main {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      min-width: 0;
-    }
-    .row-title {
-      font-size: 13px;
-      font-weight: 500;
-      color: var(--fg);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .row-label {
-      font-size: 13px;
-      color: var(--fg);
-      flex-shrink: 0;
-    }
-    .row-value {
-      font-size: 13px;
-      color: var(--muted);
-      overflow: hidden;
-      text-overflow: ellipsis;
-      white-space: nowrap;
-    }
-    .row-select {
-      position: relative;
-      padding: 0 14px;
-      gap: 10px;
-    }
-    .badge {
-      width: 22px;
-      height: 22px;
-      border-radius: 6px;
-      background: var(--badge-bg);
-      color: var(--badge-fg);
-      display: inline-flex;
-      align-items: center;
-      justify-content: center;
-      font-size: 11px;
-      font-weight: 500;
-      flex-shrink: 0;
-    }
-    .row-icon {
-      width: 16px;
-      height: 16px;
-      color: var(--muted);
-      flex-shrink: 0;
-    }
-    .select {
-      appearance: none;
-      -webkit-appearance: none;
-      width: 100%;
-      min-height: 44px;
-      padding: 0 24px 0 0;
-      border: 0;
-      background: transparent;
-      color: var(--fg);
-      font: 500 13px/20px inherit;
-      cursor: pointer;
-      outline: none;
-    }
-    .select option {
-      background: var(--island);
-      color: var(--fg);
-    }
-    .row-select:focus-within {
-      outline: 2px solid var(--ring);
-      outline-offset: -2px;
-      border-radius: 12px 12px 0 0;
-    }
-    .chevron {
-      position: absolute;
-      right: 12px;
-      width: 15px;
-      height: 15px;
-      color: var(--muted);
-      pointer-events: none;
-    }
-    .scopes {
-      margin: 0;
-      padding: 12px 14px;
-      list-style: none;
-      display: flex;
-      flex-direction: column;
-      gap: 10px;
-    }
-    .scope-item {
-      display: flex;
-      align-items: center;
-      gap: 10px;
-      font-size: 13px;
-      line-height: 20px;
-      color: var(--fg);
-    }
-    .scope-icon {
-      width: 16px;
-      height: 16px;
-      flex-shrink: 0;
-      color: var(--muted);
-    }
-    .actions {
-      display: grid;
-      grid-template-columns: 1fr 1fr;
-      gap: 12px;
-    }
-    button {
-      height: 36px;
-      padding: 0 14px;
-      border-radius: 8px;
-      border: 1px solid transparent;
-      font: 500 13px/1 inherit;
-      cursor: pointer;
-      transition: background-color 140ms ease, border-color 140ms ease;
-    }
-    button:focus-visible {
-      outline: 2px solid var(--ring);
-      outline-offset: 2px;
-    }
-    .primary {
-      background: var(--btn-bg);
-      color: var(--btn-fg);
-    }
-    .primary:hover {
-      background: var(--btn-hover);
-    }
-    .secondary {
-      background: var(--btn-sec-bg);
-      color: var(--fg);
-      border-color: var(--btn-sec-border);
-    }
-    .secondary:hover {
-      background: var(--btn-sec-hover);
-    }
-  </style>
-</head>
-<body>
-  <main class="shell">
-    <div class="header">
-      <h1>${h(opts.clientName)} access request</h1>
-      <p class="sub">${h(opts.clientName)} is requesting access to your Dorks workspace</p>
-    </div>
-    <form method="post" action="${AUTHORIZE_PATH}" class="form">
-      <input type="hidden" name="csrf" value="${h(opts.csrf)}">
-      ${hiddenInputs}
-      <div class="sections">
-        <section class="section">
-          <span class="section-label">${opts.orgs.length > 1 ? "Select workspace" : "Workspace"}</span>
-          <div class="island">
-            ${workspaceRow}
-            <div class="row">
-              <span class="row-label">Account</span>
-              <span class="row-value">${h(opts.userEmail)}</span>
-            </div>
-          </div>
-        </section>
-        <section class="section">
-          <span class="section-label">Workspace scopes</span>
-          <div class="island">
-            <ul class="scopes">
-              ${scopes
-                .map(
-                  (s) => `<li class="scope-item">
-                <svg class="scope-icon" viewBox="0 0 16 16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${s.icon}</svg>
-                <span>${h(s.label)}</span>
-              </li>`,
-                )
-                .join("\n              ")}
-            </ul>
-          </div>
-        </section>
-      </div>
-      <div class="actions">
-        <button type="submit" name="decision" value="deny" class="secondary">Cancel</button>
-        <button type="submit" name="decision" value="approve" class="primary">Confirm</button>
-      </div>
-    </form>
-  </main>
-</body>
-</html>`;
 }
 
 export const mcpOAuthRoutes = new Hono<AppEnv>();
@@ -690,130 +357,82 @@ async function userWorkspaces(env: Env, userId: string): Promise<{ id: string; n
   return allowed;
 }
 
-/** DEV-only preview of the OAuth consent page for visual checks without signing in. */
-mcpOAuthRoutes.get("/v1/dev/mcp/consent-preview", (c) => {
-  if (c.env.DEV !== "1") return c.json({ error: { code: "not_found", message: "Not found" } }, 404);
-  return c.html(
-    renderConsentPage({
-      clientName: c.req.query("client") || "Eevee",
-      userEmail: "rodrigo@handlemotion.com",
-      orgs: [
-        { id: "org_hm", name: "Handlemotion", personal: false },
-        { id: "org_p", name: "Rodrigo", personal: true },
-      ],
-      selectedOrgId: "org_hm",
-      csrf: "preview",
-      hidden: {},
-    }),
-  );
+/** OAuth 2.1 Authorization Endpoint: validates the request, then sends the browser to dorks.build/oauth/consent. */
+mcpOAuthRoutes.get(AUTHORIZE_PATH, async (c) => {
+  const checked = await validateAuthorizeParams(c, {
+    client_id: c.req.query("client_id"),
+    redirect_uri: c.req.query("redirect_uri"),
+    response_type: c.req.query("response_type"),
+    code_challenge: c.req.query("code_challenge"),
+    code_challenge_method: c.req.query("code_challenge_method"),
+    state: c.req.query("state"),
+    scope: c.req.query("scope"),
+    resource: c.req.query("resource"),
+  });
+  if (checked instanceof Response) return checked;
+  const search = new URL(c.req.url).search;
+  return c.redirect(`${webOriginOf(c.env)}/oauth/consent${search}`, 302);
 });
 
-/** OAuth 2.1 Authorization Endpoint (GET): sign in via dorks.build if needed, then render workspace consent. */
-mcpOAuthRoutes.get(AUTHORIZE_PATH, async (c) => {
-  const clientId = c.req.query("client_id") ?? "";
-  const redirectUri = c.req.query("redirect_uri") ?? "";
-  const responseType = c.req.query("response_type") ?? "";
-  const codeChallenge = c.req.query("code_challenge") ?? "";
-  const codeChallengeMethod = c.req.query("code_challenge_method") ?? "";
-  const state = c.req.query("state") ?? "";
-  const scope = c.req.query("scope")?.trim() || MCP_SCOPE;
-  const resource = c.req.query("resource") ?? "";
+/** Consent API (GET): returns the validated client name and the signed-in user's workspaces for dorks.build/oauth/consent. */
+mcpOAuthRoutes.get(CONSENT_API_PATH, session, async (c) => {
+  const checked = await validateAuthorizeParams(c, {
+    client_id: c.req.query("client_id"),
+    redirect_uri: c.req.query("redirect_uri"),
+    response_type: c.req.query("response_type"),
+    code_challenge: c.req.query("code_challenge"),
+    code_challenge_method: c.req.query("code_challenge_method"),
+    state: c.req.query("state"),
+    scope: c.req.query("scope"),
+    resource: c.req.query("resource"),
+  });
+  if (checked instanceof Response) return checked;
 
-  const client = await resolveClient(c.env, clientId);
-  if (!client || !client.redirectUris.includes(redirectUri)) {
-    return oauthError(c, 400, "invalid_client", "Unknown client_id or unregistered redirect_uri");
-  }
-  if (responseType !== "code") return oauthError(c, 400, "unsupported_response_type", "response_type must be code");
-  if (codeChallengeMethod !== "S256" || !PKCE_CHALLENGE.test(codeChallenge)) {
-    return oauthError(c, 400, "invalid_request", "PKCE S256 code_challenge is required");
-  }
-  const expectedResource = mcpResourceUrl(c.env, c.req.url);
-  if (!matchesResource(resource, expectedResource)) {
-    return oauthError(c, 400, "invalid_target", `resource must be ${expectedResource}`);
-  }
-
-  const sess = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
-  if (!sess) {
-    const reqUrl = new URL(c.req.url);
-    const returnUrl = `${mcpOrigin(c.env, c.req.url)}${AUTHORIZE_PATH}${reqUrl.search}`;
-    const loginUrl = `${webOriginOf(c.env)}/login?next=${encodeURIComponent(returnUrl)}`;
-    return c.redirect(loginUrl, 302);
-  }
-
-  const orgs = await userWorkspaces(c.env, sess.user.id);
+  const userId = c.get("userId");
+  const orgs = await userWorkspaces(c.env, userId);
   if (!orgs.length) return oauthError(c, 403, "access_denied", "No accessible workspace found for this account");
 
-  const activeOrgId = (sess.session as { activeOrganizationId?: string | null }).activeOrganizationId ?? null;
+  const activeOrgId = c.get("activeOrgId");
   const selectedOrgId = orgs.some((o) => o.id === activeOrgId) ? activeOrgId! : orgs[0]!.id;
-  const csrf = randomToken();
-  const secure = new URL(mcpOrigin(c.env, c.req.url)).protocol === "https:";
-  c.header("Set-Cookie", `${CSRF_COOKIE}=${csrf}; HttpOnly; SameSite=Lax; Path=${AUTHORIZE_PATH}; Max-Age=600${secure ? "; Secure" : ""}`);
   c.header("Cache-Control", "no-store");
-  c.header("X-Frame-Options", "DENY");
-  // Omit `form-action`: Chromium enforces `form-action` on 302 redirects from POST form submissions, which blocks OAuth callback redirects to external redirect_uris.
-  c.header("Content-Security-Policy", "default-src 'none'; style-src 'unsafe-inline'; frame-ancestors 'none'");
-
-  return c.html(
-    renderConsentPage({
-      clientName: client.clientName,
-      userEmail: sess.user.email,
-      orgs,
-      selectedOrgId,
-      csrf,
-      hidden: {
-        client_id: clientId,
-        redirect_uri: redirectUri,
-        response_type: responseType,
-        code_challenge: codeChallenge,
-        code_challenge_method: codeChallengeMethod,
-        state,
-        scope,
-        resource: resource || expectedResource,
-      },
-    }),
-  );
+  return c.json({
+    clientName: checked.client.clientName,
+    userEmail: c.get("user").email,
+    orgs,
+    selectedOrgId,
+    scope: checked.scope,
+  });
 });
 
-/** OAuth 2.1 Authorization Endpoint (POST): verifies consent + CSRF, issues single-use authorization code. */
-mcpOAuthRoutes.post(AUTHORIZE_PATH, async (c) => {
-  const form = await parseFormOrJson(c.req.raw);
-  const csrfCookie = readCookie(c.req.raw, CSRF_COOKIE);
-  if (!csrfCookie || !form.csrf || form.csrf !== csrfCookie) {
-    return oauthError(c, 400, "invalid_request", "Invalid or expired consent session. Please try connecting again.");
-  }
+/** Consent API (POST): records approval/denial for the signed-in user and returns the callback redirectUrl. */
+mcpOAuthRoutes.post(CONSENT_API_PATH, session, async (c) => {
+  const body = (await c.req.json().catch(() => null)) as Record<string, unknown> | null;
+  if (!body || typeof body !== "object") return oauthError(c, 400, "invalid_request", "JSON body is required");
+  const str = (k: string) => (typeof body[k] === "string" ? (body[k] as string) : undefined);
 
-  const clientId = form.client_id ?? "";
-  const redirectUri = form.redirect_uri ?? "";
-  const codeChallenge = form.code_challenge ?? "";
-  const codeChallengeMethod = form.code_challenge_method ?? "";
-  const state = form.state ?? "";
-  const scope = form.scope?.trim() || MCP_SCOPE;
-  const expectedResource = mcpResourceUrl(c.env, c.req.url);
-  const resource = form.resource || expectedResource;
+  const checked = await validateAuthorizeParams(c, {
+    client_id: str("client_id"),
+    redirect_uri: str("redirect_uri"),
+    response_type: str("response_type"),
+    code_challenge: str("code_challenge"),
+    code_challenge_method: str("code_challenge_method"),
+    state: str("state"),
+    scope: str("scope"),
+    resource: str("resource"),
+  });
+  if (checked instanceof Response) return checked;
 
-  const client = await resolveClient(c.env, clientId);
-  if (!client || !client.redirectUris.includes(redirectUri)) {
-    return oauthError(c, 400, "invalid_client", "Unknown client_id or unregistered redirect_uri");
-  }
-  if (form.response_type !== "code" || codeChallengeMethod !== "S256" || !PKCE_CHALLENGE.test(codeChallenge)) {
-    return oauthError(c, 400, "invalid_request", "PKCE S256 code_challenge is required");
-  }
-  if (!matchesResource(resource, expectedResource)) {
-    return oauthError(c, 400, "invalid_target", `resource must be ${expectedResource}`);
-  }
-
-  const back = new URL(redirectUri);
-  if (form.decision !== "approve") {
+  const back = new URL(checked.redirectUri);
+  if (str("decision") !== "approve") {
     back.searchParams.set("error", "access_denied");
-    if (state) back.searchParams.set("state", state);
-    return c.redirect(back.href, 302);
+    if (checked.state) back.searchParams.set("state", checked.state);
+    c.header("Cache-Control", "no-store");
+    return c.json({ redirectUrl: back.href });
   }
 
-  const sess = await getAuth(c.env).api.getSession({ headers: c.req.raw.headers });
-  if (!sess) return oauthError(c, 401, "access_denied", "Sign in first");
-
-  const orgId = form.org_id ?? "";
-  if (!orgId || !(await workspaceRole(c.env, orgId, sess.user.id))) {
+  const userId = c.get("userId");
+  const orgId = str("orgId") ?? "";
+  if (!orgId || !(await workspaceRole(c.env, orgId, userId))) {
     return oauthError(c, 403, "access_denied", "You do not have access to that workspace");
   }
 
@@ -824,12 +443,13 @@ mcpOAuthRoutes.post(AUTHORIZE_PATH, async (c) => {
     c.env.DB.prepare(
       `insert into mcp_oauth_codes (code_hash, client_id, client_name, user_id, org_id, redirect_uri, code_challenge, resource, scope, expires_at, created_at)
        values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(await sha256(code), client.clientId, client.clientName, sess.user.id, orgId, redirectUri, codeChallenge, expectedResource, scope, now + CODE_TTL_MS, now),
+    ).bind(await sha256(code), checked.client.clientId, checked.client.clientName, userId, orgId, checked.redirectUri, checked.codeChallenge, checked.resource, checked.scope, now + CODE_TTL_MS, now),
   ]);
 
   back.searchParams.set("code", code);
-  if (state) back.searchParams.set("state", state);
-  return c.redirect(back.href, 302);
+  if (checked.state) back.searchParams.set("state", checked.state);
+  c.header("Cache-Control", "no-store");
+  return c.json({ redirectUrl: back.href });
 });
 
 async function issueTokenPair(env: Env, grantId: string, scope: string, now: number) {
@@ -865,7 +485,6 @@ mcpOAuthRoutes.post(TOKEN_PATH, async (c) => {
     return oauthError(c, 429, "slow_down", "Too many token requests, try again in a minute");
   }
   const f = await parseFormOrJson(c.req.raw);
-  // Some OAuth clients pass client_id via HTTP Basic header with an empty secret even for public clients.
   if (!f.client_id) {
     const basic = c.req.header("authorization")?.match(/^Basic\s+(.+)$/i)?.[1];
     if (basic) {
@@ -952,7 +571,6 @@ mcpOAuthRoutes.post(TOKEN_PATH, async (c) => {
       return oauthError(c, 400, "invalid_grant", "Refresh token is invalid or expired");
     }
     if (row.used_at !== null) {
-      // Reuse of a rotated refresh token revokes the entire grant.
       await c.env.DB.prepare("update mcp_oauth_grants set revoked_at = ? where id = ?").bind(now, row.grant_id).run();
       return oauthError(c, 400, "invalid_grant", "Refresh token was already used; grant revoked");
     }
