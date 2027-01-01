@@ -13,6 +13,7 @@ import { runWaitTick } from "./runWaits";
 import { expireInput, INPUT_EXPIRY_TIMER } from "./inputs";
 import { expireVaultRequest, VAULT_EXPIRY_TIMER } from "./vault";
 import { expireLocal, LOCAL_EXPIRY_TIMER } from "./local";
+import { checkPushReceipts } from "./push";
 
 const RESEND_AFTER_MS = 15 * 60_000;
 
@@ -93,7 +94,9 @@ export async function runtimeTick(env: RuntimeEnv, now = Date.now()) {
   const prs = await prTick(env, now).catch((e) => (console.error("runtime: prs", e instanceof Error ? e.message : e), 0));
   // Workers asleep until a run ends (src/runtime/runWaits.ts): one whose webhook never came.
   const runs = await runWaitTick(env, now).catch((e) => (console.error("runtime: run waits", e instanceof Error ? e.message : e), 0));
-  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs, runs };
+  // Expo push delivery receipts (src/runtime/push.ts): surface APNs errors and prune dead device tokens.
+  const pushReceipts = await checkPushReceipts(env, now).catch((e) => (console.error("runtime: push receipts", e instanceof Error ? e.message : e), { ok: 0, errors: 0, expired: 0 }));
+  return { fired, resent: stale.results.length, commands: unsent.results.length, builds, refreshed, orgsDone, ships, kicked, lost, prs, runs, pushReceipts };
 }
 
 /** A working session whose bridge stayed silent this long, through the kicks below: its machine is gone or hung, and the turn with it. */
