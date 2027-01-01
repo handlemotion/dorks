@@ -59,8 +59,7 @@ An `inactive` deployment was replaced by a newer one, so it was live: `passed`.
 
 ### The card
 
-Each change to what the card shows appends one `ship` event with the whole `ShipView` (a note command the bridge appends,
-dorks-cloud `src/runtime/chatCards.ts`); clients keep the latest per `ship.id`
+Each change to what the card shows appends one `ship` event with the whole `ShipView` (dorks-cloud `src/runtime/chatCards.ts`: a note command the bridge appends while awake, or appended straight to the `events` stream while the box sleeps); clients keep the latest per `ship.id`
 (`fold`, block kind `ship`). `ShipCard` (`apps/web/src/components/ShipCard.tsx`) is a minimal card on the surface fill: a small top line with the
 headline (`Shipping #N`, `Shipped #N`, `#N failed to ship`, `#N still shipping after an hour`, `Nothing ran after merging #N`) and,
 right, the merge commit, a passed deployment's host (its live URL) and how long it has run or took; then one row per stage with its
