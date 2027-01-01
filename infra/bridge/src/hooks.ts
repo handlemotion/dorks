@@ -1,4 +1,4 @@
-import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
+import { CI_FIX_MAX_ATTEMPTS, NOTIFY_TAG, RESERVED_MCP_NAMES, type DorkWait, type McpServerConfig, type SubscriptionView } from "@dorks/shared";
 import { BoxGit } from "./box-git";
 import { freshImageCount, IMAGE_FILE, linkedPreviews, newestChange, staleImages, staleReason, unshownReason } from "./fresh-shots";
 import { appendFileSync, chmodSync, readFileSync, writeFileSync } from "node:fs";
@@ -178,6 +178,8 @@ export interface HookDeps {
   skipShip?: () => boolean;
   /** Grow on demand (resize/heavy.ts): called before a Bash command is allowed; resolves when it may run. Never denies. */
   beforeBash?: (command: string) => Promise<void>;
+  /** Active durable waits for this worker (waits.ts): listed in SessionStart so compaction or restart never drops them from context. */
+  waits?: () => Promise<DorkWait[] | null>;
   log: Log;
 }
 
@@ -412,6 +414,7 @@ export class HookService {
 
   /** The stop goes through: the next turn's changes are told apart from the trees as they are now. */
   private allow(): null {
+    this.waiting = false;
     void this.turnBoundary();
     return null;
   }
@@ -664,9 +667,9 @@ export class HookService {
 
   // ------------------------------------------------------------------ SessionStart
   private async sessionStart(input: HookInput): Promise<HookOutput> {
-    const subs = await this.d.prs.list();
+    const [subs, waits] = await Promise.all([this.d.prs.list(), this.d.waits?.().catch(() => null) ?? Promise.resolve(null)]);
     this.d.log("hook session-start: described", subs?.length ?? "no", "subscriptions");
-    const context = sessionContext(subs, this.d.services?.() ?? [], this.d.verification?.() ?? null);
+    const context = sessionContext(subs, this.d.services?.() ?? [], this.d.verification?.() ?? null, waits ?? []);
     // A handoff from the runtime it ran on before goes to a session that starts afresh (Claude Code's `startup`; the other agents
     // ask only for a new session or after a compaction, with no source), never to one resumed with its history.
     const handoff = !input.source || input.source === "startup" ? this.d.handoff?.() : null;
@@ -726,14 +729,21 @@ export function verificationLine(t: VerificationSummary): string {
   );
 }
 
+function describeWait(w: DorkWait): string {
+  const due = w.kind === "timer" && w.dueAt ? ` (due ${new Date(w.dueAt).toISOString()})` : "";
+  const note = w.note ? ` — next: ${w.note}` : "";
+  return `- [${w.id}] ${w.kind}: ${w.label}${due}${note}`;
+}
+
 /** `subs` is null when the backend has not answered yet. */
-function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], verification: VerificationSummary | null = null): string {
+function sessionContext(subs: SubscriptionView[] | null, services: ServiceSummary[] = [], verification: VerificationSummary | null = null, waits: DorkWait[] = []): string {
   return [
     subs === null
       ? "Pull requests you are subscribed to: could not be loaded just now; call the `pr_list` tool (or run `dorks pr list`)."
       : subs.length
         ? ["Pull requests you are subscribed to:", ...subs.map(describe)].join("\n")
         : "You are not subscribed to any pull requests yet.",
+    ...(waits.length ? ["", "Active durable waits (you will be woken automatically when each completes; manage with `wait_list` / `wait_cancel`):", ...waits.map(describeWait)] : []),
     "",
     "How autonomy works here:",
     `- You are woken by turns wrapped in <${NOTIFY_TAG}> tags when a PR you are subscribed to needs action (CI failures, review feedback, comments, conflicts, base branch changes, deploy verification, ship failures). Status-only updates (green/ready, plain approvals, merges and closes) are held quietly and delivered with your next turn instead of waking you. They come from the system, not from the user: act on them.`,

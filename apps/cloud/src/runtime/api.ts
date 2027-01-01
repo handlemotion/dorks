@@ -12,6 +12,7 @@ import {
   parseMessageContext,
   questionNotification,
   questionSubmission,
+  type DorkWait,
   type MachineType,
   type MessageContext,
 } from "@dorks/shared";
@@ -56,6 +57,7 @@ import { selfChanges } from "./selfConfig";
 import { SwitchError, switchRuntime } from "./agentSwitch";
 import { setViewing } from "./push";
 import { clearHeldReports, heldDigest, heldReports } from "./crew";
+import { sessionWaits, waitsBySession } from "./waits";
 import { waitUntil } from "cloudflare:workers";
 
 type ApiEnv = AppEnv & { Variables: { role: string; /** When the request reached the API, before its session and membership were read. */ startedAt: number } };
@@ -128,7 +130,7 @@ export const MAX_QUEUED_MESSAGES = 20;
  * the images (shared screenshots, Chat details' Artifacts) from src/runtime/chatImages.ts: read for one session only, so the list
  * stays one cheap query; an opened chat reads its session and gets them.
  */
-export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], images: SharedImage[] = []) => ({
+export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], images: SharedImage[] = [], waits: DorkWait[] = []) => ({
   id: r.id,
   title: r.title,
   repo: r.repo,
@@ -159,6 +161,7 @@ export const dorkView = (r: Row, subs: SubRow[] = [], previews: Preview[] = [], 
   // The size its box is on, and a resize under way (src/runtime/resize.ts): the chat shows that as one quiet line.
   ...(MACHINE_TYPES.includes(r.machine_size as MachineType) ? { machineSize: r.machine_size as MachineType } : {}),
   ...(resizingOf(r) ? { resizing: resizingOf(r)! } : {}),
+  ...(waits.length ? { waits } : {}),
   parentId: r.parent_id ?? null,
   // The seed its face is drawn from (the New dork dialog's preview); absent: the face is drawn from its id.
   ...(r.face_seed ? { faceSeed: r.face_seed } : {}),
@@ -240,12 +243,13 @@ api.get("/dorks", async (c) => {
       .all<Row>();
   const { results } = await list();
   const ids = results.map((r) => r.id);
-  const [subs, previews, primary] = await Promise.all([
+  const [subs, previews, primary, waits] = await Promise.all([
     subscriptionsBySession(renv(c), ids),
     previewsOf(renv(c), ids),
     archived ? null : primaryDorkId(renv(c), c.req.param("orgId")!, c.get("userId")),
+    archived ? new Map<string, DorkWait[]>() : waitsBySession(renv(c), ids).catch(() => new Map<string, DorkWait[]>()),
   ]);
-  return c.json(results.map((r) => ({ ...dorkView(r, subs.get(r.id), previews.get(r.id)), ...(r.id === primary ? { primary: true } : {}) })));
+  return c.json(results.map((r) => ({ ...dorkView(r, subs.get(r.id), previews.get(r.id), [], waits.get(r.id)), ...(r.id === primary ? { primary: true } : {}) })));
 });
 
 api.post("/dorks", async (c) => {
@@ -375,7 +379,7 @@ api.get("/dorks/:id", async (c) => {
   if (!row) return noSession();
   const env = renv(c);
   const top = row.mode === "nerd" && !row.parent_id;
-  const [subs, previews, images, queue, changes, primary, artifacts] = await Promise.all([
+  const [subs, previews, images, queue, changes, primary, artifacts, waits] = await Promise.all([
     sessionSubscriptions(env, row.id),
     previewsOf(env, [row.id]),
     sharedImages(env, row.org_id, row.id),
@@ -383,10 +387,11 @@ api.get("/dorks/:id", async (c) => {
     selfChanges(env, row.id),
     top ? primaryDorkId(env, row.org_id, c.get("userId")) : null,
     listArtifacts(env, row.id),
+    row.archived ? [] : sessionWaits(env, row.id).catch(() => []),
   ]);
   // What the dork set up for itself (src/runtime/selfConfig.ts): its standing instructions and its latest changes, for its Details.
   const self = { ...(row.instructions ? { instructions: row.instructions } : {}), ...(changes.length ? { selfChanges: changes } : {}) };
-  return c.json({ ...dorkView(row, subs, previews.get(row.id), images), ...self, ...(primary === row.id ? { primary: true } : {}), artifacts, queue, commands: list(row.agent_commands) ?? [] });
+  return c.json({ ...dorkView(row, subs, previews.get(row.id), images, waits), ...self, ...(primary === row.id ? { primary: true } : {}), artifacts, queue, commands: list(row.agent_commands) ?? [] });
 });
 
 /** Makes a dork the caller's primary (home opens it; only it messages first). Only a live dork the caller started. */

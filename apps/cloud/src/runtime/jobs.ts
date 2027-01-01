@@ -9,6 +9,7 @@ import { clearOtherPreviews, deleteSessionPreviews } from "./previews";
 import { deleteSessionHeldEvents } from "./heldEvents";
 import { deleteSessionShips } from "./ships";
 import { deleteSessionRunWaits } from "./runWaits";
+import { deleteSessionWaits } from "./waits";
 import { creditCredentials, CreditError, hasCloudCredit } from "../cloud-credit/accounts";
 import { realtimeFromEnv } from "../realtime/index.ts";
 import { inEnvironment } from "./boatEnv";
@@ -410,6 +411,7 @@ async function destroy(env: RuntimeEnv, job: JobRow, orgId: string, made?: Provi
     deleteSessionShips(env, id),
     deleteSessionHeldEvents(env, id),
     deleteSessionRunWaits(env, id),
+    deleteSessionWaits(env, id),
     env.DB.prepare("delete from runtime_queued_messages where session_id = ?").bind(id),
     env.DB.prepare("delete from runtime_machine_spans where session_id = ?").bind(id),
     ...boxes.flatMap((b) => [`sandbox:${b}`, `lease:${b}`]).map((key) => env.DB.prepare("delete from runtime_resize_state where key = ?").bind(key)),

@@ -1,12 +1,12 @@
 // A worker waiting for a GitHub Actions run (its run_wait tool; docs/autonomy.md, "Waiting for a run"). Waiting inside a turn keeps the
 // model and the box running for as long as the run takes. Instead the worker names the run and ends its turn, its box sleeps, and the
 // run's end wakes it: the App's workflow_run webhook at once, the minute cron for one GitHub never delivered.
-import { NOTIFY_TAG } from "@dorks/shared";
+import { NOTIFY_TAG, type DorkWait } from "@dorks/shared";
 import { GithubAppError, type GithubAppEnv } from "../github/app";
 import { githubReader, type Priority } from "../github/gate";
 import type { RuntimeEnv } from "./env";
 import { GithubOpError } from "./github";
-import { dispatch, type SessionRow } from "./lifecycle";
+import { dispatch, publishChange, type SessionRow } from "./lifecycle";
 
 /** A run that has not ended by now wakes the worker anyway: GitHub stops a job after 6 hours. */
 const GIVE_UP_MS = 6 * 60 * 60_000;
@@ -47,7 +47,11 @@ async function wake(env: RuntimeEnv, w: Wait, line: string) {
   try {
     // Null or rejected: the worker is gone or archived, and nothing waits any more.
     const r = await dispatch(env, w.session_id, { t: "notify" }, { queued: true, command: { cid, body: JSON.stringify({ t: "notify", id: cid, text, kinds: [], prs: [] }), by: "github" } });
-    return !!r && !r.rejected;
+    if (r && !r.rejected) {
+      await publishChange(env, w.org_id, w.session_id);
+      return true;
+    }
+    return false;
   } catch (e) {
     console.error("run waits: could not wake the agent", e instanceof Error ? e.message.slice(0, 200) : e);
     await env.DB.prepare("insert or ignore into runtime_run_waits (session_id, org_id, repo, run_id, note, created_at, checked_at) values (?, ?, ?, ?, ?, ?, ?)")
@@ -62,6 +66,7 @@ const ended = (repo: string, run: Run) =>
 
 /** The bridge's `run_wait` op. Answers the conclusion instead of waiting when the run has already ended. */
 export async function runWaitOp(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>, now = Date.now()): Promise<{ waiting: boolean; conclusion?: string }> {
+  if (s.archived || s.deleting) throw new GithubOpError("This worker is archived or being deleted.");
   const repo = typeof a.repo === "string" ? a.repo.toLowerCase() : "";
   const runId = a.runId;
   if (!/^[\w.-]+\/[\w.-]+$/.test(repo) || typeof runId !== "number" || !Number.isSafeInteger(runId) || runId <= 0)
@@ -93,6 +98,7 @@ export async function runWaitOp(env: RuntimeEnv, s: SessionRow, a: Record<string
     await claim(env, key);
     return { waiting: false, conclusion: run.conclusion ?? "unknown" };
   }
+  await publishChange(env, s.org_id, s.id);
   return { waiting: true };
 }
 
@@ -136,6 +142,38 @@ export async function runWaitTick(env: RuntimeEnv, now = Date.now()) {
     if (line && (await wake(env, w, line))) woken++;
   }
   return woken;
+}
+
+export const runWaitId = (repo: string, runId: number) => `github_run:${repo}:${runId}`;
+
+export const runWaitView = (w: Pick<Wait, "repo" | "run_id" | "note" | "created_at">): DorkWait => ({
+  id: runWaitId(w.repo, w.run_id),
+  kind: "github_run",
+  label: `GitHub Actions run #${w.run_id} (${w.repo})`,
+  ...(w.note ? { note: w.note } : {}),
+  createdAt: w.created_at,
+});
+
+export async function sessionRunWaits(env: RuntimeEnv, sessionId: string): Promise<DorkWait[]> {
+  const { results } = await env.DB.prepare("select repo, run_id, note, created_at from runtime_run_waits where session_id = ? order by created_at")
+    .bind(sessionId)
+    .all<Pick<Wait, "repo" | "run_id" | "note" | "created_at">>();
+  return results.map(runWaitView);
+}
+
+export async function runWaitsBySession(env: RuntimeEnv, sessionIds: string[]): Promise<Map<string, DorkWait[]>> {
+  const out = new Map<string, DorkWait[]>();
+  if (!sessionIds.length) return out;
+  const marks = sessionIds.map(() => "?").join(", ");
+  const { results } = await env.DB.prepare(`select session_id, repo, run_id, note, created_at from runtime_run_waits where session_id in (${marks}) order by created_at`)
+    .bind(...sessionIds)
+    .all<Pick<Wait, "session_id" | "repo" | "run_id" | "note" | "created_at">>();
+  for (const r of results) {
+    const list = out.get(r.session_id) ?? [];
+    list.push(runWaitView(r));
+    out.set(r.session_id, list);
+  }
+  return out;
 }
 
 export const deleteSessionRunWaits = (env: RuntimeEnv, sessionId: string) => env.DB.prepare("delete from runtime_run_waits where session_id = ?").bind(sessionId);

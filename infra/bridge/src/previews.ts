@@ -114,6 +114,12 @@ export function previewMethods(
       if ((r as { waiting?: boolean }).waiting) on.waiting?.();
       return r;
     },
+    // `wait.op`: the wait_for / wait_list / wait_cancel MCP tools. The Worker keeps durable waits and wakes this worker.
+    "wait.op": async (params) => {
+      const r = await callBackend(t, log, () => t.wait((params ?? {}) as Record<string, unknown>), true);
+      if ((r as { waiting?: boolean }).waiting) on.waiting?.();
+      return r;
+    },
     // `feedback`: the feedback_send MCP tool (docs/feedback.md). The server validates, scrubs and files the issue; this only forwards.
     feedback: async (params) => callBackend(t, log, () => t.feedback((params ?? {}) as Record<string, unknown>), true),
     // `ship`: the ship_verify MCP tool. The server finds the ship waiting for a check and records it; this only forwards.

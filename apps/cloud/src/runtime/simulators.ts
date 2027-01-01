@@ -306,6 +306,27 @@ export async function simulatorOp(env: RuntimesEnv, s: SessionRow, args: Record<
   throw new SimulatorError(400, "invalid", "action must be status, lease, release, upload, finalize, install, screenshot, use, logs, build_prepare, build_start, build_get or build_list");
 }
 
+export async function readXcodeBuild(
+  env: RuntimesEnv,
+  orgId: string,
+  buildId: string,
+): Promise<{ build: Awaited<ReturnType<RunCloudClient["getXcodeBuild"]>>; logTail: string | null } | "missing" | "unconfigured" | null> {
+  const client = await clientFor(env, orgId);
+  if (!client) return "unconfigured";
+  try {
+    const build = await client.rc.getXcodeBuild(buildId);
+    let logTail: string | null = null;
+    if (build.status === "failed") {
+      const chunk = await client.rc.xcodeBuildLogs(buildId, 0).catch(() => null);
+      if (chunk?.text) logTail = chunk.text.slice(-MAX_BUILD_LOG_CHARS);
+    }
+    return { build, logTail };
+  } catch (e) {
+    if (e instanceof RunCloudError && e.status === 404) return "missing";
+    return null;
+  }
+}
+
 async function release(env: RuntimeEnv, rc: RunCloudClient, id: string) {
   await rc.deleteIos(id);
   await endUsage(env, id);

@@ -3094,6 +3094,10 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
       ],
       resizes: [{ at: now - 12 * 60_000, from: "small", to: "default", direction: "grow", reason: "low_memory", ok: true, ms: 9600 }],
     });
+    const waiting = make("mock-waiting", "Wait for iOS native build", "Compile the iOS simulator app and install it once ready.");
+    append(waiting.id, { type: "assistant_message", messageId: "mock-waiting-m2", text: "Waiting on Run Cloud build xcb_91a4f2; I'll wake up and install it as soon as it finishes." });
+    append(waiting.id, { type: "status", state: "sleeping" });
+    waiting.waits = [{ id: "w_mock1", kind: "simulator_build", label: "iOS build xcb_91a4f2", note: "Install the build and screenshot the home screen", createdAt: now - 2 * 60_000 }];
   }
 
   const routeBuild = (c: Ctx, path: string) => {

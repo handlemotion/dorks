@@ -136,6 +136,8 @@ export interface Dork {
   machineSize?: MachineType | null;
   /** A resize under way: the chat shows it as one quiet line, never an error. */
   resizing?: Resizing | null;
+  /** Durable waits the worker is asleep on (timers, GitHub Actions runs, Run Cloud builds, peer workers). Absent when none, and on older servers. */
+  waits?: import("@dorks/shared").DorkWait[];
   preview?: string;
   /** Dev servers the agent showed (its `preview_show` tool), oldest first; absent on older servers. */
   previews?: { port: number; url: string; title?: string }[];

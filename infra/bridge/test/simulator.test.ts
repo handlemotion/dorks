@@ -37,6 +37,43 @@ describe("run_wait", () => {
   });
 });
 
+describe("wait_for, wait_list and wait_cancel", () => {
+  it("registers durable waits, lists them, cancels them, and marks the turn waiting only when waiting", async () => {
+    const sent: any[] = [];
+    const b = await fakeBridge({
+      "crew.role": () => ({ role: null, provider: "claude", runtime: "linux" }),
+      "wait.op": (p: any) => {
+        sent.push(p);
+        if (p.action === "list") return { waits: [{ id: "w_1", kind: "timer", label: "deploy check", note: "verify URL", dueAt: 1_700_000_060_000 }] };
+        if (p.action === "cancel") return { cancelled: 1 };
+        if (p.kind === "simulator_build" && p.buildId === "xcb_done") return { waiting: false, status: "succeeded", assetId: "ast_1", zone: "us-west" };
+        return { waiting: true, id: "w_1", kind: p.kind, label: p.label ?? "wake timer", dueAt: 1_700_000_060_000 };
+      },
+    });
+    const s = new McpServer(b.env);
+    const created = await call(s, "wait_for", { kind: "timer", seconds: 60, label: "deploy check", next: "verify URL" });
+    expect(created.result.content[0].text).toContain("End your turn now");
+    expect(sent[0]).toEqual({ action: "create", kind: "timer", seconds: 60, label: "deploy check", note: "verify URL" });
+
+    const doneBuild = await call(s, "wait_for", { kind: "simulator_build", buildId: "xcb_done" });
+    expect(doneBuild.result.content[0].text).toContain("already ended: succeeded");
+    expect(doneBuild.result.content[0].text).toContain("ast_1");
+
+    const listed = await call(s, "wait_list", {});
+    expect(listed.result.content[0].text).toContain("[w_1] timer: deploy check");
+
+    const cancelled = await call(s, "wait_cancel", { id: "w_1" });
+    expect(cancelled.result.content[0].text).toContain("Cancelled 1 durable wait");
+
+    const t = new FakeTransport();
+    let waiting = 0;
+    const methods = previewMethods(t, () => {}, undefined, undefined, { waiting: () => waiting++ });
+    await methods["wait.op"]!({ action: "create", kind: "timer", seconds: 60 });
+    await methods["wait.op"]!({ action: "list" });
+    expect(waiting).toBe(1);
+  });
+});
+
 describe("simulator tools", () => {
   it("are listed on a Linux worker only: not on a Mac (Xcode's own simulators) nor locally", async () => {
     for (const [runtime, has] of [

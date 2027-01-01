@@ -60,3 +60,21 @@ describe('the composer footer', () => {
     expect(machineBar('Base machine', null)).toEqual({ text: 'Base machine', title: undefined })
   })
 })
+
+describe('describeDork with active durable waits', () => {
+  it('shows what a sleeping or idle worker is waiting on instead of reading as sleeping', () => {
+    const buildWait = [{ id: 'w1', kind: 'simulator_build' as const, label: 'iOS build xcb_91a4f2', createdAt: 1 }]
+    expect(describeDork('Dork', 'sleeping', 'live', null, undefined, null, buildWait)).toEqual({ label: 'Waiting for iOS build xcb_91a4f2' })
+    expect(describeDork('Dork', 'idle', 'live', null, undefined, null, buildWait)).toEqual({ label: 'Waiting for iOS build xcb_91a4f2' })
+    expect(describeDork('Dork', 'idle', 'live', 'stopped', undefined, null, buildWait)).toEqual({ label: 'Dork stopped' })
+    expect(describeDork('Dork', 'working', 'live', null, undefined, null, buildWait)).toEqual({ label: 'Dork is working', moving: true })
+  })
+
+  it('summarizes multiple waits cleanly', () => {
+    const two = [
+      { id: 'w1', kind: 'timer' as const, label: 'deploy check', dueAt: Date.now() + 300_000, createdAt: 1 },
+      { id: 'w2', kind: 'github_run' as const, label: 'GitHub Actions run #5 (acme/app)', createdAt: 2 },
+    ]
+    expect(describeDork('Dork', 'sleeping', 'live', null, undefined, null, two)).toEqual({ label: 'Waiting on 2 items' })
+  })
+})

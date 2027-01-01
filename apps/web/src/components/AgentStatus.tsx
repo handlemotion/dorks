@@ -1,7 +1,7 @@
 import { useErrorToast } from '../lib/errorToast'
 import { useEffect, useState } from 'react'
 import { ChevronRightIcon } from '@dorks/ui/icons'
-import { MAC_STAGE_LABELS, resizeLine, type DorkState, type MacStage, type Resizing, type TurnOutcome } from '@dorks/shared'
+import { MAC_STAGE_LABELS, resizeLine, waitStatusLine, type DorkState, type DorkWait, type MacStage, type Resizing, type TurnOutcome } from '@dorks/shared'
 import { workedFor } from '../lib/duration'
 import { statusStep, type ProgressToolBlock, type Subagent } from '../lib/progress'
 import { dorkIconState } from './DorkIcon'
@@ -24,6 +24,7 @@ export function describeDork(
   outcome?: TurnOutcome | null,
   macStage?: MacStage,
   resizing?: Pick<Resizing, 'direction' | 'to'> | null,
+  waits?: readonly DorkWait[] | null,
 ): { label: string; moving?: boolean; failed?: boolean } {
   if (live === 'offline' || live === 'connecting') return { label: 'Reconnecting to the server…', moving: true }
   // Grow on Demand: the box is changing size and the turn carries on by itself, so it reads like work, never like a problem.
@@ -38,9 +39,11 @@ export function describeDork(
     case 'working':
       return { label: `${name} is working`, moving: true }
     case 'idle':
-      return outcome === 'stopped' ? { label: `${name} stopped` } : { label: `${name} is waiting for your next message` }
+      if (outcome === 'stopped') return { label: `${name} stopped` }
+      if (waits?.length) return { label: waitStatusLine(waits) }
+      return { label: `${name} is waiting for your next message` }
     case 'sleeping':
-      return { label: `${name} is sleeping` }
+      return waits?.length ? { label: waitStatusLine(waits) } : { label: `${name} is sleeping` }
     case 'error':
       return { label: `${name} ran into a problem`, failed: true }
     default:
@@ -181,6 +184,7 @@ export function AgentStatus({
   seed,
   macStage,
   resizing,
+  waits,
 }: {
   state?: DorkState
   live?: Live
@@ -201,9 +205,11 @@ export function AgentStatus({
   macStage?: MacStage
   /** The worker's box is changing size (Grow on Demand): its line says so in place of the step. */
   resizing?: Resizing | null
+  /** Active durable waits the worker is asleep on: shown in place of "is sleeping" so it does not read as dead. */
+  waits?: readonly DorkWait[] | null
 }) {
   const phone = usePhoneThread()
-  const described = describeDork(name, state, live, outcome, macStage, resizing)
+  const described = describeDork(name, state, live, outcome, macStage, resizing, waits)
   useErrorToast(described.failed ? problem || described.label : undefined)
   const working = isLiveWorking(state, described.moving, live)
   const running = agents.filter((agent) => agent.status === 'running')
