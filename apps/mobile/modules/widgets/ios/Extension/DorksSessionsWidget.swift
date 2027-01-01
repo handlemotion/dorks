@@ -50,10 +50,11 @@ struct DorksSessionsWidget: Widget {
 struct WidgetPalette {
   let isDark: Bool
 
-  var surface: Color { isDark ? Color(red: 0.11, green: 0.11, blue: 0.12) : .white }
+  var surface: Color { isDark ? Color(red: 0.07, green: 0.07, blue: 0.08) : Color(red: 0.98, green: 0.98, blue: 0.98) }
   var text: Color { isDark ? Color(red: 0.96, green: 0.96, blue: 0.96) : Color(red: 0.04, green: 0.04, blue: 0.04) }
-  var muted: Color { isDark ? Color(red: 0.56, green: 0.56, blue: 0.58) : Color(red: 0.45, green: 0.45, blue: 0.45) }
+  var muted: Color { isDark ? Color(red: 0.56, green: 0.56, blue: 0.58) : Color(red: 0.43, green: 0.45, blue: 0.44) }
   var subtle: Color { isDark ? Color(red: 0.40, green: 0.40, blue: 0.42) : Color(red: 0.65, green: 0.65, blue: 0.65) }
+  var live: Color { isDark ? Color(red: 0.20, green: 0.83, blue: 0.60) : Color(red: 0.09, green: 0.66, blue: 0.34) }
   var blue: Color { isDark ? Color(red: 0.31, green: 0.53, blue: 0.97) : Color(red: 0.23, green: 0.42, blue: 0.91) }
   var amber: Color { isDark ? Color(red: 0.96, green: 0.62, blue: 0.04) : Color(red: 0.85, green: 0.47, blue: 0.02) }
   var green: Color { isDark ? Color(red: 0.25, green: 0.73, blue: 0.31) : Color(red: 0.10, green: 0.50, blue: 0.22) }
@@ -70,17 +71,104 @@ struct WidgetPalette {
   }
 }
 
-struct OpenArcSpinner: View {
-  let color: Color
-  var size: CGFloat = 14
-  var lineWidth: CGFloat = 1.5
+/// Subtle version of the app's mint-and-sky atmospheric chat backdrop (`ChatGradient.tsx`).
+struct ChatBackdropGradient: View {
+  let isDark: Bool
+  var includeBase: Bool = true
+
+  private var baseStops: [Gradient.Stop] {
+    if isDark {
+      return [
+        Gradient.Stop(color: Color(red: 0.06, green: 0.14, blue: 0.12), location: 0.0),
+        Gradient.Stop(color: Color(red: 0.07, green: 0.10, blue: 0.10), location: 0.34),
+        Gradient.Stop(color: Color(red: 0.07, green: 0.07, blue: 0.08), location: 0.72),
+        Gradient.Stop(color: Color(red: 0.07, green: 0.07, blue: 0.08), location: 1.0),
+      ]
+    }
+    return [
+      Gradient.Stop(color: Color(red: 0.87, green: 0.96, blue: 0.92), location: 0.0),
+      Gradient.Stop(color: Color(red: 0.93, green: 0.97, blue: 0.95), location: 0.34),
+      Gradient.Stop(color: Color(red: 0.96, green: 0.97, blue: 0.96), location: 0.70),
+      Gradient.Stop(color: Color(red: 0.98, green: 0.98, blue: 0.98), location: 1.0),
+    ]
+  }
+
+  private var mintCore: Color {
+    isDark ? Color(red: 0.13, green: 0.58, blue: 0.36) : Color(red: 0.57, green: 0.91, blue: 0.68)
+  }
+
+  private var mintMid: Color {
+    isDark ? Color(red: 0.09, green: 0.38, blue: 0.25) : Color(red: 0.70, green: 0.94, blue: 0.78)
+  }
+
+  private var skyCore: Color {
+    isDark ? Color(red: 0.14, green: 0.48, blue: 0.66) : Color(red: 0.61, green: 0.85, blue: 0.97)
+  }
+
+  private var skyMid: Color {
+    isDark ? Color(red: 0.09, green: 0.32, blue: 0.46) : Color(red: 0.72, green: 0.90, blue: 0.98)
+  }
 
   var body: some View {
-    Circle()
-      .trim(from: 0.08, to: 0.84)
-      .stroke(color, style: StrokeStyle(lineWidth: lineWidth, lineCap: .round))
-      .rotationEffect(.degrees(-90))
-      .frame(width: size, height: size)
+    GeometryReader { proxy in
+      let radius = max(proxy.size.width * 0.78, 130)
+      ZStack {
+        if includeBase {
+          LinearGradient(stops: baseStops, startPoint: .top, endPoint: .bottom)
+        } else {
+          LinearGradient(
+            stops: [
+              Gradient.Stop(color: mintCore.opacity(isDark ? 0.12 : 0.16), location: 0.0),
+              Gradient.Stop(color: .clear, location: 0.65),
+            ],
+            startPoint: .top,
+            endPoint: .bottom
+          )
+        }
+
+        // Top-left mint light pool
+        RadialGradient(
+          stops: [
+            Gradient.Stop(color: mintCore.opacity(includeBase ? (isDark ? 0.24 : 0.28) : (isDark ? 0.18 : 0.22)), location: 0.0),
+            Gradient.Stop(color: mintMid.opacity(includeBase ? (isDark ? 0.09 : 0.11) : 0.06), location: 0.45),
+            Gradient.Stop(color: .clear, location: 1.0),
+          ],
+          center: UnitPoint(x: 0.10, y: -0.06),
+          startRadius: 0,
+          endRadius: radius
+        )
+
+        // Top-right sky light pool
+        RadialGradient(
+          stops: [
+            Gradient.Stop(color: skyCore.opacity(includeBase ? (isDark ? 0.22 : 0.26) : (isDark ? 0.16 : 0.20)), location: 0.0),
+            Gradient.Stop(color: skyMid.opacity(includeBase ? (isDark ? 0.08 : 0.10) : 0.05), location: 0.45),
+            Gradient.Stop(color: .clear, location: 1.0),
+          ],
+          center: UnitPoint(x: 0.92, y: -0.02),
+          startRadius: 0,
+          endRadius: radius
+        )
+      }
+    }
+  }
+}
+
+/// Active running indicator for WidgetKit/ActivityKit surfaces where continuous spinner rotation isn't supported.
+struct ActiveBeaconGlyph: View {
+  let color: Color
+  var size: CGFloat = 14
+
+  var body: some View {
+    ZStack {
+      Circle()
+        .fill(color.opacity(0.22))
+        .frame(width: size, height: size)
+      Circle()
+        .fill(color)
+        .frame(width: size * 0.46, height: size * 0.46)
+    }
+    .frame(width: size, height: size)
   }
 }
 
@@ -146,7 +234,7 @@ private struct StatusMark: View {
           .fill(palette.blue)
           .frame(width: 7.5, height: 7.5)
       case .working:
-        OpenArcSpinner(color: palette.muted, size: 13.5, lineWidth: 1.5)
+        ActiveBeaconGlyph(color: palette.live, size: 13.5)
       case .attention:
         Circle()
           .fill(palette.amber)
@@ -173,7 +261,7 @@ private struct StatusMark: View {
           .frame(width: 5.5, height: 5.5)
       }
     }
-    .frame(width: 18, height: 18, alignment: .center)
+    .frame(width: 18, height: 17, alignment: .center)
   }
 }
 
@@ -251,7 +339,7 @@ private struct SessionsWidgetView: View {
         .font(.system(size: isSmall ? 14 : 15, weight: .medium))
         .foregroundStyle(palette.text)
         .lineLimit(1)
-        .padding(.bottom, isSmall ? 8 : 10)
+        .padding(.bottom, isSmall ? 9 : 11)
 
       if snapshot.signedOut == true {
         Spacer(minLength: 4)
@@ -268,7 +356,7 @@ private struct SessionsWidgetView: View {
           .lineLimit(2)
         Spacer(minLength: 4)
       } else {
-        VStack(alignment: .leading, spacing: isSmall ? 8 : (family == .systemLarge ? 12 : 9)) {
+        VStack(alignment: .leading, spacing: isSmall ? 8 : (family == .systemLarge ? 12 : 7)) {
           ForEach(visibleSessions) { item in
             if isSmall {
               SessionRowView(item: item, compact: true, palette: palette)
@@ -284,12 +372,12 @@ private struct SessionsWidgetView: View {
         Spacer(minLength: 0)
       }
     }
-    .padding(.horizontal, isSmall ? 14 : 16)
-    .padding(.vertical, isSmall ? 13 : 14)
+    .padding(.horizontal, isSmall ? 15 : 18)
+    .padding(.vertical, isSmall ? 16 : 18)
     .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .topLeading)
     .widgetURL(isSmall ? URL(string: "dorks://") : nil)
     .widgetCardBackground {
-      palette.surface
+      ChatBackdropGradient(isDark: colorScheme == .dark, includeBase: true)
     }
   }
 

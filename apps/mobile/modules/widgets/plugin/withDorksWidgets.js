@@ -35,6 +35,8 @@ function addWidgetConfigurationList(xcodeProject, { targetName, bundleIdentifier
     APPLICATION_EXTENSION_API_ONLY: '"YES"',
     CODE_SIGN_ENTITLEMENTS: `"${targetName}/${targetName}.entitlements"`,
     CURRENT_PROJECT_VERSION: `"${currentProjectVersion}"`,
+    ENABLE_DEBUG_DYLIB: '"NO"',
+    ENABLE_PREVIEWS: '"NO"',
     GENERATE_INFOPLIST_FILE: '"YES"',
     INFOPLIST_FILE: `${targetName}/Info.plist`,
     INFOPLIST_KEY_CFBundleDisplayName: '"Dorks"',
