@@ -4,6 +4,8 @@
 @source "../../../../packages/ui/src";
 @source "../../../../packages/onboarding/src";
 @source "../components/Onboarding.tsx";
+@source "../components/OAuthConsent.tsx";
+@source "../components/ui/button.tsx";
 
 @theme inline {
   --font-sans: "Geist", -apple-system, BlinkMacSystemFont, system-ui, sans-serif;

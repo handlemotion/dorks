@@ -20,7 +20,7 @@ const VERSION_TTL = 86_400;
 const DOCS_PATH = /^\/(?:docs(?:\/|$)|_mintlify\/|mintlify-assets\/)/;
 
 /** Static/reserved prefixes that never fall through to the hosted web app SPA. */
-const RESERVED_PREFIX = /^\/(?:_|api(?:\/|$)|docs(?:\/|$)|download(?:\.json|\/|$)|invite(?:\/|$)|login(?:\/|$)|onboarding(?:\/|$)|changelog(?:\/|$))/;
+const RESERVED_PREFIX = /^\/(?:_|api(?:\/|$)|docs(?:\/|$)|download(?:\.json|\/|$)|invite(?:\/|$)|login(?:\/|$)|oauth(?:\/|$)|onboarding(?:\/|$)|changelog(?:\/|$))/;
 /** A file-like final segment (e.g. /foo.png, /robots.txt, /sitemap.xml) should 404 instead of serving index.html. */
 const HAS_FILE_EXTENSION = /\/[^/]+\.[a-z0-9]{1,8}$/i;
 

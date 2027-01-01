@@ -1,0 +1,20 @@
+---
+// /oauth/consent: OAuth 2.1 consent screen for external MCP clients (apps/cloud src/mcp/oauth.ts).
+// Uses Dorks' real React components (@dorks/ui + site Button) instead of raw HTML from the Worker.
+import Base from "../../layouts/Base.astro";
+import { OAuthConsent } from "../../components/OAuthConsent";
+import "../../styles/onboarding.css";
+---
+
+<Base title="Authorize access — Dorks" description="Authorize an app to access your Dorks workspace." app>
+  <script is:inline>
+    // @dorks/ui's dark tokens follow a .dark class; the site follows the system.
+    (() => {
+      const q = matchMedia("(prefers-color-scheme: dark)");
+      const set = () => document.documentElement.classList.toggle("dark", q.matches);
+      set();
+      q.addEventListener("change", set);
+    })();
+  </script>
+  <OAuthConsent client:only="react" />
+</Base>

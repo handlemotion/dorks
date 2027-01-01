@@ -7,7 +7,7 @@ import { authorizeUrl, discover, GrantGone, oauthClient, randomToken, tokenReque
 
 vi.mock("cloudflare:workers", () => ({ DurableObject: class {}, WorkflowEntrypoint: class {}, WorkerEntrypoint: class {}, waitUntil: () => {} }));
 
-let currentSession: { user: { id: string; name: string; email: string }; session: { id: string; activeOrganizationId: string | null } } | null = null;
+let currentSession: { user: { id: string; name: string; email: string }; session: { id: string; activeOrganizationId: string | null; expiresAt: string } } | null = null;
 const startedSessions: { orgId: string; input: Record<string, unknown> }[] = [];
 const dispatched: { id: string; event: unknown; opts: unknown }[] = [];
 let mockRepos = ["handlemotion/dorks", "handlemotion/eevee"];
@@ -115,6 +115,7 @@ vi.mock("../../src/runtime/roster.ts", () => ({
 }));
 
 const { externalMcpRoutes } = await import("../../src/mcp/server.ts");
+const { forgetAuth } = await import("../../src/session.ts");
 const { roleCache } = await import("../../src/util.ts");
 
 const ORIGIN = "https://api.dorks.build";
@@ -145,6 +146,7 @@ const appFetch = (input: string | URL, init?: RequestInit) => {
 };
 
 beforeEach(() => {
+  forgetAuth();
   roleCache.clear();
   startedSessions.length = 0;
   dispatched.length = 0;
@@ -185,7 +187,10 @@ beforeEach(() => {
   db.prepare(
     "insert into runtime_sessions (id, org_id, title, mode, repo, branch, state, archived, location, created_by, preview, created_at, last_activity_at) values (?, 'org1', ?, ?, ?, ?, ?, ?, ?, ?, ?, 100, 250)",
   ).run("w_other_local", "Other Mac", "code", "handlemotion/dorks", "agent/mac", "idle", 0, "local", "u2", "Secret local");
-  currentSession = { user: { id: "u1", name: "Ada", email: "ada@example.test" }, session: { id: "s1", activeOrganizationId: "org1" } };
+  currentSession = {
+    user: { id: "u1", name: "Ada", email: "ada@example.test" },
+    session: { id: "s1", activeOrganizationId: "org1", expiresAt: new Date(Date.now() + 3600_000).toISOString() },
+  };
 });
 
 /** Runs the full OAuth 2.1 flow (discovery -> DCR -> GET consent -> POST approve -> PKCE token exchange) and returns tokens + client. */
@@ -200,30 +205,33 @@ async function connectViaOAuth() {
   const state = randomToken();
   const authUrl = await authorizeUrl(d, client, verifier, state);
 
-  // GET /oauth/mcp/authorize renders the consent screen with CSRF cookie and CSP that allows cross-origin OAuth redirects.
-  const consentRes = await appFetch(authUrl);
+  // GET /oauth/mcp/authorize validates params and redirects to the React consent page on dorks.build.
+  const redirectRes = await appFetch(authUrl);
+  assert.equal(redirectRes.status, 302);
+  const consentPage = new URL(redirectRes.headers.get("location")!);
+  assert.equal(consentPage.origin + consentPage.pathname, "https://dorks.build/oauth/consent");
+
+  // GET /v1/oauth/mcp/consent loads client and workspace details for the signed-in user.
+  const consentRes = await appFetch(`${ORIGIN}/v1/oauth/mcp/consent${consentPage.search}`);
   assert.equal(consentRes.status, 200);
-  const csp = consentRes.headers.get("content-security-policy") ?? "";
-  assert.ok(!csp.includes("form-action"), `CSP must not include form-action (blocks 302 redirect to redirect_uri): ${csp}`);
-  const html = await consentRes.text();
-  assert.match(html, /Dorks access request/);
-  const csrf = html.match(/name="csrf" value="([^"]+)"/)?.[1];
-  const cookie = consentRes.headers.get("set-cookie")?.split(";")[0];
-  assert.ok(csrf && cookie);
+  const consent = (await consentRes.json()) as { clientName: string; userEmail: string; orgs: { id: string }[]; selectedOrgId: string };
+  assert.equal(consent.clientName, "Dorks");
+  assert.equal(consent.userEmail, "ada@example.test");
+  assert.equal(consent.selectedOrgId, "org1");
 
-  const form = new URLSearchParams();
-  for (const [, name, value] of html.matchAll(/<input type="hidden" name="([^"]+)" value="([^"]*)"/g)) {
-    form.set(name!, value!);
-  }
-  form.set("decision", "approve");
-
-  const approveRes = await appFetch(`${ORIGIN}/oauth/mcp/authorize`, {
+  // POST /v1/oauth/mcp/consent approves and returns the external callback redirectUrl.
+  const approveRes = await appFetch(`${ORIGIN}/v1/oauth/mcp/consent`, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", cookie },
-    body: form.toString(),
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({
+      decision: "approve",
+      orgId: consent.selectedOrgId,
+      ...Object.fromEntries(consentPage.searchParams.entries()),
+    }),
   });
-  assert.equal(approveRes.status, 302);
-  const back = new URL(approveRes.headers.get("location")!);
+  assert.equal(approveRes.status, 200);
+  const { redirectUrl } = (await approveRes.json()) as { redirectUrl: string };
+  const back = new URL(redirectUrl);
   assert.equal(back.origin + back.pathname, REDIRECT_URI);
   assert.equal(back.searchParams.get("state"), state);
   const code = back.searchParams.get("code")!;
@@ -244,7 +252,7 @@ async function rpc(token: string, method: string, params?: Record<string, unknow
   return { status: res.status, headers: res.headers, body: res.status === 202 ? null : ((await res.json()) as Record<string, unknown>) };
 }
 
-test("unauthenticated /mcp advertises RFC 9728 metadata, and unsigned browser redirects to dorks.build/login", async () => {
+test("unauthenticated /mcp advertises RFC 9728 metadata, /authorize redirects to dorks.build/oauth/consent, and consent API requires sign-in", async () => {
   const res = await appFetch(MCP_URL, {
     method: "POST",
     headers: { "content-type": "application/json" },
@@ -262,8 +270,11 @@ test("unauthenticated /mcp advertises RFC 9728 metadata, and unsigned browser re
   const redirectRes = await appFetch(authUrl);
   assert.equal(redirectRes.status, 302);
   const loc = new URL(redirectRes.headers.get("location")!);
-  assert.equal(loc.origin + loc.pathname, "https://dorks.build/login");
-  assert.equal(loc.searchParams.get("next"), authUrl);
+  assert.equal(loc.origin + loc.pathname, "https://dorks.build/oauth/consent");
+  assert.equal(loc.searchParams.get("client_id"), client.id);
+
+  const unauthConsent = await appFetch(`${ORIGIN}/v1/oauth/mcp/consent${loc.search}`);
+  assert.equal(unauthConsent.status, 401);
 });
 
 test("OAuth 2.1 enforces PKCE, rotates refresh tokens, revokes on reuse, and enforces workspace membership", async () => {
