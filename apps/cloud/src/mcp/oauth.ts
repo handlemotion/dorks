@@ -110,8 +110,7 @@ function matchesResource(supplied: string | null | undefined, expected: string):
   return !!a && !!b && a === b;
 }
 
-const escapeHtml = (s: string) =>
-  s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
+const escapeHtml = (s: string) => s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 function readCookie(req: Request, name: string): string | null {
   const header = req.headers.get("cookie");
@@ -394,13 +393,10 @@ mcpOAuthRoutes.post(REGISTER_PATH, async (c) => {
   if (redirectUris.length !== body.redirect_uris.length) {
     return oauthError(c, 400, "invalid_redirect_uri", "Each redirect_uri must be an https:// URL (or loopback http://)");
   }
-  const clientName =
-    typeof body.client_name === "string" && body.client_name.trim() ? body.client_name.trim().slice(0, 80) : "MCP Client";
+  const clientName = typeof body.client_name === "string" && body.client_name.trim() ? body.client_name.trim().slice(0, 80) : "MCP Client";
   const clientId = `dmc_${randomToken()}`;
   const now = Date.now();
-  await c.env.DB.prepare(
-    "insert into mcp_oauth_clients (client_id, client_name, redirect_uris, token_endpoint_auth_method, created_at) values (?, ?, ?, 'none', ?)",
-  )
+  await c.env.DB.prepare("insert into mcp_oauth_clients (client_id, client_name, redirect_uris, token_endpoint_auth_method, created_at) values (?, ?, ?, 'none', ?)")
     .bind(clientId, clientName, JSON.stringify(redirectUris), now)
     .run();
   c.header("Cache-Control", "no-store");
@@ -645,9 +641,7 @@ mcpOAuthRoutes.post(TOKEN_PATH, async (c) => {
       return oauthError(c, 403, "access_denied", "Workspace access is no longer active");
     }
     const grantId = `dmg_${randomToken()}`;
-    await c.env.DB.prepare(
-      "insert into mcp_oauth_grants (id, client_id, client_name, user_id, org_id, resource, scope, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)",
-    )
+    await c.env.DB.prepare("insert into mcp_oauth_grants (id, client_id, client_name, user_id, org_id, resource, scope, created_at) values (?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(grantId, row.client_id, row.client_name, row.user_id, row.org_id, row.resource, row.scope, now)
       .run();
     const tokens = await issueTokenPair(c.env, grantId, row.scope, now);
@@ -687,9 +681,7 @@ mcpOAuthRoutes.post(TOKEN_PATH, async (c) => {
       await c.env.DB.prepare("update mcp_oauth_grants set revoked_at = ? where id = ?").bind(now, row.grant_id).run();
       return oauthError(c, 400, "invalid_grant", "Refresh token was already used; grant revoked");
     }
-    const burned = await c.env.DB.prepare("update mcp_oauth_tokens set used_at = ? where token_hash = ? and used_at is null")
-      .bind(now, hash)
-      .run();
+    const burned = await c.env.DB.prepare("update mcp_oauth_tokens set used_at = ? where token_hash = ? and used_at is null").bind(now, hash).run();
     if (burned.meta.changes !== 1) {
       await c.env.DB.prepare("update mcp_oauth_grants set revoked_at = ? where id = ?").bind(now, row.grant_id).run();
       return oauthError(c, 400, "invalid_grant", "Refresh token was already used; grant revoked");
@@ -714,9 +706,7 @@ mcpOAuthRoutes.post(REVOKE_PATH, async (c) => {
       .bind(await sha256(token))
       .first<{ grant_id: string }>();
     if (row) {
-      await c.env.DB.prepare("update mcp_oauth_grants set revoked_at = ? where id = ? and revoked_at is null")
-        .bind(Date.now(), row.grant_id)
-        .run();
+      await c.env.DB.prepare("update mcp_oauth_grants set revoked_at = ? where id = ? and revoked_at is null").bind(Date.now(), row.grant_id).run();
     }
   }
   c.header("Cache-Control", "no-store");

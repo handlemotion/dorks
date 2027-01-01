@@ -306,7 +306,7 @@ test("MCP protocol supports initialize, server/discover, notifications, GET 405,
   assert.equal((await appFetch(MCP_URL, { method: "DELETE", headers: { authorization: `Bearer ${tokens.access}` } })).status, 200);
 
   const list = await rpc(tokens.access, "tools/list");
-  const names = ((list.body!.result as { tools: { name: string }[] }).tools).map((t) => t.name);
+  const names = (list.body!.result as { tools: { name: string }[] }).tools.map((t) => t.name);
   assert.deepEqual(names, ["worker_create", "worker_list", "worker_get", "worker_read", "worker_send", "worker_stop", "worker_archive", "repo_list", "pr_status"]);
 });
 

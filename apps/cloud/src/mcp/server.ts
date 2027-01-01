@@ -150,9 +150,7 @@ externalMcpRoutes.post(MCP_PATH, async (c) => {
   const renv = c.env as RuntimeEnv;
   if (Array.isArray(payload)) {
     if (!payload.length) return c.json(rpcErr(null, -32600, "Invalid Request: empty batch"), 400);
-    const replies = (await Promise.all(payload.slice(0, 20).map((m) => handleRpcMessage(renv, principal, m)))).filter(
-      (r): r is Record<string, unknown> => r !== null,
-    );
+    const replies = (await Promise.all(payload.slice(0, 20).map((m) => handleRpcMessage(renv, principal, m)))).filter((r): r is Record<string, unknown> => r !== null);
     if (!replies.length) return c.body(null, 202);
     return c.json(replies);
   }

@@ -90,8 +90,7 @@ const MAX_OPEN_REPOS = 4;
 
 const settled = (r: WorkerRow) => RESTING.has(r.state) && !r.queued;
 const clip = (s: string, n = MAX_ANSWER_CHARS) => (s.length > n ? { text: s.slice(0, n), truncated: true } : { text: s });
-const workerUrl = (env: RuntimeEnv, ctx: McpPrincipal, id: string) =>
-  `${webOriginOf(env)}/${encodeURIComponent(ctx.orgSlug)}/dorks?dork=${encodeURIComponent(id)}`;
+const workerUrl = (env: RuntimeEnv, ctx: McpPrincipal, id: string) => `${webOriginOf(env)}/${encodeURIComponent(ctx.orgSlug)}/dorks?dork=${encodeURIComponent(id)}`;
 
 export const EXTERNAL_MCP_TOOLS: readonly ExternalMcpToolDef[] = [
   {
@@ -154,8 +153,7 @@ export const EXTERNAL_MCP_TOOLS: readonly ExternalMcpToolDef[] = [
   {
     name: "worker_get",
     title: "Get worker status and answer",
-    description:
-      "Get a single worker's current state, live GitHub PR status, and complete final answer from its last finished turn. Cheaper than `worker_read` when you only need the outcome.",
+    description: "Get a single worker's current state, live GitHub PR status, and complete final answer from its last finished turn. Cheaper than `worker_read` when you only need the outcome.",
     inputSchema: {
       type: "object",
       properties: {
@@ -169,8 +167,7 @@ export const EXTERNAL_MCP_TOOLS: readonly ExternalMcpToolDef[] = [
   {
     name: "worker_read",
     title: "Read worker transcript",
-    description:
-      "Read a worker's condensed transcript (messages, tool calls by name, answers, errors) oldest first. Page forward with `after` (the `next` cursor from the previous call).",
+    description: "Read a worker's condensed transcript (messages, tool calls by name, answers, errors) oldest first. Page forward with `after` (the `next` cursor from the previous call).",
     inputSchema: {
       type: "object",
       properties: {
@@ -244,8 +241,7 @@ export const EXTERNAL_MCP_TOOLS: readonly ExternalMcpToolDef[] = [
   {
     name: "pr_status",
     title: "Check live PR status",
-    description:
-      "Read live pull request state, CI checks, review state, and mergeability directly from GitHub. Pass `[\"#123\"]`, `[\"owner/name#123\"]`, PR URLs, or `[\"open\"]`.",
+    description: 'Read live pull request state, CI checks, review state, and mergeability directly from GitHub. Pass `["#123"]`, `["owner/name#123"]`, PR URLs, or `["open"]`.',
     inputSchema: {
       type: "object",
       properties: {
@@ -386,9 +382,7 @@ async function resolveRepoArg(env: RuntimeEnv, orgId: string, raw: unknown): Pro
 
 async function resolveBuildForRepo(env: RuntimeEnv, orgId: string, repo: string | undefined): Promise<string | undefined> {
   if (!repo) return undefined;
-  const { results } = await env.DB.prepare("select id, repos from builds where org_id = ? and image is not null")
-    .bind(orgId)
-    .all<{ id: string; repos: string | null }>();
+  const { results } = await env.DB.prepare("select id, repos from builds where org_id = ? and image is not null").bind(orgId).all<{ id: string; repos: string | null }>();
   const cloning = results.filter((b) => {
     try {
       return (JSON.parse(b.repos ?? "[]") as { repo?: string }[]).some((x) => x.repo?.toLowerCase() === repo.toLowerCase());
@@ -427,9 +421,7 @@ async function resolvePlacement(env: RuntimeEnv, ctx: McpPrincipal, rawTarget: u
     return { buildId: null, where: "with no project" };
   }
   // Match by exact build id or case-insensitive build name.
-  const b = await env.DB.prepare("select id, name from builds where org_id = ? and (id = ? or lower(name) = lower(?)) limit 1")
-    .bind(ctx.orgId, t, t)
-    .first<{ id: string; name: string }>();
+  const b = await env.DB.prepare("select id, name from builds where org_id = ? and (id = ? or lower(name) = lower(?)) limit 1").bind(ctx.orgId, t, t).first<{ id: string; name: string }>();
   if (!b) throw new ToolError("invalid", `No build matching "${t}". Omit target (or pass 'auto') to let Dorks pick the build automatically.`);
   return { buildId: b.id, where: `in build ${b.name}` };
 }
@@ -526,7 +518,7 @@ async function workerCreate(env: RuntimeEnv, ctx: McpPrincipal, a: Record<string
   const title = row?.title ?? "";
   const url = workerUrl(env, ctx, id);
   const modelName = pick ? pick.name : choice.model ? (rosterModelName(choice.provider, choice.model) ?? choice.model) : undefined;
-  const effort = pick ? pick.effort : choice.effort ?? undefined;
+  const effort = pick ? pick.effort : (choice.effort ?? undefined);
   const unmet = pick?.prefers ? preferenceUnmet(pick.prefers, pick.role) : undefined;
 
   const structuredContent = {
@@ -562,7 +554,9 @@ async function workerList(env: RuntimeEnv, ctx: McpPrincipal, a: Record<string, 
       ${q ? "and (instr(lower(title), ?) > 0 or instr(lower(coalesce(repo, '')), ?) > 0)" : ""}
     order by last_activity_at desc limit ?`;
   const binds = [ctx.orgId, ctx.userId, archived, ...(q ? [q, q] : []), LIST_LIMIT];
-  const { results: rows } = await env.DB.prepare(sql).bind(...binds).all<WorkerRow>();
+  const { results: rows } = await env.DB.prepare(sql)
+    .bind(...binds)
+    .all<WorkerRow>();
   const subs = await subscriptionsBySession(
     env,
     rows.map((r) => r.id),
@@ -652,9 +646,7 @@ async function prStatus(env: RuntimeEnv, ctx: McpPrincipal, a: Record<string, un
   if (!raw.length) throw new ToolError("invalid", 'prs must name at least one PR (#123, owner/name#123, a URL) or be ["open"]');
   const defaultRepo = await resolveRepoArg(env, ctx.orgId, a.repo);
 
-  const { results: workers } = await env.DB.prepare(
-    "select * from runtime_sessions where org_id = ? and deleting = 0 and mode != 'nerd' and archived = 0 order by last_activity_at desc limit ?",
-  )
+  const { results: workers } = await env.DB.prepare("select * from runtime_sessions where org_id = ? and deleting = 0 and mode != 'nerd' and archived = 0 order by last_activity_at desc limit ?")
     .bind(ctx.orgId, LIST_LIMIT)
     .all<WorkerRow>();
   const subs = [
@@ -712,12 +704,7 @@ async function prStatus(env: RuntimeEnv, ctx: McpPrincipal, a: Record<string, un
   return { text: lines.join("\n"), structuredContent: { prs, errors: allErrors, ...(openRepos ? { openRepos } : {}) } };
 }
 
-export async function callExternalMcpTool(
-  env: RuntimeEnv,
-  ctx: McpPrincipal,
-  name: string,
-  args: Record<string, unknown>,
-): Promise<ExternalToolOutcome> {
+export async function callExternalMcpTool(env: RuntimeEnv, ctx: McpPrincipal, name: string, args: Record<string, unknown>): Promise<ExternalToolOutcome> {
   try {
     switch (name) {
       case "worker_create":
