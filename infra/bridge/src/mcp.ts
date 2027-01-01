@@ -511,33 +511,9 @@ const TOOLS: Tool[] = [
       if (kind !== "timer" && kind !== "github_run" && kind !== "simulator_build" && kind !== "dork") {
         throw new ToolError("`kind` must be timer, github_run, simulator_build or dork.");
       }
-      const payload: Record<string, unknown> = {
-        action: "create",
-        kind,
-        ...(typeof args.seconds === "number" ? { seconds: args.seconds } : {}),
-        ...(typeof args.until === "string" ? { until: args.until } : {}),
-        ...(typeof args.run === "string" ? { run: args.run } : {}),
-        ...(typeof args.buildId === "string" ? { buildId: args.buildId } : {}),
-        ...(typeof args.dorkId === "string" ? { dorkId: args.dorkId } : {}),
-        ...(typeof args.label === "string" ? { label: args.label } : {}),
-        ...(typeof args.next === "string" ? { note: args.next } : {}),
-      };
-      const r = await rpcCall<Record<string, unknown>>(sock, "wait.op", payload);
-      if (r.waiting) {
-        const due = typeof r.dueAt === "number" ? ` (due ${new Date(r.dueAt).toISOString()})` : "";
-        return `Durable wait ${String(r.id ?? "")} registered for ${String(r.label ?? kind)}${due}. End your turn now with one short line to the user on what you are waiting for; do not poll or sleep.`;
-      }
-      if (kind === "github_run") return `The run has already ended: ${String(r.conclusion ?? "unknown")}. Carry on.`;
-      if (kind === "simulator_build") {
-        const asset = r.assetId ? ` assetId=${String(r.assetId)}${r.zone ? ` zone=${String(r.zone)}` : ""}` : "";
-        const fail = r.failure ? ` (${String(r.failure)})` : "";
-        return `Run Cloud build already ended: ${String(r.status ?? "unknown")}${asset}${fail}. Carry on.`;
-      }
-      if (kind === "dork") {
-        const preview = r.preview ? ` Latest reply: ${String(r.preview)}` : "";
-        return `Worker is already ${String(r.state ?? "idle")}.${preview} Carry on.`;
-      }
-      return "Already complete. Carry on.";
+      const payload = buildWaitPayload(kind, args);
+      const r = await rpcCall<WaitOpReply>(sock, "wait.op", payload);
+      return formatWaitReply(kind, r);
     },
   },
   {
@@ -551,9 +527,7 @@ const TOOLS: Tool[] = [
       const r = await rpcCall<{ waits?: { id: string; kind: string; label: string; note?: string; dueAt?: number }[] }>(sock, "wait.op", { action: "list" });
       const waits = r.waits ?? [];
       if (!waits.length) return "No active durable waits.";
-      return waits
-        .map((w) => `- [${w.id}] ${w.kind}: ${w.label}${w.dueAt ? ` (due ${new Date(w.dueAt).toISOString()})` : ""}${w.note ? ` — next: ${w.note}` : ""}`)
-        .join("\n");
+      return waits.map((w) => `- [${w.id}] ${w.kind}: ${w.label}${w.dueAt ? ` (due ${new Date(w.dueAt).toISOString()})` : ""}${w.note ? ` — next: ${w.note}` : ""}`).join("\n");
     },
   },
   {
@@ -2780,6 +2754,48 @@ async function pollXcodeBuild(sock: string, buildId: string, waitSeconds: number
     if (isInstallableBuild(build) || isTerminalBuild(build) || Date.now() >= deadline) return { build, logTail };
     await new Promise((resolve) => setTimeout(resolve, Math.min(3_000, Math.max(250, deadline - Date.now()))));
   }
+}
+
+type WaitOpReply = {
+  waiting?: boolean;
+  id?: string;
+  label?: string;
+  dueAt?: number;
+  conclusion?: string;
+  status?: string;
+  assetId?: string | null;
+  zone?: string | null;
+  failure?: string | null;
+  state?: string;
+  preview?: string | null;
+};
+
+function buildWaitPayload(kind: string, args: Record<string, unknown>): Record<string, unknown> {
+  const out: Record<string, unknown> = { action: "create", kind };
+  if (typeof args.seconds === "number") out.seconds = args.seconds;
+  for (const k of ["until", "run", "buildId", "dorkId", "label"] as const) {
+    if (typeof args[k] === "string") out[k] = args[k];
+  }
+  if (typeof args.next === "string") out.note = args.next;
+  return out;
+}
+
+function formatWaitReply(kind: string, r: WaitOpReply): string {
+  if (r.waiting) {
+    const due = typeof r.dueAt === "number" ? ` (due ${new Date(r.dueAt).toISOString()})` : "";
+    return `Durable wait ${r.id ?? ""} registered for ${r.label ?? kind}${due}. End your turn now with one short line to the user on what you are waiting for; do not poll or sleep.`;
+  }
+  if (kind === "github_run") return `The run has already ended: ${r.conclusion ?? "unknown"}. Carry on.`;
+  if (kind === "simulator_build") {
+    const asset = r.assetId ? ` assetId=${r.assetId}${r.zone ? ` zone=${r.zone}` : ""}` : "";
+    const fail = r.failure ? ` (${r.failure})` : "";
+    return `Run Cloud build already ended: ${r.status ?? "unknown"}${asset}${fail}. Carry on.`;
+  }
+  if (kind === "dork") {
+    const preview = r.preview ? ` Latest reply: ${r.preview}` : "";
+    return `Worker is already ${r.state ?? "idle"}.${preview} Carry on.`;
+  }
+  return "Already complete. Carry on.";
 }
 
 function formatXcodeBuild(b: XcodeBuildInfo, logTail: string | null): string {

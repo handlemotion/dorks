@@ -45,7 +45,11 @@ type WaitRow = {
 };
 
 /** One line, and no way out of the <dorks-event> envelope. */
-const plain = (s: string, max = 200) => s.replace(/[<>\r\n]/g, " ").trim().slice(0, max);
+const plain = (s: string, max = 200) =>
+  s
+    .replace(/[<>\r\n]/g, " ")
+    .trim()
+    .slice(0, max);
 
 const waitView = (r: Pick<WaitRow, "id" | "kind" | "label" | "note" | "due_at" | "created_at">): DorkWait => ({
   id: r.id,
@@ -56,14 +60,15 @@ const waitView = (r: Pick<WaitRow, "id" | "kind" | "label" | "note" | "due_at" |
   createdAt: r.created_at,
 });
 
-const claim = async (env: RuntimeEnv, id: string) =>
-  (await env.DB.prepare("delete from runtime_waits where id = ?").bind(id).run()).meta.changes === 1;
+const claim = async (env: RuntimeEnv, id: string) => (await env.DB.prepare("delete from runtime_waits where id = ?").bind(id).run()).meta.changes === 1;
 
 /** Wakes the waiting worker once: only the caller whose delete removed the row wakes it. Re-inserts on dispatch failure. */
 async function wake(env: RuntimeEnv, w: WaitRow, source: string, summary: string, extraLines: string[] = []): Promise<boolean> {
   if (!(await claim(env, w.id))) return false;
   if (w.kind === "timer") {
-    await env.DB.prepare("delete from runtime_timers where session_id = ? and name = ?").bind(w.session_id, WAIT_TIMER_PREFIX + w.id).run();
+    await env.DB.prepare("delete from runtime_timers where session_id = ? and name = ?")
+      .bind(w.session_id, WAIT_TIMER_PREFIX + w.id)
+      .run();
   }
   const text = [
     `<${NOTIFY_TAG} source="${source}" kinds="" prs="">`,
@@ -84,9 +89,7 @@ async function wake(env: RuntimeEnv, w: WaitRow, source: string, summary: string
     return false;
   } catch (e) {
     console.error("waits: could not wake the worker", e instanceof Error ? e.message.slice(0, 200) : e);
-    await env.DB.prepare(
-      "insert or ignore into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
-    )
+    await env.DB.prepare("insert or ignore into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)")
       .bind(w.id, w.session_id, w.org_id, w.kind, w.target, w.label, w.note, w.due_at, w.created_at, Date.now())
       .run();
     return false;
@@ -124,7 +127,11 @@ function buildTerminal(build: { status: string; artifact?: { installable?: boole
   return build.status === "succeeded" || build.status === "failed" || build.status === "cancelled" || (!!build.artifact?.installable && !!build.artifact?.assetId);
 }
 
-function formatBuildSummary(buildId: string, build: { status: string; zone?: string; artifact?: { assetId?: string | null }; failure?: { reason?: string } | null }, logTail: string | null): { summary: string; extra: string[] } {
+function formatBuildSummary(
+  buildId: string,
+  build: { status: string; zone?: string; artifact?: { assetId?: string | null }; failure?: { reason?: string } | null },
+  logTail: string | null,
+): { summary: string; extra: string[] } {
   const extra: string[] = [];
   if (build.artifact?.assetId) extra.push(`- assetId: ${plain(build.artifact.assetId, 120)}${build.zone ? `, zone: ${plain(build.zone, 80)}` : ""}`);
   if (build.failure?.reason) extra.push(`- failure: ${plain(build.failure.reason, 400)}`);
@@ -132,147 +139,153 @@ function formatBuildSummary(buildId: string, build: { status: string; zone?: str
   return { summary: `Run Cloud build ${buildId} ended: ${plain(build.status, 40)}.`, extra };
 }
 
+async function cancelWaits(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>): Promise<{ cancelled: number }> {
+  let cancelled = 0;
+  if (a.all === true) {
+    const [r1, r2] = await env.DB.batch([
+      env.DB.prepare("delete from runtime_waits where session_id = ?").bind(s.id),
+      env.DB.prepare("delete from runtime_run_waits where session_id = ?").bind(s.id),
+      env.DB.prepare("delete from runtime_timers where session_id = ? and name like ?").bind(s.id, WAIT_TIMER_PREFIX + "%"),
+    ]);
+    cancelled = (r1?.meta.changes ?? 0) + (r2?.meta.changes ?? 0);
+  } else if (typeof a.id === "string" && a.id.trim()) {
+    const id = a.id.trim();
+    const gh = /^github_run:([\w.-]+\/[\w.-]+):(\d+)$/.exec(id);
+    if (gh) {
+      const r = await env.DB.prepare("delete from runtime_run_waits where session_id = ? and repo = ? and run_id = ?").bind(s.id, gh[1]!.toLowerCase(), Number(gh[2])).run();
+      cancelled = r.meta.changes ?? 0;
+    } else {
+      const [r] = await env.DB.batch([
+        env.DB.prepare("delete from runtime_waits where session_id = ? and id = ?").bind(s.id, id),
+        env.DB.prepare("delete from runtime_timers where session_id = ? and name = ?").bind(s.id, WAIT_TIMER_PREFIX + id),
+      ]);
+      cancelled = r?.meta.changes ?? 0;
+    }
+  } else {
+    throw new WaitError(400, "invalid", "Provide `id` to cancel one wait, or `all: true` to cancel all.");
+  }
+  if (cancelled > 0) await publishChange(env, s.org_id, s.id);
+  return { cancelled };
+}
+
+async function createGithubRunWait(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>, note: string | null, now: number) {
+  let repo = typeof a.repo === "string" ? a.repo : "";
+  let runId = typeof a.runId === "number" ? a.runId : NaN;
+  if (typeof a.run === "string") {
+    const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)/.exec(a.run.trim());
+    if (!m) throw new WaitError(400, "invalid", "Name the run by its URL: https://github.com/owner/name/actions/runs/123.");
+    repo = m[1]!;
+    runId = Number(m[2]);
+  }
+  const r = await runWaitOp(env, s, { repo, runId, ...(note ? { note } : {}) }, now);
+  return { ...r, kind: "github_run", id: runWaitId(repo.toLowerCase(), runId), label: `GitHub Actions run #${runId} (${repo.toLowerCase()})` };
+}
+
+async function createTimerWait(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>, customLabel: string | null, note: string | null, now: number) {
+  const dueAt = parseTimerDue(a, now);
+  if ((await activeCount(env, s.id)) >= MAX_WAITS) throw new WaitError(429, "limit", `You already have ${MAX_WAITS} active waits.`);
+  const id = "w_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  const label = customLabel ?? (note ? note.slice(0, 80) : "wake timer");
+  await env.DB.prepare("insert into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, 'timer', ?, ?, ?, ?, ?, ?)")
+    .bind(id, s.id, s.org_id, id, label, note, dueAt, now, now)
+    .run();
+  // Sub-minute timers get a delayed Queue message so they fire on time rather than waiting up to 60 s for the minute cron.
+  if (dueAt - now <= 60_000) {
+    const timerName = WAIT_TIMER_PREFIX + id;
+    await env.DB.prepare("insert into runtime_timers (session_id, name, due_at) values (?, ?, ?) on conflict do update set due_at = excluded.due_at").bind(s.id, timerName, dueAt).run();
+    try {
+      await env.RUNTIME_JOBS?.send({ timer: { sessionId: s.id, name: timerName, dueAt } }, { delaySeconds: Math.max(1, Math.ceil((dueAt - now) / 1000)) });
+    } catch (e) {
+      console.error("waits: queue timer send failed; the minute cron fires it", e instanceof Error ? e.message : e);
+    }
+  }
+  await publishChange(env, s.org_id, s.id);
+  return { waiting: true, id, kind: "timer", label, dueAt };
+}
+
+async function createSimulatorBuildWait(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>, customLabel: string | null, note: string | null, now: number) {
+  const buildId = typeof a.buildId === "string" ? a.buildId.trim() : "";
+  if (!/^xcb_[A-Za-z0-9]+$/.test(buildId)) throw new WaitError(400, "invalid", "buildId must be a Run Cloud build ID (xcb_...).");
+  if ((await activeCount(env, s.id, "simulator_build", buildId)) >= MAX_WAITS) throw new WaitError(429, "limit", `You already have ${MAX_WAITS} active waits.`);
+  const check = await readXcodeBuild(env, s.org_id, buildId);
+  if (check === "unconfigured") throw new WaitError(412, "onboarding_incomplete", "Run Cloud is not connected for this workspace.");
+  if (check === "missing") throw new WaitError(404, "not_found", `Run Cloud has no build ${buildId}.`);
+  if (check && buildTerminal(check.build)) {
+    return {
+      waiting: false,
+      kind: "simulator_build",
+      status: check.build.status,
+      assetId: check.build.artifact?.assetId ?? null,
+      zone: check.build.zone ?? null,
+      failure: check.build.failure?.reason ?? null,
+      logTail: check.logTail,
+    };
+  }
+  const id = "w_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  const label = customLabel ?? `iOS build ${buildId}`;
+  const dueAt = now + BUILD_GIVE_UP_MS;
+  await env.DB.prepare(
+    "insert into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, 'simulator_build', ?, ?, ?, ?, ?, ?)" +
+      " on conflict (session_id, kind, target) do update set label = excluded.label, note = excluded.note, due_at = excluded.due_at, checked_at = excluded.checked_at",
+  )
+    .bind(id, s.id, s.org_id, buildId, label, note, dueAt, now, now)
+    .run();
+  const saved = await env.DB.prepare("select id from runtime_waits where session_id = ? and kind = 'simulator_build' and target = ?").bind(s.id, buildId).first<{ id: string }>();
+  await publishChange(env, s.org_id, s.id);
+  return { waiting: true, id: saved?.id ?? id, kind: "simulator_build", label };
+}
+
+async function createDorkWait(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>, customLabel: string | null, note: string | null, now: number) {
+  const dorkId = typeof a.dorkId === "string" ? a.dorkId.trim() : "";
+  if (!dorkId) throw new WaitError(400, "invalid", "dorkId is required.");
+  if (dorkId === s.id) throw new WaitError(400, "invalid", "A worker cannot wait on itself.");
+  if ((await activeCount(env, s.id, "dork", dorkId)) >= MAX_WAITS) throw new WaitError(429, "limit", `You already have ${MAX_WAITS} active waits.`);
+  const target = await env.DB.prepare("select id, title, state, queued, preview, last_error from runtime_sessions where id = ? and org_id = ? and deleting = 0")
+    .bind(dorkId, s.org_id)
+    .first<{ id: string; title: string; state: string; queued: number; preview: string | null; last_error: string | null }>();
+  if (!target) throw new WaitError(404, "not_found", "No such worker in this workspace.");
+  const pendingMsg = await env.DB.prepare("select 1 as x from runtime_queued_messages where session_id = ? limit 1").bind(dorkId).first<{ x: number }>();
+  if (SETTLED.has(target.state) && !target.queued && !pendingMsg) {
+    return { waiting: false, kind: "dork", state: target.state, title: target.title, preview: target.preview ?? null, error: target.last_error ?? null };
+  }
+  const id = "w_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
+  const label = customLabel ?? `worker "${plain(target.title, 60)}"`;
+  const dueAt = now + DORK_GIVE_UP_MS;
+  await env.DB.prepare(
+    "insert into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, 'dork', ?, ?, ?, ?, ?, ?)" +
+      " on conflict (session_id, kind, target) do update set label = excluded.label, note = excluded.note, due_at = excluded.due_at, checked_at = excluded.checked_at",
+  )
+    .bind(id, s.id, s.org_id, dorkId, label, note, dueAt, now, now)
+    .run();
+  const saved = await env.DB.prepare("select id from runtime_waits where session_id = ? and kind = 'dork' and target = ?").bind(s.id, dorkId).first<{ id: string }>();
+  await publishChange(env, s.org_id, s.id);
+  return { waiting: true, id: saved?.id ?? id, kind: "dork", label };
+}
+
 /** The bridge's `wait` op: create, list, or cancel durable waits. */
 export async function waitOp(env: RuntimeEnv, s: SessionRow, a: Record<string, unknown>, now = Date.now()): Promise<Record<string, unknown>> {
   const action = typeof a.action === "string" ? a.action : "create";
-  if (action === "list") {
-    return { waits: await sessionWaits(env, s.id) };
-  }
-  if (action === "cancel") {
-    let cancelled = 0;
-    if (a.all === true) {
-      const [r1, r2] = await env.DB.batch([
-        env.DB.prepare("delete from runtime_waits where session_id = ?").bind(s.id),
-        env.DB.prepare("delete from runtime_run_waits where session_id = ?").bind(s.id),
-        env.DB.prepare("delete from runtime_timers where session_id = ? and name like ?").bind(s.id, WAIT_TIMER_PREFIX + "%"),
-      ]);
-      cancelled = (r1?.meta.changes ?? 0) + (r2?.meta.changes ?? 0);
-    } else if (typeof a.id === "string" && a.id.trim()) {
-      const id = a.id.trim();
-      const gh = /^github_run:([\w.-]+\/[\w.-]+):(\d+)$/.exec(id);
-      if (gh) {
-        const r = await env.DB.prepare("delete from runtime_run_waits where session_id = ? and repo = ? and run_id = ?").bind(s.id, gh[1]!.toLowerCase(), Number(gh[2])).run();
-        cancelled = r.meta.changes ?? 0;
-      } else {
-        const [r] = await env.DB.batch([
-          env.DB.prepare("delete from runtime_waits where session_id = ? and id = ?").bind(s.id, id),
-          env.DB.prepare("delete from runtime_timers where session_id = ? and name = ?").bind(s.id, WAIT_TIMER_PREFIX + id),
-        ]);
-        cancelled = r?.meta.changes ?? 0;
-      }
-    } else {
-      throw new WaitError(400, "invalid", "Provide `id` to cancel one wait, or `all: true` to cancel all.");
-    }
-    if (cancelled > 0) await publishChange(env, s.org_id, s.id);
-    return { cancelled };
-  }
+  if (action === "list") return { waits: await sessionWaits(env, s.id) };
+  if (action === "cancel") return cancelWaits(env, s, a);
   if (action !== "create") throw new WaitError(400, "invalid", "action must be create, list or cancel.");
   if (s.archived || s.deleting) throw new WaitError(409, "archived", "This worker is archived or being deleted.");
 
-  const kind = a.kind;
   const rawNote = typeof a.note === "string" ? a.note : typeof a.next === "string" ? a.next : "";
   const note = rawNote.trim() ? plain(rawNote.trim(), 200) : null;
   const customLabel = typeof a.label === "string" && a.label.trim() ? plain(a.label.trim(), 120) : null;
 
-  if (kind === "github_run") {
-    let repo = typeof a.repo === "string" ? a.repo : "";
-    let runId = typeof a.runId === "number" ? a.runId : NaN;
-    if (typeof a.run === "string") {
-      const m = /^https:\/\/github\.com\/([\w.-]+\/[\w.-]+)\/actions\/runs\/(\d+)/.exec(a.run.trim());
-      if (!m) throw new WaitError(400, "invalid", "Name the run by its URL: https://github.com/owner/name/actions/runs/123.");
-      repo = m[1]!;
-      runId = Number(m[2]);
-    }
-    const r = await runWaitOp(env, s, { repo, runId, ...(note ? { note } : {}) }, now);
-    return { ...r, kind: "github_run", id: runWaitId(repo.toLowerCase(), runId), label: `GitHub Actions run #${runId} (${repo.toLowerCase()})` };
+  switch (a.kind) {
+    case "github_run":
+      return createGithubRunWait(env, s, a, note, now);
+    case "timer":
+      return createTimerWait(env, s, a, customLabel, note, now);
+    case "simulator_build":
+      return createSimulatorBuildWait(env, s, a, customLabel, note, now);
+    case "dork":
+      return createDorkWait(env, s, a, customLabel, note, now);
+    default:
+      throw new WaitError(400, "invalid", "kind must be timer, github_run, simulator_build or dork.");
   }
-
-  if (kind === "timer") {
-    const dueAt = parseTimerDue(a, now);
-    if ((await activeCount(env, s.id)) >= MAX_WAITS) throw new WaitError(429, "limit", `You already have ${MAX_WAITS} active waits.`);
-    const id = "w_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-    const label = customLabel ?? (note ? note.slice(0, 80) : "wake timer");
-    await env.DB.prepare(
-      "insert into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, 'timer', ?, ?, ?, ?, ?, ?)",
-    )
-      .bind(id, s.id, s.org_id, id, label, note, dueAt, now, now)
-      .run();
-    // Sub-minute timers get a delayed Queue message so they fire on time rather than waiting up to 60 s for the minute cron.
-    if (dueAt - now <= 60_000) {
-      const timerName = WAIT_TIMER_PREFIX + id;
-      await env.DB.prepare("insert into runtime_timers (session_id, name, due_at) values (?, ?, ?) on conflict do update set due_at = excluded.due_at")
-        .bind(s.id, timerName, dueAt)
-        .run();
-      try {
-        await env.RUNTIME_JOBS?.send({ timer: { sessionId: s.id, name: timerName, dueAt } }, { delaySeconds: Math.max(1, Math.ceil((dueAt - now) / 1000)) });
-      } catch (e) {
-        console.error("waits: queue timer send failed; the minute cron fires it", e instanceof Error ? e.message : e);
-      }
-    }
-    await publishChange(env, s.org_id, s.id);
-    return { waiting: true, id, kind: "timer", label, dueAt };
-  }
-
-  if (kind === "simulator_build") {
-    const buildId = typeof a.buildId === "string" ? a.buildId.trim() : "";
-    if (!/^xcb_[A-Za-z0-9]+$/.test(buildId)) throw new WaitError(400, "invalid", "buildId must be a Run Cloud build ID (xcb_...).");
-    if ((await activeCount(env, s.id, "simulator_build", buildId)) >= MAX_WAITS) throw new WaitError(429, "limit", `You already have ${MAX_WAITS} active waits.`);
-    const check = await readXcodeBuild(env, s.org_id, buildId);
-    if (check === "unconfigured") throw new WaitError(412, "onboarding_incomplete", "Run Cloud is not connected for this workspace.");
-    if (check === "missing") throw new WaitError(404, "not_found", `Run Cloud has no build ${buildId}.`);
-    if (check && buildTerminal(check.build)) {
-      return {
-        waiting: false,
-        kind: "simulator_build",
-        status: check.build.status,
-        assetId: check.build.artifact?.assetId ?? null,
-        zone: check.build.zone ?? null,
-        failure: check.build.failure?.reason ?? null,
-        logTail: check.logTail,
-      };
-    }
-    const id = "w_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-    const label = customLabel ?? `iOS build ${buildId}`;
-    const dueAt = now + BUILD_GIVE_UP_MS;
-    await env.DB.prepare(
-      "insert into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, 'simulator_build', ?, ?, ?, ?, ?, ?)" +
-        " on conflict (session_id, kind, target) do update set label = excluded.label, note = excluded.note, due_at = excluded.due_at, checked_at = excluded.checked_at",
-    )
-      .bind(id, s.id, s.org_id, buildId, label, note, dueAt, now, now)
-      .run();
-    const saved = await env.DB.prepare("select id from runtime_waits where session_id = ? and kind = 'simulator_build' and target = ?").bind(s.id, buildId).first<{ id: string }>();
-    await publishChange(env, s.org_id, s.id);
-    return { waiting: true, id: saved?.id ?? id, kind: "simulator_build", label };
-  }
-
-  if (kind === "dork") {
-    const dorkId = typeof a.dorkId === "string" ? a.dorkId.trim() : "";
-    if (!dorkId) throw new WaitError(400, "invalid", "dorkId is required.");
-    if (dorkId === s.id) throw new WaitError(400, "invalid", "A worker cannot wait on itself.");
-    if ((await activeCount(env, s.id, "dork", dorkId)) >= MAX_WAITS) throw new WaitError(429, "limit", `You already have ${MAX_WAITS} active waits.`);
-    const target = await env.DB.prepare("select id, title, state, queued, preview, last_error from runtime_sessions where id = ? and org_id = ? and deleting = 0")
-      .bind(dorkId, s.org_id)
-      .first<{ id: string; title: string; state: string; queued: number; preview: string | null; last_error: string | null }>();
-    if (!target) throw new WaitError(404, "not_found", "No such worker in this workspace.");
-    const pendingMsg = await env.DB.prepare("select 1 as x from runtime_queued_messages where session_id = ? limit 1").bind(dorkId).first<{ x: number }>();
-    if (SETTLED.has(target.state) && !target.queued && !pendingMsg) {
-      return { waiting: false, kind: "dork", state: target.state, title: target.title, preview: target.preview ?? null, error: target.last_error ?? null };
-    }
-    const id = "w_" + crypto.randomUUID().replaceAll("-", "").slice(0, 16);
-    const label = customLabel ?? `worker "${plain(target.title, 60)}"`;
-    const dueAt = now + DORK_GIVE_UP_MS;
-    await env.DB.prepare(
-      "insert into runtime_waits (id, session_id, org_id, kind, target, label, note, due_at, created_at, checked_at) values (?, ?, ?, 'dork', ?, ?, ?, ?, ?, ?)" +
-        " on conflict (session_id, kind, target) do update set label = excluded.label, note = excluded.note, due_at = excluded.due_at, checked_at = excluded.checked_at",
-    )
-      .bind(id, s.id, s.org_id, dorkId, label, note, dueAt, now, now)
-      .run();
-    const saved = await env.DB.prepare("select id from runtime_waits where session_id = ? and kind = 'dork' and target = ?").bind(s.id, dorkId).first<{ id: string }>();
-    await publishChange(env, s.org_id, s.id);
-    return { waiting: true, id: saved?.id ?? id, kind: "dork", label };
-  }
-
-  throw new WaitError(400, "invalid", "kind must be timer, github_run, simulator_build or dork.");
 }
 
 /** Fires one due `timer` wait (called from timers.ts `fireTimer` for sub-minute Queue timers). */
@@ -294,9 +307,7 @@ export async function notifyDorkWaits(env: RuntimeEnv, dorkId: string): Promise<
     if (!SETTLED.has(target.state) || target.queued || pendingMsg) return 0;
   }
   const summary =
-    !target || target.deleting
-      ? `Worker ${dorkId} was deleted while you were waiting on it.`
-      : `Worker "${plain(target.title, 80)}" (${dorkId}) finished its turn (state: ${target.state}).`;
+    !target || target.deleting ? `Worker ${dorkId} was deleted while you were waiting on it.` : `Worker "${plain(target.title, 80)}" (${dorkId}) finished its turn (state: ${target.state}).`;
   const extra: string[] = [];
   if (target && !target.deleting) {
     if (target.last_error && target.state === "error") extra.push(`- Error: ${plain(target.last_error, 300)}`);
@@ -308,17 +319,19 @@ export async function notifyDorkWaits(env: RuntimeEnv, dorkId: string): Promise<
   return woken;
 }
 
-/** The minute cron: fires due timers, polls pending Run Cloud builds, and catches any peer-worker waits whose transition was missed. */
-export async function waitTick(env: RuntimeEnv, now = Date.now()): Promise<number> {
+async function tickTimers(env: RuntimeEnv, now: number): Promise<number> {
+  const { results } = await env.DB.prepare("select * from runtime_waits where kind = 'timer' and due_at <= ? order by due_at limit ?").bind(now, TICK_LIMIT).all<WaitRow>();
   let woken = 0;
-  // 1. Due timers.
-  const dueTimers = await env.DB.prepare("select * from runtime_waits where kind = 'timer' and due_at <= ? order by due_at limit ?").bind(now, TICK_LIMIT).all<WaitRow>();
-  for (const w of dueTimers.results) {
+  for (const w of results) {
     if (await wake(env, w, "wait", `Your wake timer ("${plain(w.label, 120)}") has fired.`)) woken++;
   }
-  // 2. Run Cloud simulator builds.
-  const builds = await env.DB.prepare("select * from runtime_waits where kind = 'simulator_build' order by checked_at limit ?").bind(TICK_LIMIT).all<WaitRow>();
-  for (const w of builds.results) {
+  return woken;
+}
+
+async function tickBuilds(env: RuntimeEnv, now: number): Promise<number> {
+  const { results } = await env.DB.prepare("select * from runtime_waits where kind = 'simulator_build' order by checked_at limit ?").bind(TICK_LIMIT).all<WaitRow>();
+  let woken = 0;
+  for (const w of results) {
     await env.DB.prepare("update runtime_waits set checked_at = ? where id = ?").bind(now, w.id).run();
     const check = await readXcodeBuild(env, w.org_id, w.target).catch(() => null);
     if (check === "unconfigured" || check === "missing") {
@@ -330,9 +343,13 @@ export async function waitTick(env: RuntimeEnv, now = Date.now()): Promise<numbe
       if (await wake(env, w, "wait", `Run Cloud build ${w.target} has not ended after 2 hours.`)) woken++;
     }
   }
-  // 3. Peer worker waits (backup for notifyDorkWaits + give-up deadline).
-  const dorks = await env.DB.prepare("select * from runtime_waits where kind = 'dork' order by checked_at limit ?").bind(TICK_LIMIT).all<WaitRow>();
-  for (const w of dorks.results) {
+  return woken;
+}
+
+async function tickDorks(env: RuntimeEnv, now: number): Promise<number> {
+  const { results } = await env.DB.prepare("select * from runtime_waits where kind = 'dork' order by checked_at limit ?").bind(TICK_LIMIT).all<WaitRow>();
+  let woken = 0;
+  for (const w of results) {
     await env.DB.prepare("update runtime_waits set checked_at = ? where id = ?").bind(now, w.id).run();
     const target = await env.DB.prepare("select id, title, state, queued, preview, last_error, deleting from runtime_sessions where id = ?")
       .bind(w.target)
@@ -353,6 +370,11 @@ export async function waitTick(env: RuntimeEnv, now = Date.now()): Promise<numbe
     }
   }
   return woken;
+}
+
+/** The minute cron: fires due timers, polls pending Run Cloud builds, and catches any peer-worker waits whose transition was missed. */
+export async function waitTick(env: RuntimeEnv, now = Date.now()): Promise<number> {
+  return (await tickTimers(env, now)) + (await tickBuilds(env, now)) + (await tickDorks(env, now));
 }
 
 /** All active durable waits for one session (both `runtime_waits` and `runtime_run_waits`), oldest first. */
