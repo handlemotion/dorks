@@ -13,6 +13,12 @@ public final class DorksWidgetsModule: Module {
       WidgetCenter.shared.reloadTimelines(ofKind: DorksWidgetsConfig.widgetKind)
     }
 
+    Function("updateUsage") { (snapshotJson: String) in
+      guard let data = snapshotJson.data(using: .utf8) else { return }
+      UsageSnapshot.saveToSharedStore(data)
+      WidgetCenter.shared.reloadTimelines(ofKind: DorksWidgetsConfig.usageWidgetKind)
+    }
+
     Function("areLiveActivitiesEnabled") { () -> Bool in
       ActivityAuthorizationInfo().areActivitiesEnabled
     }

@@ -10,6 +10,8 @@ export type AppIcon = ComponentType<SvgProps & { size?: number | string }>;
 
 export { IconArrowDown as ArrowDown } from "./central/outlined";
 export { IconArrowUp as ArrowUp } from "./central/outlined";
+export { IconArrowUpRight as ArrowUpRight } from "./central/outlined";
+export { IconArrowRotateClockwise as RefreshCw } from "./central/outlined";
 export { IconBell as Bell } from "./central/outlined";
 export { IconBlocks as Blocks } from "./central/outlined";
 export { IconPackage as Box } from "./central/outlined";
@@ -23,6 +25,8 @@ export { IconCloud as Cloud } from "./central/outlined";
 export { IconChip as Cpu } from "./central/outlined";
 export { IconCreditCard1 as CreditCard } from "./central/outlined";
 export { IconDotGrid1x3Horizontal as Ellipsis } from "./central/outlined";
+export { IconGauge as Gauge } from "./central/outlined";
+export { IconServer1 as Server } from "./central/outlined";
 export { IconBranch as GitBranch } from "./central/outlined";
 export { IconDifferenceModified as GitCompareArrows } from "./central/outlined";
 export { IconMerged as GitMerge } from "./central/outlined";

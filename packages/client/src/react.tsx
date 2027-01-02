@@ -134,15 +134,17 @@ export function useUsage(): Usage | undefined {
   const client = useDorksClient();
   useEffect(() => {
     const refresh = () => {
-      if (document.visibilityState === "visible") client.refreshUsage();
+      if (typeof document === "undefined" || document.visibilityState === "visible") void client.refreshUsage();
     };
     const timer = setInterval(refresh, USAGE_POLL_MS);
-    document.addEventListener("visibilitychange", refresh);
-    window.addEventListener("focus", refresh);
+    const hasDoc = typeof document !== "undefined" && typeof document.addEventListener === "function";
+    const hasWin = typeof window !== "undefined" && typeof window.addEventListener === "function";
+    if (hasDoc) document.addEventListener("visibilitychange", refresh);
+    if (hasWin) window.addEventListener("focus", refresh);
     return () => {
       clearInterval(timer);
-      document.removeEventListener("visibilitychange", refresh);
-      window.removeEventListener("focus", refresh);
+      if (hasDoc) document.removeEventListener("visibilitychange", refresh);
+      if (hasWin) window.removeEventListener("focus", refresh);
     };
   }, [client]);
   return useStore(client.usage()).data;

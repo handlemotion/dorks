@@ -1,8 +1,8 @@
 import type { CloudOrg } from "@dorks/client";
-import { useOptionalDorksClient } from "@dorks/client/react";
+import { useOptionalDorksClient, useUsage } from "@dorks/client/react";
 import * as Haptics from "expo-haptics";
 import { useRouter } from "expo-router";
-import { Bell, Box, Clock, Cpu, CreditCard, KeyRound, LogOut, Mail, Puzzle, Settings } from "@/components/icons";
+import { Bell, Box, Clock, Cpu, CreditCard, Gauge, KeyRound, LogOut, Mail, Puzzle, Settings } from "@/components/icons";
 import { ScrollView, StyleSheet, Text, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { Group, Row } from "@/components/Grouped";
@@ -12,6 +12,7 @@ import { signOut } from "@/lib/push";
 import { type as size, useColors } from "@/lib/theme";
 import { workspaceName } from "@/lib/workspace";
 import { useWorkspace } from "@/lib/workspaces";
+import { usageSummaryStats } from "@/widgets/usageSnapshot";
 
 /**
  * Your account, as a whole page: at Home it is the pager's last page, right of your last dork (a swipe past it, or your avatar, lands
@@ -49,7 +50,7 @@ function Rows({ login, automations }: { login: string | null; automations: boole
   const client = useOptionalDorksClient();
   const { org, orgs, user, select, token } = useWorkspace();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const go = (path: "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
+  const go = (path: "/github" | "/vault" | "/models" | "/usage" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
   const goMain = (page: "builds" | "plugins" | "automations") => router.dismissTo({ pathname: "/", params: { page } });
   const pick = (o: CloudOrg) => {
     void Haptics.selectionAsync();
@@ -85,6 +86,7 @@ function Rows({ login, automations }: { login: string | null; automations: boole
           <Row label="GitHub" lead={<GithubLogo size={18} color={c.text} />} onPress={() => go("/github")} chevron />
           <Row label="Vault" symbol="key" icon={KeyRound} onPress={() => go("/vault")} chevron />
           <Row label="Models" symbol="cpu" icon={Cpu} onPress={() => go("/models")} chevron />
+          <UsageAccountRow onPress={() => go("/usage")} />
         </Group>
       )}
 
@@ -109,6 +111,12 @@ function Rows({ login, automations }: { login: string | null; automations: boole
       </Group>
     </>
   );
+}
+
+function UsageAccountRow({ onPress }: { onPress: () => void }) {
+  const usage = useUsage();
+  const { tightestLeft } = usageSummaryStats(usage);
+  return <Row label="Usage" value={tightestLeft !== undefined ? `${tightestLeft}% left` : undefined} symbol="gauge.with.dots.needle.33percent" icon={Gauge} onPress={onPress} chevron />;
 }
 
 const s = StyleSheet.create({

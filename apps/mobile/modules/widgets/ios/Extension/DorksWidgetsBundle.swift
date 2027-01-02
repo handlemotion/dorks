@@ -5,6 +5,7 @@ import WidgetKit
 struct DorksWidgetsBundle: WidgetBundle {
   var body: some Widget {
     DorksSessionsWidget()
+    DorksUsageWidget()
     DorksSessionLiveActivity()
   }
 }
