@@ -511,6 +511,44 @@ async function finishAgySignIn(callbackInput) {
   return { token, modelsOutput };
 }
 
+/** Decodes an Antigravity token stored as text or base64, matching infra/bridge antigravity.ts. */
+function decodeAgyToken(value) {
+  const compact = value.replace(/\s+/g, "");
+  if (/^[A-Za-z0-9+/]+={0,2}$/.test(compact) && compact.length % 4 === 0 && !/^[[{]/.test(value)) {
+    const raw = Buffer.from(compact, "base64");
+    if (raw.length && raw.toString("base64") === compact) return raw;
+  }
+  return Buffer.from(value, "utf8");
+}
+
+/** Runs unmodified `agy usage --json` (zero tokens) in an ephemeral home that is always removed afterwards. */
+async function runAgyUsage(token) {
+  if (typeof token !== "string" || !token.trim() || token.length > 65_536) {
+    const err = new Error("Invalid Antigravity token.");
+    err.status = 400;
+    throw err;
+  }
+  const dir = mkdtempSync(join(tmpdir(), "dorks-agy-usage-"));
+  const home = join(dir, "home");
+  const cliDir = join(home, ".gemini", "antigravity-cli");
+  try {
+    mkdirSync(cliDir, { recursive: true, mode: 0o700 });
+    writeFileSync(join(cliDir, "antigravity-oauth-token"), decodeAgyToken(token.trim()), { mode: 0o600 });
+    const { stdout } = await runFile(resolveAgyBin(), ["usage", "--json"], {
+      cwd: home,
+      env: {
+        ...process.env,
+        HOME: home,
+        DBUS_SESSION_BUS_ADDRESS: "unix:path=/nonexistent/dorks-no-keyring",
+      },
+      timeout: 20_000,
+    });
+    return { stdout };
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+}
+
 // ---------------------------------------------------------------- SIGTERM safety-net R2 upload
 
 function signBridgeRequest(secret, method, path, bodyBytes, ts = Date.now()) {
@@ -610,6 +648,12 @@ const server = http.createServer(async (req, res) => {
     if (method === "POST" && url.pathname === "/agy/sign-in/cancel") {
       cleanupAgySignIn();
       return sendJson(res, 200, { ok: true });
+    }
+
+    if (method === "POST" && url.pathname === "/agy/usage") {
+      const body = await readJsonBody(req);
+      const result = await runAgyUsage(body.token);
+      return sendJson(res, 200, result);
     }
 
     sendJson(res, 404, { error: "not found" });

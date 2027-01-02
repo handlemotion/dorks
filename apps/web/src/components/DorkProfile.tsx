@@ -10,8 +10,9 @@ import { Switch } from '@dorks/ui/switch'
 import { Input } from '@dorks/ui/input'
 import { Popover, PopoverContent, PopoverTrigger } from '@dorks/ui/popover'
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@dorks/ui/dialog'
+import { MENU_POPUP_CLASS } from '@dorks/ui/dropdown-menu'
 import { usePending } from '../lib/pending'
-import { fullestUsed } from './UsageMenu'
+import { fullestUsed, UsageSections } from './UsageMenu'
 import { ModelControls } from './ChatComposer'
 import { switchNote, useModelSwitch } from './dorkModel'
 import { AGENT_NAMES, claudePicker, type DorkView } from './SessionChat'
@@ -69,8 +70,6 @@ const VALUE_BUTTON =
  * thin bar. While a move to another runtime waits, one quiet line under "Model" says so.
  */
 function RunsOn({ dork }: { dork: DorkView }) {
-  const usage = useUsage()
-  const used = usage ? fullestUsed(usage, dork.provider) : undefined
   const model = dork.agentModel ?? dork.model
   const { actions } = useDorksClient()
   const settings = useSettings()
@@ -86,7 +85,6 @@ function RunsOn({ dork }: { dork: DorkView }) {
       )
     : undefined
   const note = switchNote(dork, picker, switching?.catalog)
-  const percent = used === undefined ? undefined : Math.min(100, Math.round(used * 100))
   return (
     <ProfileSection title="Runs on">
       <div>
@@ -104,18 +102,32 @@ function RunsOn({ dork }: { dork: DorkView }) {
           </p>
         )}
       </div>
-      {percent !== undefined && (
-        <div className={PROFILE_ROW}>
-          <RowText label="Usage" />
-          <span className="flex shrink-0 items-center gap-2.5">
-            <span role="meter" aria-label="Usage" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100} className="h-1 w-16 overflow-hidden rounded-full bg-foreground/[0.08]">
-              <span className="block h-full rounded-full bg-foreground/60" style={{ width: `${percent}%` }} />
-            </span>
-            <span className="text-sm text-muted-foreground tabular-nums">{percent}%</span>
-          </span>
-        </div>
-      )}
+      <UsageProfileRow provider={dork.provider} />
     </ProfileSection>
+  )
+}
+
+function UsageProfileRow({ provider }: { provider: DorkView['provider'] }) {
+  const usage = useUsage()
+  const used = usage ? fullestUsed(usage, provider) : undefined
+  if (!usage || used === undefined) return null
+  const percent = Math.min(100, Math.round(used * 100))
+  const remaining = 100 - percent
+  return (
+    <Popover>
+      <PopoverTrigger render={<button type="button" className={`${PROFILE_ROW} cursor-pointer text-left outline-none hover:bg-foreground/[0.03] focus-visible:bg-foreground/[0.05]`} />}>
+        <RowText label="Usage" />
+        <span className="flex shrink-0 items-center gap-2.5">
+          <span role="meter" aria-label="Usage remaining" aria-valuenow={remaining} aria-valuemin={0} aria-valuemax={100} className="h-1.5 w-16 overflow-hidden rounded-full bg-foreground/[0.08]">
+            <span className={`block h-full rounded-full ${percent >= 90 ? 'bg-destructive' : 'bg-brand'}`} style={{ width: `${remaining}%` }} />
+          </span>
+          <span className="text-sm text-muted-foreground tabular-nums">{remaining}% left</span>
+        </span>
+      </PopoverTrigger>
+      <PopoverContent align="end" sideOffset={6} className={`${MENU_POPUP_CLASS} w-[376px] gap-0 p-0 text-sm ring-0`}>
+        <UsageSections usage={usage} provider={provider} />
+      </PopoverContent>
+    </Popover>
   )
 }
 

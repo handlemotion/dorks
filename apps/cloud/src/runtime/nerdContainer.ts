@@ -11,6 +11,8 @@ const CONTROL_PORT = 4749;
 const CONTAINER_INACTIVITY_MS = 20 * 60_000;
 /** Longer than Antigravity's 15-minute sign-in TTL so an in-flight sign-in container stays alive until finished or expired. */
 const SIGN_IN_INACTIVITY_MS = 16 * 60_000;
+/** Short inactivity window for on-demand `agy usage --json` probes: warm across clicks, $0 while idle. */
+const USAGE_INACTIVITY_MS = 2 * 60_000;
 const READY_TIMEOUT_MS = 45_000;
 
 export type StartSessionOpts = {
@@ -276,5 +278,32 @@ export class NerdContainer extends DurableObject<Env> {
       await this.ctx.container.destroy().catch(() => {});
     }
     await this.ctx.storage.deleteAll();
+  }
+
+  /** Runs unmodified `agy usage --json` inside the container (ephemeral home, zero tokens) and returns its stdout. */
+  async fetchAgyUsage(token: string): Promise<{ stdout: string }> {
+    const devUrl = this.devControlUrl();
+    if (!devUrl) {
+      const container = this.requireContainer();
+      if (!container.running) {
+        container.start({
+          env: { DORKS_CONTAINER_MODE: "agy-usage" },
+          enableInternet: true,
+        });
+      }
+      await container.setInactivityTimeout(USAGE_INACTIVITY_MS);
+    }
+    await this.waitHealthy(20_000);
+    const res = await this.controlFetch("/agy/usage", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+      signal: AbortSignal.timeout(25_000),
+    });
+    const body = (await res.json().catch(() => ({}))) as { stdout?: string; error?: string };
+    if (!res.ok || typeof body.stdout !== "string") {
+      throw new Error(body.error || `Antigravity usage probe failed (${res.status})`);
+    }
+    return { stdout: body.stdout };
   }
 }

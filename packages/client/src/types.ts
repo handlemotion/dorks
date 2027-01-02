@@ -15,6 +15,7 @@ import type {
   LocalAvailability,
   MachineType,
   MacStage,
+  ProviderUsageSnapshot,
   Resizing,
   RuntimeBilling,
   RuntimeUsageView,
@@ -27,7 +28,7 @@ import type {
   VaultScope,
 } from "@dorks/shared";
 
-export type { ArtifactCard, BrainArtifact } from "@dorks/shared";
+export type { ArtifactCard, BrainArtifact, ProviderUsageSnapshot, UsageWindow, UsageWindowGroup } from "@dorks/shared";
 export type { DictationGrant, DictationSettings } from "@dorks/shared";
 export type { MacStage, RuntimeBilling, RuntimeCaps, RuntimeKind, RuntimeUsageView } from "@dorks/shared";
 
@@ -639,15 +640,13 @@ export interface GithubConnection {
   memberAccount?: string | null;
 }
 
-/** `GET /api/usage`: a part is missing when its credential is not set or its source failed. `used` is 0..1, times are epoch ms. */
-export interface UsageWindow {
-  used: number;
-  resetsAt?: number;
-}
+/** `GET /api/usage`: a part is missing when its credential is not set or no reading has been captured yet. `used` is 0..1, times are epoch ms. */
 export interface Usage {
-  claude?: { session?: UsageWindow; weekly: UsageWindow };
-  /** Antigravity's Google AI plan: its Gemini models' 5-hour and weekly limits. */
-  google?: { session?: UsageWindow; weekly: UsageWindow };
+  claude?: ProviderUsageSnapshot;
+  /** Antigravity's Google AI plan: Gemini models' 5-hour and weekly limits, plus third-party model groups in `extra`. */
+  google?: ProviderUsageSnapshot;
+  /** Which subscriptions are connected for this member, even before a first live reading arrives. */
+  connected?: { claude?: boolean; google?: boolean };
   /** Boat: included machine time this period (hours), running sandboxes and starts against their limits, the wallet (dollars), why starts are refused. */
   cloud?: {
     usedHours?: number;

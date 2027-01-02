@@ -50,5 +50,6 @@ export * from "./cloud.ts";
 export * from "./macRelay.ts";
 export * from "./face.ts";
 export * from "./usage.ts";
+export * from "./usagePace.ts";
 export * from "./titles.ts";
 export * from "./waits.ts";

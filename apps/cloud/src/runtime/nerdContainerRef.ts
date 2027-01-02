@@ -42,6 +42,7 @@ export function nerdContainerOf(env: RuntimeEnv, name: string): NerdContainerStu
 }
 
 export const agySignInContainerName = (orgId: string, attempt: string) => `agy-signin:${orgId}:${attempt}`;
+export const agyUsageContainerName = (orgId: string) => `agy-usage:${orgId}`;
 
 /**
  * BoxProvider backed by Cloudflare Containers (`NerdContainer` Durable Object) with R2 state sync on start/stop.
@@ -123,4 +124,9 @@ export async function finishAgySignInContainer(env: RuntimeEnv, orgId: string, a
 /** Destroys a sign-in container (cancel, sign-out, or expiry). Best effort. */
 export async function destroyAgySignInContainer(env: RuntimeEnv, orgId: string, attempt: string): Promise<void> {
   await nerdContainerOf(env, agySignInContainerName(orgId, attempt)).destroyAgySignIn();
+}
+
+/** Runs unmodified `agy usage --json` in a short-lived Cloudflare Container for a member's Google sign-in. */
+export async function fetchAgyUsageContainer(env: RuntimeEnv, orgId: string, token: string): Promise<{ stdout: string }> {
+  return nerdContainerOf(env, agyUsageContainerName(orgId)).fetchAgyUsage(token);
 }

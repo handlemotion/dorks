@@ -2841,18 +2841,52 @@ export async function startMockServer(opts: MockOptions = {}): Promise<MockServe
     ],
     [
       "GET /api/usage",
-      ({ res }) => {
+      ({ res, url }) => {
         const now = Date.now();
+        const fresh = url.searchParams.get("fresh") === "1";
+        const showGoogle = settings.antigravityToken || !!opts.configured;
+        const claude = settings.claudeToken
+          ? {
+              plan: "Pro",
+              updatedAt: fresh ? now : now - 4 * 60_000,
+              source: "claude-stream",
+              session: { used: 0.07, resetsAt: now + (3 * 60 + 15) * 60_000, windowMinutes: 300 },
+              weekly: { used: 0.26, resetsAt: now + (4 * 24 + 7) * 3600_000, windowMinutes: 10_080 },
+              sessionBurnWeeklyPct: 11.7,
+              sessionBurnSamples: 5,
+            }
+          : undefined;
+        const google = showGoogle
+          ? {
+              plan: "Google AI Pro",
+              updatedAt: fresh ? now : now - 2 * 60_000,
+              source: "agy-cli",
+              session: { used: 0.12, resetsAt: now + (4 * 60 + 10) * 60_000, windowMinutes: 300 },
+              weekly: { used: 0.18, resetsAt: now + (5 * 24 + 14) * 3600_000, windowMinutes: 10_080 },
+              extra: [
+                {
+                  id: "claude-gpt",
+                  label: "Claude & GPT",
+                  session: { used: 0.34, resetsAt: now + (2 * 60 + 30) * 60_000, windowMinutes: 300 },
+                  weekly: { used: 0.72, resetsAt: now + (3 * 24 + 12) * 3600_000, windowMinutes: 10_080 },
+                },
+              ],
+              sessionBurnWeeklyPct: 9.2,
+              sessionBurnSamples: 4,
+            }
+          : undefined;
+        const connected = settings.claudeToken || showGoogle ? { ...(settings.claudeToken ? { claude: true } : {}), ...(showGoogle ? { google: true } : {}) } : undefined;
         return json(res, 200, {
-          ...(settings.claudeToken ? { claude: { session: { used: 0.07, resetsAt: now + 3 * 3600_000 }, weekly: { used: 0.26, resetsAt: now + 4 * 86400_000 } } } : {}),
-          ...(settings.antigravityToken ? { google: { session: { used: 0.02, resetsAt: now + 4 * 3600_000 }, weekly: { used: 0.01, resetsAt: now + 7 * 86400_000 } } } : {}),
+          ...(claude ? { claude } : {}),
+          ...(google ? { google } : {}),
+          ...(connected ? { connected } : {}),
           ...(settings.namespaceKey || settings.runcloudKey ? { runtimes: mockRuntimeUsage(now, !!settings.namespaceKey, !!settings.runcloudKey) } : {}),
           ...(settings.boatKey
             ? {
                 cloud: {
-                  usedHours: 38.4,
+                  usedHours: 238.4,
                   includedHours: 555.56,
-                  periodEnd: now + 29 * 86400_000,
+                  periodEnd: now + 18 * 86400_000,
                   sandboxes: { used: 3, limit: 100 },
                   startsHour: { used: 4, limit: 60 },
                   startsDay: { used: 21, limit: 200 },

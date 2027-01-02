@@ -13,6 +13,7 @@
 // @dorks/shared). What a cloud org has no counterpart for is answered as apps/server answers it when unset.
 import { Hono, type Context } from "hono";
 import { createMiddleware } from "hono/factory";
+import { parseAgyUsageJson, type ProviderUsageSnapshot } from "@dorks/shared";
 import { entitlementsFor } from "../entitlements";
 import { installationRepos, GithubAppError, type GithubAppEnv } from "../github/app";
 import { session, type AppEnv } from "../session";
@@ -27,7 +28,11 @@ import { getPullRequest, markPullRequestReady, mergePullRequest, PrError, update
 import { subscriptionView } from "./prState";
 import { sessionSubscriptions } from "./prStore";
 import { getSecret, SecretsUnavailable } from "./secrets";
-import { credentialOrg } from "./agentAccounts";
+import { credentialOrg, namesOf } from "./agentAccounts";
+import { ANTIGRAVITY_TOKEN, antigravityToken } from "./antigravity";
+import { CLAUDE_TOKEN } from "./claudeSignIn";
+import { fetchAgyUsageContainer } from "./nerdContainerRef";
+import { readProviderUsage, recordProviderUsage } from "./providerUsage";
 import { boatConnected, teamBoatKey } from "./boatAuth";
 import { usageView } from "./runtimes";
 import { NO_BASE, teamBase } from "./baseSnapshot";
@@ -126,30 +131,38 @@ export async function snapshotStatus(env: RuntimeEnv, orgId: string) {
 
 // ---------------------------------------------------------------- usage
 
-type Window = { used: number; resetsAt?: number };
+const AGY_STALE_MS = 5 * 60_000;
+const AGY_PROBE_COOLDOWN_MS = 30_000;
+const agyProbeAt = new Map<string, number>();
 
-/** Claude's 5-hour and weekly windows for the org's token: the headers of a one-token request, as apps/server reads them. */
-async function claudeUsage(env: RuntimeEnv, orgId: string, f: typeof fetch): Promise<{ session?: Window; weekly: Window } | undefined> {
-  const token = await secret(env, orgId, "CLAUDE_CODE_OAUTH_TOKEN");
-  if (!token) return undefined;
-  const res = await f("https://api.anthropic.com/v1/messages", {
-    method: "POST",
-    headers: { Authorization: `Bearer ${token}`, "anthropic-beta": "oauth-2025-04-20", "anthropic-version": "2023-06-01", "content-type": "application/json" },
-    body: JSON.stringify({ model: "claude-haiku-4-5", max_tokens: 1, system: "You are Claude Code, Anthropic's official CLI for Claude.", messages: [{ role: "user", content: "." }] }),
-    signal: AbortSignal.timeout(TIMEOUT_MS),
-  });
-  await res.body?.cancel();
-  const h = (n: string) => res.headers.get(`anthropic-ratelimit-unified-${n}`);
-  const win = (k: "5h" | "7d"): Window | undefined => {
-    const used = Number(h(`${k}-utilization`));
-    if (h(`${k}-utilization`) === null || !Number.isFinite(used)) return undefined;
-    const reset = Number(h(`${k}-reset`));
-    return { used: Math.min(Math.max(used, 0), 1), ...(Number.isFinite(reset) && reset > 0 ? { resetsAt: reset * 1000 } : {}) };
-  };
-  const weekly = win("7d");
-  if (!weekly) return void console.error("usage: claude", res.status); // status only, never the body
-  const sessionW = win("5h");
-  return sessionW ? { session: sessionW, weekly } : { weekly };
+/**
+ * Antigravity (Google AI plan) quotas from the member's stored snapshot, refreshed on-demand via the unmodified
+ * `agy usage --json` CLI in a short-lived NerdContainer when missing, stale (> 5 min), or explicitly refreshed.
+ * Never spoofs provider API requests and consumes zero tokens.
+ */
+async function googleUsage(env: RuntimeEnv, agyOrg: string | null, hasToken: boolean, fresh: boolean): Promise<ProviderUsageSnapshot | undefined> {
+  if (!agyOrg || !hasToken) return undefined;
+  const stored = await readProviderUsage(env, agyOrg, "google");
+  const now = Date.now();
+  const stale = !stored || !stored.updatedAt || now - stored.updatedAt > AGY_STALE_MS;
+  const cooledDown = now - (agyProbeAt.get(agyOrg) ?? 0) >= AGY_PROBE_COOLDOWN_MS;
+  if ((fresh || stale) && cooledDown) {
+    agyProbeAt.set(agyOrg, now);
+    try {
+      const token = await antigravityToken(env, agyOrg);
+      if (token) {
+        const { stdout } = await fetchAgyUsageContainer(env, agyOrg, token);
+        const parsed = parseAgyUsageJson(stdout, Date.now());
+        if (parsed) {
+          await recordProviderUsage(env, agyOrg, "google", parsed);
+          return (await readProviderUsage(env, agyOrg, "google")) ?? parsed;
+        }
+      }
+    } catch {
+      // Fall back cleanly to the last recorded snapshot when the container runtime is unavailable or agy fails.
+    }
+  }
+  return stored;
 }
 
 const count = (used: unknown, limit: unknown) => {
@@ -203,10 +216,28 @@ async function sandboxUsage(env: RuntimeEnv, orgId: string, f: typeof fetch) {
   return boatUsage((await res.json()) as Limits);
 }
 
-/** Usage: each part only when its credential is set and its source answered (as apps/server). */
-export async function orgUsage(env: RuntimeEnv, orgId: string, f: typeof fetch = fetch, claudeOrg = orgId) {
-  const [claude, cloud] = await Promise.all([claudeUsage(env, claudeOrg, f).catch(() => undefined), sandboxUsage(env, orgId, f).catch(() => undefined)]);
-  return { ...(claude ? { claude } : {}), ...(cloud ? { cloud } : {}) };
+/**
+ * ToS-compliant subscription and sandbox usage:
+ * - Claude: passive `rate_limit_event` snapshots captured from running unmodified Claude Code workers (never spoofed API calls)
+ * - Antigravity (google): unmodified `agy usage --json` snapshots from running workers or an ephemeral NerdContainer
+ * - Boat: official `GET /limits` with the workspace's Boat key
+ */
+export async function orgUsage(env: RuntimeEnv, orgId: string, f: typeof fetch = fetch, claudeOrg: string | null = orgId, agyOrg: string | null = orgId, fresh = false) {
+  const [claudeNames, agyNames] = await Promise.all([namesOf(env, claudeOrg), agyOrg === claudeOrg ? Promise.resolve(null) : namesOf(env, agyOrg)]);
+  const hasClaude = claudeNames.has(CLAUDE_TOKEN);
+  const hasGoogle = (agyNames ?? claudeNames).has(ANTIGRAVITY_TOKEN);
+  const [claude, google, cloud] = await Promise.all([
+    hasClaude ? readProviderUsage(env, claudeOrg, "claude").catch(() => undefined) : Promise.resolve(undefined),
+    googleUsage(env, agyOrg, hasGoogle, fresh).catch(() => undefined),
+    sandboxUsage(env, orgId, f).catch(() => undefined),
+  ]);
+  const connected = hasClaude || hasGoogle ? { ...(hasClaude ? { claude: true as const } : {}), ...(hasGoogle ? { google: true as const } : {}) } : undefined;
+  return {
+    ...(claude ? { claude } : {}),
+    ...(google ? { google } : {}),
+    ...(cloud ? { cloud } : {}),
+    ...(connected ? { connected } : {}),
+  };
 }
 
 // ---------------------------------------------------------------- PR subscriptions
@@ -227,10 +258,13 @@ appRoutes.get(`${A}/github/repos`, session, member, async (c) => c.json(await gi
 appRoutes.get(`${A}/snapshot`, session, member, async (c) => c.json(await snapshotStatus(renv(c), org(c))));
 // "Prepare Boat": nothing to build for a cloud org (Dorks' snapshot is shared to the team's Boat), so the status is the answer.
 appRoutes.post(`${A}/snapshot/build`, session, member, async (c) => c.json(await snapshotStatus(renv(c), org(c))));
-// Claude's windows are those of the subscription the reader's sessions use: the team's or their own (src/runtime/agentAccounts.ts).
+// Subscription windows belong to the member's own personal workspace (src/runtime/agentAccounts.ts); never spoofed API calls.
 appRoutes.get(`${A}/usage`, session, member, async (c) => {
-  const claudeOrg = (await credentialOrg(renv(c), org(c), c.get("userId"), "claude")) ?? org(c);
-  const [usage, runtimes] = await Promise.all([memo(`usage|${org(c)}|${claudeOrg}`, () => orgUsage(renv(c), org(c), fetch, claudeOrg)), usageView(renv(c), org(c), c.get("userId"))]);
+  const fresh = c.req.query("fresh") === "1";
+  const [claudeOrg, agyOrg] = await Promise.all([credentialOrg(renv(c), org(c), c.get("userId"), "claude"), credentialOrg(renv(c), org(c), c.get("userId"), "antigravity")]);
+  const key = `usage|${org(c)}|${claudeOrg ?? ""}|${agyOrg ?? ""}`;
+  if (fresh) cached.delete(key);
+  const [usage, runtimes] = await Promise.all([memo(key, () => orgUsage(renv(c), org(c), fetch, claudeOrg, agyOrg, fresh)), usageView(renv(c), org(c), c.get("userId"))]);
   // The reader's own Mac and simulator minutes (src/runtime/runtimes.ts), once the workspace can use either or they ran this month.
   return c.json(runtimes.kinds.some((k) => k.billing || k.minutes > 0) ? { ...usage, runtimes } : usage);
 });
