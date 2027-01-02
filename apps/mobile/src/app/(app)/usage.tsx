@@ -1,5 +1,6 @@
-import { UsageScreen } from "@/components/UsageScreen";
+import { Redirect } from "expo-router";
 
-export default function UsageRoute() {
-  return <UsageScreen />;
+/** Usage lives inside the main center island; redirect deep links (including dorks://usage from the iOS widget) there. */
+export default function UsageRedirect() {
+  return <Redirect href={{ pathname: "/", params: { page: "usage" } }} />;
 }

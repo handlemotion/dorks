@@ -11,7 +11,7 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Sty
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { DorkFace } from "@/components/DorkFace";
-import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
+import { GlassSurface, LIQUID } from "@/components/Glass";
 import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
 import { Blocks, Box, Clock, Gauge, GitCompareArrows, Plus, Search, X } from "@/components/icons";
@@ -175,12 +175,6 @@ function SidebarContent({
     router.push("/account");
   };
 
-  const openUsage = () => {
-    void Haptics.selectionAsync();
-    onClose();
-    router.push("/usage");
-  };
-
   const pickPage = (page: MainPage) => {
     void Haptics.selectionAsync();
     onSelectPage(page);
@@ -199,11 +193,12 @@ function SidebarContent({
         alwaysBounceVertical
         keyboardShouldPersistTaps="handled"
       >
-        {/* Main center-island pages: Builds, Plugins, Automations */}
+        {/* Main center-island pages: Builds, Plugins, Automations, Usage */}
         <View style={s.topBlock}>
           <NavRow label="Builds" active={activePage === "builds"} count={buildAttentionCount} icon={<Icon icon={Box} size={22} color={c.text} />} onPress={() => pickPage("builds")} />
           <NavRow label="Plugins" active={activePage === "plugins"} icon={<Icon icon={Blocks} size={22} color={c.text} />} onPress={() => pickPage("plugins")} />
           {automations && <NavRow label="Automations" active={activePage === "automations"} icon={<Icon icon={Clock} size={22} color={c.text} />} onPress={() => pickPage("automations")} />}
+          {client ? <UsageNavRow active={activePage === "usage"} onPress={() => pickPage("usage")} /> : null}
         </View>
 
         {/* Workers grouped by repository — section title matches link row height (44pt) */}
@@ -331,14 +326,11 @@ function SidebarContent({
         </Svg>
       </View>
 
-      {/* Bottom dock: user pfp + Usage button on the left, Liquid Glass "+ New" button on the right */}
+      {/* Bottom dock: user pfp on the left, Liquid Glass "+ New" button on the right */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad }]}>
-        <View style={s.dockLeft}>
-          <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={openAccount} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
-            <OrgMark org={undefined} login={login} size={38} />
-          </PressableScale>
-          {client ? <UsageDockButton onPress={openUsage} /> : null}
-        </View>
+        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={openAccount} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+          <OrgMark org={undefined} login={login} size={38} />
+        </PressableScale>
 
         <PressableScale
           accessibilityLabel="New worker"
@@ -365,28 +357,11 @@ function SidebarContent({
   );
 }
 
-function UsageDockButton({ onPress }: { onPress: () => void }) {
+function UsageNavRow({ active, onPress }: { active: boolean; onPress: () => void }) {
   const c = useColors();
   const usage = useUsage();
-  const { tightestLeft, hasAlert } = usageSummaryStats(usage);
-  const label = tightestLeft !== undefined ? `Usage, ${tightestLeft}% left` : "Usage";
-  const content = (
-    <>
-      <Glyph symbol="gauge.with.dots.needle.33percent" icon={Gauge} size={18} color={c.text} />
-      {hasAlert && <View style={[s.usageAlertDot, { backgroundColor: c.danger, borderColor: c.shell }]} />}
-    </>
-  );
-  return (
-    <PressableScale accessibilityLabel={label} hitSlop={6} onPress={onPress}>
-      {LIQUID ? (
-        <GlassSurface interactive style={s.usageBtn}>
-          {content}
-        </GlassSurface>
-      ) : (
-        <View style={[s.usageBtn, { backgroundColor: c.headerButtonBg }]}>{content}</View>
-      )}
-    </PressableScale>
-  );
+  const { hasAlert } = usageSummaryStats(usage);
+  return <NavRow label="Usage" active={active} alert={hasAlert} icon={<Icon icon={Gauge} size={22} color={c.text} />} onPress={onPress} />;
 }
 
 function TopActionGroup({ onSearch, onClose }: { onSearch: () => void; onClose: () => void }) {
@@ -412,7 +387,23 @@ function TopActionGroup({ onSearch, onClose }: { onSearch: () => void; onClose: 
   return <View style={[s.topGroup, { backgroundColor: c.headerButtonBg }]}>{inner}</View>;
 }
 
-function NavRow({ label, icon, active, count, muted, onPress }: { label: string; icon: React.ReactNode; active?: boolean; count?: number; muted?: boolean; onPress: () => void }) {
+function NavRow({
+  label,
+  icon,
+  active,
+  count,
+  alert,
+  muted,
+  onPress,
+}: {
+  label: string;
+  icon: React.ReactNode;
+  active?: boolean;
+  count?: number;
+  alert?: boolean;
+  muted?: boolean;
+  onPress: () => void;
+}) {
   const c = useColors();
   const dark = useIsDark();
   const activeBg = dark ? "#1a1a1a" : "#e0e1e0";
@@ -427,6 +418,7 @@ function NavRow({ label, icon, active, count, muted, onPress }: { label: string;
       <Text numberOfLines={1} style={[s.rowLabel, { color: muted ? c.muted : active ? c.text : dark ? "#c8c8c8" : "#3a3a3a" }]}>
         {label}
       </Text>
+      {alert && !active ? <View style={[s.unreadDot, { backgroundColor: c.danger }]} /> : null}
       {count !== undefined && count > 0 ? (
         <View style={[s.navCount, { backgroundColor: c.brand }]}>
           <Text style={s.navCountText}>{count}</Text>
@@ -645,23 +637,6 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingTop: 10,
-  },
-  dockLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
-  usageBtn: {
-    width: HEADER_BUTTON,
-    height: HEADER_BUTTON,
-    borderRadius: HEADER_BUTTON / 2,
-    alignItems: "center",
-    justifyContent: "center",
-  },
-  usageAlertDot: {
-    position: "absolute",
-    top: 8,
-    right: 8,
-    width: 8,
-    height: 8,
-    borderRadius: 4,
-    borderWidth: 1.5,
   },
   newBtn: {
     flexDirection: "row",

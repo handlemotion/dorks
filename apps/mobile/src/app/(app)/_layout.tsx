@@ -53,10 +53,10 @@ function AppStack() {
           <Stack.Screen name="builds" options={{ headerShown: false, animation: "none" }} />
           <Stack.Screen name="customize" options={{ headerShown: false, animation: "none" }} />
           <Stack.Screen name="automations" options={{ headerShown: false, animation: "none" }} />
+          <Stack.Screen name="usage" options={{ headerShown: false, animation: "none" }} />
           <Stack.Screen name="github" options={{ ...page, title: "GitHub" }} />
           <Stack.Screen name="vault" options={{ ...page, title: "Vault" }} />
           <Stack.Screen name="models" options={{ ...page, title: "Models" }} />
-          <Stack.Screen name="usage" options={{ ...page, title: "Usage" }} />
           {/* Add to the vault, or edit an item: a native sheet over the vault, full height for the keyboard. */}
           <Stack.Screen name="vault-item" options={sheetOptions(c.shell, [1])} />
           {/* Native iOS UISheetPresentationController drawers for model, workspace, open PRs, shipping checks, PR details, and Builds/Plugins/Automations. */}

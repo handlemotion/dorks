@@ -5,7 +5,7 @@ import { Icon } from "@/components/Icon";
 import { Search, X } from "@/components/icons";
 import { type as size, useColors, useIsDark } from "@/lib/theme";
 
-export type MainPage = "builds" | "plugins" | "automations";
+export type MainPage = "builds" | "plugins" | "automations" | "usage";
 
 export type StatusTone = "running" | "success" | "warning" | "danger" | "idle";
 

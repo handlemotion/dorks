@@ -18,7 +18,7 @@ import { ChatPage, type ChatInsets, type DrawerPanGesture } from "@/components/C
 import { DorkFace, sentBubble } from "@/components/DorkFace";
 import { HEADER, HEADER_BUTTON, HeaderButton, MenuTwoLines, PressableScale, TopFade } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { Plus } from "@/components/icons";
+import { Plus, RefreshCw } from "@/components/icons";
 import { InlinePanel } from "@/components/InlinePanel";
 import { LeftSidebar } from "@/components/LeftSidebar";
 import { NewWorkerPage } from "@/components/NewWorkerPage";
@@ -29,6 +29,7 @@ import { PrsTabPage } from "@/components/PrsTabPage";
 import { SearchOverlay } from "@/components/SearchOverlay";
 import { SessionThread, type SessionThreadHandle } from "@/components/SessionThread";
 import { ThreadComposer, useThreadComposer } from "@/components/ThreadComposer";
+import { UsagePage } from "@/components/UsageScreen";
 import { useCurrentDork } from "@/lib/lastDork";
 import { useMessageMenu } from "@/lib/messageMenu";
 import { recordPendingMessage } from "@/lib/pendingMessages";
@@ -288,6 +289,7 @@ function normalizeMainPage(raw: string | undefined): MainPage | null {
   if (raw === "builds") return "builds";
   if (raw === "plugins" || raw === "customize") return "plugins";
   if (raw === "automations") return "automations";
+  if (raw === "usage") return "usage";
   return null;
 }
 
@@ -295,12 +297,14 @@ const PAGE_TITLES: Record<MainPage, string> = {
   builds: "Builds",
   plugins: "Plugins",
   automations: "Automations",
+  usage: "Usage",
 };
 
 const PAGE_CREATE_LABELS: Record<MainPage, string> = {
   builds: "New build",
   plugins: "Add plugin or skill",
   automations: "New automation",
+  usage: "Refresh usage",
 };
 
 function useChatMutations({
@@ -377,7 +381,7 @@ function useChatMutations({
 }
 
 function canCreateForPage(page: MainPage | null, plan: string | null | undefined) {
-  return page === "builds" || page === "plugins" || (page === "automations" && plan === "teams");
+  return page === "builds" || page === "plugins" || page === "usage" || (page === "automations" && plan === "teams");
 }
 
 /**
@@ -682,6 +686,9 @@ function IslandBody({
   if (activePage === "automations") {
     return <AutomationsPage topInset={topInset} bottomInset={bottomInset} gesture={centerPan} createTrigger={createTrigger} onSelectSession={onSelectSession} />;
   }
+  if (activePage === "usage") {
+    return <UsagePage topInset={topInset} bottomInset={bottomInset} gesture={centerPan} refreshTrigger={createTrigger} />;
+  }
   return (
     <ActiveWorkspace
       screenWidth={screenWidth}
@@ -748,7 +755,7 @@ function IslandHeader({
           )}
           {onCreate && activePage ? (
             <HeaderButton label={PAGE_CREATE_LABELS[activePage]} onPress={onCreate}>
-              <Icon icon={Plus} size={20} color={c.text} />
+              <Icon icon={activePage === "usage" ? RefreshCw : Plus} size={activePage === "usage" ? 18 : 20} color={c.text} />
             </HeaderButton>
           ) : (
             <View style={s.headerSpacer} />

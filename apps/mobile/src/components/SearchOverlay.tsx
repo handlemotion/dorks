@@ -4,7 +4,7 @@ import { Host, TextField, useNativeState, type TextFieldRef } from "@expo/ui/swi
 import { accessibilityLabel, autocorrectionDisabled, keyboardType, onSubmit, submitLabel, textInputAutocapitalization } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
 import * as Haptics from "expo-haptics";
-import { Bell, Box, Clock, CreditCard, GitBranch, KeyRound, Mail, MessageCircle, Puzzle, Search, Settings, User, X } from "@/components/icons";
+import { Bell, Box, Clock, CreditCard, Gauge, GitBranch, KeyRound, Mail, MessageCircle, Puzzle, Search, Settings, User, X } from "@/components/icons";
 import type { SFSymbol } from "expo-symbols";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { ActivityIndicator, Platform, Pressable, ScrollView, StyleSheet, Text, TextInput, View } from "react-native";
@@ -33,6 +33,7 @@ const PAGE_GLYPH: Record<AppPageId, { symbol: SFSymbol; icon: AppIcon }> = {
   builds: { symbol: "shippingbox", icon: Box },
   customize: { symbol: "puzzlepiece.extension", icon: Puzzle },
   automations: { symbol: "clock.arrow.circlepath", icon: Clock },
+  usage: { symbol: "gauge.with.dots.needle.33percent", icon: Gauge },
   github: { symbol: "chevron.left.forwardslash.chevron.right", icon: GitBranch },
   vault: { symbol: "key", icon: KeyRound },
   plan: { symbol: "creditcard", icon: CreditCard },
