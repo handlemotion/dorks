@@ -1,5 +1,27 @@
 # @dorks/shared
 
+## 0.14.0
+
+### Minor Changes
+
+- **Workers can sleep on durable waits and wake automatically** <!-- headline: Durable waits -->
+
+  Workers can now register durable waits for timers, Run Cloud iOS builds, peer workers, and GitHub Actions runs, then sleep until the wait completes. Sleeping workers show what they are waiting on in the chat status line. ([#1256](https://github.com/handlemotion/dorks/pull/1256))
+
+- **Dorks can send you files to download** <!-- headline: File sharing -->
+
+  Ask for a spreadsheet, a Markdown doc, a PDF or any other file up to 25 MB and it arrives as a card in the chat. Click it to save the file to Downloads on your Mac or in your browser, or tap it on your iPhone to save it to Files or send it to another app. ([#1245](https://github.com/handlemotion/dorks/pull/1245))
+
+- **Usage menu tracks Claude and Antigravity pacing** <!-- headline: Usage menu -->
+
+  Open the usage menu from the sidebar footer or a dork's Details to switch between Claude, Antigravity and Compute limits. Each bar shows remaining quota against elapsed time, reserve or deficit, and whether the window will last until reset, read from the official CLIs without extra API calls. ([#1257](https://github.com/handlemotion/dorks/pull/1257))
+
+### Patch Changes
+
+- **Workers open other workers themselves instead of offloading**
+
+  When a request belongs in another repository or on your computer, workers now start the right worker themselves with `dork_create` instead of telling you to open one. A Stop check catches replies that offload worker creation back to you. ([#1239](https://github.com/handlemotion/dorks/pull/1239))
+
 ## 0.13.1
 
 ### Patch Changes
