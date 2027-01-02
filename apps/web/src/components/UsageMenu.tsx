@@ -51,7 +51,9 @@ export type Limit = {
   warn?: boolean
   /** Period divider positions (0..1 from left, representing remaining-time boundaries). */
   ticks?: number[]
-  /** Extra forecast line under the pace summary (e.g. "Est. 6.3 session quotas left · 20 windows until reset"). */
+  /** Compact inline forecast shown when lasting (e.g. "~6.3 sessions"). */
+  compactForecast?: string
+  /** Full forecast text for the hover tooltip. */
   forecast?: string
 }
 
@@ -159,7 +161,11 @@ function monthEndFrom(since: number): { end: number; minutes: number } {
 
 function windowToLimit(label: string, w: UsageWindow, kind: 'session' | 'weekly', now: number, burn: { medianWeeklyPercentPerWindow: number; sampleCount: number } | null): Limit {
   const windowMinutes = w.windowMinutes ?? (kind === 'session' ? SESSION_WINDOW_MINUTES : WEEKLY_WINDOW_MINUTES)
-  const forecast = kind === 'weekly' ? computeSessionForecast(w, burn, now)?.text : undefined
+  const forecast = kind === 'weekly' ? computeSessionForecast(w, burn, now) : null
+  const compactForecast =
+    forecast?.estimatedSessionQuotasLeft != null
+      ? `~${Number.isInteger(forecast.estimatedSessionQuotasLeft) ? forecast.estimatedSessionQuotasLeft : forecast.estimatedSessionQuotasLeft.toFixed(1)} sessions`
+      : undefined
   return {
     label,
     used: w.used,
@@ -167,7 +173,8 @@ function windowToLimit(label: string, w: UsageWindow, kind: 'session' | 'weekly'
     windowMinutes,
     resetNoun: 'reset',
     ticks: kind === 'session' ? SESSION_TICKS : WEEKLY_TICKS,
-    ...(forecast ? { forecast } : {}),
+    ...(compactForecast ? { compactForecast } : {}),
+    ...(forecast ? { forecast: forecast.text } : {}),
   }
 }
 
@@ -383,12 +390,12 @@ function ProviderPanel({
   const burn = snapshot?.sessionBurnWeeklyPct && snapshot.sessionBurnSamples ? { medianWeeklyPercentPerWindow: snapshot.sessionBurnWeeklyPct, sampleCount: snapshot.sessionBurnSamples } : null
 
   const primaryLimits: Limit[] = []
-  if (snapshot?.session) primaryLimits.push(windowToLimit(primaryGroupLabel ? `${primaryGroupLabel} · Session` : 'Session', snapshot.session, 'session', now, burn))
-  if (snapshot?.weekly) primaryLimits.push(windowToLimit(primaryGroupLabel ? `${primaryGroupLabel} · Weekly` : 'Weekly', snapshot.weekly, 'weekly', now, burn))
+  if (snapshot?.session) primaryLimits.push(windowToLimit('5-hour', snapshot.session, 'session', now, burn))
+  if (snapshot?.weekly) primaryLimits.push(windowToLimit('Weekly', snapshot.weekly, 'weekly', now, burn))
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
+      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2">
         <span className="truncate text-xs text-muted-foreground tabular-nums">{snapshot?.updatedAt ? formatUpdatedAgo(snapshot.updatedAt, now) : `${name} subscription`}</span>
         <div className="flex shrink-0 items-center gap-1.5">
           {snapshot?.plan && <span className="rounded-[4px] bg-foreground/[0.05] px-1.5 py-0.5 text-xs text-muted-foreground">{snapshot.plan}</span>}
@@ -418,18 +425,19 @@ function ProviderPanel({
       </div>
 
       {primaryLimits.length > 0 ? (
-        <div className="flex flex-col gap-3.5 px-3.5 py-3.5">
+        <section aria-label={primaryGroupLabel ?? name} className="flex flex-col gap-3 px-3.5 py-3">
+          {primaryGroupLabel && <span className="text-xs font-medium text-muted-foreground">{primaryGroupLabel}</span>}
           {primaryLimits.map((l) => (
             <DepletionBar key={l.label} limit={l} now={now} />
           ))}
-        </div>
+        </section>
       ) : (
         <div className="px-3.5 py-4 text-xs text-muted-foreground">{emptyHint}</div>
       )}
 
       {snapshot?.extra?.map((group) => {
         const groupLimits: Limit[] = []
-        if (group.session) groupLimits.push(windowToLimit('Session', group.session, 'session', now, null))
+        if (group.session) groupLimits.push(windowToLimit('5-hour', group.session, 'session', now, null))
         if (group.weekly) groupLimits.push(windowToLimit('Weekly', group.weekly, 'weekly', now, null))
         if (!groupLimits.length) return null
         return (
@@ -448,6 +456,15 @@ function ProviderPanel({
 const RUNTIME_TITLES = { mac: 'Mac Workers', simulator: 'iOS Simulators' } as const
 const RUNTIME_ICONS = { mac: AppleLogo, simulator: SmartphoneIcon } as const
 
+function boatSummary(cloud: NonNullable<Usage['cloud']>): string | null {
+  const parts = [
+    cloud.sandboxes && `${cloud.sandboxes.used}/${cloud.sandboxes.limit} sandboxes`,
+    cloud.startsDay ? `${cloud.startsDay.used}/${cloud.startsDay.limit} today` : cloud.startsHour && `${cloud.startsHour.used}/${cloud.startsHour.limit} hr`,
+    cloud.walletDollars !== undefined && dollars.format(cloud.walletDollars),
+  ].filter(Boolean)
+  return parts.length ? parts.join(' · ') : null
+}
+
 function ComputePanel({ usage, now, refreshing, onRefresh }: { usage: Usage; now: number; refreshing: boolean; onRefresh: () => void }) {
   const cloud = usage.cloud
   const machine: Limit | undefined =
@@ -459,86 +476,88 @@ function ComputePanel({ usage, now, refreshing, onRefresh }: { usage: Usage; now
           windowMinutes: MONTHLY_WINDOW_MINUTES,
           resetNoun: 'renewal',
           ticks: MONTHLY_TICKS,
-          detail: `${hours(cloud.usedHours)} of ${hours(cloud.includedHours)} hrs used`,
+          detail: `${hours(cloud.usedHours)}/${hours(cloud.includedHours)}h`,
           title: `${hours(cloud.usedHours)} of ${hours(cloud.includedHours)} hours used${cloud.periodEnd ? ` · Renews ${shortDate.format(cloud.periodEnd)}` : ''}`,
         }
       : undefined
   const kinds = usage.runtimes?.kinds.filter((k) => k.billing || k.minutes > 0) ?? []
   const runtimeWindow = usage.runtimes ? monthEndFrom(usage.runtimes.since) : undefined
+  const summary = cloud ? boatSummary(cloud) : null
 
   return (
     <div className="flex flex-col">
-      <div className="flex items-center justify-between gap-2 border-b border-border px-3.5 py-2.5">
-        <span className="truncate text-xs text-muted-foreground">Cloud &amp; runtime limits</span>
-        <div className="flex shrink-0 items-center gap-1.5">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            aria-label="Refresh compute usage"
-            title="Refresh usage"
-            className="flex size-6 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
-          >
-            <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
-          </button>
-          {cloud && (
-            <a
-              href={BOAT_USAGE_URL}
-              target="_blank"
-              rel="noreferrer"
-              aria-label="Open Boat usage"
-              title="Boat usage"
-              className="-mr-1 flex size-6 items-center justify-center rounded-[6px] text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-            >
-              <ArrowUpRightIcon className="size-3.5" />
-            </a>
-          )}
-        </div>
-      </div>
-
       {cloud && (
-        <Section title="Boat">
+        <section aria-label="Boat" className="flex flex-col gap-3 px-3.5 py-3">
+          <div className="flex items-center justify-between gap-2">
+            <span className="text-xs font-medium text-muted-foreground">Boat</span>
+            <div className="flex shrink-0 items-center gap-1">
+              <button
+                type="button"
+                onClick={onRefresh}
+                disabled={refreshing}
+                aria-label="Refresh compute usage"
+                title="Refresh usage"
+                className="flex size-6 cursor-pointer items-center justify-center rounded-[6px] text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50"
+              >
+                <RefreshCwIcon className={cn('size-3.5', refreshing && 'animate-spin')} />
+              </button>
+              <a
+                href={BOAT_USAGE_URL}
+                target="_blank"
+                rel="noreferrer"
+                aria-label="Open Boat usage"
+                title="Boat usage"
+                className="-mr-1 flex size-6 items-center justify-center rounded-[6px] text-muted-foreground outline-none hover:bg-foreground/[0.04] hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                <ArrowUpRightIcon className="size-3.5" />
+              </a>
+            </div>
+          </div>
           {cloud.blocked && (
             <p role="alert" className="text-xs text-[var(--toast-error)]">
               {cloud.blocked}
             </p>
           )}
           {machine && <DepletionBar limit={machine} now={now} />}
-          {(cloud.startsHour || cloud.startsDay) && (
-            <Row
-              label="Starts"
-              value={[cloud.startsHour && `${cloud.startsHour.used}/${cloud.startsHour.limit} this hour`, cloud.startsDay && `${cloud.startsDay.used}/${cloud.startsDay.limit} today`]
-                .filter(Boolean)
-                .join(' · ')}
-            />
-          )}
-          {cloud.sandboxes && <Row label="Running sandboxes" value={`${cloud.sandboxes.used} of ${cloud.sandboxes.limit}`} />}
-          {cloud.walletDollars !== undefined && <Row label="Wallet" value={dollars.format(cloud.walletDollars)} />}
-        </Section>
+          {summary && <span className="text-xs text-muted-foreground tabular-nums">{summary}</span>}
+        </section>
       )}
 
-      {kinds.map((k, i) => (
-        <Section key={k.kind} title={RUNTIME_TITLES[k.kind]} icon={RUNTIME_ICONS[k.kind]} divided={!!cloud || i > 0}>
-          {k.caps.monthlyMinutes > 0 ? (
-            <DepletionBar
-              limit={{
-                label: 'This month',
-                used: k.minutes / k.caps.monthlyMinutes,
-                resetsAt: runtimeWindow?.end,
-                windowMinutes: runtimeWindow?.minutes,
-                resetNoun: 'renewal',
-                ticks: MONTHLY_TICKS,
-                detail: `${k.minutes} of ${k.caps.monthlyMinutes} min · ${dollars.format(k.usd)}`,
-                title: `${k.minutes} of ${k.caps.monthlyMinutes} minutes used (${dollars.format(k.usd)})`,
-              }}
-              now={now}
-            />
-          ) : (
-            <Row label="This month" value={`${k.minutes} min · ${dollars.format(k.usd)}`} />
-          )}
-          {k.active.length > 0 && <Row label="Running now" value={`${k.active.length} of ${k.caps.concurrent}`} />}
-        </Section>
-      ))}
+      {kinds.map((k, i) => {
+        const Icon = RUNTIME_ICONS[k.kind]
+        return (
+          <section key={k.kind} aria-label={RUNTIME_TITLES[k.kind]} className={cn('flex flex-col gap-3 px-3.5 py-3', (cloud || i > 0) && 'border-t border-border')}>
+            <div className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-1.5 text-xs font-medium text-muted-foreground">
+                <Icon className="size-3.5 shrink-0" />
+                <span className="truncate">{RUNTIME_TITLES[k.kind]}</span>
+              </span>
+              {k.active.length > 0 && (
+                <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                  {k.active.length}/{k.caps.concurrent} active
+                </span>
+              )}
+            </div>
+            {k.caps.monthlyMinutes > 0 ? (
+              <DepletionBar
+                limit={{
+                  label: 'Monthly cap',
+                  used: k.minutes / k.caps.monthlyMinutes,
+                  resetsAt: runtimeWindow?.end,
+                  windowMinutes: runtimeWindow?.minutes,
+                  resetNoun: 'renewal',
+                  ticks: MONTHLY_TICKS,
+                  detail: `${k.minutes}/${k.caps.monthlyMinutes}m`,
+                  title: `${k.minutes} of ${k.caps.monthlyMinutes} minutes used (${dollars.format(k.usd)})`,
+                }}
+                now={now}
+              />
+            ) : (
+              <Row label="This month" value={`${k.minutes} min · ${dollars.format(k.usd)}`} />
+            )}
+          </section>
+        )
+      })}
     </div>
   )
 }
@@ -565,12 +584,20 @@ function fillColor(used: number, tone: 'reserve' | 'on_track' | 'warning' | 'def
 function resetLabelFor(limit: Limit, now: number): string | undefined {
   if (limit.note) return limit.note
   if (!limit.resetsAt || limit.resetsAt <= now) return undefined
-  return `${limit.resetNoun === 'renewal' ? 'Renews' : 'Resets'} in ${formatCountdown(limit.resetsAt - now)}`
+  return `${limit.resetNoun === 'renewal' ? 'Renews' : 'Resets'} ${formatCountdown(limit.resetsAt - now)}`
 }
 
 function resetTitleFor(limit: Limit): string | undefined {
   if (!limit.resetsAt) return undefined
   return `${limit.resetNoun === 'renewal' ? 'Renews' : 'Resets'} ${dayTime.format(limit.resetsAt)}`
+}
+
+function compactPaceLabel(pace: ReturnType<typeof computeUsagePace>, detail: ReturnType<typeof formatPaceDetail> | null, limit: Limit): string | null {
+  if (!pace || !detail) return limit.detail ?? null
+  if (!pace.willLastToReset) return detail.outlookLabel ?? detail.deltaLabel
+  if (limit.compactForecast) return `Lasts · ${limit.compactForecast}`
+  const rounded = Math.round(Math.abs(pace.deltaPercent))
+  return detail.tone === 'on_track' || rounded === 0 ? 'On pace' : `Lasts · +${rounded}%`
 }
 
 function DepletionTrack({
@@ -589,7 +616,7 @@ function DepletionTrack({
   paceMarker: { leftPct: number; colorClass: string } | null
 }) {
   return (
-    <div role="meter" aria-label={`${label} remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={remainingPct} className="relative h-2 w-full rounded-full bg-foreground/[0.08]">
+    <div role="meter" aria-label={`${label} remaining`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={remainingPct} className="relative h-1.5 w-full rounded-full bg-foreground/[0.08]">
       <div className="h-full w-full overflow-hidden rounded-full">
         <div className={cn('h-full rounded-full transition-[width] duration-200', fillClass)} style={{ width: `${remaining * 100}%` }} />
       </div>
@@ -597,7 +624,7 @@ function DepletionTrack({
         <span key={pos} aria-hidden className="pointer-events-none absolute top-0 bottom-0 w-px -translate-x-1/2 bg-popover" style={{ left: `${pos * 100}%` }} />
       ))}
       {paceMarker && (
-        <span aria-hidden className="pointer-events-none absolute -top-0.5 -bottom-0.5 flex w-[6px] -translate-x-1/2 items-center justify-center bg-popover" style={{ left: `${paceMarker.leftPct}%` }}>
+        <span aria-hidden className="pointer-events-none absolute -top-0.5 -bottom-0.5 flex w-[5px] -translate-x-1/2 items-center justify-center bg-popover" style={{ left: `${paceMarker.leftPct}%` }}>
           <span className={cn('h-full w-[2px] rounded-full', paceMarker.colorClass)} />
         </span>
       )}
@@ -605,28 +632,16 @@ function DepletionTrack({
   )
 }
 
-function DepletionMeta({ paceDetail, detail, forecast }: { paceDetail: ReturnType<typeof formatPaceDetail> | null; detail?: string; forecast?: string }) {
-  if (!paceDetail && !detail && !forecast) return null
-  return (
-    <div className="flex flex-col gap-0.5 text-xs leading-4 text-muted-foreground tabular-nums">
-      {paceDetail && (
-        <span>
-          <span className={cn(paceDetail.tone === 'deficit' && 'text-[var(--toast-error)]', paceDetail.tone === 'warning' && 'text-[var(--toast-warning)]')}>{paceDetail.deltaLabel}</span>
-          {paceDetail.outlookLabel && ` · ${paceDetail.outlookLabel}`}
-        </span>
-      )}
-      {detail && <span className="text-muted-foreground/85">{detail}</span>}
-      {forecast && <span className="text-muted-foreground/85">{forecast}</span>}
-    </div>
-  )
+function paceMarkerFor(pace: ReturnType<typeof computeUsagePace>, paceDetail: ReturnType<typeof formatPaceDetail> | null) {
+  if (!pace || !paceDetail || pace.expectedUsed < 0.03 || pace.expectedRemaining <= 0.02 || pace.expectedRemaining >= 0.98) return null
+  return { leftPct: pace.expectedRemaining * 100, colorClass: paceMarkerColor(paceDetail.tone) }
 }
 
 /**
- * CodexBar-style depletion bar in Dorks' design language:
- * - Shows `% left` depleting across the period
- * - Subtle period ticks (days / hours / weeks) cut cleanly through the track
- * - Vertical pace needle showing where remaining quota should sit at this point in the window (green = in reserve / on pace, amber/red = deficit)
- * - Concise pace & survival line ("34% in reserve · Lasts until reset") + optional session-quota forecast
+ * CodexBar-style depletion bar in Dorks' quiet design language:
+ * - Top line: label left, `% left` right
+ * - Track: sleek 6px bar with subtle period dividers and a vertical pace marker
+ * - Bottom line (strictly one line): survival outlook left, reset countdown right; full stats on hover
  */
 export function DepletionBar({ limit, now = Date.now() }: { limit: Limit; now?: number }) {
   const used = clamp(limit.used)
@@ -635,24 +650,15 @@ export function DepletionBar({ limit, now = Date.now() }: { limit: Limit; now?: 
   const pace = limit.resetsAt ? computeUsagePace({ used, resetsAt: limit.resetsAt, windowMinutes: limit.windowMinutes }, now, limit.windowMinutes ?? WEEKLY_WINDOW_MINUTES) : null
   const paceDetail = pace ? formatPaceDetail(pace, { resetNoun: limit.resetNoun }) : null
   const resetText = resetLabelFor(limit, now)
-  const barTooltip = limit.title ?? `${remainingPct}% left (${Math.round(used * 100)}% used)${pace ? ` · Expected ${Math.round(pace.expectedRemaining * 100)}% left at this point` : ''}`
-  const paceMarker =
-    pace && paceDetail && pace.expectedUsed >= 0.03 && pace.expectedRemaining > 0.02 && pace.expectedRemaining < 0.98
-      ? { leftPct: pace.expectedRemaining * 100, colorClass: paceMarkerColor(paceDetail.tone) }
-      : null
+  const statusText = compactPaceLabel(pace, paceDetail, limit)
+  const barTooltip = [limit.title ?? `${remainingPct}% left (${Math.round(used * 100)}% used)`, paceDetail?.text, limit.forecast].filter(Boolean).join(' · ')
+  const statusTone = paceDetail?.tone === 'deficit' ? 'text-[var(--toast-error)]' : paceDetail?.tone === 'warning' ? 'text-[var(--toast-warning)]' : undefined
 
   return (
     <div className="flex flex-col gap-1.5" title={barTooltip}>
       <div className="flex items-baseline justify-between gap-2">
-        <span className="flex min-w-0 items-baseline gap-1.5">
-          <span className="truncate font-medium text-foreground">{limit.label}</span>
-          <span className="shrink-0 text-muted-foreground tabular-nums">{remainingPct}% left</span>
-        </span>
-        {resetText && (
-          <span title={resetTitleFor(limit)} className="shrink-0 text-xs text-muted-foreground tabular-nums">
-            {resetText}
-          </span>
-        )}
+        <span className="truncate font-medium text-foreground">{limit.label}</span>
+        <span className="shrink-0 text-sm text-foreground tabular-nums">{remainingPct}% left</span>
       </div>
       <DepletionTrack
         label={limit.label}
@@ -660,9 +666,18 @@ export function DepletionBar({ limit, now = Date.now() }: { limit: Limit; now?: 
         remainingPct={remainingPct}
         fillClass={fillColor(used, paceDetail?.tone ?? null, limit.warn)}
         ticks={limit.ticks}
-        paceMarker={paceMarker}
+        paceMarker={paceMarkerFor(pace, paceDetail)}
       />
-      <DepletionMeta paceDetail={paceDetail} detail={limit.detail} forecast={limit.forecast} />
+      {(statusText || resetText) && (
+        <div className="flex items-baseline justify-between gap-2 text-xs text-muted-foreground tabular-nums">
+          <span className={cn('truncate', statusTone)}>{statusText}</span>
+          {resetText && (
+            <span title={resetTitleFor(limit)} className="shrink-0">
+              {resetText}
+            </span>
+          )}
+        </div>
+      )}
     </div>
   )
 }
