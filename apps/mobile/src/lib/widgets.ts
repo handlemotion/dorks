@@ -1,15 +1,17 @@
 import type { Dork } from "@dorks/client";
-import { useDorks } from "@dorks/client/react";
+import { useDorks, useDorksClient, useUsage } from "@dorks/client/react";
 import { requireOptionalNativeModule, type NativeModule } from "expo";
 import * as SecureStore from "expo-secure-store";
 import { useEffect, useRef, useState } from "react";
 import { AppState, Platform } from "react-native";
 import { isChatWorking } from "@/lib/dorkState";
 import { buildFinishedActivityState, buildRunningActivityState, buildWidgetProps } from "@/widgets/snapshot";
+import { buildUsageWidgetSnapshot } from "@/widgets/usageSnapshot";
 import type { ActivitySessionState } from "@/widgets/types";
 
 declare class DorksWidgetsNative extends NativeModule {
   updateSessions(snapshotJson: string): void;
+  updateUsage(snapshotJson: string): void;
   areLiveActivitiesEnabled(): boolean;
   syncLiveActivity(sessionId: string, deepLink: string, stateJson: string, staleAfterSeconds: number, canStart: boolean): Promise<boolean>;
   endLiveActivity(finalStateJson: string | null, dismissAfterSeconds: number | null): Promise<void>;
@@ -74,11 +76,12 @@ async function endAllLiveActivities() {
   }
 }
 
-/** Signed out: clear the Home Screen widget and dismiss any running Live Activity. */
+/** Signed out: clear the Home Screen widgets and dismiss any running Live Activity. */
 export function clearWidgetsOnSignOut() {
   if (!native) return;
   try {
     native.updateSessions(JSON.stringify({ header: "Dorks", sessions: [], signedOut: true }));
+    native.updateUsage(JSON.stringify({ rings: [], signedOut: true }));
   } catch {
     // Best effort on sign-out.
   }
@@ -134,16 +137,26 @@ async function finishActivity(state: ActivityStateRef, dorks: readonly Dork[]) {
 }
 
 /**
- * Keeps the Home Screen Sessions widget and Dynamic Island / Lock Screen Live Activity in sync
- * with live workspace sessions. Mount inside DorksProvider.
+ * Keeps the Home Screen Sessions & Usage widgets and Dynamic Island / Lock Screen Live Activity in sync
+ * with live workspace sessions and subscription limits. Mount inside DorksProvider.
  */
 export function WidgetsSync() {
+  const client = useDorksClient();
   const dorks = useDorks(false);
+  const usage = useUsage();
   const [liveActivitiesOn] = useLiveActivitiesEnabled();
   const lastWidgetKey = useRef<string | undefined>(undefined);
+  const lastUsageKey = useRef<string | undefined>(undefined);
   const activityRef = useRef<ActivityStateRef>({ sessionId: null, lastKey: undefined });
   const startedAtRef = useRef(new Map<string, number>());
   const queueRef = useRef(Promise.resolve());
+
+  useEffect(() => {
+    const sub = AppState.addEventListener("change", (state) => {
+      if (state === "active") void client.refreshUsage();
+    });
+    return () => sub.remove();
+  }, [client]);
 
   useEffect(() => {
     if (!native || !dorks) return;
@@ -157,6 +170,19 @@ export function WidgetsSync() {
       // Widget extension may not be installed in non-native previews.
     }
   }, [dorks]);
+
+  useEffect(() => {
+    if (!native || !usage) return;
+    const snapshot = buildUsageWidgetSnapshot(usage);
+    const json = JSON.stringify(snapshot);
+    if (json === lastUsageKey.current) return;
+    lastUsageKey.current = json;
+    try {
+      native.updateUsage(json);
+    } catch {
+      // Widget extension may not be installed in non-native previews.
+    }
+  }, [usage]);
 
   useEffect(() => {
     if (!native || !dorks) return;

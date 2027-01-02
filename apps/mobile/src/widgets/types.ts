@@ -29,3 +29,24 @@ export type ActivitySessionState = {
   /** Epoch ms when the tracked work began, for SwiftUI's native live-ticking timer. */
   startedAt?: number;
 };
+
+export type WidgetUsageProvider = "claude" | "gemini" | "antigravity" | "boat" | "mac" | "simulator";
+
+export type WidgetUsageTone = "healthy" | "warning" | "deficit";
+
+export type WidgetUsageRing = {
+  id: string;
+  provider: WidgetUsageProvider;
+  label: string;
+  window: string;
+  remainingPercent: number;
+  expectedRemainingPercent?: number;
+  tone: WidgetUsageTone;
+  outlook?: string;
+};
+
+export type UsageWidgetSnapshot = {
+  rings: WidgetUsageRing[];
+  updatedAt?: number;
+  signedOut?: boolean;
+};

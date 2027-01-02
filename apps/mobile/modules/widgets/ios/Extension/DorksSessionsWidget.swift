@@ -60,6 +60,7 @@ struct WidgetPalette {
   var green: Color { isDark ? Color(red: 0.25, green: 0.73, blue: 0.31) : Color(red: 0.10, green: 0.50, blue: 0.22) }
   var purple: Color { isDark ? Color(red: 0.64, green: 0.44, blue: 0.97) : Color(red: 0.51, green: 0.31, blue: 0.87) }
   var red: Color { isDark ? Color(red: 0.97, green: 0.32, blue: 0.29) : Color(red: 0.81, green: 0.13, blue: 0.18) }
+  var track: Color { isDark ? Color.white.opacity(0.14) : Color.black.opacity(0.09) }
 
   func prTint(_ state: WidgetPrState?) -> Color {
     switch state {
@@ -387,7 +388,7 @@ private struct SessionsWidgetView: View {
   }
 }
 
-private extension View {
+extension View {
   @ViewBuilder
   func widgetCardBackground<V: View>(@ViewBuilder _ background: () -> V) -> some View {
     if #available(iOS 17.0, *) {

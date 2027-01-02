@@ -1,6 +1,6 @@
 import type { Dork } from "@dorks/client";
 import type { SessionPr } from "@dorks/shared";
-import { useBuilds, useDorks, useOptionalDorksClient } from "@dorks/client/react";
+import { useBuilds, useDorks, useOptionalDorksClient, useUsage } from "@dorks/client/react";
 import { Button as SwiftButton, ContextMenu, Divider, Group, Host, RNHostView } from "@expo/ui/swift-ui";
 import { accessibilityLabel, background, contentShape, onTapGesture, shapes } from "@expo/ui/swift-ui/modifiers";
 import { BlurView } from "expo-blur";
@@ -11,16 +11,17 @@ import { ActivityIndicator, Alert, Linking, Platform, Pressable, ScrollView, Sty
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import Svg, { Defs, LinearGradient, Rect, Stop } from "react-native-svg";
 import { DorkFace } from "@/components/DorkFace";
-import { GlassSurface, LIQUID } from "@/components/Glass";
+import { GlassSurface, Glyph, LIQUID } from "@/components/Glass";
 import { HEADER, HEADER_BUTTON, PressableScale } from "@/components/HeaderChrome";
 import { Icon, PrIcon } from "@/components/Icon";
-import { Blocks, Box, Clock, GitCompareArrows, Plus, Search, X } from "@/components/icons";
+import { Blocks, Box, Clock, Gauge, GitCompareArrows, Plus, Search, X } from "@/components/icons";
 import { OrgMark, WorkspaceExtras } from "@/components/OrgSwitcher";
 import type { MainPage } from "@/components/PagePrimitives";
 import { ShimmerTitle } from "@/components/ShimmerTitle";
 import { dorkFaceState, isChatWorking } from "@/lib/dorkState";
 import { faceSeedOf, isDork } from "@/lib/screenKind";
 import { prColor, useColors, useIsDark } from "@/lib/theme";
+import { usageSummaryStats } from "@/widgets/usageSnapshot";
 
 /** The short name of an `owner/name` repository. */
 const shortRepo = (repo: string) => repo.slice(repo.indexOf("/") + 1);
@@ -174,6 +175,12 @@ function SidebarContent({
     router.push("/account");
   };
 
+  const openUsage = () => {
+    void Haptics.selectionAsync();
+    onClose();
+    router.push("/usage");
+  };
+
   const pickPage = (page: MainPage) => {
     void Haptics.selectionAsync();
     onSelectPage(page);
@@ -324,11 +331,14 @@ function SidebarContent({
         </Svg>
       </View>
 
-      {/* Bottom dock: user pfp on the left, Liquid Glass "+ New" button on the right */}
+      {/* Bottom dock: user pfp + Usage button on the left, Liquid Glass "+ New" button on the right */}
       <View pointerEvents="box-none" style={[s.dock, { paddingBottom: bottomPad }]}>
-        <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={openAccount} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
-          <OrgMark org={undefined} login={login} size={38} />
-        </PressableScale>
+        <View style={s.dockLeft}>
+          <PressableScale accessibilityLabel="Account and settings" hitSlop={6} onPress={openAccount} style={[s.avatarBtn, { backgroundColor: c.headerButtonBg }]}>
+            <OrgMark org={undefined} login={login} size={38} />
+          </PressableScale>
+          {client ? <UsageDockButton onPress={openUsage} /> : null}
+        </View>
 
         <PressableScale
           accessibilityLabel="New worker"
@@ -352,6 +362,30 @@ function SidebarContent({
         </PressableScale>
       </View>
     </View>
+  );
+}
+
+function UsageDockButton({ onPress }: { onPress: () => void }) {
+  const c = useColors();
+  const usage = useUsage();
+  const { tightestLeft, hasAlert } = usageSummaryStats(usage);
+  const label = tightestLeft !== undefined ? `Usage, ${tightestLeft}% left` : "Usage";
+  const content = (
+    <>
+      <Glyph symbol="gauge.with.dots.needle.33percent" icon={Gauge} size={18} color={c.text} />
+      {hasAlert && <View style={[s.usageAlertDot, { backgroundColor: c.danger, borderColor: c.shell }]} />}
+    </>
+  );
+  return (
+    <PressableScale accessibilityLabel={label} hitSlop={6} onPress={onPress}>
+      {LIQUID ? (
+        <GlassSurface interactive style={s.usageBtn}>
+          {content}
+        </GlassSurface>
+      ) : (
+        <View style={[s.usageBtn, { backgroundColor: c.headerButtonBg }]}>{content}</View>
+      )}
+    </PressableScale>
   );
 }
 
@@ -611,6 +645,23 @@ const s = StyleSheet.create({
     justifyContent: "space-between",
     paddingHorizontal: 16,
     paddingTop: 10,
+  },
+  dockLeft: { flexDirection: "row", alignItems: "center", gap: 8 },
+  usageBtn: {
+    width: HEADER_BUTTON,
+    height: HEADER_BUTTON,
+    borderRadius: HEADER_BUTTON / 2,
+    alignItems: "center",
+    justifyContent: "center",
+  },
+  usageAlertDot: {
+    position: "absolute",
+    top: 8,
+    right: 8,
+    width: 8,
+    height: 8,
+    borderRadius: 4,
+    borderWidth: 1.5,
   },
   newBtn: {
     flexDirection: "row",

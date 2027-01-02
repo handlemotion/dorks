@@ -13,6 +13,7 @@ const EXTENSION_SWIFT_FILES = [
   { from: ["Shared", "DorksWidgetModels.swift"], to: "DorksWidgetModels.swift" },
   { from: ["Extension", "DorksWidgetsBundle.swift"], to: "DorksWidgetsBundle.swift" },
   { from: ["Extension", "DorksSessionsWidget.swift"], to: "DorksSessionsWidget.swift" },
+  { from: ["Extension", "DorksUsageWidget.swift"], to: "DorksUsageWidget.swift" },
   { from: ["Extension", "DorksSessionLiveActivity.swift"], to: "DorksSessionLiveActivity.swift" },
 ];
 

@@ -37,11 +37,34 @@ export const IconArrowDown: React.NamedExoticComponent<CentralIconBaseProps> = /
   );
 });
 
+export const IconArrowRotateClockwise: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconArrowRotateClockwise">
+      <Path
+        d="M18.5 7.00891C16.6791 4.95438 14.7962 3.75 11.979 3.75C7.42266 3.75 3.729 7.44365 3.729 12C3.729 16.5563 7.42266 20.25 11.979 20.25C15.5711 20.25 18.627 17.9543 19.7596 14.75"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+      <Path d="M19.25 4V8H15.25" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
 export const IconArrowUp: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
   return (
     <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconArrowUp">
       <Path d="M12 20.25V4.5" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
       <Path d="M5.75 10L12 3.75L18.25 10" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
+    </CentralIconBase>
+  );
+});
+
+export const IconArrowUpRight: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconArrowUpRight">
+      <Path d="M18.25 15.25V5.75M18.25 5.75H8.75M18.25 5.75L6 18" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" />
     </CentralIconBase>
   );
 });
@@ -364,6 +387,20 @@ export const IconFoldersWorktrees: React.NamedExoticComponent<CentralIconBasePro
   );
 });
 
+export const IconGauge: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconGauge">
+      <Path
+        d="M10 10L5.5 5.5M12 5.25V2.75C17.1086 2.75 21.25 6.89137 21.25 12C21.25 17.1086 17.1086 21.25 12 21.25C6.89137 21.25 2.75 17.1086 2.75 12C2.75 10.5672 3.07575 9.21057 3.65722 8M14.75 12C14.75 13.5188 13.5188 14.75 12 14.75C10.4812 14.75 9.25 13.5188 9.25 12C9.25 10.4812 10.4812 9.25 12 9.25C13.5188 9.25 14.75 10.4812 14.75 12Z"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </CentralIconBase>
+  );
+});
+
 export const IconGithub: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
   return (
     <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconGithub">
@@ -587,6 +624,20 @@ export const IconPuzzle: React.NamedExoticComponent<CentralIconBaseProps> = /* @
         stroke="currentColor"
         strokeWidth="1.5"
         strokeLinecap="square"
+        strokeLinejoin="round"
+      />
+    </CentralIconBase>
+  );
+});
+
+export const IconServer1: React.NamedExoticComponent<CentralIconBaseProps> = /* @__PURE__ */ React.memo((props) => {
+  return (
+    <CentralIconBase {...props} maskId="round-outlined-radius-2-stroke-1.5-IconServer1">
+      <Path
+        d="M19.25 5.31944C19.25 6.73851 16.0041 7.88889 12 7.88889C7.99594 7.88889 4.75 6.73851 4.75 5.31944M19.25 5.31944C19.25 3.90038 16.0041 2.75 12 2.75C7.99594 2.75 4.75 3.90038 4.75 5.31944M19.25 5.31944V18.6806C19.25 20.0996 16.0041 21.25 12 21.25C7.99594 21.25 4.75 20.0996 4.75 18.6806V5.31944M19.25 12C19.25 13.3807 16.0041 14.5 12 14.5C7.99594 14.5 4.75 13.3807 4.75 12"
+        stroke="currentColor"
+        strokeWidth="1.5"
+        strokeLinecap="round"
         strokeLinejoin="round"
       />
     </CentralIconBase>
