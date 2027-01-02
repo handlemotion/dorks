@@ -13,16 +13,15 @@ import {
   type UsageWindow,
 } from "@dorks/shared";
 import * as Haptics from "expo-haptics";
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { ActivityIndicator, Linking, Pressable, RefreshControl, ScrollView, StyleSheet, Text, View } from "react-native";
-import { Glyph } from "@/components/Glass";
+import { GestureDetector } from "react-native-gesture-handler";
+import type { DrawerPanGesture } from "@/components/ChatPage";
 import { Icon } from "@/components/Icon";
-import { AppleMark, ArrowUpRight, RefreshCw, Server, Smartphone } from "@/components/icons";
+import { AppleMark, ArrowUpRight, Server, Smartphone } from "@/components/icons";
 import { ProviderIcon } from "@/components/ProviderIcon";
-import { UsageRing } from "@/components/UsageRing";
 import { type as size, useColors, useIsDark } from "@/lib/theme";
-import type { WidgetUsageRing } from "@/widgets/types";
-import { buildUsageWidgetSnapshot, hasAnyUsage } from "@/widgets/usageSnapshot";
+import { hasAnyUsage } from "@/widgets/usageSnapshot";
 
 const CLAUDE_USAGE_URL = "https://claude.ai/settings/usage";
 const BOAT_USAGE_URL = "https://boat.dev/dashboard";
@@ -90,11 +89,6 @@ function markerColor(tone: "reserve" | "on_track" | "warning" | "deficit", dark:
   return dark ? "#34d399" : "#17a857";
 }
 
-function ringCaption(ring: WidgetUsageRing, all: readonly WidgetUsageRing[]): string {
-  const duplicated = all.filter((r) => r.label === ring.label).length > 1;
-  return duplicated && ring.window ? `${ring.label} ${ring.window}` : ring.label;
-}
-
 function boatSummary(cloud: NonNullable<Usage["cloud"]>): string | null {
   const parts = [
     cloud.sandboxes && `${cloud.sandboxes.used}/${cloud.sandboxes.limit} sandboxes`,
@@ -105,11 +99,10 @@ function boatSummary(cloud: NonNullable<Usage["cloud"]>): string | null {
 }
 
 /**
- * Subscription and compute usage screen on iPhone:
- * - Top card: Apple-Battery-style circular gauges mirroring the iOS Home Screen Usage widget.
- * - Provider cards: clean 1-line-per-bar depletion bars with pace markers and reset countdowns.
+ * Usage page inside the main center island (swipe right anywhere to reveal LeftSidebar):
+ * clean 1-line-per-bar depletion cards for Claude, Antigravity, and Compute.
  */
-export function UsageScreen() {
+export function UsagePage({ topInset, bottomInset, gesture, refreshTrigger = 0 }: { topInset: number; bottomInset: number; gesture: DrawerPanGesture; refreshTrigger?: number }) {
   const c = useColors();
   const client = useDorksClient();
   const usage = useUsage();
@@ -121,7 +114,7 @@ export function UsageScreen() {
     return () => clearInterval(id);
   }, []);
 
-  const onRefresh = async () => {
+  const onRefresh = useCallback(async () => {
     if (refreshing) return;
     void Haptics.selectionAsync();
     setRefreshing(true);
@@ -133,76 +126,57 @@ export function UsageScreen() {
     } finally {
       setRefreshing(false);
     }
-  };
+  }, [client, refreshing]);
 
-  const snapshot = buildUsageWidgetSnapshot(usage, now);
+  const prevTrigger = useRef(refreshTrigger);
+  useEffect(() => {
+    if (refreshTrigger !== prevTrigger.current) {
+      prevTrigger.current = refreshTrigger;
+      void onRefresh();
+    }
+  }, [refreshTrigger, onRefresh]);
+
   const showClaude = !!(usage?.claude || usage?.connected?.claude);
   const showGoogle = !!(usage?.google || usage?.connected?.google);
   const showCompute = !!(usage?.cloud || usage?.runtimes?.kinds.some((k) => k.billing || k.minutes > 0));
 
   return (
-    <ScrollView
-      contentInsetAdjustmentBehavior="automatic"
-      style={[s.root, { backgroundColor: c.background }]}
-      contentContainerStyle={s.body}
-      showsVerticalScrollIndicator={false}
-      refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} tintColor={c.muted} />}
-    >
-      {!usage ? (
-        <ActivityIndicator style={s.spinner} color={c.muted} />
-      ) : !hasAnyUsage(usage) ? (
-        <View style={[s.card, { backgroundColor: c.card }]}>
-          <Text style={[s.emptyText, { color: c.muted }]}>Usage updates automatically as your Claude and Antigravity workers run.</Text>
+    <View style={s.root}>
+      <GestureDetector gesture={gesture}>
+        <View style={s.root}>
+          <ScrollView
+            style={s.root}
+            contentContainerStyle={[s.body, { paddingTop: topInset + 10, paddingBottom: bottomInset + 28 }]}
+            showsVerticalScrollIndicator={false}
+            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={() => void onRefresh()} progressViewOffset={topInset} tintColor={c.muted} />}
+          >
+            {!usage ? (
+              <ActivityIndicator style={s.spinner} color={c.muted} />
+            ) : !hasAnyUsage(usage) ? (
+              <View style={[s.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
+                <Text style={[s.emptyText, { color: c.muted }]}>Usage updates automatically as your Claude and Antigravity workers run.</Text>
+              </View>
+            ) : (
+              <>
+                {showClaude && (
+                  <ProviderCard name="Claude" provider="claude" snapshot={usage.claude} href={CLAUDE_USAGE_URL} emptyHint="Limits update automatically as your Claude workers run." now={now} />
+                )}
+                {showGoogle && (
+                  <ProviderCard
+                    name="Antigravity"
+                    provider="antigravity"
+                    primaryGroupLabel="Gemini"
+                    snapshot={usage.google}
+                    emptyHint="Pull to refresh or run an Antigravity worker to read Google AI quotas."
+                    now={now}
+                  />
+                )}
+                {showCompute && <ComputeCard usage={usage} now={now} />}
+              </>
+            )}
+          </ScrollView>
         </View>
-      ) : (
-        <>
-          {snapshot.rings.length > 0 && <RingsOverviewCard rings={snapshot.rings} refreshing={refreshing} onRefresh={() => void onRefresh()} />}
-          {showClaude && <ProviderCard name="Claude" provider="claude" snapshot={usage.claude} href={CLAUDE_USAGE_URL} emptyHint="Limits update automatically as your Claude workers run." now={now} />}
-          {showGoogle && (
-            <ProviderCard
-              name="Antigravity"
-              provider="antigravity"
-              primaryGroupLabel="Gemini"
-              snapshot={usage.google}
-              emptyHint="Pull to refresh or run an Antigravity worker to read Google AI quotas."
-              now={now}
-            />
-          )}
-          {showCompute && <ComputeCard usage={usage} now={now} />}
-        </>
-      )}
-    </ScrollView>
-  );
-}
-
-function RingsOverviewCard({ rings, refreshing, onRefresh }: { rings: WidgetUsageRing[]; refreshing: boolean; onRefresh: () => void }) {
-  const c = useColors();
-  return (
-    <View style={[s.card, { backgroundColor: c.card }]}>
-      <View style={s.cardHeader}>
-        <Text style={[s.cardTitle, { color: c.text }]}>At a glance</Text>
-        <Pressable
-          accessibilityRole="button"
-          accessibilityLabel="Refresh usage"
-          hitSlop={8}
-          disabled={refreshing}
-          onPress={onRefresh}
-          style={({ pressed }) => [s.iconBtn, pressed && { opacity: 0.55 }, refreshing && { opacity: 0.4 }]}
-        >
-          <Glyph symbol="arrow.clockwise" icon={RefreshCw} size={15} color={c.muted} />
-        </Pressable>
-      </View>
-      <View style={s.ringsRow}>
-        {rings.map((ring) => (
-          <View key={ring.id} style={s.ringCol}>
-            <UsageRing ring={ring} size={rings.length <= 2 ? 62 : 54} strokeWidth={5} />
-            <Text style={[s.ringPct, { color: c.text }]}>{ring.remainingPercent}%</Text>
-            <Text numberOfLines={1} style={[s.ringLabel, { color: c.muted }]}>
-              {ringCaption(ring, rings)}
-            </Text>
-          </View>
-        ))}
-      </View>
+      </GestureDetector>
     </View>
   );
 }
@@ -232,7 +206,7 @@ function ProviderCard({
   if (snapshot?.weekly) primaryLimits.push(windowToLimit("Weekly", snapshot.weekly, "weekly", now, burn));
 
   return (
-    <View style={[s.card, { backgroundColor: c.card }]}>
+    <View style={[s.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
       <View style={s.cardHeader}>
         <View style={s.cardHeaderLeft}>
           <ProviderIcon provider={provider} size={16} />
@@ -313,7 +287,7 @@ function ComputeCard({ usage, now }: { usage: Usage; now: number }) {
   const runtimeWindow = usage.runtimes ? monthEndFrom(usage.runtimes.since) : undefined;
 
   return (
-    <View style={[s.card, { backgroundColor: c.card }]}>
+    <View style={[s.card, { backgroundColor: c.card, borderColor: c.hairline }]}>
       <View style={s.cardHeader}>
         <View style={s.cardHeaderLeft}>
           <Icon icon={Server} size={16} color={c.muted} />
@@ -461,9 +435,9 @@ function DepletionBar({ limit, now }: { limit: LimitBar; now: number }) {
 
 const s = StyleSheet.create({
   root: { flex: 1 },
-  body: { paddingHorizontal: 16, paddingTop: 12, paddingBottom: 32, gap: 14 },
+  body: { paddingHorizontal: 14, gap: 14 },
   spinner: { paddingVertical: 32 },
-  card: { borderRadius: 16, overflow: "hidden" },
+  card: { borderRadius: 20, borderCurve: "continuous", borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },
   cardHeader: { flexDirection: "row", alignItems: "center", justifyContent: "space-between", paddingHorizontal: 16, paddingVertical: 12, gap: 8 },
   cardHeaderLeft: { flexDirection: "row", alignItems: "center", gap: 8, minWidth: 0, flexShrink: 1 },
   cardHeaderRight: { flexDirection: "row", alignItems: "center", gap: 8, flexShrink: 0 },
@@ -476,10 +450,6 @@ const s = StyleSheet.create({
   section: { paddingHorizontal: 16, paddingVertical: 14, gap: 14 },
   groupLabel: { fontSize: 12.5, fontWeight: "500", marginBottom: -4 },
   emptyText: { paddingHorizontal: 16, paddingVertical: 16, fontSize: size.small, lineHeight: 19 },
-  ringsRow: { flexDirection: "row", alignItems: "flex-start", justifyContent: "space-around", paddingHorizontal: 10, paddingTop: 2, paddingBottom: 16, gap: 6 },
-  ringCol: { flex: 1, alignItems: "center", gap: 5 },
-  ringPct: { fontSize: 14, fontWeight: "500", fontVariant: ["tabular-nums"], marginTop: 1 },
-  ringLabel: { fontSize: 11.5, textAlign: "center" },
   barWrap: { gap: 7 },
   barTop: { flexDirection: "row", alignItems: "baseline", justifyContent: "space-between", gap: 8 },
   barLabel: { fontSize: 14.5, fontWeight: "500", flexShrink: 1 },

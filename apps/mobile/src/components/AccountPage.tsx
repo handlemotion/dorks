@@ -50,8 +50,8 @@ function Rows({ login, automations }: { login: string | null; automations: boole
   const client = useOptionalDorksClient();
   const { org, orgs, user, select, token } = useWorkspace();
   const sorted = [...(orgs ?? [])].sort((a, b) => Number(b.personal) - Number(a.personal));
-  const go = (path: "/github" | "/vault" | "/models" | "/usage" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
-  const goMain = (page: "builds" | "plugins" | "automations") => router.dismissTo({ pathname: "/", params: { page } });
+  const go = (path: "/github" | "/vault" | "/models" | "/plan" | "/invite" | "/notifications" | "/settings") => router.push(path);
+  const goMain = (page: "builds" | "plugins" | "automations" | "usage") => router.dismissTo({ pathname: "/", params: { page } });
   const pick = (o: CloudOrg) => {
     void Haptics.selectionAsync();
     if (o.id !== org?.id) select(o.id);
@@ -83,10 +83,10 @@ function Rows({ login, automations }: { login: string | null; automations: boole
           <Row label="Builds" symbol="shippingbox" icon={Box} onPress={() => goMain("builds")} chevron />
           <Row label="Plugins" symbol="puzzlepiece.extension" icon={Puzzle} onPress={() => goMain("plugins")} chevron />
           {automations && <Row label="Automations" symbol="clock.arrow.circlepath" icon={Clock} onPress={() => goMain("automations")} chevron />}
+          <UsageAccountRow onPress={() => goMain("usage")} />
           <Row label="GitHub" lead={<GithubLogo size={18} color={c.text} />} onPress={() => go("/github")} chevron />
           <Row label="Vault" symbol="key" icon={KeyRound} onPress={() => go("/vault")} chevron />
           <Row label="Models" symbol="cpu" icon={Cpu} onPress={() => go("/models")} chevron />
-          <UsageAccountRow onPress={() => go("/usage")} />
         </Group>
       )}
 
