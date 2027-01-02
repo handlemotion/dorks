@@ -120,17 +120,18 @@ test("merges partial Claude stream snapshots, drops expired windows, and estimat
 });
 
 test("orgUsage reads stored Claude snapshots without ever calling api.anthropic.com", async () => {
+  const now = Date.now();
   await setSecret(env, "org-personal", "CLAUDE_CODE_OAUTH_TOKEN", "sk-ant-oat01-test", "alice");
   await recordProviderUsage(
     env,
     "org-personal",
     "claude",
     {
-      session: { used: 0.12, resetsAt: NOW + 2 * HOUR, windowMinutes: SESSION_WINDOW_MINUTES },
-      weekly: { used: 0.31, resetsAt: NOW + 3 * DAY, windowMinutes: WEEKLY_WINDOW_MINUTES },
+      session: { used: 0.12, resetsAt: now + 2 * HOUR, windowMinutes: SESSION_WINDOW_MINUTES },
+      weekly: { used: 0.31, resetsAt: now + 3 * DAY, windowMinutes: WEEKLY_WINDOW_MINUTES },
       source: "claude-stream",
     },
-    NOW,
+    now,
   );
 
   const calledUrls: string[] = [];
