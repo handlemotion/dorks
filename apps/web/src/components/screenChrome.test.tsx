@@ -10,7 +10,7 @@ import { AgentStatus } from './AgentStatus'
 import { ChatMessages, PeerKinds } from './ChatBlock'
 import { ChatToc } from './ChatToc'
 import { DorkAvatar } from './ChatList'
-import { ThreadEnd, windowStart } from './SessionChat'
+import { hasVisibleTranscriptBlock, ThreadEnd, windowStart } from './SessionChat'
 
 // The same turn in either screen: a question, a step of work, and an answer after it.
 const at = Date.now() - 10 * 60_000
@@ -192,5 +192,56 @@ describe('phone thread status line', () => {
     expect(html).not.toContain('data-testid="agent-status"')
     expect(html).toContain('data-testid="agent-problem"')
     expect(html).toContain('Ran out of memory.')
+  })
+})
+
+describe('dork chat history windowing', () => {
+  it('ignores hidden dork machinery when checking visibility in messages look', () => {
+    const hiddenOnly: Block[] = [
+      { kind: 'tool', id: 't1', name: 'dork_list', summary: 'list', status: 'ok', at },
+      { kind: 'assistant', id: 'a1', text: '(pass)', streaming: false, at: at + 1_000 },
+      { kind: 'turn', id: 'n1', outcome: 'done', durationMs: 1_000, at: at + 2_000 },
+      { kind: 'crew', id: 'c1', direction: 'out', peer: { id: 'w1', title: 'Worker' }, note: false, text: 'Go check CI', at: at + 3_000 },
+      { kind: 'notice', id: 'no1', level: 'info', text: 'PR #12 updated', at: at + 4_000 },
+    ] as Block[]
+    expect(hasVisibleTranscriptBlock(hiddenOnly, 0, hiddenOnly.length, false, 'messages')).toBe(false)
+    expect(hasVisibleTranscriptBlock(hiddenOnly, 0, hiddenOnly.length, false, 'transcript')).toBe(true)
+
+    const withReply: Block[] = [...hiddenOnly, { kind: 'assistant', id: 'a2', text: 'All green.', streaming: false, at: at + 5_000 }] as Block[]
+    expect(hasVisibleTranscriptBlock(withReply, 0, withReply.length, false, 'messages')).toBe(true)
+  })
+
+  it('walks past hidden tool calls and silent turns so each step adds real visible messages', () => {
+    const dorkHistory: Block[] = []
+    for (let turn = 0; turn < 6; turn++) {
+      dorkHistory.push({ kind: 'user', id: `u${turn}`, text: `Question ${turn}`, at: at + turn * 60_000 } as Block)
+      for (let t = 0; t < 15; t++) {
+        dorkHistory.push({ kind: 'tool', id: `t${turn}_${t}`, name: 'dork_get', summary: 'inspect', status: 'ok', at: at + turn * 60_000 + t * 100 } as Block)
+      }
+      dorkHistory.push({ kind: 'assistant', id: `a${turn}`, text: `Answer ${turn}`, final: true, streaming: false, at: at + turn * 60_000 + 5_000 } as Block)
+      dorkHistory.push({ kind: 'turn', id: `n${turn}`, outcome: 'done', finalId: `a${turn}`, durationMs: 5_000, at: at + turn * 60_000 + 6_000 } as Block)
+    }
+    // Request 4 visible units (2 full user+assistant turns) from the end: must skip all 30 hidden tool/turn blocks in between.
+    const firstFrom = windowStart(dorkHistory, dorkHistory.length, 4, false, 'messages')
+    expect(dorkHistory[firstFrom]?.id).toBe('u4')
+
+    // Stepping up by another 4 visible units must pull in turns 2 and 3, never a 0-message slice of hidden tool blocks.
+    const nextFrom = windowStart(dorkHistory, firstFrom, 4, false, 'messages')
+    expect(dorkHistory[nextFrom]?.id).toBe('u2')
+  })
+
+  it('collapses consecutive tool runs in worker transcript look', () => {
+    const workerHistory: Block[] = [
+      { kind: 'user', id: 'u0', text: 'First task', at } as Block,
+      { kind: 'assistant', id: 'a0', text: 'Done first', final: true, streaming: false, at: at + 1_000 } as Block,
+      { kind: 'turn', id: 'n0', outcome: 'done', finalId: 'a0', durationMs: 1_000, at: at + 2_000 } as Block,
+      { kind: 'user', id: 'u1', text: 'Second task', at: at + 3_000 } as Block,
+      ...Array.from({ length: 40 }, (_, i) => ({ kind: 'tool' as const, id: `t${i}`, name: 'Read', summary: `f${i}`, status: 'ok' as const, at: at + 4_000 + i })),
+      { kind: 'assistant', id: 'a1', text: 'Done second', final: true, streaming: false, at: at + 10_000 } as Block,
+      { kind: 'turn', id: 'n1', outcome: 'done', finalId: 'a1', durationMs: 7_000, at: at + 11_000 } as Block,
+    ] as Block[]
+    // 40 consecutive tool calls collapse to 1 unit, so a window of 4 includes u1 (and even reaches u0) instead of slicing mid-tool-run.
+    const from = windowStart(workerHistory, workerHistory.length, 4, false, 'transcript')
+    expect(from).toBe(0)
   })
 })

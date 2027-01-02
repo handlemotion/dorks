@@ -33,7 +33,20 @@ const rubber = (pull: number, range: number) => (1 - 1 / ((pull * RESISTANCE) / 
  * Only the transcript's transform moves, so nothing reflows. The touchmove listener that can hold the page still is attached only while
  * the transcript is at its top, so scrolling anywhere else never waits on it.
  */
-export function PhonePull({ dorkId, avatar, viewport, onRefresh }: { dorkId: string; avatar: ThreadAvatarOf; viewport: RefObject<HTMLElement | null>; onRefresh: () => Promise<void> }) {
+export function PhonePull({
+  dorkId,
+  avatar,
+  viewport,
+  disabled,
+  onRefresh,
+}: {
+  dorkId: string
+  avatar: ThreadAvatarOf
+  viewport: RefObject<HTMLElement | null>
+  /** Disabled while older messages still exist above the drawn window so dragging down at the top loads history instead of refreshing. */
+  disabled?: boolean
+  onRefresh: () => Promise<void>
+}) {
   const phone = usePhoneThread()
   const client = useDorksClient()
   const face = useRef<HTMLDivElement>(null)
@@ -49,8 +62,8 @@ export function PhonePull({ dorkId, avatar, viewport, onRefresh }: { dorkId: str
     const content = el?.querySelector<HTMLElement>('[data-slot="message-scroller-content"]')
     const mark = face.current
     const color = fill.current
-    // Only the chat's own transcript in the iPhone app; Chat details' panes keep still.
-    if (!phone || !el || !content || !mark || !color || el.closest('[data-details-panel]')) return
+    // Only the chat's own transcript in the iPhone app, and only when at the true start of history; Chat details' panes keep still.
+    if (!phone || disabled || !el || !content || !mark || !color || el.closest('[data-details-panel]')) return
     let touch: { id: number; x: number; y: number; pulling?: boolean } | undefined
     let armed = false
     let busy = false
@@ -141,7 +154,7 @@ export function PhonePull({ dorkId, avatar, viewport, onRefresh }: { dorkId: str
       content.style.transition = ''
       content.style.transform = ''
     }
-  }, [phone, viewport])
+  }, [phone, disabled, viewport])
   if (!phone) return null
   return (
     <div ref={face} data-phone-pull aria-hidden className="pointer-events-none absolute inset-x-0 top-(--phone-top) z-10 flex justify-center opacity-0">

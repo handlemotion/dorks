@@ -15,6 +15,7 @@ import { join } from "node:path";
 import { pathToFileURL } from "node:url";
 import { startMockServer } from "../../../packages/client/src/mock-server.ts";
 import { threadBridge } from "../src/lib/threadBridge.ts";
+import { INITIAL_THREAD_PAGE_SIZE } from "../src/lib/threadProtocol.ts";
 
 const args = new Map();
 for (let i = 2; i < process.argv.length; i += 2) args.set(process.argv[i].replace(/^--/, ""), process.argv[i + 1]);
@@ -130,7 +131,7 @@ async function openThread({ session, page }) {
   const get = (url, headers) => fetch(url, { headers: { ...headers, authorization: "Bearer bench" } });
   const prefetch = (id) => {
     const dork = mock.url + "/api/dorks/" + id;
-    for (const url of [dork, dork + "/events?limit=40"])
+    for (const url of [dork, `${dork}/events?limit=${INITIAL_THREAD_PAGE_SIZE}`])
       warmed.set(
         url,
         sleep(RTT).then(() => get(url)),

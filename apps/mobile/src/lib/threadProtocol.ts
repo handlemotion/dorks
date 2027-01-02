@@ -1,8 +1,8 @@
 import type { CloudOrg, Dork } from "@dorks/client";
 import type { AgentModelChoice, ClientEvent, ShipView } from "@dorks/shared";
 
-/** The native host and WebView use the same URL for the first page. */
-export const INITIAL_THREAD_PAGE_SIZE = 40;
+/** The native host and WebView use the same URL for the first page (matches desktop's 160 so streaming deltas and tool calls leave enough visible turns in one read). */
+export const INITIAL_THREAD_PAGE_SIZE = 160;
 
 /** Messages between the bundled thread document and its native host. The workspace bearer token stays in the host. */
 export type ThreadConfig = {

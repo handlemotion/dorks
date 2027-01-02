@@ -4,7 +4,7 @@ import { DorkFace } from './DorkFace'
 import { faceRestState } from './DorkIcon'
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type ComponentProps, type ReactNode, type RefObject } from 'react'
 import type { Block } from '@dorks/shared'
-import { claudeModelChoices, SILENT_REPLY, type AgentModelChoice } from '@dorks/shared'
+import { ARTIFACT_TOOL, CARD_TOOL, claudeModelChoices, SILENT_REPLY, type AgentModelChoice } from '@dorks/shared'
 import { isWakeNotice, withoutSettledCards } from '../lib/chatWork'
 import { ApiError } from '@dorks/client'
 import { errorMessage, useConnection, useDork, useDorkEvents, useDorksClient } from '@dorks/client/react'
@@ -14,7 +14,8 @@ import { AgentStatus, DorkTyping, dorkTyping } from './AgentStatus'
 import type { ThreadAvatarOf } from './ThreadAvatar'
 import { AttentionPill, useAttention } from './AttentionPill'
 import { ChatMessages, OpenPullRequest, OpenSession, PauseAnswerFollow, ReferenceHome, SendControls } from './ChatBlock'
-import { ShownPreviews } from './PreviewCard'
+import { isPreviewShow, ShownPreviews } from './PreviewCard'
+import { setupCardNeed } from './SetupCard'
 import { ChatToc } from './ChatToc'
 import { DesktopComposerSection, restoreAttachments } from './DesktopComposerSection'
 import { TopFade, threadEdges, useSlidingFade } from './TopFade'
@@ -111,70 +112,159 @@ function LoadOlder({
 }: {
   loading: boolean
   /** A read failed: no automatic loads until the feed's own retry succeeds. */ paused: boolean
-  /** How many blocks are drawn: the sentinel is looked at again after each step up, even when it never left the margin. */ shown: number
+  /** How many blocks are drawn: re-checks underfilled viewports after each step up. */ shown: number
   phone: boolean
   onLoad: () => void
   avatar: ThreadAvatarOf
 }) {
   const ref = useRef<HTMLDivElement>(null)
   const load = useRef(onLoad)
+  const loadingRef = useRef(loading)
   useEffect(() => {
     load.current = onLoad
+    loadingRef.current = loading
   })
-  // When the reader last scrolled upward by hand, and when we last prepended (prevents chain-firing prepends during momentum scroll).
-  const intent = useRef(-Infinity)
-  const lastLoad = useRef(-Infinity)
+  // Kept in a ref so continuous touch drags and iOS momentum scrolls survive React renders without losing state mid-gesture.
+  const state = useRef({
+    intentUntil: -Infinity,
+    touchY: null as number | null,
+    lastScrollTop: 0,
+    lastLoadAt: -Infinity,
+    requestedWhileLoading: false,
+  })
+  const fillShortRef = useRef<() => void>(() => {})
+
+  useEffect(() => {
+    if (!loading) state.current.requestedWhileLoading = false
+  }, [loading])
+
   useEffect(() => {
     const node = ref.current
     const viewport = node?.closest<HTMLElement>('[data-slot="message-scroller-viewport"]')
     if (paused || !node || !viewport) return
-    let near = false
-    let touchStartY: number | null = null
-    const margin = phone ? 360 : 1200
-    const reading = () =>
-      (!phone && viewport.scrollHeight <= viewport.clientHeight) ||
-      (viewport.scrollHeight <= viewport.clientHeight && !viewport.querySelector('[data-message-id]')) ||
-      performance.now() - intent.current < 1200
-    const maybeLoad = () => {
-      if (!near || !reading()) return
-      if (phone && viewport.scrollTop > margin) return
+    const st = state.current
+    st.lastScrollTop = viewport.scrollTop
+    const margin = phone ? 900 : 1200
+
+    const shortViewport = () => viewport.clientHeight > 0 && viewport.scrollHeight <= viewport.clientHeight
+
+    const request = () => {
+      if (loadingRef.current) {
+        if (st.requestedWhileLoading) return
+        st.requestedWhileLoading = true
+        load.current()
+        return
+      }
       const now = performance.now()
-      if (now - lastLoad.current < 350) return
-      lastLoad.current = now
-      intent.current = -Infinity
+      if (now - st.lastLoadAt < 80) return
+      st.lastLoadAt = now
       load.current()
     }
-    const onTouchStart = (e: Event) => {
-      const t = (e as TouchEvent).touches?.[0]
-      touchStartY = t ? t.clientY : null
-    }
-    const onIntent = (e: Event) => {
-      if (e instanceof WheelEvent && e.deltaY >= 0) return
-      if (e instanceof KeyboardEvent && !SCROLL_KEYS.has(e.key) && !(e.key === ' ' && e.shiftKey)) return
-      if (e.type === 'touchmove') {
-        const t = (e as TouchEvent).touches?.[0]
-        if (!t || touchStartY === null || t.clientY - touchStartY < 10) return
+
+    const maybeLoad = () => {
+      if (shortViewport()) {
+        request()
+        return
       }
-      intent.current = performance.now()
+      // Measure synchronously from scrollTop rather than async IntersectionObserver state so a prepend that shifts scrollTop
+      // back past `margin` never chain-fires a second load.
+      if (viewport.scrollTop > margin) return
+      if (performance.now() > st.intentUntil) return
+      request()
+    }
+
+    fillShortRef.current = () => {
+      if (shortViewport()) request()
+    }
+
+    const markUpwardIntent = () => {
+      // Generous window so iOS momentum deceleration carries into the preload margin without stalling at the top.
+      st.intentUntil = performance.now() + 2000
       maybeLoad()
     }
+
+    const onTouchStart = (e: Event) => {
+      const t = (e as TouchEvent).touches?.[0]
+      st.touchY = t ? t.clientY : null
+    }
+    const onTouchMove = (e: Event) => {
+      const t = (e as TouchEvent).touches?.[0]
+      if (!t) return
+      if (st.touchY === null) {
+        st.touchY = t.clientY
+        return
+      }
+      const dy = t.clientY - st.touchY
+      if (dy >= 8) {
+        // Dragging finger down scrolls up toward older messages.
+        st.touchY = t.clientY
+        markUpwardIntent()
+      } else if (dy <= -8) {
+        // Dragging finger up scrolls down toward newer messages.
+        st.touchY = t.clientY
+        st.intentUntil = -Infinity
+      }
+    }
+    const onTouchEnd = () => {
+      st.touchY = null
+    }
+    const onWheel = (e: Event) => {
+      const we = e as WheelEvent
+      if (we.deltaY < 0) markUpwardIntent()
+      else if (we.deltaY > 0) st.intentUntil = -Infinity
+    }
+    const onKeyDown = (e: Event) => {
+      const ke = e as KeyboardEvent
+      if (SCROLL_KEYS.has(ke.key) || (ke.key === ' ' && ke.shiftKey)) markUpwardIntent()
+    }
+    const onScroll = () => {
+      const top = viewport.scrollTop
+      const prev = st.lastScrollTop
+      st.lastScrollTop = top
+      if (top < prev - 0.5) {
+        // Still actively gliding upward (including iOS momentum after touchend): keep intent alive and load ahead of the top.
+        if (performance.now() <= st.intentUntil) {
+          st.intentUntil = performance.now() + 1500
+          maybeLoad()
+        }
+      } else if (top > prev + 4 && top > 0 && !viewport.hasAttribute('data-preserving-history')) {
+        // User scrolled back down (ignore useKeepPlace prepend shifts and top rubber-band recovery).
+        st.intentUntil = -Infinity
+      }
+    }
+
     const observer = new IntersectionObserver(
       (seen) => {
-        near = seen.some((e) => e.isIntersecting)
-        maybeLoad()
+        if (seen.some((e) => e.isIntersecting)) maybeLoad()
       },
       { root: viewport, rootMargin: `${margin}px 0px 0px 0px` },
     )
     observer.observe(node)
-    const events = ['wheel', 'touchmove', 'keydown'] as const
     viewport.addEventListener('touchstart', onTouchStart, { passive: true })
-    for (const name of events) viewport.addEventListener(name, onIntent, { passive: true })
+    viewport.addEventListener('touchmove', onTouchMove, { passive: true })
+    viewport.addEventListener('touchend', onTouchEnd, { passive: true })
+    viewport.addEventListener('touchcancel', onTouchEnd, { passive: true })
+    viewport.addEventListener('wheel', onWheel, { passive: true })
+    viewport.addEventListener('keydown', onKeyDown, { passive: true })
+    viewport.addEventListener('scroll', onScroll, { passive: true })
+    maybeLoad()
     return () => {
       observer.disconnect()
       viewport.removeEventListener('touchstart', onTouchStart)
-      for (const name of events) viewport.removeEventListener(name, onIntent)
+      viewport.removeEventListener('touchmove', onTouchMove)
+      viewport.removeEventListener('touchend', onTouchEnd)
+      viewport.removeEventListener('touchcancel', onTouchEnd)
+      viewport.removeEventListener('wheel', onWheel)
+      viewport.removeEventListener('keydown', onKeyDown)
+      viewport.removeEventListener('scroll', onScroll)
     }
-  }, [paused, shown, phone])
+  }, [paused, phone])
+
+  // Re-check short viewports once a batch renders so underfilled threads keep filling until scrollable.
+  useEffect(() => {
+    if (!paused && !loading) fillShortRef.current()
+  }, [paused, shown, loading])
+
   return (
     <div ref={ref} className="flex h-8 items-center justify-center" data-testid="load-older">
       {loading && (
@@ -212,54 +302,130 @@ export function claudePicker(dork: DorkView, fallback: AgentModelChoice[] | unde
 }
 
 /**
- * Blocks drawn when a chat opens (cut at a user message when one is near), and how many more each step up adds. Mounting the blocks is
- * most of what opening a chat costs: 30 instead of 60 cut the longest frame of an open by a fifth (`pnpm --filter @dorks/web bench:desktop`).
+ * Visible units drawn when a chat opens (cut at a user message when one is near), and how many more each step up adds. Mounting the
+ * blocks is most of what opening a chat costs: 30 instead of 60 cut the longest frame of an open by a fifth (`pnpm --filter @dorks/web bench:desktop`).
  */
 const WINDOW = 30
 const WINDOW_STEP = 30
-const PHONE_WINDOW = 24
-const PHONE_WINDOW_STEP = 12
+const PHONE_WINDOW = 18
+const PHONE_WINDOW_STEP = 15
+const PHONE_DORK_WINDOW = 24
+const PHONE_DORK_WINDOW_STEP = 24
 
-const ALWAYS_VISIBLE_KINDS = new Set<Block['kind']>(['user', 'turn', 'crew', 'question', 'input', 'approval', 'local', 'vault', 'routine', 'build', 'buildRun', 'verificationRun'])
+const INLINE_CARD_KINDS = new Set<Block['kind']>(['user', 'question', 'input', 'approval', 'local', 'vault', 'routine', 'build', 'buildRun', 'verificationRun', 'ship'])
+
+function isVisibleDorkTool(b: Extract<Block, { kind: 'tool' }>): boolean {
+  return (isPreviewShow(b.name) && b.status === 'ok') || b.name === ARTIFACT_TOOL || (b.name === CARD_TOOL && b.status !== 'error') || Boolean(setupCardNeed(b))
+}
+
+function isVisibleBlock(b: Block, working: boolean, look: ThreadLook): boolean {
+  if (INLINE_CARD_KINDS.has(b.kind)) return true
+  if (b.kind === 'assistant') return Boolean(b.text.trim()) && !SILENT_REPLY.test(b.text)
+  if (look === 'messages') {
+    if (b.kind === 'crew') return b.direction === 'in'
+    if (b.kind === 'turn') return b.outcome === 'stopped'
+    if (b.kind === 'notice') return b.level === 'error'
+    if (b.kind === 'tool') return isVisibleDorkTool(b)
+    return false
+  }
+  if (b.kind === 'crew' || b.kind === 'turn') return true
+  if (b.kind === 'notice') return (!b.hook && b.level === 'error') || isWakeNotice(b)
+  if (b.kind === 'tool') return !working
+  return false
+}
 
 /**
  * Whether `blocks[from..end)` contains at least one block that renders visible transcript content.
- * While a worker is working, trailing tool calls are omitted in favor of the status line, so a slice containing
- * only tool calls (or silent replies / passive notices) renders empty.
+ * In `messages` look (dork chats), hidden tool calls, done-turn markers, outgoing crew handoffs, silent replies and passive notices
+ * draw nothing; in `transcript` look, trailing tool calls are omitted while working in favor of the status line.
  */
-export function hasVisibleTranscriptBlock(blocks: readonly Block[], from: number, end: number, working: boolean): boolean {
+export function hasVisibleTranscriptBlock(blocks: readonly Block[], from: number, end: number, working: boolean, look: ThreadLook = 'transcript'): boolean {
   for (let i = from; i < end; i++) {
-    const b = blocks[i]!
-    if (ALWAYS_VISIBLE_KINDS.has(b.kind)) return true
-    if (b.kind === 'assistant' && b.text.trim() && !SILENT_REPLY.test(b.text)) return true
-    if (b.kind === 'notice' && ((!b.hook && b.level === 'error') || isWakeNotice(b))) return true
-    if (!working && b.kind === 'tool') return true
+    if (isVisibleBlock(blocks[i]!, working, look)) return true
   }
   return false
 }
 
 /**
- * Where a window of at least `size` blocks ending at `end` starts: at the user message that opens its oldest turn,
- * if one comes within another `size`. If that slice would render no visible messages (e.g. a working turn with dozens
- * of tool calls), keep scanning back to include the opening user prompt or nearest visible block so the thread never opens blank.
+ * Whether `blocks[i]` counts as a visible display unit when sizing a render window.
+ * - In `messages` look, skips hidden dork tools/turns/notices/silent replies and intermediate narration followed by a tool call.
+ * - In `transcript` look, collapses consecutive tool calls into 1 unit (WorkGroup folds them into one line) and ignores `done` turn markers.
  */
-export function windowStart(blocks: Block[], end: number, size: number, working = false): number {
-  const min = end - size
+function isCountedUnit(blocks: readonly Block[], i: number, working: boolean, look: ThreadLook): boolean {
+  const b = blocks[i]!
+  if (!isVisibleBlock(b, working, look)) return false
+  if (look === 'messages') {
+    if (b.kind === 'assistant' && blocks[i + 1]?.kind === 'tool') return false
+    return true
+  }
+  if (b.kind === 'turn' && b.outcome !== 'stopped') return false
+  if (b.kind === 'tool' && blocks[i + 1]?.kind === 'tool') return false
+  return true
+}
+
+function countVisibleUnits(blocks: readonly Block[], from: number, end: number, working: boolean, look: ThreadLook): number {
+  let count = 0
+  for (let i = from; i < end; i++) {
+    if (isCountedUnit(blocks, i, working, look)) count++
+  }
+  return count
+}
+
+/**
+ * Where a window of at least `size` visible units ending at `end` starts: prefers cutting at the user message that opens its oldest
+ * turn if one comes within a few more visible units. If that slice would render no visible messages (e.g. a working turn with dozens
+ * of tool calls, or a dork turn with hidden tools), keep scanning back so the thread never opens blank or steps 0px.
+ */
+export function windowStart(blocks: Block[], end: number, size: number, working = false, look: ThreadLook = 'transcript'): number {
+  if (end <= 0) return 0
+  let units = 0
+  let min = end
+  for (let i = end - 1; i >= 0; i--) {
+    min = i
+    if (isCountedUnit(blocks, i, working, look)) {
+      units++
+      if (units >= size) break
+    }
+  }
   if (min <= 0) return 0
-  for (let i = min; i >= Math.max(0, min - size); i--) if (blocks[i].kind === 'user') return i
-  if (!hasVisibleTranscriptBlock(blocks, min, end, working)) {
-    for (let i = min - 1; i >= 0; i--) if (blocks[i].kind === 'user') return i
-    for (let i = min - 1; i >= 0; i--) if (hasVisibleTranscriptBlock(blocks, i, i + 1, working)) return i
+  const maxExtra = Math.max(6, Math.ceil(size / 2))
+  let extra = 0
+  for (let i = min; i >= 0; i--) {
+    if (blocks[i]!.kind === 'user') return i
+    if (isCountedUnit(blocks, i, working, look)) {
+      extra++
+      if (extra > maxExtra) break
+    }
+  }
+  if (!hasVisibleTranscriptBlock(blocks, min, end, working, look)) {
+    for (let i = min - 1; i >= 0; i--) if (blocks[i]!.kind === 'user') return i
+    for (let i = min - 1; i >= 0; i--) if (hasVisibleTranscriptBlock(blocks, i, i + 1, working, look)) return i
   }
   return min
+}
+
+function windowSizing(phone: boolean, look: ThreadLook): { size: number; step: number } {
+  if (!phone) return { size: WINDOW, step: WINDOW_STEP }
+  return look === 'messages' ? { size: PHONE_DORK_WINDOW, step: PHONE_DORK_WINDOW_STEP } : { size: PHONE_WINDOW, step: PHONE_WINDOW_STEP }
+}
+
+function resolveWindow(blocks: Block[], first: string | undefined, size: number, working: boolean, look: ThreadLook) {
+  const pinned = first === undefined ? -1 : blocks.findIndex((b) => b.id === first)
+  const rawFrom = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, size, working, look)
+  const rawVisible = hasVisibleTranscriptBlock(blocks, rawFrom, blocks.length, working, look)
+  const resetPinned = pinned >= 0 && rawFrom > 0 && !rawVisible
+  // If a previously pinned start now leaves only invisible trailing tools (e.g. after older history prepends or a turn resumes), fall back to an unpinned visible window.
+  const from = resetPinned ? windowStart(blocks, blocks.length, size, working, look) : rawFrom
+  const hasVisible = resetPinned ? hasVisibleTranscriptBlock(blocks, from, blocks.length, working, look) : rawVisible
+  return { pinned, resetPinned, from, hasVisible, startId: blocks[from]?.id }
 }
 
 /**
  * The part of the transcript that is drawn. Mounting a message is the dear part (markdown, highlighted code, images), so a chat opens
  * with only its newest blocks, and older ones are drawn a step at a time as the reader scrolls up to them: from memory first, then
- * from the server. The next page is fetched ahead, while the chat is idle and again as the last step from memory is drawn, so scrolling
- * up rarely waits on it. The window is pinned by its first block, so new messages at the end never push the oldest drawn one out from
- * under the reader.
+ * from the server. The next page is fetched ahead, while the chat is idle and again as the buffered visible messages shrink, so
+ * scrolling up rarely waits on it. The window is pinned by its first block, so new messages at the end never push the oldest drawn
+ * one out from under the reader.
  */
 function useTranscriptWindow(
   blocks: Block[],
@@ -270,63 +436,77 @@ function useTranscriptWindow(
   viewport: RefObject<HTMLDivElement | null>,
   phone: boolean,
   working: boolean,
+  look: ThreadLook,
 ) {
-  const size = phone ? PHONE_WINDOW : WINDOW
-  const step = phone ? PHONE_WINDOW_STEP : WINDOW_STEP
+  const { size, step } = windowSizing(phone, look)
   const [first, setFirst] = useState<string>()
   const requested = useRef(false)
   const load = useRef(loadMore)
   useEffect(() => {
     load.current = loadMore
   })
-  const pinned = first === undefined ? -1 : blocks.findIndex((b) => b.id === first)
-  const rawFrom = pinned >= 0 ? pinned : windowStart(blocks, blocks.length, size, working)
-  const rawVisible = hasVisibleTranscriptBlock(blocks, rawFrom, blocks.length, working)
-  // If a previously pinned start now leaves only invisible trailing tools (e.g. after older history prepends or a turn resumes), fall back to an unpinned visible window.
-  const from = pinned >= 0 && rawFrom > 0 && !rawVisible ? windowStart(blocks, blocks.length, size, working) : rawFrom
-  const hasVisible = from === rawFrom ? rawVisible : hasVisibleTranscriptBlock(blocks, from, blocks.length, working)
-  const startId = blocks[from]?.id
+  const { pinned, resetPinned, from, hasVisible, startId } = resolveWindow(blocks, first, size, working, look)
   const keepPlace = useKeepPlace(viewport, startId)
   useEffect(() => {
-    if (pinned >= 0 && rawFrom > 0 && !rawVisible) {
-      setFirst(startId && !startId.startsWith('pending-') && hasVisible ? startId : undefined)
-    } else if (pinned < 0 && startId && !startId.startsWith('pending-') && hasVisible) {
-      setFirst(startId)
-    }
-  }, [pinned, rawFrom, rawVisible, startId, hasVisible])
+    const pinId = startId && !startId.startsWith('pending-') && hasVisible ? startId : undefined
+    if (resetPinned) setFirst(pinId)
+    else if (pinned < 0 && pinId) setFirst(pinId)
+  }, [pinned, resetPinned, startId, hasVisible])
   // When the newest page has only invisible trailing tool calls, pull older history immediately so the prompt and prior messages appear without waiting for idle or scroll.
   const needVisibleHistory = blocks.length > 0 && !hasVisible && canLoadMore && !loadingMore && !failed
   useEffect(() => {
     if (needVisibleHistory) load.current()
   }, [needVisibleHistory, blocks.length])
-  // Keep the next page in flight while there is still a batch left to draw.
-  const shouldPrefetch = !needVisibleHistory && from <= (phone ? 2 * step : step) && canLoadMore && !failed
+  // Keep the next page in flight while fewer than a couple of visible steps remain buffered in memory above `from`.
+  // Including `!loadingMore` ensures prefetching continues automatically if a tool-heavy page added few visible messages.
+  const hiddenVisible = useMemo(() => countVisibleUnits(blocks, 0, from, working, look), [blocks, from, working, look])
+  const shouldPrefetch = !needVisibleHistory && !loadingMore && hiddenVisible <= (phone ? 2 * step : step) && canLoadMore && !failed
   useEffect(() => {
     if (!shouldPrefetch) return
-    const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, 300))
+    const delay = phone ? 120 : 300
+    const idle = window.requestIdleCallback ?? ((fn: () => void) => window.setTimeout(fn, delay))
     const cancel = window.cancelIdleCallback ?? window.clearTimeout
-    const handle = idle(() => load.current(), { timeout: 300 })
+    const handle = idle(() => load.current(), { timeout: delay })
     return () => cancel(handle)
-  }, [shouldPrefetch])
+  }, [shouldPrefetch, phone])
   const prepend = () => {
     keepPlace()
-    const next = windowStart(blocks, from, step, working)
+    const next = windowStart(blocks, from, step, working, look)
     setFirst(blocks[next].id)
   }
   useLayoutEffect(() => {
     if (!requested.current || loadingMore) return
+    if (from > 0 && hasVisibleTranscriptBlock(blocks, 0, from, working, look)) {
+      requested.current = false
+      prepend()
+      return
+    }
+    // The fetched page contained only invisible events (e.g. hidden dork tool/status activity): keep pulling until visible messages arrive.
+    if (canLoadMore && !failed) {
+      load.current()
+      return
+    }
     requested.current = false
     if (from > 0) prepend()
   })
   const showOlder = () => {
-    if (from > 0) return prepend()
-    // A click at the end of the cache also reveals the incoming page. Capture its anchor when it arrives.
+    if (from > 0) {
+      if (hasVisibleTranscriptBlock(blocks, 0, from, working, look) || !canLoadMore || failed) {
+        return prepend()
+      }
+      // Buffered blocks above `from` are all invisible: advance past them and immediately fetch older visible history.
+      requested.current = true
+      prepend()
+      loadMore()
+      return
+    }
+    // A scroll at the end of the cache also reveals the incoming page. Capture its anchor when it arrives.
     requested.current = true
     loadMore()
   }
   /** Draws the transcript down from a little above block `index`, so it can be scrolled to. */
   const reveal = (index: number) => {
-    if (index < from) setFirst(blocks[windowStart(blocks, index, 20, working)].id)
+    if (index < from) setFirst(blocks[windowStart(blocks, index, 20, working, look)].id)
   }
   return { from, hasVisible, hasOlder: from > 0 || canLoadMore, showOlder, reveal }
 }
@@ -706,7 +886,7 @@ export function SessionChat({
   const [followPausedAt, setFollowPausedAt] = useState<string>()
   const pauseAnswerFollow = useCallback(() => setFollowPausedAt(lastBlockId), [lastBlockId])
   const { fade: topFade } = useSlidingFade(viewport)
-  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone, state === 'working')
+  const transcript = useTranscriptWindow(blocks, canLoadMore, loadingMore, !!eventsError, loadMore, viewport, phone, state === 'working', look)
   const shown = useMemo(() => (transcript.from > 0 ? blocks.slice(transcript.from) : blocks), [blocks, transcript.from])
   const waitingForVisible = blocks.length > 0 && !transcript.hasVisible && canLoadMore && !eventsError
   // Smoothly glide the transcript up when a sent message commits, composing cleanly with any in-flight keyboard animation.
@@ -799,7 +979,7 @@ export function SessionChat({
           {/* The scroll-to-end button, and the Needs action pill under it while the agent waits on something out of view. */}
           <AttentionPill viewport={viewport} id={attention.id} revision={shown} onJump={attention.jump} />
           <PhoneJump dorkId={dorkId} viewport={viewport} />
-          <PhonePull dorkId={dorkId} avatar={avatar} viewport={viewport} onRefresh={refresh} />
+          <PhonePull dorkId={dorkId} avatar={avatar} viewport={viewport} disabled={transcript.hasOlder} onRefresh={refresh} />
         </MessageScroller>
       </MessageScrollerProvider>
       {import.meta.env.MODE === 'phone' || phone ? (
