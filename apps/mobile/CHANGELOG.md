@@ -1,5 +1,54 @@
 # @dorks/mobile
 
+## 0.11.0
+
+### Minor Changes
+
+- **Home Screen widget and Live Activities on iPhone** <!-- headline: iPhone widgets -->
+
+  Add the Sessions widget to your Home Screen to check recent sessions, running status, and pull requests at a glance. Active sessions also show on your Lock Screen and Dynamic Island with a live timer and a toggle in Notifications settings. ([#1250](https://github.com/handlemotion/dorks/pull/1250))
+
+- **Builds, Plugins, and Automations live in the main panel** <!-- headline: Mobile main pages -->
+
+  Open Builds, Plugins, or Automations from the sidebar and swipe right to return to navigation, matching how chats work on iPhone. Tap any build, plugin, skill, or automation to inspect details, view build logs, install skills, or create and edit items in native sheets. ([#1246](https://github.com/handlemotion/dorks/pull/1246))
+
+- **Usage screen and Home Screen widget on iPhone** <!-- headline: iPhone usage widget -->
+
+  See remaining Claude, Antigravity, and compute limits from the sidebar dock or Account menu, with circular gauges and depletion pacing. Add the Dorks Usage widget to your Home Screen or Lock Screen to watch your subscriptions at a glance. ([#1259](https://github.com/handlemotion/dorks/pull/1259))
+
+- **Dorks can send you files to download** <!-- headline: File sharing -->
+
+  Ask for a spreadsheet, a Markdown doc, a PDF or any other file up to 25 MB and it arrives as a card in the chat. Click it to save the file to Downloads on your Mac or in your browser, or tap it on your iPhone to save it to Files or send it to another app. ([#1245](https://github.com/handlemotion/dorks/pull/1245))
+
+### Patch Changes
+
+- **No faint corner peeks behind the expanded message box**
+
+  The top fade inside the iPhone message box now clips to the card's full 24pt corner radius, so it no longer shows behind the top corners when the box is open. ([#1235](https://github.com/handlemotion/dorks/pull/1235))
+
+- **Dork chats on iPhone load older messages as you scroll**
+
+  Scrolling up in a dork chat on iPhone now loads earlier messages right away during momentum scrolls instead of stalling at the top or triggering pull to refresh. Chats also fetch a deeper first page and skip hidden tool activity so every scroll step brings visible bubbles into view. ([#1258](https://github.com/handlemotion/dorks/pull/1258))
+
+- **Polish the iPhone Sessions widget and Live Activity cards**
+
+  Replace the static spinner with an active status beacon, add vertical padding, and bring the subtle mint-and-sky chat gradient into the card backdrop. ([#1255](https://github.com/handlemotion/dorks/pull/1255))
+
+- **Usage as a main navigation page on iPhone**
+
+  Move Usage into the main sidebar list alongside Builds, Plugins, and Automations with full-page swipe navigation, keeping the circular gauges strictly for the iOS Home Screen widget. ([#1260](https://github.com/handlemotion/dorks/pull/1260))
+
+- **Multi-line chats get short generated titles**
+
+  Starting a worker with a multi-line message used to save the first line as a custom title, which kept Dorks from replacing it with a short generated name. The first line still shows while the worker starts, and the generated name replaces it once the agent is ready. ([#1238](https://github.com/handlemotion/dorks/pull/1238))
+
+- **iPhone notifications now cover all worker chats**
+
+  Workers started without a repository, opened directly under a coordinator, or left under an archived coordinator now send iPhone notifications when a turn finishes. The cloud service also checks Expo push receipts every minute so delivery errors are logged and stale device tokens are removed. ([#1249](https://github.com/handlemotion/dorks/pull/1249))
+
+- Updated dependencies [[`6790666`](https://github.com/handlemotion/dorks/commit/67906669186bd70d93efeb85aa2659fa8af64ac3), [`744f7d9`](https://github.com/handlemotion/dorks/commit/744f7d99b8e244f00ee9792da4b56f90f0776c39), [`6d928dc`](https://github.com/handlemotion/dorks/commit/6d928dc06a1ba0575924676b66139dd68fdb3d4f), [`44536c0`](https://github.com/handlemotion/dorks/commit/44536c00b162cb83c5b0bb42a76ba7b5313ab1ec)]:
+  - @dorks/shared@0.14.0
+
 ## 0.10.3
 
 ### Patch Changes

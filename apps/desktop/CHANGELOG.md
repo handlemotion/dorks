@@ -1,5 +1,65 @@
 # @dorks/desktop
 
+## 0.66.0
+
+Durable waits, Remote MCP server & File sharing
+
+### New
+
+- **Workers can sleep on durable waits and wake automatically** <!-- headline: Durable waits -->
+
+  Workers can now register durable waits for timers, Run Cloud iOS builds, peer workers, and GitHub Actions runs, then sleep until the wait completes. Sleeping workers show what they are waiting on in the chat status line. ([#1256](https://github.com/handlemotion/dorks/pull/1256))
+
+- **Connect external agents to Dorks workers over MCP** <!-- headline: Remote MCP server -->
+
+  External assistants can connect to https://api.dorks.build/mcp with OAuth 2.1 to start, read, message, stop, and archive Dorks workers directly, list workspace repositories, and check live PR status. ([#1248](https://github.com/handlemotion/dorks/pull/1248))
+
+- **Dorks can send you files to download** <!-- headline: File sharing -->
+
+  Ask for a spreadsheet, a Markdown doc, a PDF or any other file up to 25 MB and it arrives as a card in the chat. Click it to save the file to Downloads on your Mac or in your browser, or tap it on your iPhone to save it to Files or send it to another app. ([#1245](https://github.com/handlemotion/dorks/pull/1245))
+
+- **Usage menu tracks Claude and Antigravity pacing** <!-- headline: Usage menu -->
+
+  Open the usage menu from the sidebar footer or a dork's Details to switch between Claude, Antigravity and Compute limits. Each bar shows remaining quota against elapsed time, reserve or deficit, and whether the window will last until reset, read from the official CLIs without extra API calls. ([#1257](https://github.com/handlemotion/dorks/pull/1257))
+
+### Fixes and polish
+
+- **Skills menu works with Antigravity on the new worker page**
+
+  Typing `/` in the composer with an Antigravity model selected now opens the skills menu on the new worker page and in Antigravity chats. Previously only Claude, Codex and Devin offered skills and commands there. ([#1240](https://github.com/handlemotion/dorks/pull/1240))
+
+- **Desktop app follows macOS theme when set to System**
+
+  When Theme is set to System, the Mac window now switches between light and dark along with macOS. ([#1247](https://github.com/handlemotion/dorks/pull/1247))
+
+- **Fix MCP OAuth consent redirect and layout**
+
+  Clicking Allow on the OAuth consent page could be blocked by the browser's Content Security Policy when redirecting back to an external app like Eevee. The page now allows cross-origin OAuth callback redirects and uses a cleaner, settings-style workspace and scope layout. ([#1251](https://github.com/handlemotion/dorks/pull/1251))
+
+- **Dork chats on iPhone load older messages as you scroll**
+
+  Scrolling up in a dork chat on iPhone now loads earlier messages right away during momentum scrolls instead of stalling at the top or triggering pull to refresh. Chats also fetch a deeper first page and skip hidden tool activity so every scroll step brings visible bubbles into view. ([#1258](https://github.com/handlemotion/dorks/pull/1258))
+
+- **Long chats load older messages without getting stuck**
+
+  Scrolling back through a chat with large tool outputs or diffs no longer hits a server memory limit that returns a 503 error. Failed older message loads now retry with backoff instead of resetting on each live update. ([#1237](https://github.com/handlemotion/dorks/pull/1237))
+
+- **Multi-line chats get short generated titles**
+
+  Starting a worker with a multi-line message used to save the first line as a custom title, which kept Dorks from replacing it with a short generated name. The first line still shows while the worker starts, and the generated name replaces it once the agent is ready. ([#1238](https://github.com/handlemotion/dorks/pull/1238))
+
+- **Move MCP OAuth consent screen onto dorks.build**
+
+  External MCP connections now authorize on dorks.build/oauth/consent using Dorks' own buttons, workspace selector, and icons instead of a raw HTML page served from the API worker. ([#1253](https://github.com/handlemotion/dorks/pull/1253))
+
+- **Shipping cards show right away on sleeping chats**
+
+  Merging a pull request after its worker went to sleep used to hold the shipping card until something woke the worker. Shipping progress and merge cards now appear in the chat right away while the worker stays asleep. ([#1252](https://github.com/handlemotion/dorks/pull/1252))
+
+- **Workers no longer fall asleep in the middle of a task**
+
+  A message to a sleeping worker could start its work while Dorks still counted it as idle, so it went back to sleep about five minutes later with the task unfinished. It now stays awake until its turn ends. ([#1236](https://github.com/handlemotion/dorks/pull/1236))
+
 ## 0.65.2
 
 Dictate at any point, and see your words as you speak

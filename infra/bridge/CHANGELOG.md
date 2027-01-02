@@ -1,5 +1,17 @@
 # @dorks/bridge
 
+## 0.2.14
+
+### Patch Changes
+
+- **Workers open other workers themselves instead of offloading**
+
+  When a request belongs in another repository or on your computer, workers now start the right worker themselves with `dork_create` instead of telling you to open one. A Stop check catches replies that offload worker creation back to you. ([#1239](https://github.com/handlemotion/dorks/pull/1239))
+
+- Updated dependencies [[`6790666`](https://github.com/handlemotion/dorks/commit/67906669186bd70d93efeb85aa2659fa8af64ac3), [`744f7d9`](https://github.com/handlemotion/dorks/commit/744f7d99b8e244f00ee9792da4b56f90f0776c39), [`6d928dc`](https://github.com/handlemotion/dorks/commit/6d928dc06a1ba0575924676b66139dd68fdb3d4f), [`44536c0`](https://github.com/handlemotion/dorks/commit/44536c00b162cb83c5b0bb42a76ba7b5313ab1ec), [`916f265`](https://github.com/handlemotion/dorks/commit/916f265ec1e4ab8d0ea3675806b8223d10795c8d)]:
+  - @dorks/shared@0.14.0
+  - @dorks/core@0.4.1
+
 ## 0.2.13
 
 ### Patch Changes
