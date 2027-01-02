@@ -1,4 +1,4 @@
-import { agentCommand, MAX_AGENT_COMMANDS } from "@dorks/shared";
+import { agentCommand, MAX_AGENT_COMMANDS, parseAgyUsageJson } from "@dorks/shared";
 import { execFile, execFileSync } from "node:child_process";
 import { createHash, randomUUID } from "node:crypto";
 import { accessSync, chmodSync, chownSync, constants, copyFileSync, existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync, renameSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
@@ -178,6 +178,9 @@ export class AntigravityAgent extends TurnRunner {
   /** Streamed answer text until a tool call or the turn's end shows it as one assistant message. */
   private message: { id: string; text: string } | null = null;
   private tools = new Map<string, Json>();
+  /** Throttles `agy usage --json` probes (zero-token official CLI command) to keep subscription usage near-live. */
+  private lastUsageProbeAt = 0;
+  private usageProbeInFlight = false;
 
   constructor(ctx: AgentContext) {
     super(ctx, "Antigravity", CAPABILITIES);
@@ -247,6 +250,7 @@ export class AntigravityAgent extends TurnRunner {
     });
     this.out.init(this.sessionId, model);
     this.markReady();
+    void this.refreshUsage(true);
     void this.pump();
   }
 
@@ -413,6 +417,24 @@ export class AntigravityAgent extends TurnRunner {
     if (clean.length) this.ctx.host.control(plainModels(clean));
   }
 
+  /** Reads live Google AI plan quotas via the unmodified `agy usage --json` subcommand (zero tokens spent). Best effort. */
+  private async refreshUsage(force = false) {
+    if (this.usesApiKey || !this.alive || this.usageProbeInFlight) return;
+    const now = Date.now();
+    if (!force && now - this.lastUsageProbeAt < 60_000) return;
+    this.usageProbeInFlight = true;
+    this.lastUsageProbeAt = now;
+    try {
+      const out = await this.run(["usage", "--json"], 15_000);
+      const snapshot = parseAgyUsageJson(out);
+      if (snapshot && this.alive) this.ctx.host.control({ t: "provider_usage", provider: "google", snapshot });
+    } catch {
+      // Older agy versions or transient CLI errors never interrupt turns.
+    } finally {
+      this.usageProbeInFlight = false;
+    }
+  }
+
   /** A separate agy command as the agent user (models, the title turn). Resolves to its stdout. */
   private run(args: string[], timeoutMs: number): Promise<string> {
     const [bin, argv] = asIdentity(this.ctx.runAs, this.bin, args);
@@ -530,6 +552,7 @@ export class AntigravityAgent extends TurnRunner {
       return void this.endTurn({ failed: true, text: message || "Antigravity could not run the turn" });
     }
     if (this.nudgeEmpty(reason)) return;
+    void this.refreshUsage();
     void this.endTurn({ failed: reason !== "end_turn", text: reason === "end_turn" ? "completed" : `Antigravity ended the turn: ${reason || "no reason"}` });
   }
 

@@ -21,7 +21,7 @@ import { cn } from '@dorks/ui/cn'
 import { Keys } from './Keys'
 import { Tip } from './Tip'
 import { SIDEBAR_ICON_BUTTON, SIDEBAR_ROW } from './sidebarChrome'
-import { fullestUsed, UsageSections, usedPercent } from './UsageMenu'
+import { fullestUsed, hasAnyUsage, UsageFooterButton, UsageSections } from './UsageMenu'
 
 const DOCS_URL = `${REPO_URL}/tree/main/docs`
 const ISSUES_URL = `${REPO_URL}/issues/new`
@@ -90,7 +90,7 @@ export function AccountMenu({
 }) {
   useSettingsShortcut()
   const navigate = useNavigate()
-  const used = usage && fullestUsed(usage, 'claude')
+  const used = usage && fullestUsed(usage)
   const shown = releases.slice(0, RELEASES_SHOWN)
   return (
     <div className="flex h-7 min-w-0 items-center gap-1">
@@ -111,6 +111,7 @@ export function AccountMenu({
         </Tip>
       )}
       {center ?? <span className="flex-1" />}
+      <UsageFooterButton usage={usage} />
       <DropdownMenu modal={false}>
         <Tip side="top" label="Help">
           <DropdownMenuTrigger
@@ -150,15 +151,15 @@ export function AccountMenu({
               Settings
               <Keys keys={['mod', ',']} className="ms-auto" />
             </DropdownMenuItem>
-            {usage && used !== undefined && (
+            {usage && hasAnyUsage(usage) && (
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger className="[&>svg:last-child]:-ml-1">
                   <ChartNoAxesColumnIcon />
                   Usage
-                  <span className="ms-auto text-xs text-muted-foreground tabular-nums">{usedPercent(used)}</span>
+                  {used !== undefined && <span className="ms-auto text-xs text-muted-foreground tabular-nums">{Math.round((1 - used) * 100)}% left</span>}
                 </DropdownMenuSubTrigger>
-                <DropdownMenuSubContent className="w-80 gap-0 p-0 text-[13px]">
-                  <UsageSections usage={usage} provider="claude" />
+                <DropdownMenuSubContent className="w-[376px] gap-0 p-0 text-sm">
+                  <UsageSections usage={usage} />
                 </DropdownMenuSubContent>
               </DropdownMenuSub>
             )}

@@ -561,8 +561,9 @@ export class DorksClient {
     return this.query<Usage>("usage", () => this.api.getUsage());
   }
 
-  /** Refetch usage now, if anything shows it. */
-  refreshUsage() {
+  /** Refetch usage now, if anything shows it. `fresh` busts the server cache and probes live CLI usage when supported. */
+  async refreshUsage(fresh = false) {
+    if (fresh) await this.api.getUsage(true);
     this.invalidate("usage");
   }
 

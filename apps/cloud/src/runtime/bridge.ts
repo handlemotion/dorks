@@ -70,6 +70,7 @@ import { PrError } from "./pullRequest";
 import { subscriptionView } from "./prState";
 import { sessionSubscriptions } from "./prStore";
 import { pushTurnLater } from "./push";
+import { recordProviderUsage } from "./providerUsage";
 
 type BridgeEnv = { Bindings: Env; Variables: { session: SessionRow; body: string } };
 export const bridgeRoutes = new Hono<BridgeEnv>();
@@ -262,6 +263,14 @@ export async function applyFrames(env: RuntimeEnv, s: SessionRow & { box_provide
       console.log(`bridge ${s.id.slice(0, 8)}: turn restarted (${String(f.attempt)}): ${JSON.stringify(f.death ?? null).slice(0, 400)}`);
     } else if (f.t === "files") {
       await storeFiles(env, s.id, f); // the `@` menu's listing (src/runtime/files.ts); clients search it on demand
+    } else if (f.t === "provider_usage") {
+      // Passive subscription quota reported by an unmodified agent CLI (Claude rate_limit_event, Antigravity `agy usage --json`).
+      const u = f as { provider?: unknown; snapshot?: unknown };
+      if (u.provider === "claude" || u.provider === "google") {
+        const p = await env.DB.prepare("select account_user_id from runtime_sessions where id = ?").bind(s.id).first<{ account_user_id: string | null }>();
+        const of = await credentialOrg(env, s.org_id, p?.account_user_id ?? null, u.provider === "google" ? "antigravity" : "claude");
+        if (of) await recordProviderUsage(env, of, u.provider, u.snapshot).catch(() => {});
+      }
     } else if (f.t === "title" && typeof f.text === "string" && f.text.trim()) {
       // @dorks/shared's {t: "title", text}. Only replaces the first-message placeholder: a name the user typed always wins.
       const r = await env.DB.prepare("update runtime_sessions set title = ?, name_from = null, version = version + 1 where id = ? and name_from is not null")

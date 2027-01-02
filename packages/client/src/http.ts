@@ -469,7 +469,7 @@ export function createApi(config: ApiConfig) {
     getSnapshot: () => request<SnapshotStatus>("GET", "/api/snapshot"),
     /** Starts the build (idempotent: returns the current status if one is running or the snapshot is current). */
     buildSnapshot: (force = false) => request<SnapshotStatus>("POST", "/api/snapshot/build", force ? { force: true } : {}),
-    getUsage: () => request<Usage>("GET", "/api/usage"),
+    getUsage: (fresh = false) => request<Usage>("GET", fresh ? "/api/usage?fresh=1" : "/api/usage"),
     /** `fresh`: read the GitHub CLI and GitHub again instead of the server's short cache. */
     getSentryProjects: () => request<SentryProjects>("GET", "/api/sentry/projects"),
     /** Cloud orgs: the Dorks Agents app's installations linked to the org, and the install link (`returnTo`: where GitHub's round trip ends). */

@@ -3,7 +3,18 @@ import { existsSync, readdirSync } from "node:fs";
 import { homedir } from "node:os";
 import { join } from "node:path";
 import { execFile, spawn } from "node:child_process";
-import { attachedImages, effortLevel, MAX_AGENT_COMMANDS, modelLabel, type AgentCommand, type AgentModelChoice, type EffortLevel, type LoadedImage } from "@dorks/shared";
+import {
+  attachedImages,
+  effortLevel,
+  MAX_AGENT_COMMANDS,
+  modelLabel,
+  parseClaudeRateLimitEvent,
+  type AgentCommand,
+  type AgentModelChoice,
+  type EffortLevel,
+  type LoadedImage,
+  type ProviderUsageSnapshot,
+} from "@dorks/shared";
 import { AgentBase, AgentProcess, type AgentContext, type AgentProvider } from "./agent";
 import { usageSince, usageTotals, type UsageTotals } from "./events";
 import { ClaudeTurnUsage, TurnUsageMeter } from "./usage";
@@ -227,6 +238,10 @@ export class ClaudeAgent extends AgentBase {
   private meter = new TurnUsageMeter((raw) => {
     if (!this.holding) this.ctx.host.onRaw(raw);
   });
+  /** Latest passive subscription usage reported by the unmodified Claude Code CLI (`rate_limit_event`). */
+  private providerUsage: ProviderUsageSnapshot | undefined;
+  private lastUsageSentAt = 0;
+  private lastUsageKey = "";
 
   constructor(ctx: AgentContext, args: string[]) {
     super(ctx);
@@ -286,6 +301,7 @@ export class ClaudeAgent extends AgentBase {
     }
     if (m.type === "control_request") return this.answerControlRequest(m);
     if (m.type === "control_response") return this.onControlResponse(msg); // receipts for our own requests
+    if (m.type === "rate_limit_event") this.noteRateLimit(msg);
     if (m.type === "system" && m.subtype === "init") {
       this.sawInit = true;
       this.releaseHeld();
@@ -305,6 +321,20 @@ export class ClaudeAgent extends AgentBase {
     const effort = effortLevel.safeParse(this.ctx.configure.effort);
     this.ctx.host.control({ t: "agent_models", models: modelChoices(r.response?.models), effort: effort.success ? effort.data : null });
     this.ctx.host.control({ t: "agent_commands", commands: agentCommands(r.response?.commands) });
+  }
+
+  /** Passively captures Claude Code's native `rate_limit_event` stream lines and reports live quota to the backend. */
+  private noteRateLimit(msg: unknown) {
+    const next = parseClaudeRateLimitEvent(msg, this.providerUsage);
+    if (!next) return;
+    this.providerUsage = next;
+    const key = JSON.stringify([next.session, next.weekly, next.extra]);
+    const now = Date.now();
+    if (key === this.lastUsageKey && now - this.lastUsageSentAt < 60_000) return;
+    if (now - this.lastUsageSentAt < 10_000 && key === this.lastUsageKey) return;
+    this.lastUsageKey = key;
+    this.lastUsageSentAt = now;
+    this.ctx.host.control({ t: "provider_usage", provider: "claude", snapshot: next });
   }
 
   private releaseHeld() {

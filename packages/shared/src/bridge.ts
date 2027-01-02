@@ -10,6 +10,7 @@ import { turnDeath } from "./turnDeath.ts";
 import { DORK_MODES, dorkModeOf } from "./modes.ts";
 import type { CrewRole } from "./crew.ts";
 import { messageContext, parseMessageContext } from "./messageContext.ts";
+import { providerUsageSnapshotSchema } from "./usagePace.ts";
 
 /** A message's device context (messageContext.ts), read field by field: one it cannot read never costs the message. */
 const frameContext = z.preprocess(parseMessageContext, messageContext.optional());
@@ -164,6 +165,8 @@ export const fromBridge = z.discriminatedUnion("t", [
   // `cid` is the cid of the `flush` command this answers (the same id the bridge acks). Optional for compatibility: a `flushed`
   // without it is accepted as the answer to the current flush, but a stale one can then end a later flush early.
   z.object({ t: z.literal("flushed"), cid: z.string().optional() }),
+  // Unmodified CLI quota reading reported passively by the running agent (`claude` rate_limit_event, `agy usage --json`).
+  z.object({ t: z.literal("provider_usage"), provider: z.enum(["claude", "google"]), snapshot: providerUsageSnapshotSchema }),
   checkpointedFrame,
 ]);
 export type FromBridge = z.infer<typeof fromBridge>;
